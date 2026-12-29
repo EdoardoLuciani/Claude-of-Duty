@@ -9,7 +9,7 @@ interface PngTextureOptions {
 
 export async function loadPngTexture(
   url: string,
-  { srgb = false, aniso = 8, wrap = THREE.RepeatWrapping }: PngTextureOptions = {}
+  { srgb = false, aniso = 8, wrap = THREE.RepeatWrapping }: PngTextureOptions
 ): Promise<THREE.Texture> {
   const response = await fetch(url);
   if (!response.ok) throw new Error(`[pngtex] ${url}: HTTP ${response.status}`);

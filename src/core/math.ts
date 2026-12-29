@@ -58,7 +58,7 @@ export class Spring {
 
   velocity: number = 0;
 
-  constructor(freq = 8, damping = 0.7, value = 0) {
+  constructor(freq: number, damping: number, value = 0) {
     this.freq = freq;
     this.damping = damping;
     this.value = value;

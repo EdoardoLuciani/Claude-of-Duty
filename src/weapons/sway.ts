@@ -54,7 +54,7 @@ export class Sway {
     this.jumpSpring.impulse(-1.2);
   }
 
-  land(speed: number = 3): void {
+  land(speed: number): void {
     this.landSpring.impulse(clamp(speed * 0.45, 0.4, 3.4));
   }
 

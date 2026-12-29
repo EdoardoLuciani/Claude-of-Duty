@@ -55,7 +55,7 @@ export class BakePass {
 
 /** Half-float colour target. Sky radiance is HDR and physically scaled. */
 type TargetOptions = ConstructorParameters<typeof RenderTarget>[2] & { name?: string };
-export function hdrTarget(width: number, height: number, opts: TargetOptions = {}): RenderTarget {
+export function hdrTarget(width: number, height: number, opts: TargetOptions): RenderTarget {
   const rt = new RenderTarget(Math.max(1, width | 0), Math.max(1, height | 0), {
     type: HalfFloatType,
     format: RGBAFormat,

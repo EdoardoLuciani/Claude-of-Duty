@@ -155,7 +155,7 @@ export class Assembler {
    * and light (rather than rotating a parent Object3D) keeps physics,
    * culling and the world-space triplanar materials honest.
    */
-  setTransform(ry: number, tx = 0, tz = 0): this {
+  setTransform(ry: number, tx: number, tz: number): this {
     _q.setFromAxisAngle(_UP, ry);
     _v.set(tx, 0, tz);
     _one.set(1, 1, 1);
@@ -166,7 +166,7 @@ export class Assembler {
   }
 
   /** Compose the level transform onto a level-space matrix (shared scratch). */
-  _x(matrix?: THREE.Matrix4 | null): THREE.Matrix4 | null {
+  _x(matrix: THREE.Matrix4 | null): THREE.Matrix4 | null {
     if (this._identity) return matrix ?? null;
     if (!matrix) return this.xform;
     return _xm.copy(this.xform).multiply(matrix);
@@ -235,8 +235,8 @@ export class Assembler {
   addOnce(
     key: string,
     geo: THREE.BufferGeometry,
-    matrix: THREE.Matrix4 | null = null,
-    opts: AssemblyOptions | null = null
+    matrix: THREE.Matrix4 | null,
+    opts: AssemblyOptions | null
   ): this {
     this.add(key, geo, matrix, opts);
     geo.dispose();
@@ -360,7 +360,7 @@ export class Assembler {
   // ------------------------------------------------------------- finalize --
   /** Build visuals; optionally emit the solid subset for collision cooking.
    * Both outputs borrow this assembler's geometry/materials until disposal. */
-  finalize(root: THREE.Object3D, collisionSource: THREE.Object3D | null = null): this {
+  finalize(root: THREE.Object3D, collisionSource: THREE.Object3D | null): this {
     // --- merged static geometry ---
     for (const [key, acc] of this._static) {
       if (acc.empty) continue;

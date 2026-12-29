@@ -479,7 +479,7 @@ export function validateNativeNav(
 /** Detour must be initialized before validating the imported mesh. */
 export function validateNav(
   raw: Uint8Array,
-  expected: ExpectedNav = {}
+  expected: ExpectedNav
 ): DecodedNav<NavMetadata> & { polygons: number; componentCount: number } {
   check(raw.length >= NAV_HEADER_BYTES && raw.length <= MAX_BYTES, 'invalid bake size');
   const d = new DataView(raw.buffer, raw.byteOffset, raw.byteLength);

@@ -40,7 +40,7 @@ export interface CombatReport {
 export function createCombatProfile(
   engine: Engine,
   combatLane: typeof CombatLane,
-  { realtime = false, agents = 5 }: { realtime?: boolean; agents?: number } = {}
+  { realtime = false, agents = 5 }: { realtime?: boolean; agents?: number }
 ): {
   report: CombatReport;
   activity(): Pick<CombatReport, 'playerShots' | 'aiShots' | 'impacts'>;

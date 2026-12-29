@@ -52,7 +52,7 @@ export async function ensureDevServer({
   stdio = ['ignore', 2, 2],
   noHmr = true,
   preview = false,
-}: DevServerOptions = {}): Promise<ChildProcess | null> {
+}: DevServerOptions): Promise<ChildProcess | null> {
   if (await portOpen(port)) return null;
 
   const server = spawn(

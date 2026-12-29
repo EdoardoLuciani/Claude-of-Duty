@@ -111,7 +111,7 @@ class Emitter {
     this.pos.z = z;
   }
 
-  connectOut(busNode: AudioNode, sendNode?: AudioNode | null): void {
+  connectOut(busNode: AudioNode, sendNode: AudioNode | null): void {
     if (!this._connected) {
       this.panner.connect(busNode);
       this._connected = true;

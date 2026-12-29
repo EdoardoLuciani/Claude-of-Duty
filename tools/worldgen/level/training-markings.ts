@@ -18,7 +18,7 @@ export function paintPlane(
   z: number,
   w: number,
   h: number,
-  flat = false,
+  flat: boolean,
   yaw = 0
 ): void {
   A.add(key, PANE(A), trs(matrix, x, y, z, yaw, w, h, 1, flat ? -Math.PI / 2 : 0), PAINT);

@@ -104,7 +104,7 @@ export class HealController {
     return true;
   }
 
-  cancel(reason = 'cancel'): boolean {
+  cancel(reason: string): boolean {
     if (!this.active) return false;
     this._stop();
     this.player.ctx.get('weapons').endHeal();

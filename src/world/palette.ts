@@ -43,13 +43,13 @@ const render = (tint: number, scale = 1, amount = 0.36, name: MaterialName = 'br
   },
 });
 /** Plaster and boards that nobody has knocked about. */
-const flat = (tint: number, opts: MaterialOptions = {}): Finish => ({
+const flat = (tint: number, opts: MaterialOptions): Finish => ({
   name: 'plaster',
   surface: 'plaster',
   opts: { tint, ...opts },
 });
 /** Enamel on steel, chipped back to rust. */
-const enamel = (tint: number, amount = 0.27): Finish => ({
+const enamel = (tint: number, amount: number): Finish => ({
   name: 'paint',
   surface: 'metal',
   opts: {

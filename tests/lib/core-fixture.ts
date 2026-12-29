@@ -21,5 +21,13 @@ export function addLifecycle(
   hooks: Subsystem,
   deps: string[] = []
 ): void {
-  registry.add(id, hooks, deps);
+  registry.addConstructor(
+    class {
+      static readonly id = id;
+      static readonly deps = deps;
+      constructor() {
+        return hooks;
+      }
+    }
+  );
 }

@@ -185,7 +185,7 @@ export class Movement {
 
   init(
     physics: MovementPhysics,
-    spawn: { x: number; y: number; z: number } | null = null
+    spawn: { x: number; y: number; z: number } | null
   ): CharacterController {
     this.physics = physics;
     this.probe = new LedgeProbe(physics);

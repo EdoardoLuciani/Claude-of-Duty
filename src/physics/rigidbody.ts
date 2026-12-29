@@ -89,7 +89,7 @@ export class RigidBody {
   /** Maximum distance from the body center to any probe surface, in any orientation. */
   probeReach: number = 0;
 
-  constructor(opts: RigidBodyOptions = {}) {
+  constructor(opts: RigidBodyOptions) {
     this.shape = opts.shape ?? 'box';
 
     const hx = opts.halfExtents?.x ?? 0.1;

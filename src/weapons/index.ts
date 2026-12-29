@@ -1077,7 +1077,7 @@ export class WeaponSystem {
    * The harness applies a shot, then pumps `SETTLE` frames before grabbing the
    * frame, so 'fire' schedules a short burst that peaks right at the capture.
    */
-  debugPose(kind: string = 'idle', opts: { grabFrame?: number } = {}): void {
+  debugPose(kind: string, opts: { grabFrame?: number } = {}): void {
     const vm = this.viewmodel;
     this.debugMode = kind;
     this.setWeaponImmediate('rifle');

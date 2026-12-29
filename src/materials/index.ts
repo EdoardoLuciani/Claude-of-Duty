@@ -103,7 +103,7 @@ export class MaterialSystem {
     this.maps.set(name, maps);
   }
 
-  get(name: MaterialName, opts: MaterialOptions = {}): MeshStandardNodeMaterial {
+  get(name: MaterialName, opts: MaterialOptions): MeshStandardNodeMaterial {
     const key = `${name}|${JSON.stringify(opts)}`;
     return this.materials.getOrInsertComputed(key, (): MeshStandardNodeMaterial =>
       this.create(name, key, opts)

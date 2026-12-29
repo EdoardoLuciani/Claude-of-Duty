@@ -976,7 +976,7 @@ export class StaticWorld {
     p1z: number,
     radius: number,
     mask: number,
-    margin = 0
+    margin: number
   ): number {
     const cts = this.contacts;
     cts.count = 0;

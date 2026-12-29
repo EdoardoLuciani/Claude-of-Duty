@@ -53,7 +53,7 @@ const _ext: RGB = [0, 0, 0];
  * the sun's DirectionalLight colour and the sky it hangs in cannot disagree.
  * Runs ~48 steps; called only when the sun actually moves.
  */
-export function transmittanceToSpace(mu: number, mieScale = 1, out: RGB = [0, 0, 0]): RGB {
+export function transmittanceToSpace(mu: number, mieScale: number, out: RGB): RGB {
   const R = ATMO.groundRadiusMM + ATMO.viewAltitudeMM;
   const top = ATMO.atmosphereRadiusMM;
   // Ray from (0,R,0) with vertical component mu. Path length to the top shell.

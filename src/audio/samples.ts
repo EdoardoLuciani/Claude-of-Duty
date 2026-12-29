@@ -195,7 +195,7 @@ export class WeaponSampleBank {
     weapon: string,
     phase: ReloadPhase | undefined,
     rng: Rng,
-    o: Pick<SampleOptions, 'when'> = {}
+    o: Pick<SampleOptions, 'when'>
   ): AudioVoice {
     const kind = reloadKind(weapon, phase);
     if (!kind) throw new Error(`[audio] no recorded reload cue for ${weapon}/${phase}`);
@@ -214,7 +214,7 @@ export class WeaponSampleBank {
     kind: ReactionKind,
     voice: number,
     rng: Rng,
-    o: { when?: number | undefined; level?: number | undefined } = {}
+    o: { when?: number | undefined; level?: number | undefined }
   ): AudioVoice {
     const buffer = this._nextTake(reactionBank(voice, kind), this.hitBuffers, this.hitIndices, rng);
     return this._playRecording(
@@ -230,7 +230,7 @@ export class WeaponSampleBank {
     kind: AiCalloutKind,
     voice: number,
     rng: Rng,
-    o: { when?: number | undefined; level?: number | undefined } = {}
+    o: { when?: number | undefined; level?: number | undefined }
   ): AudioVoice & { stop(): void } {
     const buffer = this._nextTake(calloutBank(voice, kind), this.hitBuffers, this.hitIndices, rng);
     const src = this.actx.createBufferSource();
@@ -258,7 +258,7 @@ export class WeaponSampleBank {
   environment(
     kind: EnvironmentKind,
     rng: Rng,
-    o: { when?: number | undefined; level?: number | undefined } = {}
+    o: { when?: number | undefined; level?: number | undefined }
   ): AudioVoice {
     const buffer = this._nextTake(environmentBank(kind), this.hitBuffers, this.hitIndices, rng);
     return this._playRecording(buffer, ENVIRONMENT_GAIN[kind] * (o.level ?? 1), o.when, 0.65);
@@ -268,7 +268,7 @@ export class WeaponSampleBank {
   radio(
     kind: keyof typeof RADIO_PARTS,
     rng: Rng,
-    o: { when?: number | undefined; level?: number | undefined } = {}
+    o: { when?: number | undefined; level?: number | undefined }
   ): AudioVoice {
     const when = o.when ?? this.actx.currentTime,
       out = gain(this.actx, 1);
@@ -292,7 +292,7 @@ export class WeaponSampleBank {
   hit(
     kind: ContactKind,
     rng: Rng,
-    o: { when?: number | undefined; level?: number | undefined } = {}
+    o: { when?: number | undefined; level?: number | undefined }
   ): AudioVoice {
     const buffer = this._nextTake(kind, this.hitBuffers, this.hitIndices, rng);
     const src = this.actx.createBufferSource();
@@ -334,7 +334,7 @@ export class WeaponSampleBank {
     return { node: out, end, send: 0 };
   }
 
-  impact(rng: Rng, o: FoleyOptions = {}): AudioVoice {
+  impact(rng: Rng, o: FoleyOptions): AudioVoice {
     const surface = o.surface ?? 'concrete';
     const kind = IMPACT_BANK[surface] ?? IMPACT_BANK.concrete;
     const voice = this.hit(kind, rng, {
@@ -346,7 +346,7 @@ export class WeaponSampleBank {
   }
 
   /** A single emitter owns boot + optional water/gear layers, on the same clock. */
-  step(rng: Rng, o: FoleyOptions = {}): AudioVoice {
+  step(rng: Rng, o: FoleyOptions): AudioVoice {
     const when = o.when ?? this.actx.currentTime;
     const gait = o.gait ?? 'walk';
     const pair = STEP_BANK[o.surface ?? 'concrete'];
@@ -371,7 +371,7 @@ export class WeaponSampleBank {
     return { node: out, end, send: FOLEY_MIX.stepSend };
   }
 
-  fall(rng: Rng, o: FoleyOptions = {}): AudioVoice {
+  fall(rng: Rng, o: FoleyOptions): AudioVoice {
     const voice = this.hit(FALL_BANK[o.surface ?? 'concrete'], rng, {
       when: o.when,
       level: (o.level ?? 1) * FOLEY_MIX.fall,
@@ -381,7 +381,7 @@ export class WeaponSampleBank {
   }
 
   /** Bought supplies going into a pouch: one bag-and-latch take, varied by the gear takes. */
-  supply(rng: Rng, o: FoleyOptions = {}): AudioVoice {
+  supply(rng: Rng, o: FoleyOptions): AudioVoice {
     const out = gain(this.actx, o.level ?? 1);
     const bag = this.hit('supply', rng, { when: o.when });
     const gear = this.hit('gear', rng, { when: o.when, level: FOLEY_MIX.supplyGear });
@@ -390,14 +390,14 @@ export class WeaponSampleBank {
     return { node: out, end: Math.max(bag.end, gear.end), send: 0 };
   }
 
-  cloth(rng: Rng, o: FoleyOptions = {}): AudioVoice {
+  cloth(rng: Rng, o: FoleyOptions): AudioVoice {
     const voice = this.hit('cloth', rng, { when: o.when, level: (o.level ?? 1) * FOLEY_MIX.cloth });
     voice.send = FOLEY_MIX.clothSend;
     return voice;
   }
 
   /** Complete recorded reports at every range; no pitch/level jitter or repair layers. */
-  shot(profile: WeaponProfile, o: SampleOptions = {}): AudioVoice {
+  shot(profile: WeaponProfile, o: SampleOptions): AudioVoice {
     const mix = reportDistantMix(o.distance ?? 0, profile, o.firstPerson);
     const kind = mix === 1 ? profile.distantSample : profile.sample;
     if (!kind) throw new Error('[audio] profile has no recording');
@@ -450,7 +450,7 @@ export class WeaponSampleBank {
       level?: number | undefined;
       delay?: number | undefined;
       send?: number | undefined;
-    } = {}
+    }
   ): AudioVoice {
     const buffer = this._nextTake(kind, this.hitBuffers, this.hitIndices, rng);
     return this._playRecording(buffer, o.level ?? 1, o.when, o.send ?? 0, o.delay ?? 0);
@@ -460,7 +460,7 @@ export class WeaponSampleBank {
   explosion(
     kind: ExplosionKind,
     rng: Rng,
-    o: { when?: number | undefined; distance?: number | undefined; level?: number | undefined } = {}
+    o: { when?: number | undefined; distance?: number | undefined; level?: number | undefined }
   ): AudioVoice {
     const { from, to, mix } = explosionBlend(o.distance ?? 0);
     const fromKey: ExplosionBank = `${kind}-${from}`;

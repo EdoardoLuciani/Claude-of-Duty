@@ -50,7 +50,7 @@ export class Ambience {
   _fwd: THREE.Vector3 = new THREE.Vector3();
   _warm: number = 0;
 
-  constructor(fx: AmbienceFx, opts: AmbienceOptions = {}) {
+  constructor(fx: AmbienceFx, opts: AmbienceOptions) {
     this.fx = fx;
     for (let i = 0; i < MAX_EMITTERS; i++) this.emitters.push(new Emitter());
 
@@ -69,7 +69,7 @@ export class Ambience {
   }
 
   /** Finite-duration smoke column (explosions, burning wreck). */
-  addColumn(x: number, y: number, z: number, o: ColumnOptions = {}): void {
+  addColumn(x: number, y: number, z: number, o: ColumnOptions): void {
     const e = this._acquire();
     e.active = true;
     e.age = 0;

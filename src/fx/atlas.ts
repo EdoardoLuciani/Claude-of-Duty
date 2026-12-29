@@ -116,7 +116,7 @@ export async function loadFxAtlases(size: number): Promise<{
  */
 export function buildBrassTextures(
   rng: Rng,
-  size = 256
+  size: number
 ): { normal: THREE.DataTexture; orm: THREE.DataTexture } {
   const n = new Noise(rng);
   const normal = new Uint8Array(size * size * 4);

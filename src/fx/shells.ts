@@ -161,7 +161,7 @@ export class ShellSystem {
     }
   }
 
-  spawn(position: THREE.Vector3, velocity: THREE.Vector3, opts: ShellOptions = {}): ShellSlot {
+  spawn(position: THREE.Vector3, velocity: THREE.Vector3, opts: ShellOptions): ShellSlot {
     const fx = this.fx;
     const rng = fx.rng;
     const index = this.cursor;

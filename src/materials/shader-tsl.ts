@@ -367,7 +367,7 @@ export function createSurfaceNodeMaterial(
   p: SurfaceParams,
   shared: Texture,
   parallaxLayers: number,
-  threeProps: SurfaceMaterialOptions = {}
+  threeProps: SurfaceMaterialOptions
 ): MeshStandardNodeMaterial {
   const { physical, ...props } = threeProps;
   const options = { color: 0xffffff, roughness: 1, metalness: 1, ...props };

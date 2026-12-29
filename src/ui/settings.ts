@@ -318,7 +318,7 @@ export abstract class SettingsMenu {
     max: number,
     step: number,
     apply: (value: number) => string,
-    { detail, save }: { detail?: string; save?: () => void } = {}
+    { detail, save }: { detail?: string; save?: () => void }
   ): SliderApi {
     const row = this._row(parent, name, detail);
     const wrap = el('div', 'ow-slider', row);

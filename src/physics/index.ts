@@ -301,7 +301,7 @@ export class PhysicsSystem {
   raycast(
     origin: Vector3Like,
     direction: Vector3Like,
-    maxDist = 1000,
+    maxDist: number,
     mask = MASK.ALL,
     ignoreOwner: unknown = null,
     ignoreActors: unknown[] | null = null
@@ -660,12 +660,7 @@ export class PhysicsSystem {
   }
 
   /** Cheap occlusion test — statics only, no ordering, no record. */
-  raycastAny(
-    origin: Vector3Like,
-    direction: Vector3Like,
-    maxDist = 1000,
-    mask = MASK.SIGHT
-  ): boolean {
+  raycastAny(origin: Vector3Like, direction: Vector3Like, maxDist: number, mask: number): boolean {
     return this.raycastAnyCoords(
       origin.x,
       origin.y,
@@ -686,8 +681,8 @@ export class PhysicsSystem {
     dx: number,
     dy: number,
     dz: number,
-    maxDist = 1000,
-    mask = MASK.SIGHT
+    maxDist: number,
+    mask: number
   ): boolean {
     const l = Math.hypot(dx, dy, dz);
     if (l < 1e-9) return false;
@@ -766,8 +761,8 @@ export class PhysicsSystem {
     origin: Vector3Like,
     dir: Vector3Like,
     radius: number,
-    maxDist = 100,
-    mask = MASK.WORLD
+    maxDist: number,
+    mask: number
   ): PhysicsHit {
     return this.capsuleCast(origin, origin, radius, dir, maxDist, mask);
   }
@@ -777,8 +772,8 @@ export class PhysicsSystem {
     p1: Vector3Like,
     radius: number,
     dir: Vector3Like,
-    maxDist = 100,
-    mask = MASK.CHARACTER
+    maxDist: number,
+    mask: number
   ): PhysicsHit {
     const out = this._nextHit();
     let dx = dir.x,
@@ -825,16 +820,16 @@ export class PhysicsSystem {
   }
 
   /** Contact count; details live in `physics.staticWorld.contacts`. */
-  overlapCapsule(p0: Vector3Like, p1: Vector3Like, radius: number, mask = MASK.CHARACTER): number {
+  overlapCapsule(p0: Vector3Like, p1: Vector3Like, radius: number, mask: number): number {
     return this.staticWorld.overlapCapsule(p0.x, p0.y, p0.z, p1.x, p1.y, p1.z, radius, mask, 0);
   }
 
-  checkCapsule(p0: Vector3Like, p1: Vector3Like, radius: number, mask = MASK.CHARACTER): boolean {
+  checkCapsule(p0: Vector3Like, p1: Vector3Like, radius: number, mask: number): boolean {
     return this.overlapCapsule(p0, p1, radius, mask) === 0;
   }
 
   /** Floor height under (x, z). Returns -Infinity if there is no floor. */
-  groundHeight(x: number, z: number, fromY = 200, mask = MASK.WORLD): number {
+  groundHeight(x: number, z: number, fromY: number, mask = MASK.WORLD): number {
     const h = this.raycastCoords(x, fromY, z, 0, -1, 0, 1000, mask);
     return h.hit ? h.point.y : -Infinity;
   }
@@ -892,7 +887,7 @@ export class PhysicsSystem {
   emitImpact(
     hit: ReturnType<Ballistics['fire']>['impacts'][number],
     shot: ReturnType<Ballistics['fire']>,
-    actorDamage = true
+    actorDamage: boolean
   ): void {
     const { exit } = hit;
     const p = this._impactPool[this._impactCursor];
@@ -981,7 +976,7 @@ export class PhysicsSystem {
     }
   }
 
-  addRigidBody(opts: PhysicsRigidBodyOptions = {}): RigidBody {
+  addRigidBody(opts: PhysicsRigidBodyOptions): RigidBody {
     const b = new RigidBody(opts);
     if (opts.surfaceType !== undefined) b.surface = surfaceIndex(opts.surfaceType);
     this.bodies.add(b);
@@ -1023,7 +1018,7 @@ export class PhysicsSystem {
     if (i >= 0) this.ragdolls.splice(i, 1);
   }
 
-  addCollider(opts: ColliderOptions = {}): Collider {
+  addCollider(opts: ColliderOptions): Collider {
     const c = new Collider(opts);
     this.colliders.push(c);
     return c;
@@ -1084,7 +1079,7 @@ function segmentHitsAabb(
   dz: number,
   len: number,
   ab: { minx: number; miny: number; minz: number; maxx: number; maxy: number; maxz: number },
-  pad = 0
+  pad: number
 ): boolean {
   const ix = 1 / (dx !== 0 ? dx : 1e-30);
   const iy = 1 / (dy !== 0 ? dy : 1e-30);

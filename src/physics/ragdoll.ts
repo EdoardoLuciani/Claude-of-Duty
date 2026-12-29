@@ -318,7 +318,7 @@ export class Ragdoll {
     ix: number,
     iy: number,
     iz: number,
-    radius = 0.45,
+    radius: number,
     dt = 1 / 120
   ): void {
     for (let i = 0; i < this.particleCount; i++) {

@@ -156,7 +156,7 @@ export class Arm {
     axisPoint: Vec3,
     axisDir: Vec3,
     radius: number,
-    opts: FitCylinderOptions = {}
+    opts: FitCylinderOptions
   ): THREE.Vector3[] {
     const clearance = opts.clearance ?? 0.001;
     const poseName = opts.poseName ?? this.pose;
@@ -194,7 +194,7 @@ export class Arm {
       local: Vec3,
       lo: number,
       hi: number,
-      standoff = 0
+      standoff: number
     ): number => {
       let best = joint.rotation.x;
       let bestCost = Infinity;
@@ -304,7 +304,7 @@ export class Arm {
    * allocations: the resulting curls are ordinary cached pose data. */
   fitGrip(
     name: string,
-    { thumb, thumbPole = [0, 0, 1], index, fingers, spread }: FitGripOptions = {}
+    { thumb, thumbPole = [0, 0, 1], index, fingers, spread }: FitGripOptions
   ): void {
     const base = this._lookupPose(this.pose);
     if (!base) throw new Error(`[hands] unknown pose ${this.pose}`);

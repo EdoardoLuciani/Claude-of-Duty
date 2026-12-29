@@ -425,7 +425,7 @@ export function applyStereoChorus(
   outL: Float32Array,
   outR: Float32Array,
   sr: number,
-  mix = 0.5
+  mix: number
 ): void {
   const len = inL.length;
   const bufLen = nextPow2(Math.ceil(0.026 * sr));
@@ -505,7 +505,12 @@ export function addAnalogAir(
  *  4. Integrated loudness calibration
  *  5. Circular sliding-window lookahead true-peak brickwall limiter (-1.0 dBTP)
  */
-export function masterStereo(l: Float32Array, r: Float32Array, sr: number, targetRms = 0.18): void {
+export function masterStereo(
+  l: Float32Array,
+  r: Float32Array,
+  sr: number,
+  targetRms: number
+): void {
   const len = l.length;
   const primeLen = Math.min(len, Math.round(0.5 * sr));
 

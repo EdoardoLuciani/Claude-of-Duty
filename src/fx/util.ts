@@ -85,7 +85,7 @@ export function cone<T extends VectorTriple>(
   ay: number,
   az: number,
   spread: number,
-  power = 1
+  power: number
 ): T {
   basis(B, ax, ay, az);
   const u = Math.pow(rng.float(), power);
@@ -108,7 +108,7 @@ export function towardHemi<T extends VectorTriple>(
   ax: number,
   ay: number,
   az: number,
-  bias = 0.08
+  bias: number
 ): T {
   const d = out.x * ax + out.y * ay + out.z * az;
   if (d < bias) {

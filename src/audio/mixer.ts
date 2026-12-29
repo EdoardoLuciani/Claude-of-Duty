@@ -282,7 +282,7 @@ export class Mixer {
    * there is no reason to compute three of them into a zero gain. Typically two
    * of the five are live at any moment.
    */
-  setSpace(weights: Partial<Record<SpaceName, number>>, smooth = 0.35): void {
+  setSpace(weights: Partial<Record<SpaceName, number>>, smooth: number): void {
     const t = this.actx.currentTime;
     for (const name of this.spaceNames) {
       const w = clamp(weights[name] ?? 0, 0, 1);
@@ -376,7 +376,7 @@ export class Mixer {
     this.muffleWet.gain.linearRampToValueAtTime(wet, end);
   }
 
-  _startTinnitus(level: number, attack = 0.03): void {
+  _startTinnitus(level: number, attack: number): void {
     const actx = this.actx;
     const t = actx.currentTime;
     if (this._tin) {

@@ -15,7 +15,7 @@ interface LightEntry {
 export class LightPool {
   lights: LightEntry[] = [];
 
-  constructor(scene: THREE.Scene, count = 4) {
+  constructor(scene: THREE.Scene, count: number) {
     for (let i = 0; i < count; i++) {
       const l = new THREE.PointLight(0xffffff, 0, 14, 2);
       l.castShadow = false;
@@ -46,7 +46,7 @@ export class LightPool {
     duration: number,
     decay: number,
     distance: number,
-    priority = 1
+    priority: number
   ): LightEntry | null {
     let best: LightEntry | null = null;
     let bestScore = -Infinity;

@@ -18,7 +18,7 @@ export class Rng {
   s3 = 0;
   private _spare: number | undefined;
 
-  constructor(seed = 0x9e3779b9) {
+  constructor(seed: number) {
     this.seed(seed);
   }
 
@@ -94,7 +94,7 @@ export class Rng {
   }
 
   /** Point uniformly inside the unit disc — bullet spread, particle emission. */
-  disc(out: Point2 = { x: 0, y: 0 }): Point2 {
+  disc(out: Point2): Point2 {
     const r = Math.sqrt(this.float());
     const a = this.float() * Math.PI * 2;
     out.x = Math.cos(a) * r;

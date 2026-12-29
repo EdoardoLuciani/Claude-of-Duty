@@ -446,7 +446,7 @@ export class AiSystem {
     return true;
   }
 
-  groundAt(x: number, z: number, fromY = 40): number {
+  groundAt(x: number, z: number, fromY: number): number {
     const phys = this.phys;
     const h = phys.raycastCoords(x, fromY, z, 0, -1, 0, 80, phys.MASK.WORLD);
     if (h.hit) return h.point.y;
@@ -494,7 +494,7 @@ export class AiSystem {
   spawn(
     variantName: VariantName,
     position: THREE.Vector3,
-    yaw = 0,
+    yaw: number,
     opts: AgentOptions = {}
   ): Agent {
     const a = new Agent(this, { variant: variantName, position, yaw, ...opts });
@@ -508,7 +508,7 @@ export class AiSystem {
    * the same rendering, shadows and collision response as every other body,
    * without keeping another skinned character alive during normal play.
    */
-  spawnPlayerCorpse(position: THREE.Vector3, yaw = 0, impulse: THREE.Vector3 | null = null): Agent {
+  spawnPlayerCorpse(position: THREE.Vector3, yaw: number, impulse: THREE.Vector3 | null): Agent {
     const feet = this._v3.copy(position).clone();
     const corpse = this.spawn('vanguard', feet, yaw, {
       team: 0,

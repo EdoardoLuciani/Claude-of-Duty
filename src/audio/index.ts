@@ -559,8 +559,8 @@ export class AudioSystem {
     x: number,
     y: number,
     z: number,
-    o: AudioOptions = {},
-    bus: BusName = 'foley',
+    o: AudioOptions,
+    bus: BusName,
     priority = 0.5
   ): boolean {
     if (!this.running || this.actx!.state === 'suspended') return false;
@@ -602,7 +602,7 @@ export class AudioSystem {
   }
 
   /** Head-locked one-shot: own weapon, UI, player grunts, heartbeat. */
-  _playDry(kind: string, o: AudioOptions = {}, bus: BusName = 'foley', send = 0.15): boolean {
+  _playDry(kind: string, o: AudioOptions, bus: BusName, send: number): boolean {
     if (!this.running || this.actx!.state === 'suspended') return false;
     const actx = this.actx!,
       mixer = this.mixer!;
@@ -642,7 +642,7 @@ export class AudioSystem {
     return true;
   }
 
-  play(kind: string, position: Vec3Like | null = null, opts: AudioOptions = {}): boolean {
+  play(kind: string, position: Vec3Like | null, opts: AudioOptions): boolean {
     if (position) {
       return this._playAt(
         kind,
@@ -657,11 +657,11 @@ export class AudioSystem {
     return this._playDry(kind, opts, opts.bus ?? BUS_FOR[kind] ?? 'foley', opts.send ?? 0.15);
   }
 
-  ui(kind: string, level = 1): boolean {
+  ui(kind: string, level: number): boolean {
     return this._playDry(kind, { level }, BUS_FOR[kind] ?? 'ui', 0);
   }
 
-  playShell(position: Vec3Like, gain = 1): boolean {
+  playShell(position: Vec3Like, gain: number): boolean {
     return this._playAt(
       'shell',
       position.x,

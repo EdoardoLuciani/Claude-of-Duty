@@ -306,17 +306,17 @@ export class UiSystem {
     return this._pos.copy(this.ctx.get('player').position);
   }
 
-  sfx(id: string, gain = 1): void {
+  sfx(id: string, gain: number): void {
     this.ctx.get('audio').ui(id, gain);
   }
 
-  hitmarker(kind: HitmarkerKind = 'hit'): void {
+  hitmarker(kind: HitmarkerKind): void {
     // Audio consumes damage:dealt once; this adapter owns only HUD feedback.
     this.hit.spawn(kind);
   }
 
   /** Incoming damage: arc toward the source and screen flash. */
-  hurt(amount = 10, dirX = 0, dirZ = 1): void {
+  hurt(amount: number, dirX: number, dirZ: number): void {
     const i = clamp01(amount / 40);
     this.arcs.spawn(dirX, dirZ, 0.45 + i * 0.55);
     this.health.onDamage(i);

@@ -60,7 +60,7 @@ export class AttachmentQueries {
         new Worker(new URL('./attachment-worker.ts', import.meta.url), { type: 'module' }),
       profile = false,
       collectSamples = profile,
-    }: { workerFactory?: () => Worker; profile?: boolean; collectSamples?: boolean } = {}
+    }: { workerFactory?: () => Worker; profile?: boolean; collectSamples?: boolean }
   ) {
     this.nav = nav;
     this.workerFactory = workerFactory;

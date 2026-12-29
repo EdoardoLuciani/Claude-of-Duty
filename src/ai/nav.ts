@@ -677,7 +677,7 @@ export class CoverMap {
   pick(
     pos: THREE.Vector3,
     threat: THREE.Vector3,
-    opts: CoverPickOptions = {}
+    opts: CoverPickOptions
   ): NavCoverPoint | null | typeof NAV_PENDING | typeof NAV_CANCELLED {
     const { worker } = this.grid;
     const result = worker
@@ -812,11 +812,7 @@ export class CoverMap {
   }
   // Baked normals are only a shortlist. Check actual torso/head protection from
   // the known threat's firing height, including elevated shooters.
-  protects(
-    pos: NavCoordinate,
-    threat: THREE.Vector3,
-    height: number = NAV_PROFILE.height
-  ): boolean {
+  protects(pos: NavCoordinate, threat: THREE.Vector3, height: number): boolean {
     this._v2.copy(threat);
     this._v2.y += 0.65;
     for (let i = 0; i < 2; i++) {

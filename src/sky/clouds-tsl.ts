@@ -198,7 +198,7 @@ const skCumulusLight = ({
  */
 export function createCloudNodes(
   shared: CloudShaderUniforms,
-  { detail = true, octC = 2 }: { detail?: boolean; octC?: number } = {}
+  { detail = true, octC = 2 }: { detail?: boolean; octC?: number }
 ): {
   skClouds: FnNode<
     [

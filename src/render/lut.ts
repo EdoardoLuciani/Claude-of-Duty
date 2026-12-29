@@ -112,7 +112,7 @@ function applyGrade(
   return [scurve(r), scurve(gg), scurve(b)];
 }
 
-export function createGradeLut(preset: GradePresetName = 'default'): {
+export function createGradeLut(preset: GradePresetName): {
   texture: THREE.Data3DTexture;
   size: number;
 } {

@@ -69,7 +69,7 @@ export class Noise {
   }
 
   /** fBm in 0..1. */
-  fbm(x: number, y: number, oct = 5, lac = 2.03, gain = 0.5): number {
+  fbm(x: number, y: number, oct: number, lac = 2.03, gain = 0.5): number {
     let amp = 0.5;
     let f = 1;
     let sum = 0;
@@ -84,7 +84,7 @@ export class Noise {
   }
 
   /** Ridged multifractal in 0..1 — veins, cracks, filaments. */
-  ridged(x: number, y: number, oct = 4, lac = 2.11, gain = 0.5): number {
+  ridged(x: number, y: number, oct: number, lac = 2.11, gain = 0.5): number {
     let amp = 0.5;
     let f = 1;
     let sum = 0;
@@ -100,7 +100,7 @@ export class Noise {
   }
 
   /** Domain-warped fBm — the single cheapest way to stop noise looking like noise. */
-  warped(x: number, y: number, warp = 0.6, oct = 5): number {
+  warped(x: number, y: number, warp: number, oct: number): number {
     const wx = this.perlin(x * 0.7 + 13.1, y * 0.7 - 4.2) * warp;
     const wy = this.perlin(x * 0.7 - 8.6, y * 0.7 + 21.5) * warp;
     return this.fbm(x + wx, y + wy, oct);

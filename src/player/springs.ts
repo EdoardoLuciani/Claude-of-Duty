@@ -15,7 +15,7 @@ export function approach(current: number, target: number, tau: number, dt: numbe
 }
 
 /** Deterministic value noise in 1D — camera shake without touching any RNG. */
-export function hashNoise(x: number, seed = 0): number {
+export function hashNoise(x: number, seed: number): number {
   const xi = Math.floor(x);
   const f = x - xi;
   const h = (i: number): number => {
@@ -42,7 +42,7 @@ export class RecoilAxis {
   residual: number = 0;
   value: number = 0;
 
-  constructor(freq = 9.5, damping = 0.52, residualTau = 0.3, residualShare = 0.34) {
+  constructor(freq: number, damping: number, residualTau: number, residualShare: number) {
     this.spring = new Spring(freq, damping, 0);
     this.residualTau = residualTau;
     this.residualShare = residualShare;

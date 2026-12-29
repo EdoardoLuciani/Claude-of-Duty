@@ -435,7 +435,7 @@ export class CharacterController {
   }
 
   /** Push the capsule out of anything it currently overlaps. */
-  depenetrate(iterations = 4): number {
+  depenetrate(iterations: number): number {
     const w = this.world;
     const startY = this.position.y;
     let moved = 0;
@@ -584,7 +584,7 @@ export class CharacterController {
    * Can the character stand here? Used by AI spawn placement and by `player`
    * before a mantle/vault commits.
    */
-  checkCapsule(x: number, y: number, z: number, height = this.height): boolean {
+  checkCapsule(x: number, y: number, z: number, height: number): boolean {
     return (
       this.world.overlapCapsule(
         x,

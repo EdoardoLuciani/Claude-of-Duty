@@ -14,7 +14,7 @@ interface PoseWriter {
   hip(x: number, y: number, z: number): void;
 }
 type GaitParams = typeof WALK;
-const lobe = (x: number, k = 1.4): number => {
+const lobe = (x: number, k: number): number => {
   const s = sin(x);
   return s > 0 ? s ** k : 0;
 };
@@ -55,7 +55,7 @@ function idle(P: PoseWriter, ph: number): void {
  * Additive over any base — this is what turns a standing mannequin into a man
  * in a gunfight.
  */
-export function aimAdd(P: PoseWriter, w = 1): void {
+export function aimAdd(P: PoseWriter, w: number): void {
   // fighting stance: knees soft, hips dropped, feet staggered
   P.hip(0, -0.035 * w, 0.012 * w);
   P.d('Hips', 4 * w, 3 * w, 0);
@@ -314,7 +314,7 @@ export function vault(P: PoseWriter, t: number): void {
  * a springy settle, which is what makes a burst read as recoil rather than as
  * a wobble.
  */
-export function recoilAdd(P: PoseWriter, t: number, strength = 1): void {
+export function recoilAdd(P: PoseWriter, t: number, strength: number): void {
   if (t > 0.26) return;
   const e = Math.exp(-t * 16);
   const osc = Math.sin(t * 92);
@@ -331,7 +331,13 @@ export function recoilAdd(P: PoseWriter, t: number, strength = 1): void {
 }
 
 /** Region-specific hit reaction; `t` seconds since impact, 0.45 s long. */
-export function hitAdd(P: PoseWriter, region: string, t: number, dirSide = 0, strength = 1): void {
+export function hitAdd(
+  P: PoseWriter,
+  region: string,
+  t: number,
+  dirSide: number,
+  strength: number
+): void {
   if (t > 0.5) return;
   const e = Math.exp(-t * 7.5) * Math.min(1, t * 22);
   const k = strength * e;

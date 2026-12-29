@@ -115,7 +115,7 @@ class FxStage {
     target: FxTargetFrame,
     u: number,
     v: number,
-    surfaceOverride?: SurfaceName | null
+    surfaceOverride: SurfaceName | null
   ): void {
     const fx = this.fx;
     this.hitPoint

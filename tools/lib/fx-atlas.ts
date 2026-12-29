@@ -754,7 +754,7 @@ const DECAL_RELIEF = [
 
 export function buildParticleAtlas(
   rng: Rng,
-  size = 1024
+  size: number
 ): { texture: DataTexture; cols: number; size: number } {
   const n = new Noise(rng);
   const tile = size / ATLAS_COLS;
@@ -794,7 +794,7 @@ export function buildParticleAtlas(
  */
 export function buildDecalAtlas(
   rng: Rng,
-  size = 1024
+  size: number
 ): { albedo: DataTexture; normal: DataTexture; orm: DataTexture; cols: number; size: number } {
   const n = new Noise(rng);
   const tile = size / ATLAS_COLS;

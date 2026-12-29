@@ -183,7 +183,7 @@ export class HeldGrenade {
   }
 
   /** Pin pulled: blend from the idle hold into the cook pose for `type`. */
-  cook(type: string = 'long'): void {
+  cook(type: string): void {
     const { vm } = this;
     if (this.state !== 1) return;
     this.cookType = type === 'short' ? 'short' : 'long';
@@ -205,7 +205,7 @@ export class HeldGrenade {
   /** Release: the arm throws; fires `grenade:release` at the release beat.
    *  `type` selects the animation: 'long' (overhead heave) or 'short'
    *  (compact toss) — each has its own keyframes and release timing. */
-  throw(type: string = 'long'): void {
+  throw(type: string): void {
     if (this.state !== 1) return;
     this.state = 2;
     this.throwT = 0;

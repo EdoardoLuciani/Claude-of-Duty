@@ -99,7 +99,7 @@ export function createWorldViewPipeline(
     warp = null,
     postPasses = [],
     afterDepth = null,
-  }: PipelineOptions = {}
+  }: PipelineOptions
 ): {
   pipeline: RenderPipeline;
   worldPass: PassNode;

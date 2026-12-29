@@ -51,7 +51,7 @@ const STRIDE = 32;
 export const ADDITIVE_LUMINANCE_UNIT = 2.5;
 /** Recipe amplitude for `luminance` cd/m², capped at `limit` scene units after the camera's gain
  * so a dark-adapted view does not white out. */
-export const additiveIntensity = (luminance: number, limit: number, cameraGain = 1): number =>
+export const additiveIntensity = (luminance: number, limit: number, cameraGain: number): number =>
   Math.min(luminance, (limit * SCENE_LUX) / cameraGain) / ADDITIVE_LUMINANCE_UNIT;
 /** Sprites fade in over this fraction of their life. */
 const PARTICLE_FADE_IN = 0.045;

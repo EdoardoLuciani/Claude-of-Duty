@@ -104,7 +104,7 @@ export function renderOudNote(
     slideSec?: number | undefined;
     revSend?: number | undefined;
     dlySend?: number | undefined;
-  } = {}
+  }
 ): void {
   const sr = stems.sr;
   const [startIdx, n] = clipWindow(stems.dryL.length, sr, startSec, durSec + 0.68);
@@ -292,7 +292,7 @@ export function renderStringEnsemblePhrase(
     brightness?: number | undefined;
     panCenter?: number | undefined;
     panSpread?: number | undefined;
-  } = {}
+  }
 ): void {
   if (notes.length === 0) return;
   const sr = stems.sr;
@@ -595,7 +595,7 @@ export function renderMoogBass(
   startSec: number,
   durSec: number,
   vel: number,
-  grit = 0.4
+  grit: number
 ): void {
   const sr = stems.sr;
   const [startIdx, n] = clipWindow(stems.dryL.length, sr, startSec, durSec + 0.18);
@@ -964,7 +964,7 @@ export function renderBendir(
   startSec: number,
   vel: number,
   pan: number,
-  pitchScale = 1
+  pitchScale: number
 ): void {
   const sr = stems.sr;
   const [startIdx, n] = clipWindow(stems.dryL.length, sr, startSec, 0.52);
@@ -1031,7 +1031,7 @@ export function renderDarbukaTek(
   startSec: number,
   vel: number,
   pan: number,
-  bright = true
+  bright: boolean
 ): void {
   const sr = stems.sr;
   const [startIdx, n] = clipWindow(stems.dryL.length, sr, startSec, 0.15);
@@ -1090,8 +1090,8 @@ export function renderTacticalSnare(
   rng: Rng,
   startSec: number,
   vel: number,
-  pan = 0,
-  rimOnly = false
+  pan: number,
+  rimOnly: boolean
 ): void {
   const sr = stems.sr;
   const [startIdx, n] = clipWindow(stems.dryL.length, sr, startSec, rimOnly ? 0.15 : 0.32);
@@ -1172,7 +1172,7 @@ export function renderBronzeHat(
   startSec: number,
   vel: number,
   pan: number,
-  open = false
+  open: boolean
 ): void {
   const sr = stems.sr;
   const [startIdx, n] = clipWindow(stems.dryL.length, sr, startSec, open ? 0.24 : 0.058);
