@@ -7,6 +7,7 @@ import 'three/src/renderers/common/Backend.js';
 import 'three/src/nodes/lighting/ShadowNode.js';
 import 'three/examples/jsm/csm/CSMShadowNode.js';
 import 'three/examples/jsm/lighting/ClusteredLighting.js';
+import 'three/examples/jsm/tsl/lighting/ClusteredLightsNode.js';
 
 // src/nodes/core/NodeBuilder.js: shaderStage, hasGeometryAttribute.
 declare module 'three/src/nodes/core/NodeBuilder.js' {
@@ -63,6 +64,24 @@ declare module 'three/examples/jsm/lighting/ClusteredLighting.js' {
     getNode(
       scene: import('three').Scene
     ): import('three/examples/jsm/tsl/lighting/ClusteredLightsNode.js').default;
+  }
+}
+
+// examples/jsm/tsl/lighting/ClusteredLightsNode.js: the light texture and the per-fragment read
+// that src/render/lamp-shadows.ts extends.
+declare module 'three/examples/jsm/tsl/lighting/ClusteredLightsNode.js' {
+  export default interface ClusteredLightsNode {
+    _lightsTexture: import('three').DataTexture & { image: { data: Float32Array; width: number } };
+    _lightSortOrder: number[];
+    _updateLightsTexture(camera: import('three').Camera): void;
+    _getLightData(index: Node<'int'>): {
+      viewPosition: Node<'vec3'>;
+      distance: Node<'float'>;
+      color: Node<'vec3'>;
+      decay: Node<'float'>;
+      spotDirection: Node<'vec3'>;
+      spotOffset: Node<'float'>;
+    };
   }
 }
 

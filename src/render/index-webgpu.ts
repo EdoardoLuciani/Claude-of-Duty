@@ -37,6 +37,7 @@ import { isMesh } from '../core/three-guards.ts';
 import { SCENE_LUX } from '../sky/atmosphere.ts';
 import { createCascadeReceiver, StableCSMShadowNode } from './csm-webgpu.ts';
 import { IndirectLighting } from './indirect-webgpu.ts';
+import type { LampShadows } from './lamp-shadows.ts';
 import { createGradeLut } from './lut.ts';
 import { createHdrMeter } from './meter-webgpu.ts';
 import { SkyTransfer } from './sky-transfer.ts';
@@ -90,6 +91,7 @@ export class RenderSystem {
   _meterPass: ReturnType<typeof createHdrMeter> | null = null;
   _staticCasters: readonly StaticShadowCaster[] = [];
   _staticShadows: StaticShadowPass | null = null;
+  lampShadows: LampShadows | null = null;
   _size: Vector2 = new Vector2();
   // A single stable light carries the sky key across the sun/moon handoff.
   _key: DirectionalLight = new DirectionalLight(0xffffff, 0);
@@ -178,6 +180,7 @@ export class RenderSystem {
     const options: PipelineOptions = {
       gtao: this.q.gtao,
       taa: this.q.taa,
+      lampShadows: this.lampShadows,
       grade: this.grade,
       // Postprocessing draws with an orthographic fullscreen camera. Its
       // built-in camera accessors are NOT the gameplay camera used by fog.
@@ -376,6 +379,10 @@ export class RenderSystem {
     this._staticShadows?.dispose();
     this._staticShadows = null;
     this._staticCasters = casters;
+  }
+  /** Call before the graph is built: its lighting shader reads the table. */
+  setLampShadows(shadows: LampShadows): void {
+    this.lampShadows = shadows;
   }
   setSkyTransfer(bytes: ArrayBuffer, inverse: Matrix4): void {
     this.indirect.transfer = new SkyTransfer(bytes, inverse, this.ctx.get('sky'));

@@ -6,7 +6,7 @@ export const VIEW_PRACTICALS = 2;
 type ViewLightingContext = Pick<EngineContext, 'camera' | 'scene' | 'viewScene' | 'get'>;
 type RenderLightingState = Pick<
   RenderSystem,
-  '_key' | 'viewSun' | 'viewPracticals' | '_viewLightPosition' | 'sunDir'
+  '_key' | 'viewSun' | 'viewPracticals' | '_viewLightPosition' | 'sunDir' | 'lampShadows'
 >;
 
 /** Indirect radiance is gathered at the camera; the direct key receives world CSM per fragment. */
@@ -31,7 +31,8 @@ export function updateViewLighting(r: RenderLightingState, ctx: ViewLightingCont
     // Rank sources by native punctual attenuation at the camera.
     let attenuation = 1 / Math.max(distance ** light.decay, 0.01);
     if (light.distance > 0) attenuation *= Math.max(0, 1 - (distance / light.distance) ** 4) ** 2;
-    const irradiance = light.intensity * attenuation;
+    const visibility = r.lampShadows?.visibility(light, p) ?? 1;
+    const irradiance = light.intensity * attenuation * visibility;
     const score = irradiance * Math.max(light.color.r, light.color.g, light.color.b);
     // Replace the weakest pooled slot; the first slot seeds the scan.
     let slot = r.viewPracticals[0];
@@ -45,7 +46,7 @@ export function updateViewLighting(r: RenderLightingState, ctx: ViewLightingCont
   for (const slot of r.viewPracticals) {
     const source = slot.source,
       light = slot.light;
-    light.intensity = source ? source.intensity : 0;
+    light.intensity = source ? source.intensity * (r.lampShadows?.visibility(source, p) ?? 1) : 0;
     if (!source) continue;
     light.color.copy(source.color);
     light.distance = source.distance;

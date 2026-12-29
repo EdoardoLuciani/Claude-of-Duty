@@ -12,6 +12,7 @@ import { Health } from '../../src/player/health.ts';
 import { PlayerSystem } from '../../src/player/index.ts';
 import { RenderSystem } from '../../src/render/index-webgpu.ts';
 import { IndirectLighting } from '../../src/render/indirect-webgpu.ts';
+import { LampShadows } from '../../src/render/lamp-shadows.ts';
 import { SCENE_LUX } from '../../src/sky/atmosphere.ts';
 import { Celestial } from '../../src/sky/celestial.ts';
 import { SkySystem } from '../../src/sky/index.ts';
@@ -32,8 +33,17 @@ assert.equal(tickStreetlightOutage(state, 0.4, 21), 0, 'flicker drops power');
 assert.equal(tickStreetlightOutage(state, 0.35, 21), 1, 'flicker restores power');
 assert.equal(tickStreetlightOutage(state, 2.1 - state.elapsed, 21), 0);
 assert.equal(tickStreetlightOutage(state, 0, 21), 0, 'pause does not age outage');
-assert.equal(tickStreetlightOutage(state, 179.99, 23), 0);
-assert.equal(tickStreetlightOutage(state, 0.02, 23), 1, 'three full dark minutes then restore');
+assert.equal(tickStreetlightOutage(state, 89.99, 23), 0);
+// The camera brightens the dark for a minute and a half; lamps must not return at full power.
+let power = tickStreetlightOutage(state, 0.02, 23);
+assert.ok(power > 0 && power < 0.01, 'lamps restart faint');
+for (let i = 0; i < 16; i++) {
+  const next = tickStreetlightOutage(state, 0.5, 23);
+  assert.ok(next > power || next === 1);
+  assert.ok(Math.log2(next / power) < 1, 'warm-up stays within the camera adaptation rate');
+  power = next;
+}
+assert.equal(power, 1, 'lamps recover fully');
 assert.equal(tickStreetlightOutage(state, 1600, 21), 1, 'next night does not retrigger');
 
 // Clock update uses scaled dt, wraps midnight, and stops on death.
@@ -44,12 +54,16 @@ const player = fixture<PlayerSystem>({
   },
 });
 const ctx = createTestContext({ providers: { player } });
+let sunAltitude = 1;
 const sky = fixture<SkySystem>({
   update: captureMethod(SkySystem.prototype, 'update'),
   _skyDirty: false,
   _envDirty: false,
   hour: CLOCK.startHour,
-  timeRate: CLOCK.hoursPerSecond,
+  clockRunning: true,
+  get sunAltitude(): number {
+    return sunAltitude;
+  },
   shared: fixture<SkySystem['shared']>({
     uCloudParams: uniform(new THREE.Vector4()),
     uStarParams: uniform(new THREE.Vector4()),
@@ -62,17 +76,19 @@ const sky = fixture<SkySystem>({
 });
 sky.update(0, ctx);
 assert.equal(sky.hour, 16.5, 'pause/shop scaled dt freezes clock');
-sky.update(600, ctx);
-assert.ok(Math.abs(sky.hour - 1.5) < 1e-10);
-sky.update(100, ctx);
-assert.ok(Math.abs(sky.hour - 3) < 1e-10, 'clock continues toward dawn');
+sky.update(480, ctx);
+assert.ok(Math.abs(sky.hour - 19.71) < 1e-10, 'eight minutes of daylight before sunset');
+sunAltitude = -1;
+sky.update(300, ctx);
+assert.ok(Math.abs(sky.hour - 4.29) < 1e-10, 'five minutes of night, across midnight');
 playerHealth.dead = true;
+const held = sky.hour;
 sky.update(100, ctx);
-assert.equal(sky.hour, 3);
+assert.equal(sky.hour, held);
 playerHealth.dead = false;
-sky.timeRate = 0;
+sky.clockRunning = false;
 sky.update(100, ctx);
-assert.equal(sky.hour, 3, 'capture default zero rate holds explicit time');
+assert.equal(sky.hour, held, 'captures and Training hold explicit time');
 
 // Adaptation runs in stops even when a doorway changes the target by orders of magnitude.
 for (const target of [0.001, 100000]) {
@@ -300,5 +316,24 @@ assert.equal(bulb.intensity, 64 / SCENE_LUX);
 assert.equal(lamp.visible, true, 'power cut does not remove a shader light slot');
 world.setStreetlightPower(1);
 assert.equal(lamp.intensity, 250 / SCENE_LUX);
+
+// A wall 5 m along +X stops a street lamp's light behind it and nowhere else.
+{
+  const street = new THREE.PointLight(0xffffff, 1, 22);
+  street.position.set(0, 5, 0);
+  const shadows = new LampShadows([street], (origin, direction, far): number => {
+    const t = direction.x > 0 ? (5 - origin.x) / direction.x : far;
+    const ground = direction.y < 0 ? -origin.y / direction.y : far;
+    return Math.min(far, t, ground);
+  });
+  const at = (x: number, y: number, z: number): number =>
+    shadows.visibility(street, new THREE.Vector3(x, y, z));
+  assert.equal(at(-9, 4, 2), 1, 'open air is lit');
+  assert.equal(at(4.9, 3, 0), 1, 'the wall itself is lit');
+  assert.equal(at(-14, 0, 6), 1, 'a grazing street does not shadow itself');
+  assert.ok(at(5.5, 3, 0) < 0.1, 'behind the wall only a bounce remains');
+  assert.ok(at(9, 1, 4) < 0.1);
+  assert.equal(shadows.visibility(new THREE.PointLight(), new THREE.Vector3(9, 1, 4)), 1);
+}
 
 console.log('day/night, outage and dark-sky authority smoke passed');

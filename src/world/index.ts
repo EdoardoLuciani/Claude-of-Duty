@@ -11,6 +11,7 @@ import { SURFACES_URL } from '../materials/index.ts';
 import type { MaterialOptions } from '../materials/index.ts';
 import type { SurfaceMaps } from '../materials/shader-tsl.ts';
 import { parseSurfaceName } from '../physics/surfaces.ts';
+import { LampShadows } from '../render/lamp-shadows.ts';
 import type { StaticShadowCaster } from '../render/static-shadows-webgpu.ts';
 import { SCENE_LUX } from '../sky/atmosphere.ts';
 import { tickStreetlightOutage } from './lighting.ts';
@@ -188,6 +189,15 @@ export class WorldSystem {
     assets.skyBytes = undefined;
 
     this._addLights(meta.lights);
+    this.renderSystem.setLampShadows(
+      new LampShadows(
+        this.practicals.filter((p): boolean => p.street).map((p): THREE.PointLight => p.light),
+        (origin, direction, far): number => {
+          const hit = physics.raycast(origin, direction, far, physics.MASK.SIGHT);
+          return hit.hit ? hit.distance : far;
+        }
+      )
+    );
     this._outage = { elapsed: -1 };
     this._streetlightPower = 1;
     this._offRestart = ctx.events.on('game:restart', (): void => {
