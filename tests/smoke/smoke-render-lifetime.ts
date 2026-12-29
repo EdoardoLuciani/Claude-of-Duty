@@ -18,7 +18,7 @@ import { createFogCompute } from '../../src/render/fog-compute-webgpu.ts';
 import { RenderSystem } from '../../src/render/index-webgpu.ts';
 import { createWorldViewPipeline } from '../../src/render/webgpu-pipeline.ts';
 import { fixture } from '../lib/fixture.ts';
-import { captureMethod, renderFixture } from '../lib/render-fixture.ts';
+import { renderFixture } from '../lib/render-fixture.ts';
 
 for (const [gtao, taa] of [
   [false, false],
@@ -28,8 +28,6 @@ for (const [gtao, taa] of [
   const scene = new Scene(),
     view = new Scene(),
     camera = new PerspectiveCamera();
-  const before = captureMethod(view, 'onBeforeRender'),
-    after = captureMethod(view, 'onAfterRender');
   const borrowed = new RenderTarget(1, 1);
   let borrowedDisposals = 0;
   borrowed.addEventListener('dispose', (): void => {
@@ -88,38 +86,27 @@ for (const [gtao, taa] of [
   );
   assert.equal(borrowedDisposals, 0, 'do not recursively destroy borrowed textures');
   assert.equal(worldDisposals, 1, 'explicit passes retain their own disposal');
-  assert.equal(captureMethod(view, 'onBeforeRender'), before);
-  assert.equal(captureMethod(view, 'onAfterRender'), after);
   borrowed.dispose();
 }
-// A meter readback delays target disposal, but old view callbacks must detach
-// immediately so their later disposal cannot clobber the replacement graph.
-const scene = new Scene(),
-  view = new Scene(),
-  camera = new PerspectiveCamera();
-const original = captureMethod(view, 'onBeforeRender');
-const make = (): ReturnType<typeof createWorldViewPipeline> =>
-  createWorldViewPipeline(renderFixture({}), scene, camera, view, camera, {
-    gtao: false,
-    glare: false,
-  });
+// A pending meter readback still references the replaced graph's targets.
 const { promise: pending, resolve: finish } = Promise.withResolvers<void>();
+let graphDisposals = 0;
 const owner = fixture<RenderSystem>({
-  _graph: make(),
+  _graph: fixture<NonNullable<RenderSystem['_graph']>>({
+    dispose(): void {
+      graphDisposals++;
+    },
+  }),
   _metering: true,
   _meterTask: pending,
   _meterPass: null,
 });
 RenderSystem.prototype._releaseGraph.call(owner);
-const next = make(),
-  activeHook = captureMethod(view, 'onBeforeRender');
+assert.equal(owner._graph, null);
+assert.equal(graphDisposals, 0, 'keep targets alive until the readback completes');
 finish();
 await pending;
-assert.equal(
-  captureMethod(view, 'onBeforeRender'),
-  activeHook,
-  'old readback completion must not detach the new graph'
-);
+assert.equal(graphDisposals, 1);
 
 // Exercise the pinned compute API on fog compute nodes.
 const fogDepth = new Texture();
@@ -134,6 +121,4 @@ for (const node of fog.computeNodes) {
 }
 fog.dispose();
 fogDepth.dispose();
-next.dispose();
-assert.equal(captureMethod(view, 'onBeforeRender'), original);
-console.log('frame graph owns converted RTTs, not borrowed textures or replacement callbacks');
+console.log('frame graph owns converted RTTs, not borrowed textures or targets under readback');

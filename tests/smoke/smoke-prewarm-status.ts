@@ -1,43 +1,16 @@
 import assert from 'node:assert/strict';
 
-import { InstancedMesh, Mesh, PerspectiveCamera, RenderTarget } from 'three/webgpu';
-import type { Renderer } from 'three/webgpu';
-
 import { prewarm } from '../../src/core/prewarm.ts';
-import { FxSystem } from '../../src/fx/index.ts';
 import { RenderSystem } from '../../src/render/index-webgpu.ts';
 import { WorldSystem } from '../../src/world/index.ts';
 import { createTestContext } from '../lib/context.ts';
 import { addLifecycle, createCoreFixture } from '../lib/core-fixture.ts';
-import { fixture } from '../lib/fixture.ts';
 
 for (const failure of [null, 'thrown', 'graph']) {
-  const camera = new PerspectiveCamera();
-  camera.position.set(1, 2, 3);
-  const saved = camera.position.clone(),
-    originalTarget = new RenderTarget();
-  const quaternion = camera.quaternion.clone(),
-    fov = camera.fov;
-  let target: RenderTarget | null = originalTarget;
   const log: string[] = [];
   let release: (() => void) | undefined;
-  const renderer = fixture<Renderer>({
-    get info(): never {
-      throw Error('native warmup must not read a WebGL program counter');
-    },
-    getRenderTarget: (): RenderTarget | null => target,
-    setRenderTarget: (value): void => {
-      target = value;
-    },
-    async compileAsync(): Promise<void> {
-      log.push('compile');
-    },
-  });
   const { engine, registry } = createCoreFixture();
-  engine.camera = camera;
-  engine.viewCamera = camera;
   const render = new RenderSystem();
-  render.renderer = renderer;
   render.patchMaterials = (): void => {};
   render.warmGraph = async (): ReturnType<RenderSystem['warmGraph']> => {
     log.push('graph');
@@ -46,8 +19,6 @@ for (const failure of [null, 'thrown', 'graph']) {
   };
   engine.ctx = createTestContext({
     engine,
-    camera,
-    viewCamera: camera,
     scene: engine.scene,
     viewScene: engine.viewScene,
     providers: { render },
@@ -64,15 +35,9 @@ for (const failure of [null, 'thrown', 'graph']) {
   });
   addLifecycle(registry, 'fixture', {
     async prewarmMaterials(): Promise<() => void> {
-      assert(camera.position.equals(saved), 'hooks start at the untouched spawn camera');
       await new Promise<void>((resolve): void => {
         release = resolve;
       });
-      camera.position.set(9, 8, 7);
-      camera.rotation.set(0.1, 0.2, 0.3);
-      camera.fov = 40;
-      // FX retains an explicit compile; its rejection must still fail boot.
-      await renderer.compileAsync(engine.scene, camera);
       if (failure === 'thrown') throw Error('hook failure');
       log.push('stage fixture');
       return (): void => {
@@ -84,50 +49,19 @@ for (const failure of [null, 'thrown', 'graph']) {
   await new Promise((resolve): void => {
     setTimeout(resolve, 0);
   });
-  assert.equal(typeof release, 'function', 'no pose/world compiles before the owning hooks');
+  assert(release, 'the async staging hook started');
   assert(!log.includes('graph'), 'the graph warm waits for every staging hook');
-  assert(release);
   release();
   const result = await pending;
   const staged = failure === null || failure === 'graph';
   assert.deepEqual(
     log,
     staged
-      ? ['stage early', 'compile', 'stage fixture', 'graph', 'cleanup fixture', 'cleanup early']
-      : ['stage early', 'compile', 'cleanup early'],
+      ? ['stage early', 'stage fixture', 'graph', 'cleanup fixture', 'cleanup early']
+      : ['stage early', 'cleanup early'],
     `one shared graph warm, cleanups in reverse even after failure: ${failure}`
   );
   assert.equal(result.ok, failure === null, `aggregate warmup status: ${failure}`);
-  assert(camera.position.equals(saved), 'restore camera even after failure');
-  assert(camera.quaternion.equals(quaternion));
-  assert.equal(camera.fov, fov);
-  assert.equal(target, originalTarget, 'restore render target');
-  originalTarget.dispose();
 }
 
-{
-  const fx = new FxSystem();
-  const render = new RenderSystem();
-  render.renderer = fixture<Renderer>({
-    async compileAsync(): Promise<void> {
-      throw Error('native compile rejection');
-    },
-  });
-  fx.render = render;
-  fx.ctx = createTestContext();
-  fx._viewAttached = true;
-  for (const key of ['lit', 'add', 'motes'] satisfies (keyof FxSystem)[]) {
-    fx[key] = fixture<FxSystem['lit']>({ mesh: new Mesh() });
-  }
-  fx.decals = fixture<FxSystem['decals']>({ mesh: new Mesh() });
-  fx.shells = fixture<FxSystem['shells']>({
-    mesh: new InstancedMesh(undefined, undefined, 1),
-    hullMesh: new InstancedMesh(undefined, undefined, 1),
-  });
-  await assert.rejects(
-    (): ReturnType<FxSystem['prewarmMaterials']> => fx.prewarmMaterials(),
-    /native compile rejection/
-  );
-  assert.equal(fx._warmScene?.children.length, 0, 'failed FX compile detaches borrowed meshes');
-}
-console.log('one shared warmup: failure status, staging cleanup and restoration preserved');
+console.log('one shared warmup: failure status and staging cleanup preserved');

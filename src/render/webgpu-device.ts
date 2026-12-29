@@ -34,7 +34,6 @@ export async function createWebGpuRenderer(
   let lost = null;
   const defaultDeviceLost = renderer.onDeviceLost;
   renderer.onDeviceLost = (info): void => {
-    if (info.reason === 'destroyed') return; // Explicit disposal is not a failure.
     defaultDeviceLost.call(renderer, info); // Preserve Three's lost-device state.
     lost = new Error(`WebGPU device lost (${info.reason}): ${info.message}`);
     onDeviceLost?.(lost);

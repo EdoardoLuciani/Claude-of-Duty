@@ -1,17 +1,12 @@
 import assert from 'node:assert/strict';
 
-import { context, mrt as createMrt } from 'three/tsl';
 import {
   BoxGeometry,
-  Color,
   DataUtils,
-  Lighting,
   Mesh,
   MeshBasicNodeMaterial,
-  type MRTNode,
-  PerspectiveCamera,
   type Renderer,
-  RenderTarget,
+  type RenderTarget,
   Scene,
   SpotLight,
   Texture,
@@ -137,11 +132,9 @@ try {
     /cancelled/
   );
 
-  // Throw after jitter/state mutation: preserve matrices,
-  // pass flags, hidden mesh, geometry range and render state.
-  const owner = new RenderSystem(),
-    camera = new PerspectiveCamera(60, 2, 0.1, 100);
-  const projection = camera.projectionMatrix.clone();
+  // A failed draw is terminal, but still restores what the warm itself staged:
+  // hidden meshes, geometry ranges and shadow schedules.
+  const owner = new RenderSystem();
   const mesh = new Mesh(new BoxGeometry(), new MeshBasicNodeMaterial());
   mesh.visible = false;
   mesh.geometry.setDrawRange(2, 12);
@@ -151,38 +144,9 @@ try {
   spot.shadow.autoUpdate = false;
   const scene = new Scene();
   scene.add(mesh, spot);
-  let target: RenderTarget | null = new RenderTarget(),
-    clear = new Color(0.1, 0.2, 0.3),
-    alpha = 0.4,
-    failed: unknown;
-  const originalTarget = target,
-    originalMrt = createMrt({}),
-    originalRenderObject = (): void => {};
-  let mrt: MRTNode | null = originalMrt;
-  let renderObject: ReturnType<Renderer['getRenderObjectFunction']> = originalRenderObject;
-  const booleanRendererKeys = [
-    'autoClear',
-    'autoClearColor',
-    'autoClearDepth',
-    'autoClearStencil',
-    'opaque',
-    'transparent',
-  ] as const;
-  const rendererProps = {
-    autoClear: false,
-    autoClearColor: false,
-    autoClearDepth: false,
-    autoClearStencil: false,
-    opaque: true,
-    transparent: true,
-    contextNode: context(),
-    lighting: new Lighting(),
-  };
+  let failed: unknown;
   owner.ctx = createTestContext({
     scene,
-    viewScene: new Scene(),
-    camera,
-    viewCamera: camera.clone(),
     time: { elapsed: 0, raw: 0, dt: 0, fixed: 0, alpha: 0, scale: 1, frame: 42 },
     engine: fixture<Engine>({
       fail(_system, _method, e): void {
@@ -191,65 +155,19 @@ try {
     }),
   });
   owner.renderer = fixture<Renderer>({
-    ...rendererProps,
     backend: new WebGPUBackend(),
-    xr: fixture<Renderer['xr']>({ enabled: true }),
-    shadowMap: { enabled: true, transmitted: false, type: 1 },
-    toneMapping: 4,
-    outputColorSpace: 'original',
-    getMRT: (): MRTNode => {
-      assert(mrt);
-      return mrt;
-    },
-    setMRT: (value): Renderer => {
-      mrt = value;
-      return owner.renderer;
-    },
-    getRenderObjectFunction: (): ReturnType<Renderer['getRenderObjectFunction']> => renderObject,
-    setRenderObjectFunction: (value): void => {
-      renderObject = value;
-    },
-    getRenderTarget: (): RenderTarget | null => target,
-    setRenderTarget: (t): void => {
-      target = t;
-    },
-    getClearColor: (c): Color => c.copy(clear),
-    getClearAlpha: (): number => alpha,
-    setClearColor(c, a = alpha): void {
-      clear = new Color(c);
-      alpha = a;
-    },
   });
   owner._warmAbort = new AbortController();
   owner._tagPrepassMesh = owner._tagViewMesh = (): void => {};
-  const passes = Array.from({ length: 3 }, (): import('three/webgpu').PassNode =>
-    fixture<import('three/webgpu').PassNode>({ opaque: true, transparent: false })
-  );
+  let resets = 0;
   owner._graph = fixture<NonNullable<RenderSystem['_graph']>>({
-    prePass: passes[0],
-    worldPass: passes[1],
-    viewPass: passes[2],
     temporal: fixture<NonNullable<NonNullable<RenderSystem['_graph']>['temporal']>>({
-      reset(): void {},
+      reset(): void {
+        resets++;
+      },
     }),
     render(): void {
       assert(spot.shadow.autoUpdate && spot.shadow.needsUpdate, 'warm on-demand shadow passes');
-      camera.projectionMatrix.elements[8] = 0.5;
-      owner.renderer.toneMapping = 0;
-      owner.renderer.outputColorSpace = 'changed';
-      owner.renderer.xr.enabled = false;
-      owner.renderer.setClearColor(0, 0);
-      owner.renderer.shadowMap.enabled = false;
-      for (const key of booleanRendererKeys) owner.renderer[key] = !rendererProps[key];
-      owner.renderer.contextNode = context();
-      owner.renderer.lighting = new Lighting();
-      owner.renderer.setMRT(createMrt({}));
-      owner.renderer.setRenderObjectFunction((): void => {});
-      scene.name = 'prepass';
-      scene.overrideMaterial = mesh.material;
-      scene.background = new Color();
-      camera.layers.set(1);
-      owner.ctx.viewCamera.layers.set(3);
       throw Error('injected draw failure');
     },
   });
@@ -258,28 +176,11 @@ try {
   await assert.rejects(warm, /injected draw failure/);
   assert(failed instanceof Error);
   assert.match(failed.message, /injected draw failure/);
-  assert(camera.projectionMatrix.equals(projection));
+  assert.equal(resets, 1, 'warm frames never reach gameplay history');
   assert.equal(mesh.visible, false);
   assert.deepEqual(mesh.geometry.drawRange, { start: 2, count: 12 });
-  assert(passes.every((p): boolean => p.opaque && !p.transparent));
-  assert.equal(target, originalTarget);
-  assert.equal(alpha, 0.4);
-  assert.equal(clear.r, 0.1);
-  assert.equal(owner.renderer.toneMapping, 4);
-  assert.equal(owner.renderer.outputColorSpace, 'original');
-  assert.equal(owner.renderer.xr.enabled, true);
   assert.equal(callbacks.size, 0);
   assert.equal(owner.ctx.time.frame, 42);
-  assert.equal(mrt, originalMrt);
-  assert.equal(renderObject, originalRenderObject);
-  for (const key of [...booleanRendererKeys, 'lighting', 'contextNode'] as const)
-    assert.equal(owner.renderer[key], rendererProps[key], `restore ${key}`);
-  assert.equal(camera.layers.mask, 1);
-  assert.equal(owner.ctx.viewCamera.layers.mask, 1);
-  assert.equal(scene.name, '');
-  assert.equal(scene.overrideMaterial, null);
-  assert.equal(scene.background, null);
-  assert.equal(owner.renderer.shadowMap.enabled, true);
   assert.equal(spot.shadow.autoUpdate || spot.shadow.needsUpdate, false);
   mesh.geometry.dispose();
   mesh.material.dispose();
@@ -328,5 +229,5 @@ try {
   meter.dispose();
 }
 console.log(
-  'teardown isolation, bounded/cancelled warmup, jitter restoration and meter layout passed'
+  'teardown isolation, bounded/cancelled warmup, staged-state restoration and meter layout passed'
 );

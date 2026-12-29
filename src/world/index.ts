@@ -134,7 +134,6 @@ export class WorldSystem {
       mesh.receiveShadow = mesh.userData.receiveShadow !== false;
       mesh.userData.collision = false;
       mesh.matrixAutoUpdate = false; // GLB does not persist the assembler's flag
-      mesh.userData.owStatic = true;
       this.meshes.push(mesh);
       shadowCasters.push({ mesh, cutout: this.materials.shadowCutout(mesh.material) });
     };

@@ -117,16 +117,11 @@ assertStaged();
 cleanup();
 assertRestored();
 // The coordinator owns the graph warm and status; failure still restores visibility.
-render.renderer = fixture<THREE.Renderer>({
-  getRenderTarget: (): null => null,
-  setRenderTarget(): void {},
-});
 for (const fail of [false, true]) {
   failGraph = fail;
   const summary = await prewarm(
     fixture<Engine>({
       error: null,
-      camera: new THREE.PerspectiveCamera(),
       scene,
       viewScene,
       ctx: system.ctx,

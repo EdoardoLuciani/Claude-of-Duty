@@ -104,7 +104,6 @@ export class FxSystem {
   _debugTick: ((dt: number) => void) | null = null;
   declare _sunFactor: number;
   declare _suppressDecals: boolean;
-  _warmScene: THREE.Scene | null = null;
   static readonly id = 'fx';
   static readonly deps: SystemId[] = ['render', 'materials', 'physics'];
 
@@ -298,41 +297,13 @@ export class FxSystem {
   }
 
   /**
-   * Compile real FX meshes without reparenting them or spawning particles.
-   * Haze stages its private RG-target context for the shared graph warm.
+   * The shared graph warm draws the attached FX meshes; haze stages its private
+   * RG-target context for it. Nothing here spawns particles.
    */
-  async prewarmMaterials(): Promise<() => void> {
-    const renderer = this.render.renderer;
-    const ctx = this.ctx;
-
+  prewarmMaterials(): () => void {
     // Reaching the viewmodel layers means attaching them; see the note in init().
     if (!this._viewAttached && this._viewmodelPresent()) this._attachView();
 
-    const scratch = (this._warmScene ??= new THREE.Scene());
-    const compile = async (meshes: THREE.Object3D[], camera: THREE.Camera): Promise<void> => {
-      scratch.children.length = 0;
-      for (const m of meshes) scratch.children.push(m);
-      try {
-        await renderer.compileAsync(scratch, camera);
-      } finally {
-        scratch.children.length = 0;
-      }
-    };
-
-    await compile(
-      [
-        this.lit.mesh,
-        this.add.mesh,
-        this.motes.mesh,
-        this.decals.mesh,
-        this.shells.mesh,
-        this.shells.hullMesh,
-      ],
-      ctx.camera
-    );
-    if (this._viewAttached) {
-      await compile([this.viewAdd.mesh, this.viewLit.mesh], ctx.viewCamera);
-    }
     // The refraction sprites live in the haze system's own private scene, which
     // no scene-graph walk from outside can reach.
     return this.hazeSys.stageWarmup();

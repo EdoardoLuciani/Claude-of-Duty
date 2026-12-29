@@ -26,7 +26,7 @@ class IndirectEnvironmentNode extends EnvironmentNode {
     const transfer = f.transfer;
     if (!transfer) throw new Error('[render] missing sky transfer');
     const n = negateOnBackSide(normalWorldGeometry);
-    // Skeletons distinguish shader variants in Three's cache; owStatic does not.
+    // Skeletons distinguish shader variants in Three's cache.
     const field = (
       this.view || builder.object instanceof SkinnedMesh
         ? transfer.local.sample(
@@ -89,8 +89,7 @@ export class IndirectLighting {
       // Other renderers (the market preview) share these materials but not
       // this device's lighting field.
       if (builder.renderer !== renderer) return env;
-      // Shared library materials can appear in BOTH passes. Viewmodel prewarm
-      // compiles them in a temporary scene, but always with the view camera.
+      // Shared library materials can appear in BOTH passes; the camera tells them apart.
       return env && env.envNode !== null
         ? wrapEnvironment(env.envNode, builder.camera === viewCamera)
         : env;

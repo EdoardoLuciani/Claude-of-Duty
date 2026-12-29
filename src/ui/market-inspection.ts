@@ -116,7 +116,6 @@ export class MarketInspection {
       renderer.toneMapping = THREE.AgXToneMapping;
       const onDeviceLost = renderer.onDeviceLost;
       renderer.onDeviceLost = (info): void => {
-        if (info.reason === 'destroyed') return;
         onDeviceLost.call(renderer, info);
         this.fail();
       };

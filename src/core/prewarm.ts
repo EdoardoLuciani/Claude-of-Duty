@@ -1,5 +1,3 @@
-import { RenderTarget } from 'three/webgpu';
-
 import type { EngineSystems } from './context.ts';
 import type { Engine } from './engine.ts';
 import { errorMessage } from './guards.ts';
@@ -12,21 +10,12 @@ export async function prewarm(
   | { ok: true; ms: number; graph: Awaited<ReturnType<EngineSystems['render']['warmGraph']>> }
 > {
   const render = engine.ctx.get('render');
-  const renderer = render.renderer;
   const start = performance.now();
-  const scratch = new RenderTarget(1, 1, { depthBuffer: false });
-  const target = renderer.getRenderTarget();
-  const camera = engine.camera;
-  const pos = camera.position.clone(),
-    quat = camera.quaternion.clone(),
-    fov = camera.fov;
   const cleanups: Array<() => void> = [];
   try {
     // Register materials before their owning hooks stage hidden variants.
-    // Pose compiles built unused fallback-light / non-graph variants.
     render.patchMaterials(engine.scene);
     render.patchMaterials(engine.viewScene);
-    renderer.setRenderTarget(scratch);
     // Each subsystem stages hidden variants without spawning an actor, altering
     // the clock, or rendering a gameplay frame. One graph warm then builds them
     // all: every warm draws two frames at display rate.
@@ -41,12 +30,5 @@ export async function prewarm(
     return { ok: false, reason: errorMessage(error) };
   } finally {
     for (const cleanup of cleanups.reverse()) cleanup();
-    camera.position.copy(pos);
-    camera.quaternion.copy(quat);
-    camera.fov = fov;
-    camera.updateProjectionMatrix();
-    camera.updateMatrixWorld(true);
-    renderer.setRenderTarget(target);
-    scratch.dispose();
   }
 }
