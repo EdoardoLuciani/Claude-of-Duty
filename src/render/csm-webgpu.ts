@@ -141,12 +141,10 @@ export class StableCSMShadowNode extends CSMShadowNode {
   override setup(builder: NodeBuilder): ReturnType<CSMShadowNode['setup']> {
     // The inherited Fn still runs setupShadowPosition for each builder/context.
     // Its camera, split and far-distance references remain live native nodes.
-    this._stableOutput ??= super.setup(builder);
-    for (const light of this.lights) {
-      const shadow = light.shadow;
-      if (!shadow) continue;
-      shadow.biasNode ??= cascadeBias(shadow, this.light);
-    }
+    if (this._stableOutput) return this._stableOutput;
+    this._stableOutput = super.setup(builder);
+    for (const { shadow } of this.lights)
+      if (shadow) shadow.biasNode = cascadeBias(shadow, this.light);
     return this._stableOutput;
   }
 }

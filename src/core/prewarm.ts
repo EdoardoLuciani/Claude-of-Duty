@@ -11,14 +11,9 @@ export async function prewarm(
 > {
   const render = engine.ctx.get('render');
   const start = performance.now();
-  const camera = engine.camera;
-  const pos = camera.position.clone(),
-    quat = camera.quaternion.clone(),
-    fov = camera.fov;
   const cleanups: Array<() => void> = [];
   try {
     // Register materials before their owning hooks stage hidden variants.
-    // Pose compiles built unused fallback-light / non-graph variants.
     render.patchMaterials(engine.scene);
     render.patchMaterials(engine.viewScene);
     // Each subsystem stages hidden variants without spawning an actor, altering
@@ -35,10 +30,5 @@ export async function prewarm(
     return { ok: false, reason: errorMessage(error) };
   } finally {
     for (const cleanup of cleanups.reverse()) cleanup();
-    camera.position.copy(pos);
-    camera.quaternion.copy(quat);
-    camera.fov = fov;
-    camera.updateProjectionMatrix();
-    camera.updateMatrixWorld(true);
   }
 }

@@ -399,7 +399,6 @@ export class RenderSystem {
     try {
       this.ctx.scene.traverseVisible(this._tagPrepassMesh);
       this.ctx.viewScene.traverseVisible(this._tagViewMesh);
-      this.renderer.setRenderTarget(null);
       // Yield native history frames; synchronous draws can skip FRAME nodes.
       // Two frames cover both history ping-pong orders; reset() below restarts
       // the jitter sequence. Native pipelines compile in parallel meanwhile.

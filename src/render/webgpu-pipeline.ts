@@ -157,7 +157,7 @@ export function createWorldViewPipeline(
   worldPass.contextNode = context({ ...guides, getOutput: packHdr });
   const lighting = new ClusteredLighting();
   worldPass.lighting = lighting;
-  const clusterSize = new Vector2();
+  const bufferSize = new Vector2();
   const viewPass = pass(viewScene, viewCamera, { samples: 0 });
   // Environment hooks specialize by camera. Give the view pass an explicit
   // cache identity even when its light/environment topology equals the world.
@@ -314,9 +314,7 @@ export function createWorldViewPipeline(
         return;
       }
       if (temporal) resolveFrame = renderer.info.frame;
-      renderer.getDrawingBufferSize(clusterSize);
-      const w = clusterSize.x,
-        h = clusterSize.y;
+      const { x: w, y: h } = renderer.getDrawingBufferSize(bufferSize);
       glare?.setSize(w, h, camera.projectionMatrix.elements[5]);
       const nextScale = Math.max(requestedScale, 1 / Math.max(1, w), 1 / Math.max(1, h));
       if (nextScale !== scale) {
@@ -326,8 +324,8 @@ export function createWorldViewPipeline(
         if (aoPass) aoPass.resolutionScale = 0.5 * scale;
         aoBlur?.setScale(scale);
       }
-      // Size before jitter, cluster binding lookup and the first fog dispatch;
-      // every setSize below is a no-op when nothing changed.
+      // Size before jitter and the first fog dispatch; every setSize below is a
+      // no-op when nothing changed.
       prePass.setSize(w, h);
       worldPass.setSize(w, h);
       const { width, height } = worldPass.renderTarget;

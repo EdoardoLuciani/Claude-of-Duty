@@ -5,7 +5,6 @@ import {
   DataUtils,
   Mesh,
   MeshBasicNodeMaterial,
-  PerspectiveCamera,
   type Renderer,
   type RenderTarget,
   Scene,
@@ -135,8 +134,7 @@ try {
 
   // A failed draw is terminal, but still restores what the warm itself staged:
   // hidden meshes, geometry ranges and shadow schedules.
-  const owner = new RenderSystem(),
-    camera = new PerspectiveCamera(60, 2, 0.1, 100);
+  const owner = new RenderSystem();
   const mesh = new Mesh(new BoxGeometry(), new MeshBasicNodeMaterial());
   mesh.visible = false;
   mesh.geometry.setDrawRange(2, 12);
@@ -149,9 +147,6 @@ try {
   let failed: unknown;
   owner.ctx = createTestContext({
     scene,
-    viewScene: new Scene(),
-    camera,
-    viewCamera: camera.clone(),
     time: { elapsed: 0, raw: 0, dt: 0, fixed: 0, alpha: 0, scale: 1, frame: 42 },
     engine: fixture<Engine>({
       fail(_system, _method, e): void {
@@ -161,7 +156,6 @@ try {
   });
   owner.renderer = fixture<Renderer>({
     backend: new WebGPUBackend(),
-    setRenderTarget(): void {},
   });
   owner._warmAbort = new AbortController();
   owner._tagPrepassMesh = owner._tagViewMesh = (): void => {};
@@ -235,5 +229,5 @@ try {
   meter.dispose();
 }
 console.log(
-  'teardown isolation, bounded/cancelled warmup, jitter restoration and meter layout passed'
+  'teardown isolation, bounded/cancelled warmup, staged-state restoration and meter layout passed'
 );
