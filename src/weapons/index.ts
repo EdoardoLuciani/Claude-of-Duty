@@ -151,7 +151,7 @@ export class WeaponSystem {
   declare radioSys: EngineSystems['radio'];
 
   static readonly id = 'weapons';
-  static readonly deps: SystemId[] = ['materials', 'physics', 'models'];
+  static readonly deps: SystemId[] = ['materials', 'physics', 'models', 'player'];
 
   states: Map<WeaponId, WeaponState> = new Map();
   /** One primary plus one secondary; the player starts with the pistol only. */
@@ -1162,8 +1162,6 @@ export class WeaponSystem {
     }
   }
 
-  // Engine teardown disposes every system, even one whose init never ran or failed.
-  /* oxlint-disable typescript/no-unnecessary-condition */
   async dispose(): Promise<void> {
     const renderer = this.ctx?.get('render').renderer;
     if (renderer) await disposeGLTFLoader(renderer);
@@ -1187,5 +1185,4 @@ export class WeaponSystem {
     this._attachments = {};
     this.mats.dispose();
   }
-  /* oxlint-enable typescript/no-unnecessary-condition */
 }

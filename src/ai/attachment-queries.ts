@@ -213,7 +213,7 @@ export class AttachmentQueries {
     if (obsolete.length) this.send({ type: 'cancel', ids: obsolete });
     this.stats.cancelled += obsolete.length;
     if (scope.unsent.length) this.send({ type: 'queries', jobs: scope.unsent });
-    // oxlint-disable-next-line typescript/no-unnecessary-condition -- requests made during the await
+    // fn() may have queued requests.
     if (scope.pending) {
       scope.waiting = true;
       return NAV_PENDING;

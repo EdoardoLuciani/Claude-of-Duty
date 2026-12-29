@@ -13,6 +13,7 @@ export interface Subsystem {
   render?: unknown;
   /** Stage hidden material variants for the shared boot graph warm; return their cleanup. */
   prewarmMaterials?(ctx: EngineContext): PrewarmCleanup | Promise<PrewarmCleanup>;
+  /** Teardown disposes every system, even one whose init never ran or failed. */
   dispose?(): void | Promise<void>;
 }
 type PrewarmCleanup = (() => void) | void;

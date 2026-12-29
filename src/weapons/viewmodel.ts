@@ -588,8 +588,6 @@ export class Viewmodel {
     return out;
   }
 
-  // Engine teardown disposes every system, even one whose init never ran or failed.
-  /* oxlint-disable typescript/no-unnecessary-condition */
   dispose(): void {
     for (const w of this.weapons.values()) {
       releaseAttachmentMounts(w);
@@ -599,7 +597,7 @@ export class Viewmodel {
     this.weapons.clear();
     this.armL.dispose();
     this.armR.dispose();
-    this.armAsset?.dispose();
+    this.armAsset?.dispose(); // unset when teardown comes before the arms load
     // Detach the held visual before weapons release the shared asset.
     this.heldGrenade.group.clear();
     this.heldRadio.dispose();
@@ -607,7 +605,6 @@ export class Viewmodel {
     this.sights.dispose();
     this.anchor.removeFromParent();
   }
-  /* oxlint-enable typescript/no-unnecessary-condition */
 }
 
 export type ViewModel = Viewmodel;

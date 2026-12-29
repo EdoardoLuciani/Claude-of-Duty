@@ -314,8 +314,6 @@ export class WorldSystem {
     return this.queries.ladderAt(x, y, z);
   }
 
-  // Engine teardown disposes every system, even one whose init never ran or failed.
-  /* oxlint-disable typescript/no-unnecessary-condition */
   dispose(): void {
     this._offRestart?.();
     this.renderSystem?.setStaticShadowCasters([]);
@@ -330,5 +328,4 @@ export class WorldSystem {
     this.collisionMeshes.length = 0;
     this.lodGroups.length = 0;
   }
-  /* oxlint-enable typescript/no-unnecessary-condition */
 }

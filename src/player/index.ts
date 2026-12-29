@@ -786,8 +786,6 @@ export class PlayerSystem {
     this._endDeath();
   }
 
-  // Engine teardown disposes every system, even one whose init never ran or failed.
-  /* oxlint-disable typescript/no-unnecessary-condition */
   dispose(): void {
     for (const off of this._offEvents) off();
     this._offEvents.length = 0;
@@ -800,5 +798,4 @@ export class PlayerSystem {
     this.lowHealthPass = null;
     this.movement?.dispose();
   }
-  /* oxlint-enable typescript/no-unnecessary-condition */
 }

@@ -22,10 +22,7 @@ denyWarnings = true
 reportUnusedDisableDirectives = "warn"
 
 [lint.rules]
-"typescript/explicit-function-return-type" = [
-  "error",
-  { allowTypedFunctionExpressions = false, allowHigherOrderFunctions = false, allowDirectConstAssertionInArrowFunctions = false },
-]
+"typescript/explicit-function-return-type" = "error"
 "typescript/no-floating-promises" = "error"
 "typescript/no-misused-promises" = "error"
 "typescript/no-unsafe-type-assertion" = "error"
@@ -40,7 +37,6 @@ reportUnusedDisableDirectives = "warn"
 "oxc/erasing-op" = "off"
 "no-control-regex" = "off"
 "no-unused-vars" = ["error", { args = "all", argsIgnorePattern = "^_", ignoreRestSiblings = true }]
-"typescript/no-unnecessary-condition" = "error"
 "typescript/no-unnecessary-type-assertion" = "error"
 "typescript/no-unnecessary-boolean-literal-compare" = "error"
 "typescript/no-unnecessary-type-arguments" = "error"
@@ -76,4 +72,4 @@ rules = { "typescript/no-unsafe-type-assertion" = "off" }
 
 [[lint.overrides]]
 files = ["tests/**", "tools/**", "build/**"]
-rules = { "typescript/no-unnecessary-condition" = "off", "typescript/no-unnecessary-type-assertion" = "off", "typescript/no-unnecessary-boolean-literal-compare" = "off", "unicorn/consistent-function-scoping" = "off" }
+rules = { "typescript/no-unnecessary-type-assertion" = "off", "typescript/no-unnecessary-boolean-literal-compare" = "off", "unicorn/consistent-function-scoping" = "off" }

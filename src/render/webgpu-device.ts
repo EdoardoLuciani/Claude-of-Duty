@@ -40,7 +40,7 @@ export async function createWebGpuRenderer(
   };
   try {
     await renderer.init();
-    // oxlint-disable-next-line typescript/no-unnecessary-condition -- set by the device-lost callback during init
+    // Set by the device-lost callback during init.
     if (lost) throw lost;
   } catch (error) {
     // No WebGL fallback was registered; failed device initialization cannot
