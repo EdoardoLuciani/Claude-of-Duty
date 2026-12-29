@@ -679,25 +679,22 @@ export class FxSystem {
 
   dispose(): void {
     for (const off of this._off.splice(0)) off();
-    for (const l of [this.lit, this.add, this.motes, this.viewAdd, this.viewLit]) {
-      if (!l) continue;
+    for (const l of [...this.layers, this.viewAdd, this.viewLit]) {
       l.mesh.removeFromParent();
       l.dispose();
     }
-    this.decals?.mesh.removeFromParent();
-    this.decals?.dispose();
-    if (this.shells) {
-      this.shells.mesh.removeFromParent();
-      this.shells.hullMesh.removeFromParent();
-      this.shells.dispose();
-    }
-    this.hazeSys?.dispose();
-    this.lights?.dispose();
-    this.viewLights?.dispose();
-    this._atlas?.texture.dispose();
-    this._decalAtlas?.albedo.dispose();
-    this._decalAtlas?.normal.dispose();
-    this._decalAtlas?.orm.dispose();
+    this.decals.mesh.removeFromParent();
+    this.decals.dispose();
+    this.shells.mesh.removeFromParent();
+    this.shells.hullMesh.removeFromParent();
+    this.shells.dispose();
+    this.hazeSys.dispose();
+    this.lights.dispose();
+    this.viewLights.dispose();
+    this._atlas.texture.dispose();
+    this._decalAtlas.albedo.dispose();
+    this._decalAtlas.normal.dispose();
+    this._decalAtlas.orm.dispose();
     disposeQuadSource();
   }
 }

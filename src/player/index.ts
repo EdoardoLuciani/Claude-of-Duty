@@ -790,12 +790,12 @@ export class PlayerSystem {
     for (const off of this._offEvents) off();
     this._offEvents.length = 0;
     if (this.hitbox) {
-      this.physics?.removeCollider(this.hitbox);
+      this.physics.removeCollider(this.hitbox);
       this.hitbox = null;
     }
     this._unregisterPass?.();
     this.lowHealthPass?.dispose();
     this.lowHealthPass = null;
-    this.movement?.dispose();
+    this.movement.dispose();
   }
 }

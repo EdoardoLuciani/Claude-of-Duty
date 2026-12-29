@@ -9,6 +9,7 @@ import { LAYER } from '../../src/physics/surfaces.ts';
 import { CameraRig } from '../../src/player/camera.ts';
 import type { RenderSystem } from '../../src/render/index-webgpu.ts';
 import { SCENE_LUX } from '../../src/sky/atmosphere.ts';
+import type { ArmAsset } from '../../src/weapons/arm-asset.ts';
 import {
   type AttachmentConfig,
   BASE_ATTACHMENTS,
@@ -800,6 +801,7 @@ assert.throws(
     ) < 1e-9,
     'the inspect wrist remains seated in rig space'
   );
+  viewmodel.armAsset = fixture<ArmAsset>({ dispose(): void {} }); // loaded by WeaponSystem.init
   viewmodel.dispose();
   materials.dispose();
   assert.equal(disposed, 0, 'mounted-instance disposal never releases borrowed geometry');

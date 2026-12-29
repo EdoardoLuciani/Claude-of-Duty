@@ -208,11 +208,6 @@ export class StartMenu {
   hide(): void {
     this.panel.close();
   }
-
-  dispose(): void {
-    this.settings?.dispose();
-    this.panel.remove();
-  }
 }
 
 /** Normal-play handoff only; capture pumps deliberately do not install this gate. */

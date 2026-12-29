@@ -1032,6 +1032,7 @@ export class PhysicsSystem {
   }
 
   dispose(): void {
+    // Unset when physics runs without an engine (workers, tools, tests).
     this.ctx?.events.off('explosion', this._onExplosion);
     this.bodies.clear();
     this.ragdolls.length = 0;

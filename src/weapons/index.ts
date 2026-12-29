@@ -214,7 +214,6 @@ export class WeaponSystem {
     // attachment unavailable; the base weapons and their irons remain usable.
     this._laser = new WeaponLaser(ctx.scene);
     this._flashlight = new WeaponFlashlight(ctx.scene, ctx.config.q.shadowMapSize);
-    // Stored before init settles (see catch) so dispose() releases them even if a spawn weapon fails.
     const attachments = loadAttachments(renderer).then((assets): void => {
       this._attachments = assets;
     });
@@ -254,7 +253,7 @@ export class WeaponSystem {
       await Promise.all(startup);
       this._restTask = this._mountRest(rest, load);
     } catch (error) {
-      // Finish mounting/claiming successful loads before teardown.
+      // Loads must settle before their decoder is released.
       await Promise.allSettled(startup);
       await disposeGLTFLoader(renderer);
       throw error;
@@ -1163,9 +1162,8 @@ export class WeaponSystem {
   }
 
   async dispose(): Promise<void> {
-    const renderer = this.ctx?.get('render').renderer;
-    if (renderer) await disposeGLTFLoader(renderer);
-    // Deferred mounts must finish before their viewmodel is destroyed (HMR/init failure).
+    await disposeGLTFLoader(this.ctx.get('render').renderer);
+    // Deferred mounts must finish before their viewmodel is destroyed.
     await this._restTask?.catch((): void => {});
     for (const off of this._off) off();
     this._sim?.clear();

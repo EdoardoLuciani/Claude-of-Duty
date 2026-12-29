@@ -597,7 +597,7 @@ export class Viewmodel {
     this.weapons.clear();
     this.armL.dispose();
     this.armR.dispose();
-    this.armAsset?.dispose(); // unset when teardown comes before the arms load
+    this.armAsset.dispose();
     // Detach the held visual before weapons release the shared asset.
     this.heldGrenade.group.clear();
     this.heldRadio.dispose();

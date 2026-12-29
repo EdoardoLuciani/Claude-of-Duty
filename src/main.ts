@@ -246,13 +246,3 @@ if (capture) {
   startMenu?.show();
   recordGameEvent('landing_viewed');
 }
-
-if (import.meta.hot) {
-  import.meta.hot.dispose(async (): Promise<void> => {
-    await transition;
-    startMenu?.dispose();
-    await disposeSession().catch((error: unknown): void =>
-      console.error('[engine] HMR disposal failed', error)
-    );
-  });
-}
