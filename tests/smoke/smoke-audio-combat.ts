@@ -120,6 +120,16 @@ for (const id of WEAPON_IDS) {
   assert.equal(audio._build('market_equip', 4, 0, { reloadWeapon: id }).send, 0);
   assert.equal(fixtureBuffer(at(sources, -1).buffer).key, kind);
 }
+for (const [phase, expected] of [
+  ['start', 'gear'],
+  ['magout', 'sniper-out'],
+  ['magin', 'sniper-in'],
+  ['charge', 'ar-charge'],
+  ['boltclose', 'ar-close'],
+  ['end', 'gear'],
+] as const) {
+  assert.equal(reloadKind('lmg', phase), expected, `lmg/${phase}`);
+}
 // Public grenade callbacks keep physical handling on foley, hit feedback on UI.
 const calls: Parameters<AudioSystem['_playDry']>[] = [];
 audio._playDry = (...args): boolean => {

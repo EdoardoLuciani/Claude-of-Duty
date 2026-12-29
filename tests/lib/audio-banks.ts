@@ -17,7 +17,7 @@ export const AUDIO_BANKS: ReadonlyArray<readonly [Record<string, readonly string
   [HIT_URLS, 10],
   [RADIO_URLS, 6],
   [REACTION_URLS, 12],
-  [RELOAD_URLS, 63],
+  [RELOAD_URLS, 57],
   [COMBAT_URLS, 43],
 ];
 
