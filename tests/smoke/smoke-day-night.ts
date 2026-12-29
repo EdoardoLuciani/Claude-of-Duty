@@ -321,10 +321,12 @@ assert.equal(lamp.intensity, 250 / SCENE_LUX);
 
 // A wall 5 m along +X stops a street lamp's light behind it and nowhere else.
 {
-  const street = new THREE.SpotLight(0xffffff, 1, 22, (70 * Math.PI) / 180, 0.55, 2);
+  // A hard hemisphere cone isolates occlusion from the cone falloff.
+  const street = new THREE.SpotLight(0xffffff, 1, 22, Math.PI / 2, 0, 2);
   street.position.set(0, 5, 0);
-  street.target.position.set(0, 4, 0);
-  const shadows = new LampShadows([street], (origin, direction, far): number => {
+  const narrow = street.clone();
+  narrow.angle = Math.PI / 4;
+  const shadows = new LampShadows([street, narrow], (origin, direction, far): number => {
     const t = direction.x > 0 ? (5 - origin.x) / direction.x : far;
     const ground = direction.y < 0 ? -origin.y / direction.y : far;
     return Math.min(far, t, ground);
@@ -338,6 +340,9 @@ assert.equal(lamp.intensity, 250 / SCENE_LUX);
   assert.equal(at(-14, 0, 6), 1, 'a grazing street does not shadow itself');
   assert.ok(at(5.5, 3, 0) < 0.1, 'behind the wall only a bounce remains');
   assert.ok(at(9, 1, 4) < 0.1);
+  assert.equal(at(0, 6, 0), 0, 'nothing above a lamp is lit');
+  assert.equal(shadows.visibility(narrow, new THREE.Vector3(-1, 1, 0)), 1);
+  assert.equal(shadows.visibility(narrow, new THREE.Vector3(-9, 1, 0)), 0, 'the cone cuts off');
   assert.equal(shadows.visibility(new THREE.PointLight(), new THREE.Vector3(9, 1, 4)), 1);
 }
 
