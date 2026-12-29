@@ -3,29 +3,18 @@ import * as THREE from 'three';
 import { STATE } from '../../../src/ai/agent-state.ts';
 import { Agent } from '../../../src/ai/agent.ts';
 import { INFANTRY } from '../../../src/ai/capabilities.ts';
+import type { AiSystem } from '../../../src/ai/index.ts';
 import { NAV_PROFILE } from '../../../src/ai/nav-format.ts';
 import type { SurfaceNav } from '../../../src/ai/nav.ts';
-import {
-  PATH_DEFERRED,
-  type PathResult,
-  type PathSolveOutcome,
-} from '../../../src/ai/path-result.ts';
 import { applyDefinedPatch } from '../../../src/core/patch.ts';
 import type { CharacterController } from '../../../src/physics/character.ts';
 import type { PhysicsSystem } from '../../../src/physics/index.ts';
 import { detachFixtureAgent, makeAi } from '../agent-fixture.ts';
-import type { FixtureAi } from '../agent-fixture.ts';
 import type { NavigationCase } from './fixtures.ts';
 
 export interface WalkerFixture {
   physics: PhysicsSystem;
   grid: SurfaceNav;
-}
-export interface PathCandidate {
-  query(
-    from: THREE.Vector3,
-    to: THREE.Vector3
-  ): { points: THREE.Vector3[]; outcome: PathSolveOutcome; reason?: string | null };
 }
 export interface WalkerOptions {
   scale?: number;
@@ -39,7 +28,7 @@ export interface Recovery {
 }
 export class WalkerAgent extends Agent {
   declare controller: CharacterController;
-  declare ai: FixtureAi;
+  declare ai: AiSystem;
   recoveries: Recovery[] = [];
 }
 export interface TraversalResult {
@@ -98,7 +87,6 @@ export function canConnect(
 
 export function makeWalker(
   fixture: WalkerFixture,
-  candidate: PathCandidate | null,
   from: THREE.Vector3,
   id = 1,
   { scale = INFANTRY.maxScale, slopeLimit = INFANTRY.slopeRadians }: WalkerOptions = {}
@@ -109,23 +97,7 @@ export function makeWalker(
   const ai = makeAi(fixture.grid);
   ai.phys = physics;
   ai.groundAt = (x: number, z: number, y: number): number => physics.groundHeight(x, z, y);
-  ai.requestPath = (start, to, out, completion): PathResult => {
-    if (ai._pathBudget <= 0) {
-      ai.deferred++;
-      return PATH_DEFERRED.budget;
-    }
-    ai._pathBudget--;
-    if (!candidate) throw new Error('walker path request requires a candidate');
-    const result = candidate.query(start, to);
-    completion.outcome = result.outcome;
-    completion.reason = result.reason ?? null;
-    completion.resolvedFloor = result.points.at(-1)?.y ?? NaN;
-    completion.count = result.points.length;
-    for (let i = 0; i < completion.count; i++)
-      (out[i] ??= new THREE.Vector3()).copy(result.points[i]);
-    return completion;
-  };
-  // Real Agent movement/navigation methods; omit only rendering, senses and gun.
+  // Real Agent movement/navigation and path requests; omit only rendering, senses and gun.
   const a = new WalkerAgent(ai, { position: from });
   detachFixtureAgent(a);
   applyDefinedPatch<Agent>(a, {
@@ -160,11 +132,10 @@ export function makeWalker(
 
 export function execute(
   fixture: WalkerFixture,
-  candidate: PathCandidate,
   sample: NavigationCase,
   options: WalkerOptions = {}
 ): TraversalResult {
-  const a = makeWalker(fixture, candidate, sample.from, sample.recorded ?? 1, options);
+  const a = makeWalker(fixture, sample.from, sample.recorded ?? 1, options);
   a.desiredSpeed = options.speed ?? 1.5;
   const dt = options.dt ?? 1 / 60;
   a.travel.goTo(sample.to);

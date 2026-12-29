@@ -18,7 +18,7 @@ export class Spring3 {
   b: Spring;
   c: Spring;
 
-  constructor(freq = 12, damping = 1) {
+  constructor(freq: number, damping: number) {
     this.a = new Spring(freq, damping);
     this.b = new Spring(freq, damping);
     this.c = new Spring(freq, damping);
@@ -54,7 +54,7 @@ export class Spring3 {
     return this;
   }
 
-  step(dt: number, tx = 0, ty = 0, tz = 0): this {
+  step(dt: number, tx: number, ty: number, tz: number): this {
     this.a.step(dt, tx);
     this.b.step(dt, ty);
     this.c.step(dt, tz);
@@ -86,7 +86,7 @@ export class Noise1 {
   size: number;
   t: Float32Array;
 
-  constructor(rng: SignedRng, size = 512) {
+  constructor(rng: SignedRng, size: number) {
     this.size = size;
     this.t = new Float32Array(size);
     for (let i = 0; i < size; i++) this.t[i] = rng.signed();
@@ -117,7 +117,7 @@ export class Noise1 {
   }
 
   /** fBm over `oct` octaves; irrational lacunarity keeps octaves out of phase. */
-  fbm(x: number, oct = 3, gain = 0.5): number {
+  fbm(x: number, oct: number, gain = 0.5): number {
     let sum = 0;
     let amp = 1;
     let norm = 0;

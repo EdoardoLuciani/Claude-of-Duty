@@ -411,7 +411,6 @@ export class AiSystem {
       models = this.ctx.get('models');
     const { navBytes } = await models.worldPrefetch;
     if (!navBytes) throw new Error('[ai] missing cooked collision/navigation');
-    if (phys.staticWorld.dirty) phys.rebuildStatic();
     if (phys.triangleCount <= 0) throw new Error('[ai] no collision for navigation');
     const t0 = performance.now();
     const nav = await SurfaceNav.load(navBytes, phys);
@@ -447,7 +446,7 @@ export class AiSystem {
     return true;
   }
 
-  groundAt(x: number, z: number, fromY = 40): number {
+  groundAt(x: number, z: number, fromY: number): number {
     const phys = this.phys;
     const h = phys.raycastCoords(x, fromY, z, 0, -1, 0, 80, phys.MASK.WORLD);
     if (h.hit) return h.point.y;
@@ -495,7 +494,7 @@ export class AiSystem {
   spawn(
     variantName: VariantName,
     position: THREE.Vector3,
-    yaw = 0,
+    yaw: number,
     opts: AgentOptions = {}
   ): Agent {
     const a = new Agent(this, { variant: variantName, position, yaw, ...opts });
@@ -509,18 +508,12 @@ export class AiSystem {
    * the same rendering, shadows and collision response as every other body,
    * without keeping another skinned character alive during normal play.
    */
-  spawnPlayerCorpse(
-    position: THREE.Vector3,
-    yaw = 0,
-    impulse: THREE.Vector3 | null = null
-  ): Agent | null {
+  spawnPlayerCorpse(position: THREE.Vector3, yaw: number, impulse: THREE.Vector3 | null): Agent {
     const feet = this._v3.copy(position).clone();
     const corpse = this.spawn('vanguard', feet, yaw, {
       team: 0,
       silentDeath: true,
     });
-    corpse.name = 'PLAYER';
-    corpse.friendly = true;
     corpse.isPlayerCorpse = true;
     const point = feet.clone();
     point.y += 1.15;
@@ -534,7 +527,7 @@ export class AiSystem {
    * wave director calls this; it deliberately does not advance wave state by
    * itself, so failed spawn attempts cannot skip a wave number.
    */
-  populate(opts: Partial<WaveConfig> = {}): number {
+  populate(opts: WaveConfig): number {
     const spawns = this.ctx.get('world').spawnPoints;
     if (!spawns.length) return 0;
     const player = this.playerPosition(this._v3).clone();
@@ -551,8 +544,7 @@ export class AiSystem {
       );
     if (!ranked.length) return 0;
 
-    const squads = opts.squads ?? 2;
-    const per = opts.perSquad ?? 3;
+    const { squads, perSquad: per } = opts;
     const anchors = pickSquadAnchors(ranked, player, Math.min(squads, ranked.length));
     const reachCache = new Map<THREE.Vector3, number>();
     let made = 0;
@@ -638,10 +630,8 @@ export class AiSystem {
   }
 
   /** Materialise and publish a wave. Returns zero when no valid spawn exists. */
-  startWave(
-    number: number,
-    config: WaveConfig = SURVIVAL_WAVES[Math.min(number, SURVIVAL_WAVES.length) - 1]
-  ): number {
+  startWave(number: number): number {
+    const config = SURVIVAL_WAVES[Math.min(number, SURVIVAL_WAVES.length) - 1];
     const made = this.populate(config);
     if (made <= 0) return 0;
     this._wave = number;
@@ -936,14 +926,13 @@ export class AiSystem {
       vz = (arc.dz / arc.dist) * arc.vh;
     let vy = arc.vy;
     const steps = Math.ceil(arc.tAir / h);
-    const radius = Math.fround(GRENADE.radius); // Rigid-body probes use Float32.
     for (let i = 0; i < steps; i++) {
       // Match rigid-body free flight: gravity first, then linear travel at the
       // engine's fixed step. Sweep the same sphere and collision mask as CCD.
       vy += this.phys.gravity * h;
       step.set(vx * h, vy * h, vz * h);
       const length = step.length();
-      const hit = this.phys.sphereCast(p, step, radius, length, this.phys.MASK.DEBRIS);
+      const hit = this.phys.sphereCast(p, step, GRENADE.radius, length, this.phys.MASK.DEBRIS);
       p.addScaledVector(step, hit.hit ? hit.distance / length : 1);
       if (hit.hit) return p.distanceToSquared(out) <= GRENADE.landingTolerance ** 2 ? arc.dist : -1;
     }
@@ -958,7 +947,6 @@ export class AiSystem {
     mesh.position.copy(from);
     this.root.add(mesh);
     const body = phys.addRigidBody({
-      shape: 'sphere',
       radius: GRENADE.radius,
       mass: 0.42,
       // Keep free-flight drag consistent with the safety prediction.
@@ -967,7 +955,6 @@ export class AiSystem {
       velocity: { x: (dx / dist) * vh, y: vy, z: (dz / dist) * vh },
       restitution: 0.28,
       friction: 0.7,
-      lifetime: 9,
       object3D: mesh,
       surfaceType: 'metal',
     });
@@ -1077,24 +1064,15 @@ export class AiSystem {
     g.end();
   }
 
-  /** Ration completed solves; deferrals preserve both caller buffers for retry. */
-  requestPath(
-    from: THREE.Vector3,
-    dest: THREE.Vector3,
-    out: THREE.Vector3[],
-    completion: PathCompletion,
-    actor: Agent | null = null
-  ): PathResult {
+  /** Ration completed solves; deferrals preserve the actor's route and completion for retry. */
+  requestPath(actor: Agent, dest: THREE.Vector3, completion: PathCompletion): PathResult {
     const { grid } = this;
     if (this._pathBudget <= 0) {
       this.stats.pathsDeferred++;
       return PATH_DEFERRED.budget;
     }
-    const solve = (): number =>
-      actor && out === actor.travel.path
-        ? grid.findRoute(from, dest, actor.travel.route, actor)
-        : grid.findPath(from, dest, out, actor);
-    const n = grid.worker ? grid.worker.run(actor?.id ?? -1, 'path', solve, from) : solve();
+    const solve = (): number => grid.findRoute(actor.position, dest, actor.travel.route, actor);
+    const n = grid.worker ? grid.worker.run(actor.id, 'path', solve, actor.position) : solve();
     if (n === NAV_PENDING || n === NAV_CANCELLED) {
       this.stats.pathsDeferred++;
       return n === NAV_PENDING ? PATH_DEFERRED.pending : PATH_DEFERRED.superseded;
@@ -1261,7 +1239,6 @@ export class AiSystem {
   /** Emergency rollback may neither pop into view nor overlap another actor. */
   canRollback(a: Agent, destination: THREE.Vector3): boolean {
     const cam = this.ctx.camera;
-    if (this.phys.staticWorld.dirty) return false;
     cam.updateMatrixWorld(true);
     for (const other of this.agents) {
       if (

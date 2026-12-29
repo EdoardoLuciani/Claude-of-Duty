@@ -108,7 +108,7 @@ export function keyedRng(...parts: (string | number)[]): Rng {
 }
 
 /** True when a box's X/Z footprint overlaps `rect` {x0, x1, z0, z1} grown by `pad`. */
-export function overlapsRect(box: THREE.Box3, rect: RectXZ, pad = 0): boolean {
+export function overlapsRect(box: THREE.Box3, rect: RectXZ, pad: number): boolean {
   return (
     box.max.x > rect.x0 - pad &&
     box.min.x < rect.x1 + pad &&
@@ -180,7 +180,7 @@ export function trs(
   x: number,
   y: number,
   z: number,
-  ry = 0,
+  ry: number,
   sx = 1,
   sy = sx,
   sz = sx,
@@ -400,19 +400,6 @@ export function paintMasks(geo: THREE.BufferGeometry, fn: MaskPainter): THREE.Bu
   return geo;
 }
 
-/** Uniform mask fill (cheap path for props that don't need spatial variation). */
-export function fillMasks(geo: THREE.BufferGeometry, w = 0, g = 0, a = 0): THREE.BufferGeometry {
-  const pa = geo.getAttribute('position');
-  const arr = new Float32Array(pa.count * 3);
-  for (let i = 0; i < pa.count; i++) {
-    arr[i * 3] = w;
-    arr[i * 3 + 1] = g;
-    arr[i * 3 + 2] = a;
-  }
-  geo.setAttribute('color', new THREE.Float32BufferAttribute(arr, 3));
-  return geo;
-}
-
 // -------------------------------------------------------------- chamfered --
 /**
  * A chamfered box. Real edges catch a specular highlight and give the vertex
@@ -422,7 +409,7 @@ export function chamferBox(
   sx: number,
   sy: number,
   sz: number,
-  bevel = 0.012
+  bevel: number
 ): THREE.BufferGeometry {
   const h = [sx * 0.5, sy * 0.5, sz * 0.5];
   const b = Math.max(0.0005, Math.min(bevel, Math.min(sx, sy, sz) * 0.4));
@@ -547,7 +534,7 @@ export function plainBox(): THREE.BoxGeometry {
 }
 
 /** A single quad in the XY plane — window glass, thin panels. */
-export function quad(w = 1, h = 1): THREE.PlaneGeometry {
+export function quad(w: number, h: number): THREE.PlaneGeometry {
   const g = new THREE.PlaneGeometry(w, h, 1, 1);
   const pa = g.getAttribute('position');
   g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(pa.count * 3), 3));
@@ -737,9 +724,9 @@ export function wallPanel(
 /** Noise-deformed rock / masonry chunk. */
 export function rockGeometry(
   rng: Rng,
-  size = 0.3,
-  detail = 1,
-  squash = 0.7
+  size: number,
+  detail: number,
+  squash: number
 ): THREE.IcosahedronGeometry {
   const g = new THREE.IcosahedronGeometry(size * 0.5, detail);
   const pa = g.getAttribute('position');
@@ -774,7 +761,7 @@ export function rockGeometry(
  * (a sine reads as jelly; cloth creases), with an optional frayed bottom edge.
  * Crease troughs and the hem get baked AO/grime so the surface is never flat.
  */
-export function clothGeometry(w: number, h: number, opts: ClothOptions = {}): THREE.BufferGeometry {
+export function clothGeometry(w: number, h: number, opts: ClothOptions): THREE.BufferGeometry {
   const {
     segX = 10,
     segY = 8,
@@ -1016,7 +1003,7 @@ export function catenaryTube(
   to: number[],
   sagAmt: number,
   radius: number,
-  opts: { seg?: number; radial?: number; jitter?: number } = {}
+  opts: { seg?: number; radial?: number; jitter?: number }
 ): THREE.TubeGeometry {
   const { seg = 12, radial = 4, jitter = 0 } = opts;
   const pts = [];
@@ -1047,7 +1034,7 @@ export function catenaryTube(
 export function tubeY(
   radius: number,
   height: number,
-  opts: { radial?: number; taper?: number; open?: boolean; seg?: number } = {}
+  opts: { radial?: number; taper?: number; open?: boolean; seg?: number }
 ): THREE.CylinderGeometry {
   const { radial = 8, taper = 1, open = false, seg = 1 } = opts;
   const g = new THREE.CylinderGeometry(radius * taper, radius, height, radial, seg, open);

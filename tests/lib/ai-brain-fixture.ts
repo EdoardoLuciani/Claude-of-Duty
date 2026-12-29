@@ -114,14 +114,13 @@ export class BrainPlayer extends PlayerSystem {
     this.testHeight = height;
     this.ctx = createTestContext();
     this.hitbox = physics.addCollider({
-      shape: 'capsule',
       layer: physics.LAYER.PLAYER,
       surface: 'flesh',
       owner: this,
       part: 'torso',
       radius: 0.3,
     });
-    this.movement = new Movement(this.ctx, this);
+    this.movement = new Movement(this.ctx);
     this.health = new Health(this.ctx, null);
   }
 
@@ -129,7 +128,7 @@ export class BrainPlayer extends PlayerSystem {
   fitHitbox(): void {
     const r = this.hitbox.radius,
       p = this.testPosition;
-    this.hitbox.setSegment(p.x, p.y + r, p.z, p.x, p.y + Math.max(r, this.testHeight - r), p.z, r);
+    this.hitbox.setSegment(p.x, p.y + r, p.z, p.x, p.y + Math.max(r, this.testHeight - r), p.z);
   }
 }
 

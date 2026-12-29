@@ -14,7 +14,7 @@ type MenuContext = Pick<EngineContext, 'config' | 'events' | 'camera' | 'time' |
 export class PauseMenu extends SettingsMenu {
   ctx: MenuContext;
   resumeBtn: HTMLButtonElement;
-  _prevScale?: number;
+  _prevScale: number = 1;
   open: boolean = false;
   shown: number = 0;
 
@@ -96,7 +96,7 @@ export class PauseMenu extends SettingsMenu {
     if (!this.open) return;
     this.open = false;
     this.root.close(); // Leave the top layer before re-locking; update() still fades it out.
-    this.ctx.time.scale = this._prevScale ?? 1;
+    this.ctx.time.scale = this._prevScale;
     this.ctx.get('player').setControlEnabled(true);
     this.ctx.input.requestPointerLock();
     this.ctx.input.requestFullscreen();

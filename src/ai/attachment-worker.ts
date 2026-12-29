@@ -125,7 +125,7 @@ self.onmessage = ({ data }: MessageEvent<ClientMessage>): void => {
         gravity: data.gravity,
         MASK: data.mask,
         checkCapsule: (a: Vector3Like, b: Vector3Like, r: number, mask: number): boolean =>
-          world.overlapCapsule(a.x, a.y, a.z, b.x, b.y, b.z, r, mask, 0) === 0,
+          world.overlapCapsule(a.x, a.y, a.z, b.x, b.y, b.z, r, mask) === 0,
       };
       nav = {
         physics,

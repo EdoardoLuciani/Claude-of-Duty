@@ -6,7 +6,6 @@ import type { WorldManifest, WorldMinimap } from '../core/model-metadata.ts';
 export interface MapBlip {
   x: number;
   z: number;
-  kind: 'friend' | 'enemy';
   fade: number;
 }
 export interface MinimapState {
@@ -84,6 +83,7 @@ export class PixiMinimap {
         .poly([0, -5.1, 3.91, 3.74, -3.91, 3.74])
         .fill(0xffffff)
         .stroke({ color: 0x060a0e, width: 1.1 });
+      contact.tint = 0xff4a3a;
       contact.visible = false;
       this.contacts.push(contact);
       this.viewport.addChild(contact);
@@ -180,10 +180,8 @@ export class PixiMinimap {
       node.visible = visible;
       if (!b || !visible) continue;
       changed = move(node, dx, dy) || changed;
-      const tint = b.kind === 'friend' ? 0x7ec4ff : 0xff4a3a,
-        alpha = clamp01(b.fade);
-      if (node.tint !== tint || node.alpha !== alpha) changed = true;
-      node.tint = tint;
+      const alpha = clamp01(b.fade);
+      if (node.alpha !== alpha) changed = true;
       node.alpha = alpha;
     }
     this.contactCount = count;

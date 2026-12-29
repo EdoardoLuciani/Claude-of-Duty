@@ -118,7 +118,7 @@ export class UiSystem {
     pulseTime: 0,
     playerY: 0,
   };
-  _promptOwner?: unknown;
+  _promptOwner: unknown = null;
   _unsubs: (() => void)[] = [];
 
   constructor(private readonly returnToStartMenu?: () => void) {}
@@ -136,7 +136,7 @@ export class UiSystem {
     this.centreLayer = el('div', 'ow-layer', this.root);
 
     const { survivalSystems } = SESSION_MODE_POLICY[ctx.config.mode];
-    for (let i = 0; i < MAX_BLIPS; i++) this._blips.push({ x: 0, z: 0, kind: 'enemy', fade: 1 });
+    for (let i = 0; i < MAX_BLIPS; i++) this._blips.push({ x: 0, z: 0, fade: 1 });
     this.menu = new PauseMenu(this.root, ctx, this.returnToStartMenu);
     this.gameOver = new GameOverScreen(this.root, ctx.input, (): void => {
       if (this.startGate) this.startGate.restart();
@@ -306,17 +306,17 @@ export class UiSystem {
     return this._pos.copy(this.ctx.get('player').position);
   }
 
-  sfx(id: string, gain = 1): void {
-    this.ctx.get('audio').playUi(id, gain);
+  sfx(id: string, gain: number): void {
+    this.ctx.get('audio').ui(id, gain);
   }
 
-  hitmarker(kind: HitmarkerKind = 'hit'): void {
+  hitmarker(kind: HitmarkerKind): void {
     // Audio consumes damage:dealt once; this adapter owns only HUD feedback.
     this.hit.spawn(kind);
   }
 
   /** Incoming damage: arc toward the source and screen flash. */
-  hurt(amount = 10, dirX = 0, dirZ = 1): void {
+  hurt(amount: number, dirX: number, dirZ: number): void {
     const i = clamp01(amount / 40);
     this.arcs.spawn(dirX, dirZ, 0.45 + i * 0.55);
     this.health.onDamage(i);
@@ -334,7 +334,7 @@ export class UiSystem {
 
   /** Owner passed to the visible prompt's setPrompt, or null. */
   get promptOwner(): unknown {
-    return this._promptOwner ?? null;
+    return this._promptOwner;
   }
   clearPrompt(owner: unknown = null): void {
     if (owner !== null && this._promptOwner !== owner) return;
@@ -510,12 +510,10 @@ export class UiSystem {
     let n = 0;
     for (let i = 0; i < list.length && n < MAX_BLIPS; i++) {
       const a = list[i];
-      const p = a.position;
       const b = this._blips[n++];
-      b.x = a.hudX ?? p.x;
-      b.z = a.hudZ ?? p.z;
-      b.kind = a.friendly ? 'friend' : 'enemy';
-      b.fade = a.hudFade ?? 1;
+      b.x = a.hudX;
+      b.z = a.hudZ;
+      b.fade = a.hudFade;
     }
     this._blipCount = n;
   }

@@ -9,16 +9,9 @@ import * as THREE from 'three';
 import { UNITS } from '../core/config.ts';
 import type { EngineContext, EngineTime, SystemId } from '../core/context.ts';
 import type { BulletSegmentEvent, EngineEventMap } from '../core/events.ts';
-import { StaticWorld } from './bvh.ts';
+import { type StaticMeshOptions, StaticWorld } from './bvh.ts';
 import { CharacterController } from './character.ts';
-import {
-  closestPtSegSeg,
-  makeClosest,
-  makeHitRecord,
-  rayCapsule,
-  rayObb,
-  raySphere,
-} from './math.ts';
+import { closestPtSegSeg, makeClosest, makeHitRecord, rayCapsule, raySphere } from './math.ts';
 import { type ActorRegionImpact, Ballistics } from './penetration.ts';
 import { Ragdoll, specFromSkeleton } from './ragdoll.ts';
 import { RigidBody, RigidBodyWorld } from './rigidbody.ts';
@@ -71,14 +64,6 @@ type RaycastIgnore = Partial<
   Pick<PhysicsHit, 'staticObject' | 'solid' | 'collider' | 'body' | 'ragdoll' | 'ragdollBone'>
 >;
 
-interface StaticOptions {
-  mask?: number;
-  layer?: number;
-  ballisticSurface?: SurfaceName | number;
-  sheetThickness?: number;
-  userData?: unknown;
-}
-
 function makePublicHit(): PhysicsHit {
   return {
     hit: false,
@@ -106,41 +91,23 @@ function makePublicHit(): PhysicsHit {
 
 let _colliderId = 1;
 export interface ColliderOptions {
-  shape?: 'capsule' | 'sphere' | 'box';
   radius?: number;
-  hx?: number;
-  hy?: number;
-  hz?: number;
   layer?: number;
   surface?: SurfaceName;
-  ballisticSurface?: SurfaceName;
-  sheetThickness?: number;
   owner?: unknown;
   part?: string;
   damageScale?: number;
-  enabled?: boolean;
-  onHit?: ((hit: unknown, damage: number, ix: number, iy: number, iz: number) => void) | null;
-  p0?: THREE.Vector3;
-  p1?: THREE.Vector3;
-  center?: THREE.Vector3;
 }
+/** Capsule hitbox; coincident endpoints make a sphere. */
 export class Collider {
   id: number = _colliderId++;
-  declare shape: 'capsule' | 'sphere' | 'box';
   declare radius: number;
-  declare hx: number;
-  declare hy: number;
-  declare hz: number;
   declare layer: number;
   declare surfaceIndex: number;
-  declare ballisticSurfaceIndex: number;
-  declare sheetThickness: number;
   declare owner: unknown;
   declare part: string | null;
   declare damageScale: number;
-  declare enabled: boolean;
-  declare onHit:
-    ((hit: unknown, damage: number, ix: number, iy: number, iz: number) => void) | null;
+  enabled: boolean = true;
 
   ax: number = 0;
   ay: number = 0;
@@ -148,70 +115,28 @@ export class Collider {
   bx: number = 0;
   by: number = 0;
   bz: number = 0;
-  matrix: THREE.Matrix4 = new THREE.Matrix4();
-  inverse: THREE.Matrix4 = new THREE.Matrix4();
 
   constructor(opts: ColliderOptions) {
-    this.shape = opts.shape ?? 'capsule';
     this.radius = opts.radius ?? 0.2;
-    this.hx = opts.hx ?? 0.2;
-    this.hy = opts.hy ?? 0.2;
-    this.hz = opts.hz ?? 0.2;
     this.layer = opts.layer ?? LAYER.ACTOR;
     this.surfaceIndex = surfaceIndex(opts.surface === undefined ? 'flesh' : opts.surface);
-    this.ballisticSurfaceIndex =
-      opts.ballisticSurface === undefined ? this.surfaceIndex : surfaceIndex(opts.ballisticSurface);
-    this.sheetThickness = opts.sheetThickness ?? 0;
     this.owner = opts.owner ?? null;
     this.part = opts.part ?? null;
     this.damageScale = opts.damageScale ?? 1;
-    this.enabled = opts.enabled !== false;
-    this.onHit = opts.onHit ?? null;
-    if (opts.p0 && opts.p1) {
-      this.setSegment(opts.p0.x, opts.p0.y, opts.p0.z, opts.p1.x, opts.p1.y, opts.p1.z);
-    }
-    if (opts.center) this.setSphere(opts.center.x, opts.center.y, opts.center.z, this.radius);
   }
 
-  setSegment(
-    ax: number,
-    ay: number,
-    az: number,
-    bx: number,
-    by: number,
-    bz: number,
-    r?: number
-  ): this {
+  setSegment(ax: number, ay: number, az: number, bx: number, by: number, bz: number): this {
     this.ax = ax;
     this.ay = ay;
     this.az = az;
     this.bx = bx;
     this.by = by;
     this.bz = bz;
-    if (r !== undefined) this.radius = r;
-    return this;
-  }
-
-  setSphere(x: number, y: number, z: number, r?: number): this {
-    this.ax = this.bx = x;
-    this.ay = this.by = y;
-    this.az = this.bz = z;
-    if (r !== undefined) this.radius = r;
-    this.shape = 'sphere';
-    return this;
-  }
-
-  setMatrix(m: THREE.Matrix4): this {
-    this.matrix.copy(m);
-    this.inverse.copy(m).invert();
     return this;
   }
 }
 
 const _v = new THREE.Vector3();
-const _m4 = new THREE.Matrix4();
-const _m4i = new THREE.Matrix4();
-const _one = new THREE.Vector3(1, 1, 1);
 
 // [side, up] detours around the first blocker, shortest first.
 const BLAST_ROUTE_OFFSETS = [0, 1, -1, 0.35, 1, 0.35, -1, 1, 1, 1, 0, 2, -2, 0.5, 2, 0.5];
@@ -267,15 +192,12 @@ export class PhysicsSystem {
     shot: 0,
     weapon: null,
     speed: 800,
-    tracer: false,
   };
   _raw: ReturnType<typeof makeHitRecord> = makeHitRecord();
   _raw2: ReturnType<typeof makeHitRecord> = makeHitRecord();
   _cl: ReturnType<typeof makeClosest> = makeClosest();
   _blastTarget: THREE.Vector3 = new THREE.Vector3();
   _blastWaypoint: THREE.Vector3 = new THREE.Vector3();
-  _explicitStatics: number = 0;
-  _loggedTris: number = -1;
 
   constructor() {
     this.bodies = new RigidBodyWorld(this.staticWorld, UNITS.gravity);
@@ -308,32 +230,26 @@ export class PhysicsSystem {
   }
 
   /**
-   * Register a mesh as static collision. `surfaceType` is one of the twelve
-   * names in ARCHITECTURE.md; omit it and we infer per material group, so a
-   * multi-material mesh gets per-triangle surfaces.
-   * opts: { mask, layer, userData, ballisticSurface, sheetThickness }
+   * Register a mesh as static collision; call `rebuildStatic` once all are added.
+   * `surfaceType` is a `SurfaceName`.
    */
   addStatic(
     mesh: THREE.Mesh | THREE.InstancedMesh,
-    surfaceType?: SurfaceName | number,
-    opts: StaticOptions = {}
+    surfaceType: SurfaceName | number,
+    opts: StaticMeshOptions = {}
   ): number {
-    const glass = surfaceType !== undefined && surfaceIndex(surfaceType) === SURFACE.glass;
-    const mask = opts.mask ?? opts.layer ?? (glass ? LAYER.GLASS : LAYER.STATIC);
-    const id = this.staticWorld.addMesh(mesh, surfaceType, mask, opts);
-    if (id >= 0) this._explicitStatics++;
-    return id;
-  }
-
-  removeStatic(handle: number | THREE.Mesh | THREE.InstancedMesh): boolean {
-    if (typeof handle === 'number') return this.staticWorld.removeObject(handle);
-    const id = this.staticWorld.findByMesh(handle);
-    return id >= 0 ? this.staticWorld.removeObject(id) : false;
+    const glass = surfaceIndex(surfaceType) === SURFACE.glass;
+    const layer = glass ? LAYER.GLASS : LAYER.STATIC;
+    return this.staticWorld.addMesh(mesh, surfaceType, layer, opts);
   }
 
   rebuildStatic(): void {
     this.staticWorld.build();
-    this._logBuild();
+    const { triCount, nodeCount, buildMs, objects } = this.staticWorld;
+    console.info(
+      `[physics] ${triCount} tris / ${nodeCount} nodes · ` +
+        `${buildMs.toFixed(1)}ms · ${objects.length} registered`
+    );
   }
 
   get triangleCount(): number {
@@ -365,17 +281,15 @@ export class PhysicsSystem {
 
   /**
    * Closest-hit ray from vector origin and direction.
-   * Always returns a Hit record — test `.hit`. Optional ignoreHit excludes
-   * only that collider/body/bone or authored static solid, not its whole mesh.
+   * Always returns a Hit record — test `.hit`.
    */
   raycast(
     origin: Vector3Like,
     direction: Vector3Like,
-    maxDist = 1000,
+    maxDist: number,
     mask = MASK.ALL,
     ignoreOwner: unknown = null,
-    ignoreActors: unknown[] | null = null,
-    ignoreHit: RaycastIgnore | null = null
+    ignoreActors: unknown[] | null = null
   ): PhysicsHit {
     return this.raycastCoords(
       origin.x,
@@ -387,12 +301,15 @@ export class PhysicsSystem {
       maxDist,
       mask,
       ignoreOwner,
-      ignoreActors,
-      ignoreHit
+      ignoreActors
     );
   }
 
-  /** Closest-hit ray from raw scalar coordinates (allocation-free hot path). */
+  /**
+   * Closest-hit ray from raw scalar coordinates (allocation-free hot path). Optional
+   * ignoreHit excludes only that collider/body/bone or authored static solid, not its
+   * whole mesh.
+   */
   raycastCoords(
     ox: number,
     oy: number,
@@ -445,11 +362,11 @@ export class PhysicsSystem {
       out.triangle = raw.tri;
       out.frontFace = raw.frontFace;
       const object = this.staticWorld.objects[raw.object];
-      out.object = object?.mesh ?? null;
+      out.object = object.mesh;
       out.staticObject = raw.object;
       out.solid = this.staticWorld.solid[raw.tri];
-      out.ballisticSurfaceIndex = object?.ballisticSurface ?? raw.surface;
-      out.sheetThickness = object?.sheetThickness ?? 0;
+      out.ballisticSurfaceIndex = object.ballisticSurface ?? raw.surface;
+      out.sheetThickness = object.sheetThickness;
     }
 
     best = this._raycastColliders(
@@ -557,18 +474,30 @@ export class PhysicsSystem {
       const c = this.colliders[i];
       if (!c.enabled || c === ignoreCollider || (c.layer & mask) === 0) continue;
       if (c.owner && (c.owner === ignoreOwner || ignoreActors?.includes(c.owner))) continue;
-      const t =
-        c.shape === 'box'
-          ? rayObb(ox, oy, oz, dx, dy, dz, c.inverse.elements, c.hx, c.hy, c.hz, best)
-          : rayCapsule(ox, oy, oz, dx, dy, dz, c.ax, c.ay, c.az, c.bx, c.by, c.bz, c.radius, best);
+      const t = rayCapsule(
+        ox,
+        oy,
+        oz,
+        dx,
+        dy,
+        dz,
+        c.ax,
+        c.ay,
+        c.az,
+        c.bx,
+        c.by,
+        c.bz,
+        c.radius,
+        best
+      );
       if (t < 0 || t >= best) continue;
       best = t;
       out.point.set(ox + dx * t, oy + dy * t, oz + dz * t);
       this._setDynamicHit(out, t);
       this._colliderNormal(c, out.point, out.normal, dx, dy, dz);
       out.surfaceIndex = c.surfaceIndex;
-      out.ballisticSurfaceIndex = c.ballisticSurfaceIndex;
-      out.sheetThickness = c.sheetThickness;
+      out.ballisticSurfaceIndex = c.surfaceIndex;
+      out.sheetThickness = 0;
       out.object = c.owner;
       out.collider = c;
       out.actor = c.owner;
@@ -585,18 +514,7 @@ export class PhysicsSystem {
     dy: number,
     dz: number
   ): void {
-    if (c.shape === 'box') {
-      _v.copy(point).applyMatrix4(c.inverse);
-      const ax = Math.abs(_v.x) / c.hx;
-      const ay = Math.abs(_v.y) / c.hy;
-      const az = Math.abs(_v.z) / c.hz;
-      if (ax >= ay && ax >= az) outN.set(Math.sign(_v.x) || 1, 0, 0);
-      else if (ay >= az) outN.set(0, Math.sign(_v.y) || 1, 0);
-      else outN.set(0, 0, Math.sign(_v.z) || 1);
-      outN.transformDirection(c.matrix);
-    } else {
-      this._capsuleNormal(point, outN, c.ax, c.ay, c.az, c.bx, c.by, c.bz, dx, dy, dz);
-    }
+    this._capsuleNormal(point, outN, c.ax, c.ay, c.az, c.bx, c.by, c.bz, dx, dy, dz);
     if (outN.x * dx + outN.y * dy + outN.z * dz > 0) outN.multiplyScalar(-1);
   }
 
@@ -617,54 +535,30 @@ export class PhysicsSystem {
     for (let i = 0; i < list.length; i++) {
       const b = list[i];
       if (b === ignoreBody) continue;
-      let t;
-      if (b.shape === 'sphere') {
-        t = raySphere(
-          ox,
-          oy,
-          oz,
-          dx,
-          dy,
-          dz,
-          b.position.x,
-          b.position.y,
-          b.position.z,
-          b.radius,
-          best
-        );
-      } else {
-        _m4.compose(b.position, b.quaternion, _one);
-        _m4i.copy(_m4).invert();
-        const capsule = b.shape === 'capsule';
-        t = rayObb(
-          ox,
-          oy,
-          oz,
-          dx,
-          dy,
-          dz,
-          _m4i.elements,
-          capsule ? b.radius : b.hx,
-          capsule ? b.halfHeight + b.radius : b.hy,
-          capsule ? b.radius : b.hz,
-          best
-        );
-      }
+      const t = raySphere(
+        ox,
+        oy,
+        oz,
+        dx,
+        dy,
+        dz,
+        b.position.x,
+        b.position.y,
+        b.position.z,
+        b.radius,
+        best
+      );
       if (t < 0 || t >= best) continue;
       best = t;
       out.point.set(ox + dx * t, oy + dy * t, oz + dz * t);
       this._setDynamicHit(out, t);
-      out.normal.set(
-        out.point.x - b.position.x,
-        out.point.y - b.position.y,
-        out.point.z - b.position.z
-      );
+      out.normal.subVectors(out.point, b.position);
       if (out.normal.lengthSq() < 1e-12) out.normal.set(-dx, -dy, -dz);
       else out.normal.normalize();
       out.surfaceIndex = b.surface;
       out.ballisticSurfaceIndex = b.surface;
       out.sheetThickness = 0;
-      out.object = b.object3D ?? null;
+      out.object = b.object3D;
       out.body = b;
     }
     return best;
@@ -740,12 +634,7 @@ export class PhysicsSystem {
   }
 
   /** Cheap occlusion test — statics only, no ordering, no record. */
-  raycastAny(
-    origin: Vector3Like,
-    direction: Vector3Like,
-    maxDist = 1000,
-    mask = MASK.SIGHT
-  ): boolean {
+  raycastAny(origin: Vector3Like, direction: Vector3Like, maxDist: number, mask: number): boolean {
     return this.raycastAnyCoords(
       origin.x,
       origin.y,
@@ -766,8 +655,8 @@ export class PhysicsSystem {
     dx: number,
     dy: number,
     dz: number,
-    maxDist = 1000,
-    mask = MASK.SIGHT
+    maxDist: number,
+    mask: number
   ): boolean {
     const l = Math.hypot(dx, dy, dz);
     if (l < 1e-9) return false;
@@ -846,8 +735,8 @@ export class PhysicsSystem {
     origin: Vector3Like,
     dir: Vector3Like,
     radius: number,
-    maxDist = 100,
-    mask = MASK.WORLD
+    maxDist: number,
+    mask: number
   ): PhysicsHit {
     return this.capsuleCast(origin, origin, radius, dir, maxDist, mask);
   }
@@ -857,8 +746,8 @@ export class PhysicsSystem {
     p1: Vector3Like,
     radius: number,
     dir: Vector3Like,
-    maxDist = 100,
-    mask = MASK.CHARACTER
+    maxDist: number,
+    mask: number
   ): PhysicsHit {
     const out = this._nextHit();
     let dx = dir.x,
@@ -895,7 +784,7 @@ export class PhysicsSystem {
       out.surfaceIndex = raw.surface;
       out.surface = surfaceName(raw.surface);
       out.triangle = raw.tri;
-      out.object = this.staticWorld.objects[raw.object]?.mesh ?? null;
+      out.object = this.staticWorld.objects[raw.object].mesh;
     } else {
       out.distance = maxDist;
       out.point.set(p0.x + dx * maxDist, p0.y + dy * maxDist, p0.z + dz * maxDist);
@@ -905,16 +794,16 @@ export class PhysicsSystem {
   }
 
   /** Contact count; details live in `physics.staticWorld.contacts`. */
-  overlapCapsule(p0: Vector3Like, p1: Vector3Like, radius: number, mask = MASK.CHARACTER): number {
-    return this.staticWorld.overlapCapsule(p0.x, p0.y, p0.z, p1.x, p1.y, p1.z, radius, mask, 0);
+  overlapCapsule(p0: Vector3Like, p1: Vector3Like, radius: number, mask: number): number {
+    return this.staticWorld.overlapCapsule(p0.x, p0.y, p0.z, p1.x, p1.y, p1.z, radius, mask);
   }
 
-  checkCapsule(p0: Vector3Like, p1: Vector3Like, radius: number, mask = MASK.CHARACTER): boolean {
+  checkCapsule(p0: Vector3Like, p1: Vector3Like, radius: number, mask: number): boolean {
     return this.overlapCapsule(p0, p1, radius, mask) === 0;
   }
 
   /** Floor height under (x, z). Returns -Infinity if there is no floor. */
-  groundHeight(x: number, z: number, fromY = 200, mask = MASK.WORLD): number {
+  groundHeight(x: number, z: number, fromY: number, mask = MASK.WORLD): number {
     const h = this.raycastCoords(x, fromY, z, 0, -1, 0, 1000, mask);
     return h.hit ? h.point.y : -Infinity;
   }
@@ -953,11 +842,11 @@ export class PhysicsSystem {
     return ++this._shotId;
   }
 
-  /** Actual travel only: audio, suppression and optional tracers never raycast. */
+  /** Actual travel only: audio and suppression never raycast. */
   emitBulletSegment(
     from: THREE.Vector3,
     to: THREE.Vector3,
-    shot: Pick<ReturnType<Ballistics['fire']>, 'shooter' | 'shot' | 'weapon' | 'speed' | 'tracer'>
+    shot: Pick<ReturnType<Ballistics['fire']>, 'shooter' | 'shot' | 'weapon' | 'speed'>
   ): void {
     const e = this._segmentEvent;
     e.from.copy(from);
@@ -966,14 +855,13 @@ export class PhysicsSystem {
     e.shooter = shot.shooter;
     e.weapon = shot.weapon;
     e.speed = shot.speed;
-    e.tracer = shot.tracer;
     this.ctx.events.emit('bullet:segment', e);
   }
 
   emitImpact(
     hit: ReturnType<Ballistics['fire']>['impacts'][number],
     shot: ReturnType<Ballistics['fire']>,
-    actorDamage = true
+    actorDamage: boolean
   ): void {
     const { exit } = hit;
     const p = this._impactPool[this._impactCursor];
@@ -1062,7 +950,7 @@ export class PhysicsSystem {
     }
   }
 
-  addRigidBody(opts: PhysicsRigidBodyOptions = {}): RigidBody {
+  addRigidBody(opts: PhysicsRigidBodyOptions): RigidBody {
     const b = new RigidBody(opts);
     if (opts.surfaceType !== undefined) b.surface = surfaceIndex(opts.surfaceType);
     this.bodies.add(b);
@@ -1104,7 +992,7 @@ export class PhysicsSystem {
     if (i >= 0) this.ragdolls.splice(i, 1);
   }
 
-  addCollider(opts: ColliderOptions = {}): Collider {
+  addCollider(opts: ColliderOptions): Collider {
     const c = new Collider(opts);
     this.colliders.push(c);
     return c;
@@ -1116,11 +1004,6 @@ export class PhysicsSystem {
   }
 
   fixedUpdate(h: number): void {
-    if (this.staticWorld.dirty) {
-      this.staticWorld.build();
-      this._logBuild();
-    }
-
     this.bodies.step(h);
     for (let i = 0; i < this.ragdolls.length; i++) this.ragdolls[i].step(h);
   }
@@ -1148,19 +1031,6 @@ export class PhysicsSystem {
     for (let i = 0; i < this.ragdolls.length; i++) this.ragdolls[i].writeToSkeleton();
   }
 
-  _logBuild(): void {
-    const { triCount, nodeCount, buildMs } = this.staticWorld;
-    // One line per meaningful rebuild so other agents can see, in the capture
-    // log, whether their geometry actually reached the collision world.
-    if (triCount !== this._loggedTris) {
-      this._loggedTris = triCount;
-      console.info(
-        `[physics] ${triCount} tris / ${nodeCount} nodes · ` +
-          `${buildMs.toFixed(1)}ms · ${this._explicitStatics} registered`
-      );
-    }
-  }
-
   // Engine teardown disposes every system, even one whose init never ran or failed.
   /* oxlint-disable typescript/no-unnecessary-condition */
   dispose(): void {
@@ -1183,7 +1053,7 @@ function segmentHitsAabb(
   dz: number,
   len: number,
   ab: { minx: number; miny: number; minz: number; maxx: number; maxy: number; maxz: number },
-  pad = 0
+  pad: number
 ): boolean {
   const ix = 1 / (dx !== 0 ? dx : 1e-30);
   const iy = 1 / (dy !== 0 ? dy : 1e-30);

@@ -71,7 +71,7 @@ function makeHarness(): WeaponHarness {
     bodies: Array<PhysicsRigidBodyOptions | undefined> = [];
   const player = new PlayerSystem();
   player.ctx = createTestContext({ input });
-  player.movement = new Movement(player.ctx, player);
+  player.movement = new Movement(player.ctx);
   player.rig = new CameraRig(player.ctx);
   player.rig.eyePosition.set(0, 1.6, 0);
   player.health = new Health(player.ctx, null);

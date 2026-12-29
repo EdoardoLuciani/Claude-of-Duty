@@ -280,7 +280,7 @@ try {
                 throw new Error('subsystem id unavailable');
               observe(sys, sys.constructor.id, phase);
             }
-          for (const phase of ['canAttach', 'project', 'lineOfWalk', 'findPath'] as const)
+          for (const phase of ['canAttach', 'project', 'lineOfWalk', 'findRoute'] as const)
             observe(ai.grid, 'nav', phase);
           for (const phase of ['pick', 'peekOffset'] as const) observe(ai.cover, 'cover', phase);
           observe(ai.grid._probe, 'attachment-controller', 'move', true);

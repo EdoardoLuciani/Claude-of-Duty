@@ -2,7 +2,6 @@ import * as THREE from 'three';
 import { clamp, Fn, screenUV, uniform, uniformTexture, vec2, vec4 } from 'three/tsl';
 import type { JoinNode, Node, Renderer, TextureNode } from 'three/webgpu';
 
-import { P } from './atlas.ts';
 import { ParticleLayer, resetSpawn, setSpawnPosition } from './particles.ts';
 
 /**
@@ -95,8 +94,8 @@ export class HazeSystem {
     grow: number,
     life: number,
     strength: number,
-    tile = P.SMOKE_A,
-    seed = 0
+    tile: number,
+    seed: number
   ): void {
     const s = resetSpawn();
     setSpawnPosition(s, x, y, z);

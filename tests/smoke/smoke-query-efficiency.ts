@@ -27,7 +27,7 @@ const physics = new PhysicsSystem();
 physics.staticWorld = world;
 physics.gravity = -20;
 physics.checkCapsule = (a, b, r, m): boolean =>
-  world.overlapCapsule(a.x, a.y, a.z, b.x, b.y, b.z, r, m ?? physics.MASK.CHARACTER, 0) === 0;
+  world.overlapCapsule(a.x, a.y, a.z, b.x, b.y, b.z, r, m ?? physics.MASK.CHARACTER) === 0;
 const nav = fixture<SurfaceNav>({
   physics,
   _probe: new CharacterController(world),

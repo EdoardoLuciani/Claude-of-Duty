@@ -246,7 +246,7 @@ export class UiPlayer extends PlayerSystem {
   constructor(ctx: EngineContext) {
     super();
     this.ctx = ctx;
-    this.movement = new Movement(ctx, this);
+    this.movement = new Movement(ctx);
     this.health = new Health(ctx, null);
     this.healCtrl = new HealController(this);
   }

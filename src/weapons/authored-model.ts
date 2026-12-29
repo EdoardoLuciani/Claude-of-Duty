@@ -40,7 +40,7 @@ function checkAuthoredDuration(
  * geometry, skins and curves. `origin` is the source origin's game-space position.
  * Attachment mounts keep their canonical game-basis locals.
  */
-export function rebaseNativeWeapon(gltf: GLTF, origin: readonly number[] = [0, 0, 0]): void {
+export function rebaseNativeWeapon(gltf: GLTF, origin: readonly number[]): void {
   const scene = gltf.scene;
   const basis = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2);
   const inverse = basis.clone().invert(),

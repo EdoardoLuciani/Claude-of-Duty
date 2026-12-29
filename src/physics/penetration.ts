@@ -8,7 +8,7 @@ import * as THREE from 'three';
 
 import type { EventWeapon } from '../core/events.ts';
 import type { PhysicsHit, PhysicsSystem } from './index.ts';
-import { makeHitRecord, rayCapsule, rayCapsuleFar, rayObbFar } from './math.ts';
+import { makeHitRecord, rayCapsule, rayCapsuleFar } from './math.ts';
 import type { SurfaceName } from './surfaces.ts';
 import { MASK, SURFACE_PROPS, surfaceName } from './surfaces.ts';
 
@@ -60,7 +60,6 @@ interface ShotResult {
   weapon: EventWeapon;
   shot: number;
   speed: number;
-  tracer: boolean;
   stopReason: string;
 }
 interface ShotOptions {
@@ -74,17 +73,15 @@ interface ShotOptions {
   shooter?: unknown;
   weapon?: EventWeapon;
   shot?: number;
-  speed?: number;
-  tracer?: boolean;
-  maxDist?: number;
+  speed: number;
+  maxDist: number;
   travelled?: number;
-  dragK?: number;
-  damage?: number;
-  penetration?: number;
+  dragK: number;
+  damage: number;
+  penetration: number;
   rng?: { gauss(): number } | null;
   mask?: number;
   emit?: boolean;
-  impulse?: number;
 }
 type BallisticsPhysics = Pick<
   PhysicsSystem,
@@ -132,7 +129,6 @@ export class Ballistics {
     weapon: null,
     shot: 0,
     speed: 800,
-    tracer: false,
     stopReason: 'range',
   };
   _paths: ResolvedPath[] = Array.from(
@@ -159,9 +155,6 @@ export class Ballistics {
     point: new THREE.Vector3(),
     normal: new THREE.Vector3(),
   };
-  _matrix: THREE.Matrix4 = new THREE.Matrix4();
-  _inverse: THREE.Matrix4 = new THREE.Matrix4();
-  _one: THREE.Vector3 = new THREE.Vector3(1, 1, 1);
 
   constructor(phys: BallisticsPhysics) {
     this.phys = phys;
@@ -203,8 +196,7 @@ export class Ballistics {
     result.shooter = o.shooter ?? null;
     result.weapon = o.weapon ?? null;
     result.shot = o.shot ?? phys.nextShotId();
-    result.speed = o.speed ?? 800;
-    result.tracer = o.tracer === true;
+    result.speed = o.speed;
     result.stopReason = 'layer-limit';
 
     let ox = o.origin.x,
@@ -217,12 +209,12 @@ export class Ballistics {
     dx /= length;
     dy /= length;
     dz /= length;
-    let remaining = o.maxDist ?? 400;
+    let remaining = o.maxDist;
     let travelled = o.travelled ?? 0;
-    const dragK = o.dragK ?? 0;
+    const dragK = o.dragK;
     let speed = result.speed;
-    let damage = o.damage ?? 34;
-    let power = o.penetration ?? 1;
+    let damage = o.damage;
+    let power = o.penetration;
     const rng = o.rng ?? this.rng;
     const mask = o.mask ?? MASK.BULLET;
     result.end.set(ox, oy, oz);
@@ -377,28 +369,27 @@ export class Ballistics {
     }
 
     this._selectActorRegions();
-    if (o.emit !== false) this.publish(result, o);
+    if (o.emit !== false) this.publish(result);
     return result;
   }
 
   /** Publish the resolved pooled shot without another raycast or RNG draw. */
-  publish(shot: ShotResult, o: { impulse?: number } = {}): void {
+  publish(shot: ShotResult): void {
     let nextImpact = 0;
     for (const segment of shot.segments) {
       const before = segment.impact < 0 ? shot.impacts.length : segment.impact;
-      while (nextImpact < before) this._publish(shot.impacts[nextImpact++], shot, o);
+      while (nextImpact < before) this._publish(shot.impacts[nextImpact++], shot);
       this.phys.emitBulletSegment(segment.from, segment.to, shot);
-      if (segment.impact >= 0) this._publish(shot.impacts[nextImpact++], shot, o);
+      if (segment.impact >= 0) this._publish(shot.impacts[nextImpact++], shot);
     }
-    while (nextImpact < shot.impacts.length) this._publish(shot.impacts[nextImpact++], shot, o);
+    while (nextImpact < shot.impacts.length) this._publish(shot.impacts[nextImpact++], shot);
   }
 
-  _publish(hit: ShotImpact, shot: ShotResult, o: { impulse?: number }): void {
+  _publish(hit: ShotImpact, shot: ShotResult): void {
     this.phys.emitImpact(hit, shot, !shot.deferActorDamage);
     if (hit.exit) return;
-    hit.collider?.onHit?.(hit, hit.damage, hit.incident.x, hit.incident.y, hit.incident.z);
     if (hit.body) {
-      const j = (o.impulse ?? 6) * hit.damage * 0.02;
+      const j = 0.12 * hit.damage;
       hit.body.applyImpulse(
         hit.incident.x * j,
         hit.incident.y * j,
@@ -448,8 +439,7 @@ export class Ballistics {
   selectActorRegion(hit: ActorRegionImpact, path?: ResolvedPath): void {
     let scale = hit.collider?.damageScale ?? 1;
     for (const c of this.phys.colliders) {
-      if (!c.enabled || c.owner !== hit.actor || c.shape === 'box' || c.damageScale <= scale)
-        continue;
+      if (!c.enabled || c.owner !== hit.actor || c.damageScale <= scale) continue;
       for (let i = 0; i < (path ? 1 : this._pathCount); i++) {
         const p = path ?? this._paths[i],
           length = p.from.distanceTo(p.to);
@@ -519,61 +509,40 @@ export class Ballistics {
     const c = entry.collider;
     let distance = -1;
     if (c) {
-      distance =
-        c.shape === 'box'
-          ? rayObbFar(p.x, p.y, p.z, dx, dy, dz, c.inverse.elements, c.hx, c.hy, c.hz, probe)
-          : rayCapsuleFar(
-              p.x,
-              p.y,
-              p.z,
-              dx,
-              dy,
-              dz,
-              c.ax,
-              c.ay,
-              c.az,
-              c.bx,
-              c.by,
-              c.bz,
-              c.radius,
-              probe
-            );
+      distance = rayCapsuleFar(
+        p.x,
+        p.y,
+        p.z,
+        dx,
+        dy,
+        dz,
+        c.ax,
+        c.ay,
+        c.az,
+        c.bx,
+        c.by,
+        c.bz,
+        c.radius,
+        probe
+      );
     } else if (entry.body) {
       const b = entry.body;
-      if (b.shape === 'sphere') {
-        distance = rayCapsuleFar(
-          p.x,
-          p.y,
-          p.z,
-          dx,
-          dy,
-          dz,
-          b.position.x,
-          b.position.y,
-          b.position.z,
-          b.position.x,
-          b.position.y,
-          b.position.z,
-          b.radius,
-          probe
-        );
-      } else {
-        this._matrix.compose(b.position, b.quaternion, this._one);
-        this._inverse.copy(this._matrix).invert();
-        distance = rayObbFar(
-          p.x,
-          p.y,
-          p.z,
-          dx,
-          dy,
-          dz,
-          this._inverse.elements,
-          b.shape === 'capsule' ? b.radius : b.hx,
-          b.shape === 'capsule' ? b.halfHeight + b.radius : b.hy,
-          b.shape === 'capsule' ? b.radius : b.hz,
-          probe
-        );
-      }
+      distance = rayCapsuleFar(
+        p.x,
+        p.y,
+        p.z,
+        dx,
+        dy,
+        dz,
+        b.position.x,
+        b.position.y,
+        b.position.z,
+        b.position.x,
+        b.position.y,
+        b.position.z,
+        b.radius,
+        probe
+      );
     } else if (entry.ragdoll) {
       const r = entry.ragdoll,
         i = entry.ragdollBone;

@@ -65,7 +65,7 @@ assert.equal(blood.amount.value, 0.7, 'health events drive the mask');
 assert.equal(hp.heal(50), 50);
 assert(Math.abs(blood.amount.value - 0.2) < 1e-8);
 const beforeReset = snapshots;
-hp.reset(true);
+hp.reset();
 assert.equal(
   snapshots,
   beforeReset + 1,

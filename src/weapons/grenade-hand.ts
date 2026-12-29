@@ -55,8 +55,8 @@ export class GrenadeHand {
         if (!weapons._hands.hold('grenade')) return;
         weapons._hideModuleEffects();
         // Arming interrupts a reload in progress, like a weapon switch does.
-        if (weapons.reloading) weapons._viewmodel?.stopClip();
-        weapons._viewmodel?.heldGrenade.hold();
+        if (weapons.reloading) weapons.viewmodel.stopClip();
+        weapons.viewmodel.heldGrenade.hold();
         weapons.ui.setPrompt({
           key: bindingLabel('fire'),
           text: 'LONG THROW',
@@ -75,7 +75,7 @@ export class GrenadeHand {
           : null;
       if (action && weapons._hands.startCook(action)) {
         this.count--;
-        weapons._viewmodel?.heldGrenade.cook(weapons._hands.throwType);
+        weapons.viewmodel.heldGrenade.cook(weapons._hands.throwType);
       }
       return;
     }
@@ -84,9 +84,9 @@ export class GrenadeHand {
     const result = weapons._hands.updateCook(dt, GRENADE_FUSE, released);
     if (result === 'committed') {
       // The arm throws; the grenade leaves at the release beat.
-      weapons._viewmodel?.heldGrenade.throw(weapons._hands.throwType);
+      weapons.viewmodel.heldGrenade.throw(weapons._hands.throwType);
     } else if (result === 'overcooked') {
-      weapons._viewmodel?.heldGrenade.end();
+      weapons.viewmodel.heldGrenade.end();
       weapons.ui.clearPrompt();
       weapons.ctx.events.emit('explosion', {
         kind: 'grenade',
@@ -105,7 +105,7 @@ export class GrenadeHand {
     let stowed = weapons._hands.stow('grenade');
     if (force && !stowed) stowed = weapons._hands.finishThrow();
     if (!stowed) return false;
-    weapons._viewmodel?.heldGrenade.end();
+    weapons.viewmodel.heldGrenade.end();
     weapons.ui.clearPrompt();
     return true;
   }
@@ -138,14 +138,12 @@ export class GrenadeHand {
     mesh.position.set(position.x, position.y, position.z);
     weapons.ctx.scene.add(mesh);
     const body = weapons.physics.addRigidBody({
-      shape: 'sphere',
       radius: 0.05,
       mass: 0.42,
       position,
       velocity,
       restitution: 0.28,
       friction: 0.7,
-      lifetime: 9,
       object3D: mesh,
       surfaceType: 'metal',
     });
@@ -155,15 +153,15 @@ export class GrenadeHand {
   /** Launch a live grenade from the hand at the release beat. The long throw
    *  is a full-power heave (double today's reach), the short throw a compact
    *  toss that lands about where the old G-throw did. */
-  private throw(fuse: number, type = 'long'): void {
+  private throw(fuse: number, type: 'short' | 'long'): void {
     const { weapons } = this;
     const player = weapons.player;
     const fwd = player.forward;
     const vel = player.velocity;
-    const long = type !== 'short';
+    const long = type === 'long';
     const speed = long ? GRENADE_LONG_SPEED : GRENADE_SPEED;
     const up = long ? GRENADE_LONG_UP : GRENADE_SHORT_UP;
-    const at = weapons._viewmodel?.heldGrenade.releasePoint(this.throwPos) ?? this.throwOrigin();
+    const at = weapons.viewmodel.heldGrenade.releasePoint(this.throwPos);
     this.spawn(
       at,
       {
@@ -174,7 +172,7 @@ export class GrenadeHand {
       fuse
     );
     player.addTrauma(long ? 0.11 : 0.05);
-    weapons.audio.playUi('grenade_throw', long ? 0.5 : 0.38);
+    weapons.audio.ui('grenade_throw', long ? 0.5 : 0.38);
   }
 
   /** Dying with a live grenade in hand drops it, still cooking, at your feet. */

@@ -260,9 +260,9 @@ export function facadeWall(A: GeometrySink, pm: THREE.Matrix4, spec: FacadeSpec)
  */
 export function windowState(
   rng: Rng,
-  floor = 1,
-  damage = 0.2,
-  opts: { allowLit?: boolean } = {}
+  floor: number,
+  damage: number,
+  opts: { allowLit?: boolean }
 ): WindowState {
   const r = rng.float();
   // Ground-floor openings are shopfronts and barred windows, not open sashes;
@@ -505,7 +505,7 @@ export function shopfront<T extends WallOpening>(
   pm: THREE.Matrix4,
   o: T,
   rng: Rng,
-  opts: ShopOptions = {}
+  opts: ShopOptions
 ): T {
   const t = opts.t ?? 0.34;
   const { x, y, w, h } = o;
@@ -585,7 +585,7 @@ export function parapet(
   d: number,
   y: number,
   rng: Rng,
-  opts: { h?: number; t?: number; gaps?: ParapetGap[] } = {}
+  opts: { h?: number; t?: number; gaps?: ParapetGap[] }
 ): number {
   const h = opts.h ?? 0.72;
   const t = opts.t ?? 0.24;
@@ -645,7 +645,7 @@ export function stairRun(
   steps: number,
   rise: number,
   run: number,
-  opts: StairOptions = {}
+  opts: StairOptions
 ): { top: number; endZ: number } {
   const key = opts.key ?? 'concrete';
   const box = BOX(A);
@@ -720,7 +720,7 @@ export function ladderRun(
   A: GeometrySink,
   pm: THREE.Matrix4,
   h: number,
-  opts: { w?: number; key?: string | undefined } = {}
+  opts: { w?: number; key?: string | undefined }
 ): void {
   const w = opts.w ?? 0.56;
   const key = opts.key ?? 'metal_rust';
@@ -744,7 +744,7 @@ export function railFence(
   A: GeometrySink,
   pm: THREE.Matrix4,
   length: number,
-  opts: { h?: number; spacing?: number; railKey?: string | undefined } = {}
+  opts: { h?: number; spacing?: number; railKey?: string | undefined }
 ): void {
   const h = opts.h ?? 0.95;
   const spacing = opts.spacing ?? 0.32;
@@ -778,7 +778,7 @@ export function stripedCloth(
   m: THREE.Matrix4,
   w: number,
   h: number,
-  opts: StripedClothOptions = {}
+  opts: StripedClothOptions
 ): void {
   const bands = opts.bands ?? Math.max(3, Math.round(w / 0.38));
   const rng = opts.rng ?? null;
@@ -823,7 +823,7 @@ export function awning(
   y: number,
   w: number,
   rng: Rng | null,
-  opts: AwningOptions = {}
+  opts: AwningOptions
 ): { x: number; y: number; w: number; d: number } {
   const d = opts.depth ?? 1.5;
   const key = opts.key ?? 'fabric_red';

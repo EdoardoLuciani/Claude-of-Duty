@@ -24,35 +24,32 @@ interface GradePreset {
   shoulderSoft: number;
 }
 
-const GRADE_PRESETS = {
-  // Neutral-but-cinematic default: slightly cool shadows, warm highlights,
-  // a touch of contrast, mild highlight desaturation.
-  default: {
-    slope: [1.0, 0.995, 0.985],
-    offset: [-0.004, -0.002, 0.004],
-    power: [1.0, 1.005, 1.02],
-    shadowTint: [-0.001, 0.006, 0.022],
-    highlightTint: [0.03, 0.014, -0.006],
-    // Display-space saturation compensates for AgX's desaturating transform and shoulder.
-    saturation: 1.2,
-    // Pivot at display code 0.5, where AgX maps 18% scene grey, to avoid an exposure lift.
-    contrast: 1.28,
-    pivot: 0.5,
-    // Mild shoulder desaturation avoids neon speculars without bleaching the sky.
-    highlightDesat: 0.1,
-    // Toe lift in code values / 255: about two codes, retaining dark detail without a veil.
-    toe: 0.008,
-    // Display-space knee: roll off contrast outputs above 1 without flattening highlights.
-    shoulder: 0.6,
-    // Softness uses post-contrast units. Normalisation in shoulderParams makes
-    // scurve(1) == 1 so display white remains reachable.
-    shoulderSoft: 1.2,
-  },
-} satisfies Record<string, GradePreset>;
-export type GradePresetName = keyof typeof GRADE_PRESETS;
+// Neutral-but-cinematic default: slightly cool shadows, warm highlights,
+// a touch of contrast, mild highlight desaturation.
+const GRADE: GradePreset = {
+  slope: [1.0, 0.995, 0.985],
+  offset: [-0.004, -0.002, 0.004],
+  power: [1.0, 1.005, 1.02],
+  shadowTint: [-0.001, 0.006, 0.022],
+  highlightTint: [0.03, 0.014, -0.006],
+  // Display-space saturation compensates for AgX's desaturating transform and shoulder.
+  saturation: 1.2,
+  // Pivot at display code 0.5, where AgX maps 18% scene grey, to avoid an exposure lift.
+  contrast: 1.28,
+  pivot: 0.5,
+  // Mild shoulder desaturation avoids neon speculars without bleaching the sky.
+  highlightDesat: 0.1,
+  // Toe lift in code values / 255: about two codes, retaining dark detail without a veil.
+  toe: 0.008,
+  // Display-space knee: roll off contrast outputs above 1 without flattening highlights.
+  shoulder: 0.6,
+  // Softness uses post-contrast units. Normalisation in shoulderParams makes
+  // scurve(1) == 1 so display white remains reachable.
+  shoulderSoft: 1.2,
+};
 
 /**
- * Shoulder constants for a preset: knee, softness, and the normaliser that
+ * Shoulder constants: knee, softness, and the normaliser that
  * makes the curve land on 1.0 at input 1.0.
  */
 function shoulderParams(g: GradePreset): { k: number; s: number; norm: number } {
@@ -112,12 +109,11 @@ function applyGrade(
   return [scurve(r), scurve(gg), scurve(b)];
 }
 
-export function createGradeLut(preset: GradePresetName = 'default'): {
+export function createGradeLut(): {
   texture: THREE.Data3DTexture;
   size: number;
 } {
-  const g = GRADE_PRESETS[preset];
-  const sh = shoulderParams(g);
+  const sh = shoulderParams(GRADE);
   const n = SIZE;
   const data = new Uint8Array(n * n * n * 4);
   let p = 0;
@@ -125,7 +121,7 @@ export function createGradeLut(preset: GradePresetName = 'default'): {
     for (let y = 0; y < n; y++) {
       for (let x = 0; x < n; x++) {
         const inp: GradeVector = [x / (n - 1), y / (n - 1), z / (n - 1)];
-        const out = applyGrade(inp, g, sh);
+        const out = applyGrade(inp, GRADE, sh);
         data[p++] = Math.round(out[0] * 255);
         data[p++] = Math.round(out[1] * 255);
         data[p++] = Math.round(out[2] * 255);

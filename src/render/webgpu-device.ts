@@ -16,7 +16,7 @@ export function webGpuUnsupported(): string | null {
  */
 export async function createWebGpuRenderer(
   canvas: HTMLCanvasElement,
-  onDeviceLost?: (error: Error) => void
+  onDeviceLost: (error: Error) => void
 ): Promise<Renderer> {
   const unsupported = webGpuUnsupported();
   if (unsupported) throw new Error(unsupported);
@@ -36,7 +36,7 @@ export async function createWebGpuRenderer(
   renderer.onDeviceLost = (info): void => {
     defaultDeviceLost.call(renderer, info); // Preserve Three's lost-device state.
     lost = new Error(`WebGPU device lost (${info.reason}): ${info.message}`);
-    onDeviceLost?.(lost);
+    onDeviceLost(lost);
   };
   try {
     await renderer.init();

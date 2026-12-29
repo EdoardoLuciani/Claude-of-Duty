@@ -87,7 +87,7 @@ export class Travel {
     }
     this.pendingDest.copy(dest);
     // Validate actual feet and goal; do not hide a bad start by snapping it.
-    const result = agent.ai.requestPath(agent.position, dest, this.path, this.completion, agent);
+    const result = agent.ai.requestPath(agent, dest, this.completion);
     this.pathOutcome = result.outcome;
     if (result.outcome === 'deferred') {
       // A deferral leaves the active route and the last resolved diagnostics alone.

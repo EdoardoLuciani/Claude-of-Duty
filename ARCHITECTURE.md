@@ -18,7 +18,7 @@ rules that span subsystems; how one module works is documented beside its code.
 | `player`                   | Movement, camera, health, armour, healing                   |
 | `soldiers` (ai/soldier.ts) | Enemy meshes, materials, levels of detail                   |
 | `weapons`                  | Definitions, GLB adapters, viewmodel, handling, ballistics  |
-| `fx`                       | Particles, impacts, decals, tracers, blood, shells          |
+| `fx`                       | Particles, impacts, decals, blood, shells                   |
 | `ai`                       | Soldiers, squads, navigation, perception, waves             |
 | `game`                     | Survival state, score/rewards, HUD threat cues              |
 | `market`                   | Loadout catalog, between-wave shop/economy                  |
@@ -76,8 +76,8 @@ their state machines. Mouse wheel is a cycle request, not a guaranteed swap.
 producers and consumers. Weapon IDs are `WeaponId | 'ai_rifle'`. Semantics the types don't
 capture:
 
-- `bullet:segment` is reached free flight, clipped to collisions and range. Audio,
-  suppression and tracers consume it instead of rebuilding rays from `weapon:fire`. Copy
+- `bullet:segment` is reached free flight, clipped to collisions and range. Audio
+  and suppression consume it instead of rebuilding rays from `weapon:fire`. Copy
   pooled vectors. `shot:resolved` is telemetry, not a damage path.
 - `damage:dealt` is damage **to** a target; exclude player targets from hitmarkers. Targets
   alone apply health damage. Physics emits once per actor and round with scaling applied.
@@ -99,8 +99,10 @@ capture:
 ## Physics and world
 
 `src/physics/surfaces.ts` owns `SurfaceName`; carry it through physics, events, FX and
-audio. Explicit collision/ballistic metadata is validated, never guessed; only unlabelled
-meshes use `guessSurface`.
+audio. Collision/ballistic metadata is validated, never guessed.
+
+Static collision is final once the world has loaded: navigation, cached AI proofs and the
+attachment worker's snapshot rely on it and never check for changes.
 
 `physics.fireBullet()` returns a pooled result valid until the next call. Player and AI
 rounds share this resolver with no separate range dropoff curve: quadratic air drag slows

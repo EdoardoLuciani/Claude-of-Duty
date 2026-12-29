@@ -6,7 +6,8 @@ import * as THREE from 'three';
  */
 
 /** Radial occlusion sprite. rgb white, alpha = occlusion. */
-function buildTexture(size = 64, power = 3.4): THREE.DataTexture {
+function buildTexture(power: number): THREE.DataTexture {
+  const size = 64;
   const buf = new Uint8Array(size * size * 4);
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
@@ -76,10 +77,10 @@ export class GroundShadows {
    * @param {THREE.Object3D} parent  scene graph node to attach to
    * @param {number} actors          expected actor count (hard cap)
    */
-  constructor(parent: THREE.Object3D, actors = 12) {
+  constructor(parent: THREE.Object3D, actors: number) {
     this.capacity = Math.max(4, actors);
-    this.texture = buildTexture(64, 3.4);
-    this.footTexture = buildTexture(64, 4.6);
+    this.texture = buildTexture(3.4);
+    this.footTexture = buildTexture(4.6);
 
     this._src = new THREE.PlaneGeometry(1, 1, 1, 1);
     this.bodyMat = contactShadowMaterial(this.texture, 0.62);

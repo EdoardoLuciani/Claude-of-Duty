@@ -20,7 +20,7 @@ type HealPayload = EngineEventMap['player:heal'];
 interface HealContext {
   input: HealInput;
   get(id: 'weapons'): Pick<EngineSystems['weapons'], 'beginHeal' | 'endHeal' | 'setHealProgress'>;
-  get(id: 'audio'): Pick<EngineSystems['audio'], 'playUi'>;
+  get(id: 'audio'): Pick<EngineSystems['audio'], 'ui'>;
   events: Pick<EventBus, 'emit'>;
 }
 
@@ -104,7 +104,7 @@ export class HealController {
     return true;
   }
 
-  cancel(reason = 'cancel'): boolean {
+  cancel(reason: string): boolean {
     if (!this.active) return false;
     this._stop();
     this.player.ctx.get('weapons').endHeal();
@@ -188,7 +188,7 @@ export class HealController {
   }
 
   _sfx(id: string, gain: number): void {
-    this.player.ctx.get('audio').playUi(id, gain);
+    this.player.ctx.get('audio').ui(id, gain);
   }
 
   _emit(phase: HealPayload['phase'], amount = 0, reason = ''): void {

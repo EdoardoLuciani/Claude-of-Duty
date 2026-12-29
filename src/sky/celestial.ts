@@ -43,7 +43,7 @@ function altAz(
   hourAngle: number,
   declination: number,
   latitudeDeg: number,
-  out: AltAzResult = { alt: 0, az: 0 }
+  out: AltAzResult
 ): AltAzResult {
   const lat = latitudeDeg * DEG;
   const sinLat = Math.sin(lat);

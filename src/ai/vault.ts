@@ -8,7 +8,6 @@ const _v2 = new THREE.Vector3();
 
 /** Swings a soldier over a low obstacle on its route. */
 export class Vault {
-  worldVersion = 0;
   cooldown: number = 0;
   t: number = -1;
   private from: THREE.Vector3 = new THREE.Vector3();
@@ -60,7 +59,6 @@ export class Vault {
       return;
     this.from.copy(agent.position);
     this.to.copy(_v2);
-    this.worldVersion = phys.staticWorld.version;
     this.outcome = 'moving';
     this.t = 0;
     agent.crouch = false;
@@ -71,8 +69,7 @@ export class Vault {
     const { agent } = this;
     const c = agent.controller;
     if (!c) throw new Error('[ai] vault requires a live controller');
-    let blocked =
-      agent.phys.staticWorld.dirty || agent.phys.staticWorld.version !== this.worldVersion;
+    let blocked = false;
     // Match the feasibility probe; every live segment still uses collision.
     while (!blocked && dt > 1e-8 && this.t < 1) {
       const step = Math.min(dt, 1 / 60);

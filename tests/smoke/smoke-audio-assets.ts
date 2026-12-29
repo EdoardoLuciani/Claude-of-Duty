@@ -5,9 +5,9 @@ import { WeaponSampleBank } from '../../src/audio/samples.ts';
 import { AUDIO_BANKS } from '../lib/audio-banks.ts';
 import { createAudioContext, FixtureAudioBuffer } from '../lib/audio-fixture.ts';
 
-const total = 79 + AUDIO_BANKS.reduce((n, [, count]): number => n + count, 0);
+const total = 76 + AUDIO_BANKS.reduce((n, [, count]): number => n + count, 0);
 const failedUrls = [
-  'smg-1',
+  'mpx-1',
   'rifle-suppressed-1',
   'mcx-distant-1',
   ...AUDIO_BANKS.map(([banks]): string => Object.values(banks)[0][0]),

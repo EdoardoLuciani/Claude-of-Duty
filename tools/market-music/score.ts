@@ -196,7 +196,7 @@ const CHORDS: readonly BarHarmony[] = [
 ];
 
 /** Humanize note onset without clamping Bar 0 Step 0 onto exact sample 0 (loop seam). */
-function jitterAt(rng: Rng, baseSec: number, maxSec = 0.008): number {
+function jitterAt(rng: Rng, baseSec: number, maxSec: number): number {
   const delta = rng.range(-maxSec, maxSec);
   return baseSec + (baseSec < maxSec ? Math.abs(delta) * 0.5 : delta);
 }

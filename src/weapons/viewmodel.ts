@@ -549,7 +549,7 @@ export class Viewmodel {
       : this.armL.hand.getWorldPosition(out);
   }
 
-  /** Active bore exit in world space for projectiles, flash, smoke and tracers. */
+  /** Active bore exit in world space for projectiles, flash and smoke. */
   muzzleWorld(out: THREE.Vector3): THREE.Vector3 {
     const w = this.active;
     if (!w) return out.set(0, 0, 0);

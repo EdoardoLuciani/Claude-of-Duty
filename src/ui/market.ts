@@ -304,7 +304,7 @@ export class MarketOverlay {
     return card;
   }
 
-  show(wave = 0): void {
+  show(wave: number): void {
     if (this.active || this.disposed) return;
     const { engine, input } = this.ctx;
     this.active = true;

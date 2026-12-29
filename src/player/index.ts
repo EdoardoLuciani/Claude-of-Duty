@@ -169,7 +169,7 @@ export class PlayerSystem {
     this.physics = ctx.get('physics');
     this.rng = ctx.rng.fork();
 
-    this.movement = new Movement(ctx, this);
+    this.movement = new Movement(ctx);
     this.rig = new CameraRig(ctx);
     this.health = new Health(ctx, this.rig);
     this.health.addArmour(HEALTH.plateSize);
@@ -189,7 +189,6 @@ export class PlayerSystem {
     // All bullets encounter this capsule; the resolver explicitly excludes the
     // shooter. Movement sweeps still omit PLAYER.
     this.hitbox = this.physics.addCollider({
-      shape: 'capsule',
       layer: this.physics.LAYER.PLAYER,
       surface: 'flesh',
       owner: this,
@@ -419,8 +418,7 @@ export class PlayerSystem {
       p.z,
       p.x + m.leanOffsetX,
       p.y + Math.max(r, h - r - drop),
-      p.z + m.leanOffsetZ,
-      r
+      p.z + m.leanOffsetZ
     );
     this.hitbox.enabled = !this.health.dead;
   }
@@ -462,7 +460,7 @@ export class PlayerSystem {
       // Fall damage — CoD only hurts you past a real drop.
       const L = CAMERA.land;
       if (speed > L.damageSpeed) {
-        this.applyDamage((speed - L.damageSpeed) * L.damagePerSpeed, null, { type: 'fall' });
+        this.applyDamage((speed - L.damageSpeed) * L.damagePerSpeed, null);
       }
       if (mag > 0.35) this.movement._footHold = FOOTSTEP.landHold;
     }
@@ -548,7 +546,7 @@ export class PlayerSystem {
     // `point` to where the round landed (which is the player), and `from` to the
     // muzzle. Using `point` pinned every arc to dead ahead.
     const from = e.from ?? e.point ?? null;
-    this.applyDamage(e.amount, from, { type: 'bullet' });
+    this.applyDamage(e.amount, from);
   }
 
   _onExplosion(e: PlayerEventsMap['explosion']): void {
@@ -562,8 +560,7 @@ export class PlayerSystem {
     this.health.addSuppression(HEALTH.suppression.perExplosion * falloff);
     if (falloff <= 0.02) return;
     const exposure = this.physics.explosionExposure(e.position, this.feetPosition, eye);
-    if (exposure > 0)
-      this.applyDamage(e.damage * falloff * exposure, e.position, { type: 'explosion' });
+    if (exposure > 0) this.applyDamage(e.damage * falloff * exposure, e.position);
   }
 
   _onBulletSegment(e: PlayerEventsMap['bullet:segment']): void {
@@ -712,12 +709,8 @@ export class PlayerSystem {
     this.rig.clearFireVibe();
   }
 
-  applyDamage(
-    amount: number,
-    from: THREE.Vector3 | null,
-    opts: { yaw?: number; type?: string } = {}
-  ): number {
-    const dealt = this.health.damage(amount, from, { yaw: this.movement.yaw, ...opts });
+  applyDamage(amount: number, from: THREE.Vector3 | null): number {
+    const dealt = this.health.damage(amount, from, { yaw: this.movement.yaw });
     if (dealt > 0) this.healCtrl.cancel('damage');
     return dealt;
   }
@@ -759,20 +752,17 @@ export class PlayerSystem {
   /**
    * Move the player. `eyeOrPos` is the EYE position (that is what the shot
    * harness hands us — it passes the camera transform); `rot` may be a
-   * THREE.Euler, an object with `.y`, or a yaw in radians.
+   * THREE.Euler or a yaw in radians.
    */
-  teleport(
-    eyeOrPos: THREE.Vector3Like,
-    rot: THREE.Euler | { x?: number; y?: number } | number
-  ): void {
+  teleport(eyeOrPos: THREE.Vector3Like, rot: THREE.Euler | number): void {
     const eyeH = STANCE.stand.eye;
     const feetY = eyeOrPos.y - eyeH;
     if (typeof rot === 'number') {
       this.movement.yaw = rot;
       this.movement.pitch = 0;
     } else {
-      this.movement.yaw = rot.y ?? this.movement.yaw;
-      this.movement.pitch = clamp(rot.x ?? 0, -CAMERA.pitchLimit, CAMERA.pitchLimit);
+      this.movement.yaw = rot.y;
+      this.movement.pitch = clamp(rot.x, -CAMERA.pitchLimit, CAMERA.pitchLimit);
     }
     this.movement.teleport(eyeOrPos.x, feetY, eyeOrPos.z);
     this.rig.reset(eyeH);
@@ -784,7 +774,7 @@ export class PlayerSystem {
 
   respawn(): void {
     const { feet, yaw } = this._resolveSpawn();
-    this.health.reset(true);
+    this.health.reset();
     this.health.addArmour(HEALTH.plateSize);
     this.healCtrl.reset();
     this.movement.yaw = yaw;

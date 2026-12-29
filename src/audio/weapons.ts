@@ -42,7 +42,7 @@ export function reportDistantMix(
   profile?: WeaponProfile,
   firstPerson = false
 ): number {
-  if (firstPerson || !profile?.distantSample) return 0;
+  if (firstPerson || !profile) return 0;
   return clamp(
     (distance - REPORT_DISTANCE.blendStart) /
       (REPORT_DISTANCE.blendEnd - REPORT_DISTANCE.blendStart),
@@ -57,7 +57,7 @@ export function reportDistanceGain(
   firstPerson = false
 ): number {
   const mix = reportDistantMix(distance, profile, firstPerson);
-  const match = profile?.distantSample ? (REPORT_DISTANT_MATCH[profile.distantSample] ?? 1) : 1;
+  const match = profile ? (REPORT_DISTANT_MATCH[profile.distantSample] ?? 1) : 1;
   // Factor the crossfade's level into the existing distance node so the source
   // mix is convex, its output stays unity, and pure-bank routes stay unchanged.
   const reference =
@@ -74,7 +74,6 @@ export const WEAPON_PROFILES = {
   mcx: { sample: 'mcx', distantSample: 'mcx-distant' },
   rifle: { sample: 'rifle', distantSample: 'rifle-distant' },
   ak: { sample: 'ak', distantSample: 'ak-distant' },
-  smg: { sample: 'smg' },
   mpx: { sample: 'mpx', distantSample: 'mpx-distant' },
   pistol: { sample: 'pistol', distantSample: 'pistol-distant' },
   shotgun: { sample: 'shotgun', distantSample: 'shotgun-distant' },
@@ -88,7 +87,6 @@ const SUPPRESSED_WEAPON_PROFILES = {
   rifle: { sample: 'rifle-suppressed', distantSample: 'rifle-suppressed-distant' },
   mcx: { sample: 'mcx-suppressed', distantSample: 'mcx-suppressed-distant' },
   mpx: { sample: 'mpx-suppressed', distantSample: 'mpx-suppressed-distant' },
-  smg: { sample: 'mpx-suppressed', distantSample: 'mpx-suppressed-distant' },
   lmg: { sample: 'lmg-suppressed', distantSample: 'lmg-suppressed-distant' },
   sniper: { sample: 'sniper-suppressed', distantSample: 'sniper-suppressed-distant' },
   pistol: { sample: 'pistol-suppressed', distantSample: 'pistol-suppressed-distant' },

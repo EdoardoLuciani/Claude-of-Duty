@@ -15,7 +15,6 @@ import {
   Fn,
   length,
   max,
-  min,
   mix,
   mod,
   normalize,
@@ -52,7 +51,7 @@ const STRIDE = 32;
 export const ADDITIVE_LUMINANCE_UNIT = 2.5;
 /** Recipe amplitude for `luminance` cd/m², capped at `limit` scene units after the camera's gain
  * so a dark-adapted view does not white out. */
-export const additiveIntensity = (luminance: number, limit: number, cameraGain = 1): number =>
+export const additiveIntensity = (luminance: number, limit: number, cameraGain: number): number =>
   Math.min(luminance, (limit * SCENE_LUX) / cameraGain) / ADDITIVE_LUMINANCE_UNIT;
 /** Sprites fade in over this fraction of their life. */
 const PARTICLE_FADE_IN = 0.045;
@@ -258,7 +257,7 @@ function buildParticleMaterial(o: ParticleOptions): {
 
   const vertex = Fn((): Node<'vec4'> => {
     const t = uniforms.uTime.sub(aLife.x);
-    const bornVisible = mod(aExtra.w, 8.0).greaterThanEqual(3.5);
+    const bornVisible = aExtra.w.greaterThanEqual(3.5);
     const n = t.mul(aLife.y).add(select(bornVisible, float(BORN_VISIBLE_AGE), float(0)));
     const alive = t.greaterThanEqual(0).and(n.lessThan(1));
 
@@ -302,39 +301,11 @@ function buildParticleMaterial(o: ParticleOptions): {
     const size = mix(aPS.w, aVS.w, pow(n, max(aRot.w, 0.02))).toVar();
     const c = positionGeometry.xy;
 
-    // Ordinary sparks are centred velocity smears. Tracers take the exact
-    // perspective-projected path below instead of this view-space approximation.
-    const anchored = mod(aExtra.w, 4.0).greaterThanEqual(1.5);
+    // Stretched sprites are centred velocity smears.
     const d = velView.xy;
     const dl = length(d);
     const along0 = select(dl.greaterThan(1e-5), d.div(dl), vec2(0.0, 1.0));
     const perp0 = vec2(along0.y.negate(), along0.x);
-
-    // Flag bit 1 marks an anchored trail. Project the actual world-space head
-    // and tail separately, then reconstruct that segment in the head's camera
-    // plane. This preserves the direction under perspective and prevents an
-    // incoming tracer from becoming a screen-wide billboard.
-    const travelledVec = wpos.xyz.sub(aPS.xyz);
-    const travelled = length(travelledVec);
-    const maxTrail = size.mul(aRot.z.mul(length(wvel)).add(1.0));
-    const trailLen = min(maxTrail, travelled);
-    const trailDir = select(
-      travelled.greaterThan(1e-5),
-      travelledVec.div(travelled),
-      normalize(wvel)
-    );
-    const tailMv = cameraViewMatrix.mul(vec4(wpos.xyz.sub(trailDir.mul(trailLen)), 1.0));
-    const headClip = cameraProjectionMatrix.mul(mv);
-    const tailClip = cameraProjectionMatrix.mul(tailMv);
-    const headNdc = headClip.xy.div(max(headClip.w, 1e-4));
-    const tailNdc = tailClip.xy.div(max(tailClip.w, 1e-4));
-    // P[0][0], P[1][1] — column-major element access, same as GLSL.
-    const pdiag = vec2(cameraProjectionMatrix.element(0).x, cameraProjectionMatrix.element(1).y);
-    const segment = headNdc.sub(tailNdc).mul(headClip.w).div(pdiag);
-    const segmentLen = length(segment);
-    const alongA = select(segmentLen.greaterThan(1e-5), segment.div(segmentLen), along0);
-    const perpA = vec2(alongA.y.negate(), alongA.x);
-    const offAnchored = segment.mul(c.y.sub(0.5)).add(perpA.mul(c.x.mul(size)));
 
     const len = size.mul(aRot.z.mul(length(velView)).add(1.0));
     const offVelocity = along0.mul(c.y.mul(len)).add(perp0.mul(c.x.mul(size)));
@@ -344,8 +315,7 @@ function buildParticleMaterial(o: ParticleOptions): {
     const cr = cos(rot);
     const offRot = vec2(c.x.mul(cr).sub(c.y.mul(sr)), c.x.mul(sr).add(c.y.mul(cr))).mul(size);
 
-    const offStretch = select(anchored, offAnchored, offVelocity);
-    const off = select(aRot.z.greaterThan(0.001), offStretch, offRot);
+    const off = select(aRot.z.greaterThan(0.001), offVelocity, offRot);
     mv.xy.addAssign(off);
 
     vViewZ.assign(mv.z.negate());

@@ -58,7 +58,7 @@ export class NoiseBank {
   actx: BaseAudioContext;
   buffers: Partial<Record<NoiseKind, AudioBuffer>> = {};
 
-  constructor(actx: BaseAudioContext, rng: AudioRandom, seconds = 2.2) {
+  constructor(actx: BaseAudioContext, rng: AudioRandom, seconds: number) {
     this.actx = actx;
     const kinds: NoiseKind[] = ['white', 'pink'];
     for (const kind of kinds) {
@@ -72,7 +72,7 @@ export class NoiseBank {
   }
 
   /** A one-shot source reading from a random offset. Caller starts/stops it. */
-  source(kind: NoiseKind, rng: AudioRandom | null, rate = 1, loop = false): NoiseSource {
+  source(kind: NoiseKind, rng: AudioRandom | null, rate: number, loop = false): NoiseSource {
     const node = this.actx.createBufferSource();
     const buf = this.buffers[kind] ?? this.buffers.white;
     if (!buf) throw new Error('[audio] noise bank is disposed');
@@ -147,7 +147,7 @@ export function biquad(
   return f;
 }
 
-export function gain(actx: BaseAudioContext, value = 1): GainNode {
+export function gain(actx: BaseAudioContext, value: number): GainNode {
   const g = actx.createGain();
   g.gain.value = value;
   return g;

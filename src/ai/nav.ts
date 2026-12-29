@@ -50,13 +50,11 @@ interface NavStats {
 }
 export interface NavCache {
   nav: SurfaceNav | null;
-  version: number;
   position: THREE.Vector3;
   point: THREE.Vector3;
   ref: number;
   radius?: number;
   height?: number;
-  generation?: number;
   proofRadius?: number;
   proofHeight?: number;
   goal?: boolean;
@@ -80,10 +78,9 @@ interface CoverPickOptions {
   squad?: { id: number; alive: boolean; position: THREE.Vector3 }[];
   maxTravel?: number;
   elevated?: boolean;
-  yRef?: number;
   failed?: CoverFailedPoint[];
   now?: number;
-  avoid?: { x: number; z: number; r?: number } | null;
+  avoid?: { x: number; z: number; r: number } | null;
   eyeHeight?: number;
 }
 export interface NavActor {
@@ -200,7 +197,6 @@ export class SurfaceNav {
       height: NAV_PROFILE.height,
       stepHeight: INFANTRY.stepHeight,
       slopeLimit: INFANTRY.slopeRadians,
-      id: 'nav-attachment',
     });
     physics.removeCharacter(this._probe);
   }
@@ -320,21 +316,15 @@ export class SurfaceNav {
   }
 
   /** Attach actual feet to a nearby surface, including the physical short link.
-   * Cache ownership, pose and collision revision are all checked. A moved actor
-   * tries its last polygon first; unchanged goals (including failures) skip probes. */
+   * Cache ownership and pose are checked. A moved actor tries its last polygon
+   * first; unchanged goals (including failures) skip probes. */
   project(
     p: THREE.Vector3,
     out: THREE.Vector3,
     cache: NavCache | null = null,
     goal = false
   ): number {
-    if (
-      this.physics.staticWorld.dirty ||
-      !Number.isFinite(p.x) ||
-      !Number.isFinite(p.y) ||
-      !Number.isFinite(p.z)
-    )
-      return 0;
+    if (!Number.isFinite(p.x) || !Number.isFinite(p.y) || !Number.isFinite(p.z)) return 0;
     if (p === out) {
       this._source.copy(p);
       p = this._source;
@@ -350,17 +340,10 @@ export class SurfaceNav {
         p.y > bounds.max[1] + EXTENTS.y)
     )
       return 0;
-    const version = this.physics.staticWorld.version;
     const radius = cache?.radius ?? NAV_PROFILE.radius,
       height = cache?.height ?? NAV_PROFILE.height;
-    // Endpoint caches contain physical proofs too. Invalid service state must
-    // miss even before update() starts the replacement generation.
-    const generation = cache && this.worker ? (this.worker.valid ? this.worker.generation : -1) : 0;
     if (
       cache?.nav === this &&
-      cache.version === version &&
-      generation >= 0 &&
-      cache.generation === generation &&
       cache.proofRadius === radius &&
       cache.proofHeight === height &&
       cache.goal === goal &&
@@ -398,11 +381,9 @@ export class SurfaceNav {
     } else ref = 0;
     if (cache && !this.worker?.pending) {
       cache.nav = this;
-      cache.version = this.physics.staticWorld.version;
       cache.position.copy(p);
       cache.point.set(out.x, out.y, out.z);
       cache.ref = ref;
-      cache.generation = generation;
       cache.proofRadius = radius;
       cache.proofHeight = height;
       cache.goal = goal;
@@ -423,56 +404,26 @@ export class SurfaceNav {
     return this.project(this._sample, out);
   }
 
-  findPath(
-    from: THREE.Vector3,
-    to: THREE.Vector3,
-    out: THREE.Vector3[],
-    actor: NavActor | null = null
-  ): number {
-    return this.solveRoute(from, to, out, null, actor);
-  }
-
-  /** Explicit opt-in. Call inside worker.run; pending/failure preserves ALL out
-   * vectors and traversal metadata. Never run a full ladder oracle on this thread. */
-  findRoute(
-    from: THREE.Vector3,
-    to: THREE.Vector3,
-    out: NavRoute,
-    actor: NavActor | null = null
-  ): number {
-    return this.solveRoute(from, to, out.points, out.ladderSteps, actor);
-  }
-
-  private solveRoute(
-    from: THREE.Vector3,
-    to: THREE.Vector3,
-    out: THREE.Vector3[],
-    steps: NavLadderStep[] | null,
-    actor: NavActor | null
-  ): number {
+  /** Call inside worker.run; pending/failure preserves ALL out vectors and
+   * traversal metadata. Never run a full ladder oracle on this thread. */
+  findRoute(from: THREE.Vector3, to: THREE.Vector3, out: NavRoute, actor: NavActor): number {
     this.stats.queries++;
     this.lastOutcome = 'invalid';
     this.lastReason = 'start-attachment';
     this.resolvedFloor = NaN;
-    if (this.physics.staticWorld.dirty) {
-      this.startSurface = this.goalSurface = 0;
-      this.lastReason = 'collision-pending';
-      return 0;
-    }
-    this.startSurface = this.project(from, this._a, actor?.navStart);
-    this.goalSurface = this.project(to, this._b, actor?.navGoal, true);
+    this.startSurface = this.project(from, this._a, actor.navStart);
+    this.goalSurface = this.project(to, this._b, actor.navGoal, true);
     let n = 0;
     const staged = this.staged;
     staged.ladderSteps.length = 0;
-    const components = steps ? this.components : this.walkingComponents;
     if (this.startSurface && this.goalSurface) {
       this.resolvedFloor = this._b.y;
       this.lastOutcome = 'unreachable';
       this.lastReason = 'disconnected';
-      if (components.get(this.startSurface) === components.get(this.goalSurface)) {
+      if (this.components.get(this.startSurface) === this.components.get(this.goalSurface)) {
         const path = this.query.findPath(this.startSurface, this.goalSurface, this._a, this._b, {
           maxPathPolys: MAX_PATH,
-          filter: steps ? this.routeFilter : this.query.defaultFilter,
+          filter: this.routeFilter,
         });
         try {
           if (path.status & Detour.DT_OUT_OF_NODES) this.lastReason = 'search-limit';
@@ -505,8 +456,8 @@ export class SurfaceNav {
                 let valid = true,
                   legStart = this._a,
                   corridorStart = 0;
-                const radius = actor?.navStart?.radius ?? NAV_PROFILE.radius,
-                  height = actor?.navStart?.height ?? NAV_PROFILE.height;
+                const radius = actor.navStart?.radius ?? NAV_PROFILE.radius,
+                  height = actor.navStart?.height ?? NAV_PROFILE.height;
                 const append = (p: NavCoordinate): number => {
                   (staged.points[n] ??= new THREE.Vector3()).copy(p);
                   return n++;
@@ -563,7 +514,6 @@ export class SurfaceNav {
                         ? 'down'
                         : null;
                   if (
-                    !steps ||
                     !link ||
                     !direction ||
                     !this.worker?.active ||
@@ -611,12 +561,10 @@ export class SurfaceNav {
                   // The start and actual requested goal were independently attached.
                   (staged.points[n++] ??= new THREE.Vector3()).copy(to);
                   for (let i = 0; i < n; i++)
-                    (out[i] ??= new THREE.Vector3()).copy(staged.points[i]);
-                  if (steps) {
-                    out.length = n;
-                    steps.length = 0;
-                    for (const step of staged.ladderSteps) steps.push({ ...step });
-                  }
+                    (out.points[i] ??= new THREE.Vector3()).copy(staged.points[i]);
+                  out.points.length = n;
+                  out.ladderSteps.length = 0;
+                  for (const step of staged.ladderSteps) out.ladderSteps.push({ ...step });
                   this.lastOutcome = 'success';
                   this.lastReason = 'complete';
                 } else {
@@ -701,7 +649,7 @@ export class CoverMap {
   pick(
     pos: THREE.Vector3,
     threat: THREE.Vector3,
-    opts: CoverPickOptions = {}
+    opts: CoverPickOptions
   ): NavCoverPoint | null | typeof NAV_PENDING | typeof NAV_CANCELLED {
     const { worker } = this.grid;
     const result = worker
@@ -723,7 +671,7 @@ export class CoverMap {
     const claimId = opts.id ?? -1,
       squad = opts.squad ?? null,
       maxTravel = opts.maxTravel ?? 22;
-    const yRef = opts.elevated ? null : (opts.yRef ?? pos.y),
+    const yRef = opts.elevated ? null : pos.y,
       yTol = 1.6;
     const ref = grid.project(pos, this._v3),
       component = grid.walkingComponents.get(ref);
@@ -767,7 +715,7 @@ export class CoverMap {
       score -= travel * 0.16;
       if (opts.avoid) {
         const ad = Math.hypot(p.x - opts.avoid.x, p.z - opts.avoid.z),
-          ar = opts.avoid.r ?? 4;
+          ar = opts.avoid.r;
         if (ad < ar) score -= (ar - ad) * 2.4 + 6;
       }
       if (squad)
@@ -836,11 +784,7 @@ export class CoverMap {
   }
   // Baked normals are only a shortlist. Check actual torso/head protection from
   // the known threat's firing height, including elevated shooters.
-  protects(
-    pos: NavCoordinate,
-    threat: THREE.Vector3,
-    height: number = NAV_PROFILE.height
-  ): boolean {
+  protects(pos: NavCoordinate, threat: THREE.Vector3, height: number): boolean {
     this._v2.copy(threat);
     this._v2.y += 0.65;
     for (let i = 0; i < 2; i++) {

@@ -35,7 +35,13 @@ interface FeedView {
 }
 const INK = 0xe7f2ef,
   MUTED = 0xa9bac5;
-function label(value = '', size: number = HUD_TYPE.label, color = INK, x = 0, y = 0): BitmapText {
+function label(
+  value: string,
+  size: number = HUD_TYPE.label,
+  color = INK,
+  x = 0,
+  y = 0
+): BitmapText {
   return hudText(value, x, y, size, color);
 }
 function rect(color: number, alpha = 1): Graphics {

@@ -15,19 +15,9 @@ const f = {
   ...source,
   grid: await SurfaceNav.load(source.surfaceRaw, source.physics),
 };
-const candidate = {
-  query(
-    from: Vector3,
-    to: Vector3
-  ): { points: Vector3[]; outcome: SurfaceNav['lastOutcome']; reason?: string | null } {
-    const points: Vector3[] = [],
-      n = f.grid.findPath(from, to, points);
-    return { points: points.slice(0, n), outcome: f.grid.lastOutcome, reason: f.grid.lastReason };
-  },
-};
 for (const c of f.cases.slice(baseCount)) {
   for (const options of [{ speed: 1.5 }, { speed: 4.3, dt: 1 / 30 }]) {
-    const r = execute(f, candidate, c, options);
+    const r = execute(f, c, options);
     assert.ok(
       r.arrived,
       `${c.name} at ${options.speed}: ${r.status}, ${r.horizontalError}/${r.floorError}`
@@ -40,7 +30,7 @@ for (const c of f.cases.slice(baseCount)) {
 // Real search timing + real controller, with the long captured W2 route. Nearby
 // noisy sound evidence must not destroy the route before the stair is reached.
 const c = f.cases[baseCount],
-  a = makeWalker(f, candidate, c.from, 7);
+  a = makeWalker(f, c.from, 7);
 Object.assign(a, {
   state: STATE.ALERT,
   stateTime: 0,
@@ -94,7 +84,7 @@ assert.equal(
   ),
   false
 );
-const stranded = makeWalker(f, candidate, vec([-2.431, 0.151, -12.384]), 1);
+const stranded = makeWalker(f, vec([-2.431, 0.151, -12.384]), 1);
 stranded.yaw = 0.264;
 stranded.travel.stepTo(vec([0, 0.1, -8]));
 stranded.vault.tryStart();

@@ -33,6 +33,7 @@ import { ammoPickupFixture } from '../lib/ammo-pickup-fixture.ts';
 import { createTestContext, createTestInput } from '../lib/context.ts';
 import type { TestProviders } from '../lib/context.ts';
 import { fixture } from '../lib/fixture.ts';
+import { presentationViewmodel } from '../lib/player-fixture.ts';
 import { memoryStorage, UiInput, UiPlayer } from '../lib/ui-fixture.ts';
 
 // All non-empty selections below deliberately have an eligible candidate.
@@ -236,6 +237,7 @@ function idleWeapons(player: UiPlayer): WeaponSystem {
   const weapons = new WeaponSystem();
   weapons.player = player;
   weapons.audio = new AudioSystem();
+  weapons.viewmodel = presentationViewmodel(createTestContext());
   return weapons;
 }
 async function harness(
@@ -379,6 +381,7 @@ function pickupOwner(ctx: EngineContext, player: UiPlayer): WeaponSystem {
   owner.ctx = ctx;
   owner.rng = new Rng(1);
   owner.player = player;
+  owner.viewmodel = presentationViewmodel(ctx);
   const state = owner._makeState('pistol');
   state.spares.length = 0;
   owner.states.set('pistol', state);

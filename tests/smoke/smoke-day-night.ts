@@ -218,9 +218,7 @@ for (const key of [moon, sun, moon]) {
       camera,
       providers,
     }),
-    phys: fixture<NonNullable<AiSystem['phys']>>({
-      staticWorld: fixture<NonNullable<AiSystem['phys']>['staticWorld']>({ dirty: false }),
-    }),
+    phys: fixture<NonNullable<AiSystem['phys']>>({}),
     _frustum: new THREE.Frustum(),
     _mvp: new THREE.Matrix4(),
     _sphere: new THREE.Sphere(),
@@ -260,10 +258,20 @@ sun.intensity = 3;
 
 // FX runs before render synchronization: emitted data must use this tick's
 // authored key, not the previous draw's proxy value.
+const viewLayer = (): FxSystem['viewLit'] =>
+  fixture<FxSystem['viewLit']>({
+    uniforms: fixture<FxSystem['viewLit']['uniforms']>({
+      uSunDir: uniform(new THREE.Vector3()),
+      uUpView: uniform(new THREE.Vector3()),
+    }),
+  });
 const fx = fixture<FxSystem>({
   _syncLighting: captureMethod(FxSystem.prototype, '_syncLighting'),
-  _viewAttached: false,
+  _pushLighting(): void {},
   layers: [],
+  viewAdd: viewLayer(),
+  viewLit: viewLayer(),
+  ctx: createTestContext(),
   _sunView: new THREE.Vector3(),
   _sunCol: new THREE.Vector3(),
   _ambTop: new THREE.Vector3(),

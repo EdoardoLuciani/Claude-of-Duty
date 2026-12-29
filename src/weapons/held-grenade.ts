@@ -151,7 +151,7 @@ export class HeldGrenade {
   private keys: (ViewPoseKey & { t: number })[] = GRENADE_THROW_KEYS;
   private duration: number = GRENADE_THROW_T;
   releaseAt: number = GRENADE_RELEASE_AT;
-  private cookType: string | null = null;
+  private cookType: 'short' | 'long' | null = null;
   cookBlend: number = 0;
   private fingerR: Float32Array = new Float32Array(3);
   private backR: Float32Array = new Float32Array(3);
@@ -183,10 +183,10 @@ export class HeldGrenade {
   }
 
   /** Pin pulled: blend from the idle hold into the cook pose for `type`. */
-  cook(type: string = 'long'): void {
+  cook(type: 'short' | 'long'): void {
     const { vm } = this;
     if (this.state !== 1) return;
-    this.cookType = type === 'short' ? 'short' : 'long';
+    this.cookType = type;
     if (!this.pin) return;
     // Hand over from the exact hold: the hands may not have been solved there yet.
     this.applyPose(GRENADE_HOLD, GRENADE_HOLD, 1);
@@ -205,12 +205,12 @@ export class HeldGrenade {
   /** Release: the arm throws; fires `grenade:release` at the release beat.
    *  `type` selects the animation: 'long' (overhead heave) or 'short'
    *  (compact toss) — each has its own keyframes and release timing. */
-  throw(type: string = 'long'): void {
+  throw(type: 'short' | 'long'): void {
     if (this.state !== 1) return;
     this.state = 2;
     this.throwT = 0;
     this.released = false;
-    this.cookType = type === 'short' ? 'short' : 'long';
+    this.cookType = type;
     this.cookBlend = 1;
     if (type === 'short') {
       this.keys = GRENADE_THROW_SHORT_KEYS;

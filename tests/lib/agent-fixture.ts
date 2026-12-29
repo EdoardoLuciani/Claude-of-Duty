@@ -88,10 +88,6 @@ export function detachFixtureAgent(agent: Agent): void {
   });
 }
 
-export class FixtureAi extends AiSystem {
-  deferred = 0;
-}
-
 /** Navigation over no ground at all: every projection misses and every route is unreachable. */
 export const emptyNav = (): SurfaceNav =>
   fixture<SurfaceNav>({
@@ -108,7 +104,6 @@ export const emptyNav = (): SurfaceNav =>
     project: (): number => 0,
     sampleGround: (): number => 0,
     canStand: (): boolean => false,
-    findPath: (): number => 0,
     findRoute: (): number => 0,
     dispose(): void {},
   });
@@ -116,8 +111,8 @@ export const emptyNav = (): SurfaceNav =>
 /** A map without cover points, whatever its navigation holds. */
 export const emptyCover = (phys: PhysicsSystem): CoverMap => new CoverMap(emptyNav(), phys);
 
-export function makeAi(grid = emptyNav()): FixtureAi {
-  const ai = new FixtureAi();
+export function makeAi(grid = emptyNav()): AiSystem {
+  const ai = new AiSystem();
   // The player has no body, so it blocks no path, and stands out of everyone's sight;
   // tests place it with `playerPosition`.
   const player = initializePlayer(createTestContext());

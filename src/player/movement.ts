@@ -62,7 +62,6 @@ type MovementPhysics = Pick<
 
 export class Movement {
   declare ctx: MovementContext;
-  declare player: unknown;
 
   physics: MovementPhysics | null = null;
   character: CharacterController | null = null;
@@ -178,20 +177,17 @@ export class Movement {
   _p1: THREE.Vector3 = new THREE.Vector3();
   _prevVy: number = 0;
 
-  constructor(ctx: MovementContext, player: unknown) {
+  constructor(ctx: MovementContext) {
     this.ctx = ctx;
-    this.player = player;
   }
 
   init(
     physics: MovementPhysics,
-    spawn: { x: number; y: number; z: number } | null = null
+    spawn: { x: number; y: number; z: number } | null
   ): CharacterController {
     this.physics = physics;
     this.probe = new LedgeProbe(physics);
     const character: CharacterController = physics.createCharacter({
-      id: 'player',
-      owner: this.player,
       radius: 0.32,
       height: STANCE.stand.height,
       stepHeight: STANCE.stand.stepHeight,

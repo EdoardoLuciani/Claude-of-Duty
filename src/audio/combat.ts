@@ -13,7 +13,6 @@ export const COMBAT_URLS = {
   'casing-soft': recordingUrls('combat/casing-soft', 3),
   'casing-water': recordingUrls('combat/casing-water', 3),
   'dry-ar': recordingUrls('combat/dry-ar', 3),
-  'dry-ak': recordingUrls('combat/dry-ak', 3),
   'dry-pistol': recordingUrls('combat/dry-pistol', 3),
   'dry-smg': recordingUrls('combat/dry-smg', 3),
   'dry-bolt': recordingUrls('combat/dry-bolt', 3),
@@ -49,10 +48,8 @@ const DRY_BANK: Record<string, CombatKind> = {
   rifle: 'dry-ar',
   mcx: 'dry-ar',
   lmg: 'dry-ar',
-  ak: 'dry-ak',
   pistol: 'dry-pistol',
   smg: 'dry-smg',
-  mpx: 'dry-smg',
   sniper: 'dry-bolt',
   shotgun: 'dry-shotgun',
 };

@@ -226,7 +226,7 @@ for (const reason of ['reload', 'vault', 'suppression', 'muzzle', 'unacquired', 
   ] as const) {
     phys
       .addCollider({ owner, layer, surface: 'flesh', radius: 0.1 })
-      .setSegment(x, 0.3, 0, x, 1.5, 0, 0.1);
+      .setSegment(x, 0.3, 0, x, 1.5, 0);
   }
   const origin = new THREE.Vector3(0, 1, 0),
     dir = new THREE.Vector3(1, 0, 0);
@@ -247,6 +247,8 @@ for (const reason of ['reload', 'vault', 'suppression', 'muzzle', 'unacquired', 
     shooter: a,
     damage: 40,
     penetration: 0.9,
+    speed: 800,
+    dragK: 0,
     maxDist: 200,
   });
   assert.equal(shot.stopReason, 'blocked');
@@ -299,13 +301,12 @@ for (const reason of ['reload', 'vault', 'suppression', 'muzzle', 'unacquired', 
   // not hide an ally's head from the safety query.
   phys
     .addCollider({
-      shape: 'capsule',
       owner: a,
       layer: phys.LAYER.ACTOR,
       surface: 'flesh',
       radius: 0.3,
     })
-    .setSegment(0, 1.65, 0, 0, 1.75, 0, 0.3);
+    .setSegment(0, 1.65, 0, 0, 1.75, 0);
   const friend = makeAgent({
     id: 2,
     alive: true,
@@ -315,14 +316,13 @@ for (const reason of ['reload', 'vault', 'suppression', 'muzzle', 'unacquired', 
   ai.agents.push(a, friend);
   phys
     .addCollider({
-      shape: 'capsule',
       owner: friend,
       layer: phys.LAYER.ACTOR,
       part: 'head',
       surface: 'flesh',
       radius: 0.098,
     })
-    .setSegment(0, 1.65, 4, 0, 1.75, 4, 0.098);
+    .setSegment(0, 1.65, 4, 0, 1.75, 4);
   const damage: number[] = [];
   const stop = events.on('damage:dealt', ({ target, amount }): void => {
     if (target === friend || target === a) damage.push(amount);
@@ -347,6 +347,8 @@ for (const reason of ['reload', 'vault', 'suppression', 'muzzle', 'unacquired', 
     shooter: a,
     damage: a.rifle.damage,
     penetration: 0.9,
+    speed: 800,
+    dragK: 0,
     maxDist: 200,
   }); // Intentional unsafe shot tests the observer.
   assert.equal(
@@ -447,9 +449,9 @@ for (const reason of ['reload', 'vault', 'suppression', 'muzzle', 'unacquired', 
     },
   });
   let routes = 0;
-  a.ai.requestPath = (from, _dest, _out, completion): PathResult => {
+  a.ai.requestPath = (actor, _dest, completion): PathResult => {
     routes++;
-    assert.equal(from, a.position);
+    assert.equal(actor, a);
     return completion;
   };
   a.reposition.finishPlan();
@@ -487,7 +489,7 @@ for (const admitted of [true, false]) {
     !a.positions.failed.some((p): boolean => p.until > a.combat.clock),
     'waiting is not a physical failure'
   );
-  a.ai.requestPath = (_from, _dest, out, completion): PathResult => {
+  a.ai.requestPath = ({ travel: { path: out } }, _dest, completion): PathResult => {
     if (admitted) {
       (out[0] ??= new THREE.Vector3()).copy(a.position);
       (out[1] ??= new THREE.Vector3()).copy(destination);

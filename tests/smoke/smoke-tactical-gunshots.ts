@@ -52,25 +52,22 @@ for (const profile of profiles) {
     });
   }
   const variants = 3;
-  if (profile.distantSample) {
-    const meanEnergy = (bank: SampleKind, count: number): number => {
-      let energy = 0;
-      for (let i = 1; i <= count; i++) {
-        const name = `${bank}-${i}`;
-        assert(hasOwn(reference.files, name));
-        const take = reference.files[name];
-        assert('monoEnergy' in take && take.monoEnergy > 0, `${name}: non-silent report`);
-        energy += take.monoEnergy;
-      }
-      return energy / count;
-    };
-    const expected = Math.sqrt(meanEnergy(kind, variants) / meanEnergy(profile.distantSample, 2));
-    assert(Math.abs(distantMatch(profile) - expected) < 1e-12, `${kind}: full-bank energy match`);
-  }
+  const meanEnergy = (bank: SampleKind, count: number): number => {
+    let energy = 0;
+    for (let i = 1; i <= count; i++) {
+      const name = `${bank}-${i}`;
+      assert(hasOwn(reference.files, name));
+      const take = reference.files[name];
+      assert('monoEnergy' in take && take.monoEnergy > 0, `${name}: non-silent report`);
+      energy += take.monoEnergy;
+    }
+    return energy / count;
+  };
+  const expected = Math.sqrt(meanEnergy(kind, variants) / meanEnergy(profile.distantSample, 2));
+  assert(Math.abs(distantMatch(profile) - expected) < 1e-12, `${kind}: full-bank energy match`);
   const buffers = readVariants(kind, variants);
   bank.buffers[kind] = buffers;
-  if (profile.distantSample)
-    bank.buffers[profile.distantSample] = readVariants(profile.distantSample, 2);
+  bank.buffers[profile.distantSample] = readVariants(profile.distantSample, 2);
 
   const rng = new Rng(1);
   rng.range = (a, b): number => (a + b) / 2;
@@ -101,7 +98,7 @@ for (const profile of profiles) {
     const voice = audio._build('shot', 7, distance, { profile, firstPerson: false });
     const mix = reportDistantMix(distance, profile);
     const blended = mix > 0 && mix < 1;
-    const distant = profile.distantSample ? bank.buffers[profile.distantSample] : undefined;
+    const distant = bank.buffers[profile.distantSample];
     const chosen = mix === 1 ? distant : buffers;
     assert(chosen);
     assert(
@@ -164,7 +161,6 @@ console.log(
 );
 
 function distantMatch(profile: WeaponProfile): number {
-  assert(profile.distantSample);
   const match = REPORT_DISTANT_MATCH[profile.distantSample];
   assert(match !== undefined);
   return match;

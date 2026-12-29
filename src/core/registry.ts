@@ -31,11 +31,6 @@ export type SystemConstructor<Systems, Args extends unknown[]> = {
   };
 }[keyof Systems & string];
 
-// For example: ['player', PlayerSystem] | ['audio', AudioSystem], not independent unions.
-type Registration<Systems> = {
-  [K in keyof Systems & string]: [id: K, system: Systems[K], deps?: readonly string[]];
-}[keyof Systems & string];
-
 /** Registration and lookup share one provider map; untyped registries promise only hooks. */
 export class Registry<
   Systems extends { [K in keyof Systems]: Subsystem } = Record<string, Subsystem>,
@@ -46,23 +41,13 @@ export class Registry<
   #order: Subsystem[] = [];
   #cache = new Map<LifecycleHook, Subsystem[]>();
 
-  add(...[id, system, deps = []]: Registration<Systems>): this {
-    return this.#insert(id, system, deps);
-  }
-
   addConstructor<Args extends unknown[]>(
     SystemClass: SystemConstructor<Systems, Args>,
     ...args: Args
   ): this {
-    return this.#insert(SystemClass.id, new SystemClass(...args), SystemClass.deps ?? []);
-  }
-
-  #insert<K extends keyof Systems & string>(
-    id: K,
-    system: Systems[K],
-    deps: readonly string[]
-  ): this {
+    const { id, deps = [] } = SystemClass;
     if (this.#systems.has(id)) throw new Error(`duplicate subsystem id "${id}"`);
+    const system = new SystemClass(...args);
     // defineProperty also handles IDs such as "__proto__" as ordinary own keys.
     Object.defineProperty(this.#providers, id, { value: system, configurable: true });
     this.#systems.set(id, { system, deps });
@@ -144,14 +129,6 @@ export class EventBus<Events extends object = EngineEventMap> {
   on<K extends keyof Events>(type: K, fn: (payload: Events[K]) => void): () => void {
     (this.#map[type] ??= new Set()).add(fn);
     return (): void => this.off(type, fn);
-  }
-
-  once<K extends keyof Events>(type: K, fn: (payload: Events[K]) => void): () => void {
-    const off = this.on(type, (event): void => {
-      off();
-      fn(event);
-    });
-    return off;
   }
 
   off<K extends keyof Events>(type: K, fn: (payload: Events[K]) => void): void {

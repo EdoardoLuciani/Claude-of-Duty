@@ -76,7 +76,6 @@ export interface PlanningScope {
   origin?: Vector3 | null;
   lastFrame: number;
   pending: boolean;
-  cancelled?: boolean;
   unsent: QueryRequest[];
   used: Set<number>;
 }
@@ -87,7 +86,6 @@ export interface PlanningJob {
   scope: PlanningScope;
   frame: number;
   sent: number;
-  generation: number;
 }
 export interface QueryCost {
   calls: number;

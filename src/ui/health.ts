@@ -24,13 +24,13 @@ export class HealthFx {
   bloodScale = 1;
   beatAlpha = 0;
   flashAlpha = 0;
-  onDamage(intensity = 1): void {
+  onDamage(intensity: number): void {
     this.flashT = 0;
     this.flashPeak = 0.35 + 0.65 * clamp01(intensity);
   }
 
   /** Plate flash when the player's armour absorbs damage. */
-  onArmour(absorbed = 1, plateBreak = false): void {
+  onArmour(absorbed: number, plateBreak: boolean): void {
     this.armourFlash = Math.min(1, (plateBreak ? 0.85 : 0.3) + absorbed / 70);
   }
 

@@ -38,7 +38,7 @@ export function uiSound(
   bank: NoiseBank,
   rng: Rng,
   kind: string,
-  o: UiOptions = {}
+  o: UiOptions
 ): AudioVoice {
   const t0 = o.when ?? actx.currentTime;
   const out = gain(actx, 1);

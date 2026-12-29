@@ -55,7 +55,7 @@ export class MissileVoice {
     source.start(when, offset);
   }
 
-  move(position: MissilePosition, paused = false): void {
+  move(position: MissilePosition, paused: boolean): void {
     if (this.stopping || this.ended) return;
     this.emitter.moveTo(position.x, position.y, position.z, MISSILE_MIX.positionSmooth);
     this.setPaused(paused);

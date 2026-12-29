@@ -155,7 +155,7 @@ const skMilkyWay = (
  */
 export function createNightSkyNodes(
   shared: SkyStarUniforms,
-  { points = true, mwOctaves = 5 }: { points?: boolean; mwOctaves?: number } = {}
+  { points = true, mwOctaves = 5 }: { points?: boolean; mwOctaves?: number }
 ): FnNode<[Vector3 | Node<'vec3'>], Node<'vec3'>> {
   const { uStarParams, uCelestial } = shared;
   const milky = skMilkyWay(mwOctaves);

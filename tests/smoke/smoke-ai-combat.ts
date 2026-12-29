@@ -64,6 +64,9 @@ function fireAt(
     origin: new THREE.Vector3(0, y, 8),
     dir: new THREE.Vector3(0, 0, -1),
     damage: 17,
+    penetration: 1,
+    speed: 800,
+    dragK: 0,
     maxDist: endZ == null ? 200 : 8 - endZ,
   });
   const hit = shot.impacts.find((i): boolean => !i.exit && i.actor === ai.ctx.get('player'));
@@ -296,7 +299,7 @@ for (const s of [
   assert.equal(g.lineOfWalk(from, to), false, 'blocked diagonal is not a walk');
   assert.equal(g.canAttach(from, to), false, 'real collision must reject the direct shortcut');
   const out: THREE.Vector3[] = [];
-  const n = g.findPath(from, to, out);
+  const n = g.findRoute(from, to, { points: out, ladderSteps: [] }, {});
   assert.ok(n >= 2, `detour survives smoothing (n=${n})`);
   const floor = g.resolvedFloor;
   let prev = from;
@@ -316,20 +319,21 @@ for (const s of [
   const ai = fixtureAi(g);
   const first = createPathCompletion(),
     second = createPathCompletion();
-  const savedRoute: THREE.Vector3[] = [];
-  const success = ai.requestPath(from, to.clone().setY(0.1), savedRoute, first);
+  const walker = stubAgent({ position: from.clone() }),
+    savedRoute = walker.travel.path;
+  const success = ai.requestPath(walker, to.clone().setY(0.1), first);
   assert.equal(success.outcome, 'success');
   assert.ok(Math.abs(floor) < 0.1, 'flat fixture resolves to its ground surface');
   assert.equal(first.resolvedFloor, floor, 'resolved floor is the surface, not the request height');
   assert(first.startSurface && first.goalSurface);
-  const invalid = ai.requestPath(from, to.clone().setY(2), [], second);
+  const invalid = ai.requestPath(stubAgent({ position: from.clone() }), to.clone().setY(2), second);
   assert.equal(invalid.outcome, 'invalid');
   assert.equal(second.count, 0);
   assert.ok(Number.isNaN(second.resolvedFloor));
   assert.equal(success.outcome, 'success', 'a second caller cannot overwrite the first result');
   const saved = { ...first },
     savedPoints = savedRoute.map((p): THREE.Vector3 => p.clone());
-  assert.deepEqual(ai.requestPath(from, to, savedRoute, first), {
+  assert.deepEqual(ai.requestPath(walker, to, first), {
     outcome: 'deferred',
     reason: 'frame-budget',
   });
@@ -345,8 +349,8 @@ for (const s of [
     await worker.start();
     ai._pathBudget = 2;
     // At the edge of the walkable floor, attachment needs a worker proof.
-    const start = new THREE.Vector3(-8.8, 0, 0);
-    const ask = (): PathResult => ai.requestPath(start, to, savedRoute, first);
+    const start = walker.position.set(-8.8, 0, 0);
+    const ask = (): PathResult => ai.requestPath(walker, to, first);
     assert.deepEqual(ask(), { outcome: 'deferred', reason: 'attachment-pending' });
     start.x += 0.001;
     assert.deepEqual(ask(), { outcome: 'deferred', reason: 'attachment-superseded' });

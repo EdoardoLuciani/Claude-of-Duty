@@ -106,7 +106,7 @@ export class CameraRig {
   }
 
   /** Returning rotation and positional punch for weapon/environment feedback. */
-  addKick(pitch = 0, yaw = 0, roll = 0, punch = 0): void {
+  addKick(pitch: number, yaw: number, roll: number, punch = 0): void {
     this.kickPitch.kick(pitch);
     this.kickYaw.kick(yaw);
     this.kickRoll.kick(roll);
@@ -127,7 +127,7 @@ export class CameraRig {
   }
 
   /** Refresh envelope to 1. Overlapping shots do not stack; phase keeps running. */
-  addFireVibe(amplitude = 1): void {
+  addFireVibe(amplitude: number): void {
     if (!(amplitude > 0)) return;
     this.fireVibeAmp = amplitude;
     this.fireVibe = 1;

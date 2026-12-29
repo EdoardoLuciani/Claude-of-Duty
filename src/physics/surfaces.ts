@@ -26,7 +26,7 @@ function isSurfaceName(value: unknown): value is SurfaceName {
   return typeof value === 'string' && hasOwn(SURFACE, value);
 }
 
-/** Explicit authored metadata must use the canonical vocabulary, never fuzzy inference. */
+/** Authored metadata must use the canonical vocabulary. */
 export function parseSurfaceName(value: unknown): SurfaceName {
   if (!isSurfaceName(value)) throw new Error(`[physics] invalid surface: ${String(value)}`);
   return value;
@@ -154,7 +154,7 @@ export const SURFACE_PROPS: SurfaceProps[] = [
 // Asphalt keeps the existing hard-pavement response; its optical albedo differs.
 SURFACE_PROPS[SURFACE.asphalt] = SURFACE_PROPS[SURFACE.concrete];
 
-/** Parse an explicit surface name/index. Omitted values and label inference belong to callers. */
+/** Parse an explicit surface name/index. */
 export function surfaceIndex(value: unknown): number {
   if (isSurfaceName(value)) return SURFACE[value];
   if (
@@ -167,72 +167,31 @@ export function surfaceIndex(value: unknown): number {
   throw new Error(`[physics] invalid surface: ${String(value)}`);
 }
 
-const GUESS: [RegExp, number][] = [
-  [/asphalt|tarmac/i, SURFACE.asphalt],
-  [/concrete|cement|stone|brick|rock|road|kerb|curb|marble|tile/i, SURFACE.concrete],
-  [
-    /metal|steel|iron|alu|aluminium|aluminum|tin|pipe|rail|grate|vent|car|vehicle|chassis|barrel|drum|sign/i,
-    SURFACE.metal,
-  ],
-  [/wood|timber|plank|crate|pallet|door|plywood|fence|log|furnit/i, SURFACE.wood],
-  [/dirt|mud|soil|earth|ground|terrain|gravel|rubble/i, SURFACE.dirt],
-  [/sand|dune|beach/i, SURFACE.sand],
-  [/glass|window|mirror|screen|pane/i, SURFACE.glass],
-  [/water|pool|puddle|liquid/i, SURFACE.water],
-  [/foliage|leaf|leaves|bush|tree|grass|plant|hedge|shrub/i, SURFACE.foliage],
-  [/fabric|cloth|canvas|tarp|curtain|carpet|rug|sofa|awning/i, SURFACE.fabric],
-  [/flesh|body|skin|head|torso|limb|enemy|actor|char/i, SURFACE.flesh],
-  [/rubber|tyre|tire|hose|mat/i, SURFACE.rubber],
-  [/plaster|drywall|gypsum|stucco|wall|ceiling|partition/i, SURFACE.plaster],
-];
-
-/** Best-effort surface inference from a mesh/material name. */
-export function guessSurface(name: string | null | undefined, fallback = SURFACE.concrete): number {
-  if (!name) return fallback;
-  for (const [pattern, surface] of GUESS) if (pattern.test(name)) return surface;
-  return fallback;
-}
-
 export function surfaceName(i: number): SurfaceName {
   return SURFACE_NAMES[i] ?? 'concrete';
 }
 
 export const LAYER = {
-  /** Immovable level geometry. */ STATIC: 1 << 0,
-  /** Static props — crates, cars. Same BVH, separate bit so AI can ignore. */ PROP: 1 << 1,
-  /** Simulated debris & dropped weapons. */ DEBRIS: 1 << 2,
-  /** Player capsule. */ PLAYER: 1 << 3,
-  /** AI character capsules / hitboxes. */ ACTOR: 1 << 4,
-  /** Ragdoll bones. */ RAGDOLL: 1 << 5,
-  /** Breakable glass — blocks bullets briefly, never blocks sight. */ GLASS: 1 << 6,
-  /** Water volumes. */ WATER: 1 << 7,
-  /** Invisible clip: stops characters, ignored by bullets and cameras. */ CLIP: 1 << 8,
-  /** Blocks bullets but not movement (grates, railings modelled thin). */ SHOOT_ONLY: 1 << 9,
-  /** Non-colliding trigger volume. */ TRIGGER: 1 << 10,
-  /** Foliage — no collision, deflects bullets barely, blocks nothing. */ FOLIAGE: 1 << 11,
+  /** Immovable level geometry and props. */ STATIC: 1 << 0,
+  /** Simulated debris & dropped weapons. */ DEBRIS: 1 << 1,
+  /** Player capsule. */ PLAYER: 1 << 2,
+  /** AI character capsules / hitboxes. */ ACTOR: 1 << 3,
+  /** Ragdoll bones. */ RAGDOLL: 1 << 4,
+  /** Breakable glass — blocks bullets briefly, never blocks sight. */ GLASS: 1 << 5,
 };
 
 export const MASK = {
-  ALL: 0xffff & ~LAYER.TRIGGER,
+  ALL: 0xffff,
   /** Everything a character capsule collides with. */
-  CHARACTER: LAYER.STATIC | LAYER.PROP | LAYER.GLASS | LAYER.CLIP,
+  CHARACTER: LAYER.STATIC | LAYER.GLASS,
   /** Everything a bullet can strike. */
-  BULLET:
-    LAYER.STATIC |
-    LAYER.PROP |
-    LAYER.DEBRIS |
-    LAYER.PLAYER |
-    LAYER.ACTOR |
-    LAYER.RAGDOLL |
-    LAYER.GLASS |
-    LAYER.SHOOT_ONLY |
-    LAYER.FOLIAGE,
+  BULLET: LAYER.STATIC | LAYER.DEBRIS | LAYER.PLAYER | LAYER.ACTOR | LAYER.RAGDOLL | LAYER.GLASS,
   /** Static-only: camera collision, cover queries, decal projection. */
-  WORLD: LAYER.STATIC | LAYER.PROP,
-  /** Line of sight — glass and foliage do not block vision. */
-  SIGHT: LAYER.STATIC | LAYER.PROP | LAYER.DEBRIS,
+  WORLD: LAYER.STATIC,
+  /** Line of sight — glass does not block vision. */
+  SIGHT: LAYER.STATIC | LAYER.DEBRIS,
   /** What rigid debris bounces off. */
-  DEBRIS: LAYER.STATIC | LAYER.PROP | LAYER.GLASS | LAYER.CLIP,
+  DEBRIS: LAYER.STATIC | LAYER.GLASS,
   /** Explosion occlusion. */
-  EXPLOSION: LAYER.STATIC | LAYER.PROP,
+  EXPLOSION: LAYER.STATIC,
 };

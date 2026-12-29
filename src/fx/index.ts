@@ -26,7 +26,6 @@ import {
 } from './particles.ts';
 import { type ShellOptions, ShellSystem } from './shells.ts';
 import { strikeDebris } from './strike.ts';
-import { spawnTracer } from './tracers.ts';
 import { cone, V } from './util.ts';
 
 /** Bounded GPU particle/decal rings, instanced casings and haze; quality settings set hard caps.
@@ -78,12 +77,11 @@ export class FxSystem {
   declare layers: ParticleLayer[];
   declare viewAdd: ParticleLayer;
   declare viewLit: ParticleLayer;
-  _viewAttached: boolean = false;
   declare decals: DecalSystem;
   declare hazeSys: HazeSystem;
   declare lights: LightPool;
-  /** Mirrored pool inside viewScene; built with the view layers on first use. */
-  viewLights: LightPool | null = null;
+  /** Mirrored pool inside viewScene. */
+  declare viewLights: LightPool;
   declare shells: ShellSystem;
   declare ambience: Ambience;
   declare _ambTop: THREE.Vector3;
@@ -158,14 +156,12 @@ export class FxSystem {
     this.layers = [this.lit, this.add, this.motes];
     for (const l of this.layers) ctx.scene.add(l.mesh);
 
-    // Viewmodel-space layers. Attached at the end of init() when the game HAS a
-    // viewmodel (see the pre-warm note there), and otherwise on the first
-    // first-person effect — so a game with no viewmodel never gets objects in
-    // viewScene and never triggers the viewmodel pass.
+    // Viewmodel-space layers.
     this.viewAdd = mk(viewAdd, 'additive', 12);
     this.viewLit = mk(viewLit, 'lit', 10);
     this.viewAdd.uniforms.uSoftEnable.value.x = 0;
     this.viewLit.uniforms.uSoftEnable.value.x = 0;
+    ctx.viewScene.add(this.viewAdd.mesh, this.viewLit.mesh);
 
     this.decals = new DecalSystem({
       capacity: q.decalBudget,
@@ -183,6 +179,10 @@ export class FxSystem {
     });
 
     this.lights = new LightPool(ctx.scene, 4);
+    // viewScene cannot see world punctual lights. Its two pooled lights stay
+    // attached and dark between shots: adding them later would rebuild
+    // first-person lighting on the first shot.
+    this.viewLights = new LightPool(ctx.viewScene, 2);
 
     this.shells = new ShellSystem(this);
     ctx.scene.add(this.shells.mesh, this.shells.hullMesh);
@@ -231,9 +231,6 @@ export class FxSystem {
     on('bullet:impact', (e): void => this.onImpact(e));
     on('intel:secured', (e): void => this.onIntelSpark(e));
     on('intel:spark', (e): void => this.onIntelSpark(e));
-    on('bullet:segment', (e): void => {
-      if (e.tracer) this.tracer(e.from, e.to, e.speed);
-    });
     on('weapon:fire', (e): void => this.onWeaponFire(e));
     on('weapon:shell', (e): void => this.spawnShell(e.position, e.velocity, e));
     on('explosion', (e): void => this.explosion(e));
@@ -242,12 +239,6 @@ export class FxSystem {
     on('player:footstep', (e): void => this.onFootstep(e));
 
     this._debugTick = null;
-
-    // Attach stable view light identities before native graph prewarm to avoid
-    // rebuilding first-person lighting on the first shot. Pooled lights start dark.
-    // Without a viewmodel, defer attachment until first use: adding children here
-    // would otherwise enable the separate first-person pass in FX-only scenes.
-    if (this._viewmodelPresent()) this._attachView();
 
     console.info(
       `[fx] atlases ${atlasSize}px in ${bakeMs.toFixed(0)}ms · particles ` +
@@ -266,44 +257,14 @@ export class FxSystem {
   emitLit = (s: typeof SP): number => this.lit.emit(s, this.now);
   emitMote = (s: typeof SP): number => this.motes.emit(s, this.now);
   /** View flame may be as brief as the muzzle pulse, below the default life floor. */
-  emitViewAdd = (s: typeof SP): number => {
-    this._attachView();
-    return this.viewAdd.emit(s, this.now, VIEW_FLASH_TIME);
-  };
-  emitViewLit = (s: typeof SP): number => {
-    this._attachView();
-    return this.viewLit.emit(s, this.now);
-  };
-
-  _attachView(): void {
-    if (this._viewAttached) return;
-    this._viewAttached = true;
-    this.ctx.viewScene.add(this.viewAdd.mesh);
-    this.ctx.viewScene.add(this.viewLit.mesh);
-    // viewScene cannot see world punctual lights. Keep its two pooled lights
-    // attached and dark between shots so native lighting identities stay stable.
-    this.viewLights ??= new LightPool(this.ctx.viewScene, 2);
-  }
-
-  /** Does viewScene already draw something of its own (i.e. is there a weapon)? */
-  _viewmodelPresent(): boolean {
-    let found = false;
-    this.ctx.viewScene.traverse((o): void => {
-      if (found || !(o instanceof THREE.Mesh)) return;
-      if (o === this.viewAdd.mesh || o === this.viewLit.mesh) return;
-      found = true;
-    });
-    return found;
-  }
+  emitViewAdd = (s: typeof SP): number => this.viewAdd.emit(s, this.now, VIEW_FLASH_TIME);
+  emitViewLit = (s: typeof SP): number => this.viewLit.emit(s, this.now);
 
   /**
    * The shared graph warm draws the attached FX meshes; haze stages its private
    * RG-target context for it. Nothing here spawns particles.
    */
   prewarmMaterials(): () => void {
-    // Reaching the viewmodel layers means attaching them; see the note in init().
-    if (!this._viewAttached && this._viewmodelPresent()) this._attachView();
-
     // The refraction sprites live in the haze system's own private scene, which
     // no scene-graph walk from outside can reach.
     return this.hazeSys.stageWarmup();
@@ -311,11 +272,8 @@ export class FxSystem {
 
   /** The view light uses the world spill's peak with a short, weapon-local cutoff. */
   viewFlash(x: number, y: number, z: number, r: number, g: number, b: number, peak: number): void {
-    this._attachView();
-    const pool = this.viewLights;
-    if (!pool) return;
     // Lift 4 cm off the bore: an on-axis source grazes the receiver (N.L ~0.15).
-    pool.flash(x, y + 0.04, z, r, g, b, peak, VIEW_FLASH_TIME, VIEW_FLASH_DECAY, 1.6, 2);
+    this.viewLights.flash(x, y + 0.04, z, r, g, b, peak, VIEW_FLASH_TIME, VIEW_FLASH_DECAY, 1.6, 2);
   }
 
   /** Electrical arcs from the exposed cache controller, also on completion. */
@@ -333,9 +291,7 @@ export class FxSystem {
     spawn(this, e.point, e.normal, e.incident, e.surface, energy);
   }
 
-  /** `weapon:fire` — set `e.fx === false` to suppress and drive FX yourself. */
   onWeaponFire(e: FxEventMap['weapon:fire']): void {
-    if (e.fx === false) return;
     this.now = this.ctx.time.elapsed;
     this._camPos.setFromMatrixPosition(this.ctx.camera.matrixWorld);
     const firstPerson = this._camPos.distanceToSquared(e.origin) < 2.25;
@@ -424,12 +380,6 @@ export class FxSystem {
     this._d2.normalize();
   }
 
-  /** A travelling tracer round. */
-  tracer(from: THREE.Vector3, to: THREE.Vector3, speed: number): void {
-    this.now = this.ctx.time.elapsed;
-    spawnTracer(this, from, to, speed);
-  }
-
   /** Full explosion: fireball, shockwave, debris, smoke column, light, scorch. */
   explosion(e: FxEventMap['explosion']): void {
     this.now = this.ctx.time.elapsed;
@@ -455,11 +405,7 @@ export class FxSystem {
   }
 
   /** Project a decal onto the static world. */
-  addDecal(
-    point: THREE.Vector3Like,
-    normal: THREE.Vector3Like,
-    opts: FxDecalOptions = {}
-  ): boolean {
+  addDecal(point: THREE.Vector3Like, normal: THREE.Vector3Like, opts: FxDecalOptions): boolean {
     if (this._suppressDecals) return false;
     const o = this._decalOpts;
     this._p.copy(point);
@@ -687,7 +633,7 @@ export class FxSystem {
     this.now = ctx.time.elapsed;
     this._syncLighting(ctx);
     this.lights.update(dt);
-    this.viewLights?.update(dt);
+    this.viewLights.update(dt);
     this._debugTick?.(dt);
     this.ambience.sunFactor = this._sunFactor;
     this.ambience.update(dt, ctx.camera);
@@ -702,10 +648,8 @@ export class FxSystem {
       l.uniforms.uSoftEnable.value.x = depth ? 1 : 0;
       l.flush(this.now);
     }
-    if (this._viewAttached) {
-      this.viewAdd.flush(this.now);
-      this.viewLit.flush(this.now);
-    }
+    this.viewAdd.flush(this.now);
+    this.viewLit.flush(this.now);
     this.decals.flush(this.now);
     this.hazeSys.update(this.now, depth);
   }
@@ -725,21 +669,19 @@ export class FxSystem {
     this._upView.set(0, 1, 0).transformDirection(ctx.camera.matrixWorldInverse).normalize();
 
     for (const l of this.layers) this._pushLighting(l);
-    if (this._viewAttached) {
-      // The viewmodel camera has its own basis; recompute against it.
-      const vcam = this.ctx.viewCamera;
-      this._pushLighting(this.viewAdd);
-      this._pushLighting(this.viewLit);
-      this.viewLit.uniforms.uSunDir.value
-        .copy(keyDirection)
-        .transformDirection(vcam.matrixWorldInverse)
-        .normalize();
-      this.viewAdd.uniforms.uSunDir.value.copy(this.viewLit.uniforms.uSunDir.value);
-      this.viewLit.uniforms.uUpView.value
-        .set(0, 1, 0)
-        .transformDirection(vcam.matrixWorldInverse)
-        .normalize();
-    }
+    // The viewmodel camera has its own basis; recompute against it.
+    const vcam = this.ctx.viewCamera;
+    this._pushLighting(this.viewAdd);
+    this._pushLighting(this.viewLit);
+    this.viewLit.uniforms.uSunDir.value
+      .copy(keyDirection)
+      .transformDirection(vcam.matrixWorldInverse)
+      .normalize();
+    this.viewAdd.uniforms.uSunDir.value.copy(this.viewLit.uniforms.uSunDir.value);
+    this.viewLit.uniforms.uUpView.value
+      .set(0, 1, 0)
+      .transformDirection(vcam.matrixWorldInverse)
+      .normalize();
   }
 
   _pushLighting(l: ParticleLayer): void {
@@ -769,7 +711,6 @@ export class FxSystem {
     this.hazeSys?.dispose();
     this.lights?.dispose();
     this.viewLights?.dispose();
-    this.viewLights = null;
     this._atlas?.texture.dispose();
     this._decalAtlas?.albedo.dispose();
     this._decalAtlas?.normal.dispose();

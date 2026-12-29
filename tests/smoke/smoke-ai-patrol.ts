@@ -99,21 +99,11 @@ for (const goal of [new THREE.Vector3(0.8, 0, 0), new THREE.Vector3(0, 0.2, 0)])
 
 /* ---- executable queries are not proof of physical patrol progress ------ */
 {
-  const candidate = {
-    query(
-      from: THREE.Vector3,
-      to: THREE.Vector3
-    ): { points: THREE.Vector3[]; outcome: SurfaceNav['lastOutcome']; reason: string | null } {
-      const points: THREE.Vector3[] = [];
-      connected.findPath(from, to, points);
-      return { points, outcome: connected.lastOutcome, reason: connected.lastReason };
-    },
-  };
   const physics = connected.physics;
   assert.ok(physics instanceof PhysicsSystem);
   const start = new THREE.Vector3(1, 0.008, 1),
     goal = new THREE.Vector3(8, 0.008, 8);
-  const a = makeWalker({ grid: connected, physics }, candidate, start, 1);
+  const a = makeWalker({ grid: connected, physics }, start, 1);
   a.state = STATE.PATROL;
   a.patrol.points = [goal];
   a.patrol.index = 0;
@@ -154,7 +144,7 @@ for (const goal of [new THREE.Vector3(0.8, 0, 0), new THREE.Vector3(0, 0.2, 0)])
   assert.ok(a.controller);
   connected.physics.removeCharacter(a.controller);
 
-  const blocked = makeWalker({ grid: connected, physics }, candidate, start, 2);
+  const blocked = makeWalker({ grid: connected, physics }, start, 2);
   blocked.state = STATE.PATROL;
   blocked.patrol.points = [goal];
   blocked.patrol.index = 0;

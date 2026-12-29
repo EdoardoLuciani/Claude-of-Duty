@@ -89,28 +89,16 @@ function actor(
   }: { layer?: number; radius?: number; owner?: unknown; part?: string; damageScale?: number } = {}
 ): ReturnType<PhysicsSystem['addCollider']> {
   const c = f.phys.addCollider({ layer, owner, part, damageScale, surface: 'flesh', radius });
-  c.setSegment(x, 0.3, 0, x, 1.5, 0, radius);
+  c.setSegment(x, 0.3, 0, x, 1.5, 0);
   return c;
 }
-function boxProxy(
-  f: BallisticsFixture,
-  rigid: boolean,
-  surface: SurfaceName,
-  halfExtents: THREE.Vector3
-): void {
-  if (rigid)
-    f.phys.addRigidBody({
-      shape: 'box',
-      halfExtents,
-      position: v(2),
-      surfaceType: surface,
-      mass: 10,
-    });
-  else {
-    const { x: hx, y: hy, z: hz } = halfExtents;
-    const c = f.phys.addCollider({ shape: 'box', surface, hx, hy, hz });
-    c.setMatrix(new THREE.Matrix4().makeTranslation(2, 1, 0));
-  }
+function ball(f: BallisticsFixture, surface: SurfaceName, radius: number): void {
+  f.phys.addRigidBody({
+    radius,
+    position: v(2),
+    surfaceType: surface,
+    mass: 10,
+  });
 }
 type RoundOptions = Parameters<ProjectileSim['spawn']>[0];
 /** Straight, drag-free 100 m/s round along +X; tests override only what they probe. */
@@ -123,6 +111,8 @@ function round(opts: Partial<RoundOptions> = {}): RoundOptions {
     maxRange: 20,
     damage: 40,
     penetration: 0.9,
+    weapon: null,
+    pellet: 0,
     ...opts,
   };
 }
@@ -135,6 +125,8 @@ function fire(
     dir: v(1, 0),
     damage: 40,
     penetration: 0.9,
+    speed: 800,
+    dragK: 0,
     maxDist: 20,
     ...opts,
   });
@@ -187,7 +179,7 @@ for (const layerName of ['PLAYER', 'ACTOR'] as const) {
 }
 
 // Adding penetrable cover must not remove protection inside its exit interval.
-for (const shell of ['mesh', 'sheet', 'collider', 'body', 'merged', 'instanced']) {
+for (const shell of ['mesh', 'sheet', 'body', 'merged', 'instanced']) {
   const f = fixture();
   if (shell === 'mesh') wall(f, 'wood', 0.2);
   else if (shell === 'sheet') {
@@ -195,8 +187,8 @@ for (const shell of ['mesh', 'sheet', 'collider', 'body', 'merged', 'instanced']
     plane.position.set(1.9, 1, 0);
     plane.updateMatrixWorld(true);
     f.phys.addStatic(plane, 'wood', { sheetThickness: 0.2 });
-  } else if (shell === 'collider' || shell === 'body') {
-    boxProxy(f, shell === 'body', 'wood', v(0.1, 2, 2));
+  } else if (shell === 'body') {
+    ball(f, 'wood', 0.1);
   } else {
     let mesh;
     if (shell === 'merged')
@@ -232,9 +224,9 @@ for (const shell of ['mesh', 'sheet', 'collider', 'body', 'merged', 'instanced']
   assert.ok(Math.abs(shot.end.x - 1.9) < 1e-5);
 }
 // An isolated analytic shell still penetrates; it must exclude itself, not all proxies.
-for (const body of [false, true]) {
+{
   const f = fixture();
-  boxProxy(f, body, 'wood', v(0.1, 2, 2));
+  ball(f, 'wood', 0.1);
   actor(f, 4);
   fire(f);
   assert.equal(f.damage.length, 1);
@@ -242,10 +234,10 @@ for (const body of [false, true]) {
   assert.equal(f.effects.filter((e): boolean => e.exit).length, 1);
 }
 // Proxies inside mesh cover are also collisions, not skipped material interiors.
-for (const body of [false, true]) {
+{
   const f = fixture();
   wall(f, 'wood', 0.2);
-  boxProxy(f, body, 'concrete', v(0.05, 1, 1));
+  ball(f, 'concrete', 0.05);
   actor(f, 4);
   assert.equal(fire(f).stopReason, 'overlapping-solids');
   assert.equal(f.damage.length, 0);
@@ -379,9 +371,9 @@ for (const instanced of [false, true]) {
 }
 
 // Analytic proxies have real thickness, even without a triangle backface.
-for (const dynamic of [false, true]) {
+{
   const f = fixture();
-  boxProxy(f, dynamic, 'metal', v(0.1, 1, 1));
+  ball(f, 'metal', 0.1);
   assert.equal(fire(f).impacts.length, 1);
 }
 
@@ -442,7 +434,7 @@ for (const obstruction of ['concrete', 'wood', 'range', 'axial-range', 'body', '
     damageScale: 0.65,
   });
   const head = actor(f, 4, { radius: 0.1, owner, part: 'head', damageScale: 4 });
-  if (obstruction === 'axial-range') head.setSegment(4, 1, 0, 4.2, 1, 0, 0.1);
+  if (obstruction === 'axial-range') head.setSegment(4, 1, 0, 4.2, 1, 0);
   if (obstruction === 'concrete') wall(f, 'concrete', 0.2, 3);
   if (obstruction === 'wood') wall(f, 'wood', 0.02, 3);
   const shot = fire(f, {
@@ -500,9 +492,9 @@ for (const obstruction of ['concrete', 'wood', 'range', 'axial-range', 'body', '
   const f = fixture(),
     owner = {};
   const arm = actor(f, 2, { radius: 0.08, owner, part: 'arm', damageScale: 0.65 });
-  arm.setSegment(2, 0.5, 0, 2, 1.5, 0, 0.08);
+  arm.setSegment(2, 0.5, 0, 2, 1.5, 0);
   const head = actor(f, 2.5, { radius: 0.08, owner, part: 'head', damageScale: 4 });
-  head.setSegment(2.5, 0.5, 0, 2.5, 1.5, 0, 0.08);
+  head.setSegment(2.5, 0.5, 0, 2.5, 1.5, 0);
   fire(f, { penetration: 2 });
   const instant = f.damage.pop();
   assert(instant);
@@ -617,7 +609,7 @@ for (const kind of [
   assert(path);
   const z =
     path.from.z + ((path.to.z - path.from.z) * (4 - path.from.x)) / (path.to.x - path.from.x);
-  head.setSegment(4, 0.3, z, 4, 1.5, z, 0.1);
+  head.setSegment(4, 0.3, z, 4, 1.5, z);
   draws = 0;
   fire(f, { penetration: 2 });
   const instant = f.damage.pop();
@@ -647,7 +639,7 @@ for (const kind of [
   const sim = new ProjectileSim(projectileContext(f, false));
   sim.spawn(round({ penetration: 2 }));
   for (let i = 0; i < 3; i++) sim.fixedUpdate(1 / 120);
-  head.setSegment(6, 0.3, 0, 6, 1.5, 0, 0.1);
+  head.setSegment(6, 0.3, 0, 6, 1.5, 0);
   for (let i = 0; i < 3; i++) sim.fixedUpdate(1 / 120);
   assert.equal(f.damage.length, 0, 'crossing the old plane cannot flush a still-forward head');
   for (let i = 0; i < 3; i++) sim.fixedUpdate(1 / 120);
@@ -796,14 +788,14 @@ function timedFlight(
   const z = -(8 - 2.025) * 0.03 * (0.05 / (0.32 * 0.9)) * 50;
   const owner = {},
     target = actor(f, 8, { radius: 0.1, owner });
-  target.setSegment(8, 0.3, z, 8, 1.5, z, 0.1);
+  target.setSegment(8, 0.3, z, 8, 1.5, z);
   // A later capsule of the same actor must not cause a second damage event.
   const extra = actor(f, 10, { radius: 0.1, owner });
   const path = fire(f, { emit: false }).segments.at(-1);
   assert(path);
   const t = (10 - path.from.x) / (path.to.x - path.from.x);
   const extraZ = path.from.z + (path.to.z - path.from.z) * t;
-  extra.setSegment(10, 0.3, extraZ, 10, 1.5, extraZ, 0.1);
+  extra.setSegment(10, 0.3, extraZ, 10, 1.5, extraZ);
   draws = 0;
   const summaries: EngineEventMap['shot:resolved'][] = [];
   f.events.on('shot:resolved', (e): number => summaries.push({ ...e, to: e.to.clone() }));
@@ -887,7 +879,7 @@ function timedFlight(
   const f = fixture(),
     sim = new ProjectileSim(projectileContext(f, false));
   for (let i = 0; i < sim.pool.length + 4; i++) {
-    sim.spawn({ origin: v(), dir: v(1, 0), speed: 100, dragK: 0, maxRange: 20 });
+    sim.spawn(round());
   }
   assert.equal(sim.live.length, sim.pool.length);
   assert.equal(new Set(sim.live).size, sim.pool.length, 'recycled slots must not be stepped twice');
@@ -1004,7 +996,7 @@ for (const friendly of [true, false]) {
   const c = actor(f, 8, { radius: 0.12, owner: target });
   // Scatter at the wood exit is dz/dx = -.03 * (.05 / (.32 * .9)) * 50.
   const z = -(8 - 2.025) * 0.03 * (0.05 / (0.32 * 0.9)) * 50;
-  c.setSegment(8, 0.3, z, 8, 1.5, z, 0.12);
+  c.setSegment(8, 0.3, z, 8, 1.5, z);
   target.position.z = z;
   ai.agents.push(a, target);
   f.events.on('weapon:fire', (): number => fires++);
@@ -1066,7 +1058,6 @@ for (const friendly of [true, false]) {
     shooter: {},
     weapon: null,
     speed: 0,
-    tracer: false,
   };
   audio._onBulletSegment(stopped);
   player._onBulletSegment(stopped);

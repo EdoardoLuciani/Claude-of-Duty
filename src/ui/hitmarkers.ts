@@ -49,7 +49,7 @@ export class Hitmarkers {
   );
   readonly pool = new Pool(10);
 
-  spawn(kind: HitmarkerKind = 'hit'): PoolRecord {
+  spawn(kind: HitmarkerKind): PoolRecord {
     const k = KINDS[kind];
     const it = this.pool.acquire();
     it.life = k.life;

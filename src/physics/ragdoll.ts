@@ -318,7 +318,7 @@ export class Ragdoll {
     ix: number,
     iy: number,
     iz: number,
-    radius = 0.45,
+    radius: number,
     dt = 1 / 120
   ): void {
     for (let i = 0; i < this.particleCount; i++) {
@@ -570,8 +570,7 @@ export class Ragdoll {
         this.py[c],
         this.pz[c],
         r,
-        MASK.DEBRIS,
-        0
+        MASK.DEBRIS
       );
       if (n === 0) continue;
       const cts = w.contacts;

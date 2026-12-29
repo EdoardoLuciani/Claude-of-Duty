@@ -24,7 +24,7 @@ const nav = fixture<SurfaceNav>({
   physics: fixture<PhysicsSystem>({
     staticWorld: world,
     gravity: -20,
-    MASK: { ...MASK, CHARACTER: 259 },
+    MASK,
   }),
   _probe: controller,
   repeatState: true,
@@ -113,23 +113,18 @@ assert.ok(!service.jobs.has(movingId));
 assert.equal(moving(), NAV_PENDING, 'a later intent can retry the new exact origin');
 service.cancel('1:moving');
 const old = [...service.jobs.keys()];
-world.version++;
-assert.equal(run(), NAV_PENDING, 'revision is checked at use, not only at frame start');
-await service.start();
+service.clear();
 for (const id of old) result(id, true);
 assert.equal(service.jobs.size, 0);
-assert.equal(run(), NAV_PENDING, 'late old-generation responses cannot populate proofs');
+assert.equal(run(), NAV_PENDING, 'late responses to cleared work cannot populate proofs');
 result([...service.jobs.keys()][0], true);
 assert.equal(run(), true);
-world.dirty = true;
-assert.equal(run(), NAV_PENDING);
-world.dirty = false;
 service.clear();
 assert.equal(run(), NAV_PENDING);
 service.update(1, new Set());
 assert.equal(service.jobs.size, 0, 'dead actors cancel work');
 assert(worker.messages.some((m): boolean => m.type === 'cancel'));
-// Queue and proof caches remain bounded per generation.
+// Queue and proof caches remain bounded.
 service.clear();
 service.run(1, 'limits', (): void => {
   for (let i = 0; i < 300; i++)
@@ -141,8 +136,7 @@ service.clear();
 for (let i = 0; i < 600; i++) service.remember(`bounded-${i}`, true);
 assert.equal(service.proofs.size, 512);
 assert.equal(service.proofs.has('bounded-0'), false);
-await service.start();
-assert.equal(service.proofs.size, 0, 'cache bound is per generation');
+service.clear();
 assert.throws(
   (): unknown =>
     service.run(1, 'throw', (): never => {
@@ -267,7 +261,7 @@ assert(worker.terminated);
   const physics = fixture<PhysicsSystem>({
     staticWorld: w,
     gravity: -20,
-    MASK: { ...MASK, CHARACTER: 259 },
+    MASK,
     checkCapsule(a, b, r, m): boolean {
       return (
         physics.staticWorld.overlapCapsule(
@@ -278,8 +272,7 @@ assert(worker.terminated);
           b.y,
           b.z,
           r,
-          m ?? physics.MASK.CHARACTER,
-          0
+          m ?? physics.MASK.CHARACTER
         ) === 0
       );
     },
@@ -332,27 +325,11 @@ assert(worker.terminated);
   await grid.worker.start();
   const cache: NavCache = {
     nav: null,
-    version: 0,
     position: new THREE.Vector3(),
     point: new THREE.Vector3(),
     ref: 0,
   };
   assert.equal(grid.project(source, output, cache), 1);
-  // Adding a wall bumps version and invalidates cached endpoint proofs before restart.
-  const wallId = addTriangles(
-    w,
-    [0.25, 0, -2, 0.25, 0, 2, 0.25, 3, 2, 0.25, 3, 2, 0.25, 3, -2, 0.25, 0, -2],
-    'concrete'
-  );
-  w.build();
-  assert.equal(grid.project(source, output, cache), 0, 'revision invalidates before restart');
-  await grid.worker.start();
-  assert.equal(grid._checkAttachment(source, endpoint, 0.36, 1.8245, 80), false);
-  assert.equal(grid.project(source, output, cache), 0);
-  w.removeObject(wallId);
-  w.build();
-  await grid.worker.start();
-  assert.equal(grid.project(source, output, cache), 1, 'cached failure invalidates after rebuild');
   const attach = grid.canAttach.bind(grid);
   let checks = 0,
     endpoints: [THREE.Vector3, THREE.Vector3] | undefined;
@@ -393,9 +370,9 @@ floor.build();
 const physics = fixture<PhysicsSystem>({
   staticWorld: floor,
   gravity: -20,
-  MASK: { ...MASK, CHARACTER: 259 },
+  MASK,
   checkCapsule: (a, b, r, m): boolean =>
-    floor.overlapCapsule(a.x, a.y, a.z, b.x, b.y, b.z, r, m ?? 259, 0) === 0,
+    floor.overlapCapsule(a.x, a.y, a.z, b.x, b.y, b.z, r, m ?? MASK.CHARACTER) === 0,
 });
 const probe = fixture<SurfaceNav>({
   physics,
@@ -487,28 +464,6 @@ assert(unknown > 0 && fast > 0);
     assert(timedOut.error);
     assert.equal(deadlines.size, 0);
     timedOut.dispose();
-
-    const workers: MovementWorker[] = [];
-    const restarted = new AttachmentQueries(nav, {
-      workerFactory: (): MovementWorker => {
-        const w = new MovementWorker({ silent: true });
-        workers.push(w);
-        return w;
-      },
-    });
-    const first = restarted.start();
-    await until((): boolean => workers.length === 1);
-    const lateFirst = workers[0].onmessage;
-    const second = restarted.start();
-    await until((): boolean => workers.length === 2);
-    await first;
-    lateFirst?.call(workers[0], new MessageEvent('message', { data: { type: 'ready' } }));
-    assert.equal(restarted.ready, false, 'old ready cannot finish new initialization');
-    workers[1].deliver({ type: 'ready' });
-    await second;
-    assert(restarted.ready);
-    restarted.dispose();
-    assert.equal(deadlines.size, 0);
   } finally {
     timeoutMock.mock.restore();
     globalThis.clearTimeout = realClear;
@@ -538,15 +493,13 @@ assert(unknown > 0 && fast > 0);
   let clock = 0;
   const clockMock = mock.method(performance, 'now', (): number => (clock += 3));
   try {
-    for (const change of ['version', 'dirty', 'dispose', 'cancel'] as const) {
+    for (const change of ['dispose', 'cancel'] as const) {
       const w = new StaticWorld();
       addTriangles(w, FLOOR, 'concrete');
       w.build();
       let current = true;
       const pending = querySnapshot(w, (): boolean => current);
-      if (change === 'version') w.version++;
-      else if (change === 'dirty') w.dirty = true;
-      else if (change === 'dispose') w.dispose();
+      if (change === 'dispose') w.dispose();
       else current = false;
       assert.equal(await pending, null, `${change} during copy aborts`);
     }
@@ -556,5 +509,5 @@ assert(unknown > 0 && fast > 0);
 }
 
 console.log(
-  'attachment worker: pending/claims, exact identity, revision, cancellation, errors, snapshots, teardown and 84 prefix/zero-move cases'
+  'attachment worker: pending/claims, exact identity, cancellation, errors, snapshots, teardown and 84 prefix/zero-move cases'
 );

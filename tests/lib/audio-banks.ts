@@ -18,7 +18,7 @@ export const AUDIO_BANKS: ReadonlyArray<readonly [Record<string, readonly string
   [RADIO_URLS, 6],
   [REACTION_URLS, 12],
   [RELOAD_URLS, 63],
-  [COMBAT_URLS, 46],
+  [COMBAT_URLS, 43],
 ];
 
 export { audioFixture } from './audio-fixture.ts';

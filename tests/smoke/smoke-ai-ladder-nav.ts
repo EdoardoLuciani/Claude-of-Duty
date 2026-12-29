@@ -46,12 +46,6 @@ for (const d of descriptors) {
   const before = [v({ x: 123, y: 456, z: 789 })],
     snapshot = JSON.stringify(before);
   assert.equal(
-    nav.findPath(v(d.points[0]), v(d.points[3]), before),
-    0,
-    'old Vector3[] API cannot consume a ladder'
-  );
-  assert.equal(JSON.stringify(before), snapshot);
-  assert.equal(
     nav.lineOfWalk(v(d.points[0]), v(d.points[3])),
     false,
     'linked components are not a walking shortcut'
@@ -59,7 +53,7 @@ for (const d of descriptors) {
   assert.equal(nav.canVault(v(d.points[0]), v(d.points[3]), v(d.points[3])), false);
   const out = { points: before, ladderSteps: [] };
   assert.equal(
-    nav.findRoute(v(d.points[0]), v(d.points[3]), out),
+    nav.findRoute(v(d.points[0]), v(d.points[3]), out, {}),
     0,
     'no synchronous full ladder oracle fallback'
   );
@@ -103,7 +97,6 @@ try {
           id = ++actor;
         const cache = (): NavCache => ({
           nav: null,
-          version: 0,
           position: new Vector3(),
           point: new Vector3(),
           ref: 0,
@@ -193,7 +186,7 @@ try {
   service.checkLadder = (): false => false;
   assert.equal(
     service.run(++actor, 'route', (): number =>
-      nav.findRoute(v(descriptors[0].points[0]), v(descriptors[0].points[3]), owned)
+      nav.findRoute(v(descriptors[0].points[0]), v(descriptors[0].points[3]), owned, {})
     ),
     0
   );
@@ -210,7 +203,7 @@ try {
     result = service.run(
       actor,
       'route',
-      (): number => nav.findRoute(street, v(e4.points[3]), out),
+      (): number => nav.findRoute(street, v(e4.points[3]), out, {}),
       street
     );
     if (result === NAV_PENDING)
@@ -294,21 +287,6 @@ try {
   assert.equal(descend.travel.pathPending, false);
   assert.equal(nav.stats.queries, solved);
   await drive((): boolean => arrived(descend, retarget));
-  assert.equal(ai.ladderClaims.size, 0);
-
-  // Stale collision freezes the climb; it resumes from the shaft once that is rebuilt.
-  const resumed = climber(at(d.points[0], 2, -1));
-  resumed.travel.goTo(goal);
-  await drive((): boolean => onShaft(resumed));
-  const frozen = resumed.position.clone(),
-    travel = resumed.animator.climbTravel;
-  f.physics.staticWorld.dirty = true;
-  for (let i = 0; i < 30; i++) resumed.locomotion.update(1 / 60);
-  assert.ok(resumed.position.equals(frozen), 'no shaft motion on stale collision');
-  assert.equal(resumed.animator.climbTravel, travel);
-  assert.equal(ai.ladderClaims.get(d.id), resumed, 'a frozen climber keeps the shaft');
-  f.physics.staticWorld.dirty = false;
-  await drive((): boolean => arrived(resumed, goal));
   assert.equal(ai.ladderClaims.size, 0);
 
   // A queued arrival holds clear of an owned shaft and climbs once the owner has landed.

@@ -88,7 +88,7 @@ const PARTICLE_PAINTERS: ParticlePainter[] = [
     out[2] = 1;
     out[3] = a;
   },
-  // 5 — STREAK: capsule along +Y, bright head, fading tail (tracers, spark trails)
+  // 5 — STREAK: capsule along +Y, bright head, fading tail (spark trails)
   (n, x, y, _r, out): void => {
     const halfW = 0.26 * (0.55 + 0.45 * smoothstep(-1.0, 0.6, y));
     const q = Math.abs(x) / halfW;
@@ -754,7 +754,7 @@ const DECAL_RELIEF = [
 
 export function buildParticleAtlas(
   rng: Rng,
-  size = 1024
+  size: number
 ): { texture: DataTexture; cols: number; size: number } {
   const n = new Noise(rng);
   const tile = size / ATLAS_COLS;
@@ -794,7 +794,7 @@ export function buildParticleAtlas(
  */
 export function buildDecalAtlas(
   rng: Rng,
-  size = 1024
+  size: number
 ): { albedo: DataTexture; normal: DataTexture; orm: DataTexture; cols: number; size: number } {
   const n = new Noise(rng);
   const tile = size / ATLAS_COLS;

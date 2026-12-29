@@ -83,7 +83,6 @@ export class LadderMotor {
   verticalTravel = 0;
   private readonly stepHeight: number;
   private readonly snapDistance: number;
-  private readonly revision: number;
   private readonly hit = makeHitRecord();
 
   constructor(
@@ -99,7 +98,6 @@ export class LadderMotor {
     const c = controller;
     this.stepHeight = c.stepHeight;
     this.snapDistance = c.snapDistance;
-    this.revision = c.world.version;
     this.state = cursor ? { ...cursor } : { segment: 0, distance: 0, pendingTime: 0, moves: 0 };
     if (!this.validController()) {
       this.finish('failed', 'controller');
@@ -129,17 +127,14 @@ export class LadderMotor {
   private get target(): Point {
     return ladderTraversalPoint(this.descriptor, this.direction, this.cursor.segment + 1);
   }
-  /** World revision must stay intact while the climb is active. */
   private validController(): boolean {
     const c = this.controller;
-    return (
-      c.enabled && !c.world.dirty && c.world.version === this.revision && c.world.nodeCount > 0
-    );
+    return c.enabled && c.world.nodeCount > 0;
   }
   private fits(): boolean {
     const c = this.controller,
       p = c.position;
-    return c.world.overlapCapsule(p.x, c.p0y, p.z, p.x, c.p1y, p.z, c.radius, c.mask, 0) === 0;
+    return c.world.overlapCapsule(p.x, c.p0y, p.z, p.x, c.p1y, p.z, c.radius, c.mask) === 0;
   }
   private supported(): boolean {
     const c = this.controller,

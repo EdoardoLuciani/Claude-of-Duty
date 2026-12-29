@@ -16,7 +16,7 @@ import {
   segTriangleClosest,
 } from './math.ts';
 import { solidIds } from './solids.ts';
-import { guessSurface, LAYER, surfaceIndex } from './surfaces.ts';
+import { LAYER, surfaceIndex } from './surfaces.ts';
 import type { SurfaceName } from './surfaces.ts';
 
 const BINS = 12;
@@ -29,30 +29,23 @@ const CA_ITERS = 48;
 
 const _m4 = new THREE.Matrix4();
 interface StaticObject {
-  id: number;
-  name: string;
   mesh: THREE.Mesh | THREE.InstancedMesh;
   surface: number;
-  surfaces: Uint8Array;
   mask: number;
   tris: Float32Array;
   triCount: number;
   solids: Int32Array;
   ballisticSurface: number | null;
   sheetThickness: number;
-  userData: unknown;
 }
 interface BakedMesh {
   pos: Float32Array;
-  surfaces: Uint8Array;
   solids: Int32Array;
   count: number;
-  uniformSurface: number;
 }
-interface StaticMeshOptions {
+export interface StaticMeshOptions {
   ballisticSurface?: number | SurfaceName;
   sheetThickness?: number;
-  userData?: unknown;
 }
 interface WorldAabb {
   minx: number;
@@ -77,8 +70,7 @@ interface ContactBuffer {
 }
 
 export class StaticWorld {
-  objects: Array<StaticObject | null> = []; // { id, name, mesh, surface, mask, tris, triCount }
-  _freeIds: number[] = [];
+  objects: StaticObject[] = [];
   triCount: number = 0;
   pos: Float32Array = new Float32Array(0);
   nrm: Float32Array = new Float32Array(0);
@@ -91,14 +83,10 @@ export class StaticWorld {
   triBounds: Float32Array = new Float32Array(0);
   nodeMeta: Int32Array = new Int32Array(0);
   nodeCount: number = 0;
-  dirty: boolean = false;
   buildMs: number = 0;
-  version: number = 0;
   // scratch
-  _cent: Float32Array = new Float32Array(0);
   _stackNode: Int32Array = new Int32Array(128);
   _stackT: Float32Array = new Float32Array(128);
-  _buildStack: Int32Array = new Int32Array(3 * 4096);
   _cl: ReturnType<typeof makeClosest> = makeClosest();
   _cl2: ReturnType<typeof makeClosest> = makeClosest();
   _cand: Int32Array = new Int32Array(4096);
@@ -125,65 +113,37 @@ export class StaticWorld {
    */
   addMesh(
     mesh: THREE.Mesh | THREE.InstancedMesh,
-    surface: number | SurfaceName | undefined,
+    surface: number | SurfaceName,
     mask = LAYER.STATIC,
     opts: StaticMeshOptions = {}
   ): number {
-    const baked = bakeMesh(mesh, surface);
+    const visibleSurface = surfaceIndex(surface);
+    const baked = bakeMesh(mesh);
     if (!baked || baked.count === 0) return -1;
     const ballisticSurface: unknown =
       opts.ballisticSurface === undefined ? mesh.userData.ballisticSurface : opts.ballisticSurface;
     const sheetThickness: unknown = opts.sheetThickness ?? mesh.userData.sheetThickness;
     const ballisticIndex = ballisticSurface === undefined ? null : surfaceIndex(ballisticSurface);
 
-    const id = this._freeIds.length ? this._freeIds.pop()! : this.objects.length;
     const obj: StaticObject = {
-      id,
-      name: mesh.name || mesh.type,
       mesh,
-      surface: baked.uniformSurface,
-      surfaces: baked.surfaces,
+      surface: visibleSurface,
       mask,
       tris: baked.pos,
       triCount: baked.count,
       solids: baked.solids,
       ballisticSurface: ballisticIndex,
       sheetThickness: typeof sheetThickness === 'number' ? sheetThickness : 0,
-      userData: opts.userData ?? null,
     };
-    this.objects[id] = obj;
-    this.dirty = true;
-    return id;
-  }
-
-  removeObject(id: number): boolean {
-    if (!this.objects[id]) return false;
-    this.objects[id] = null;
-    this._freeIds.push(id);
-    this.dirty = true;
-    return true;
-  }
-
-  findByMesh(mesh: THREE.Object3D): number {
-    for (let i = 0; i < this.objects.length; i++) {
-      const o = this.objects[i];
-      if (o && o.mesh === mesh) return i;
-    }
-    return -1;
+    return this.objects.push(obj) - 1;
   }
 
   build(): void {
     const t0 = performance.now();
     let total = 0;
-    for (const o of this.objects) if (o) total += o.triCount;
+    for (const o of this.objects) total += o.triCount;
 
-    if (total === 0) {
-      this.triCount = 0;
-      this.nodeCount = 0;
-      this.dirty = false;
-      this.version++;
-      return;
-    }
+    if (total === 0) return;
 
     if (this.pos.length < total * 9) {
       this.pos = new Float32Array(total * 9);
@@ -193,7 +153,6 @@ export class StaticWorld {
       this.object = new Int32Array(total);
       this.solid = new Int32Array(total);
       this.triIndex = new Uint32Array(total);
-      this._cent = new Float32Array(total * 3);
       this.triBounds = new Float32Array(total * 6);
       const maxNodes = 2 * total + 8;
       this.nodeBounds = new Float32Array(maxNodes * 6);
@@ -202,13 +161,12 @@ export class StaticWorld {
 
     const pos = this.pos;
     let w = 0;
-    for (const o of this.objects) {
-      if (!o) continue;
+    for (const [id, o] of this.objects.entries()) {
       pos.set(o.tris.subarray(0, o.triCount * 9), w * 9);
       for (let i = 0; i < o.triCount; i++) {
-        this.surface[w + i] = o.surfaces[i];
+        this.surface[w + i] = o.surface;
         this.mask[w + i] = o.mask;
-        this.object[w + i] = o.id;
+        this.object[w + i] = id;
         this.solid[w + i] = o.solids[i];
       }
       w += o.triCount;
@@ -216,7 +174,7 @@ export class StaticWorld {
     this.triCount = total;
 
     // Per-triangle normals, centroids, bounds.
-    const cent = this._cent;
+    const cent = new Float32Array(total * 3);
     const ta = this.triBounds;
     const nrm = this.nrm;
     const worldMin = new Float64Array(3).fill(Infinity);
@@ -273,18 +231,15 @@ export class StaticWorld {
     this.aabb.maxy = worldMax[1];
     this.aabb.maxz = worldMax[2];
 
-    this._buildNodes(total);
-    this.dirty = false;
-    this.version++;
+    this._buildNodes(total, cent);
     this.buildMs = performance.now() - t0;
   }
 
-  _buildNodes(total: number): void {
+  _buildNodes(total: number, cent: Float32Array): void {
     const meta = this.nodeMeta;
     const bounds = this.nodeBounds;
     const idx = this.triIndex;
     const ta = this.triBounds;
-    const cent = this._cent;
 
     this.nodeCount = 1;
     meta[0] = 0;
@@ -292,9 +247,7 @@ export class StaticWorld {
     this._nodeBoundsFromRange(0, 0, total);
 
     // Explicit stack of (nodeIndex, start, count, depth)
-    const need = 4 * (2 * Math.ceil(total / LEAF_SIZE) + 64);
-    if (this._buildStack.length < need) this._buildStack = new Int32Array(need);
-    const stack = this._buildStack;
+    const stack = new Int32Array(4 * (2 * Math.ceil(total / LEAF_SIZE) + 64));
     let sp = 0;
     stack[sp++] = 0;
     stack[sp++] = 0;
@@ -1010,20 +963,18 @@ export class StaticWorld {
     p1y: number,
     p1z: number,
     radius: number,
-    mask: number,
-    margin = 0
+    mask: number
   ): number {
     const cts = this.contacts;
     cts.count = 0;
     if (this.nodeCount === 0) return 0;
-    const r = radius + margin;
     const n = this.queryAabb(
-      Math.min(p0x, p1x) - r,
-      Math.min(p0y, p1y) - r,
-      Math.min(p0z, p1z) - r,
-      Math.max(p0x, p1x) + r,
-      Math.max(p0y, p1y) + r,
-      Math.max(p0z, p1z) + r,
+      Math.min(p0x, p1x) - radius,
+      Math.min(p0y, p1y) - radius,
+      Math.min(p0z, p1z) - radius,
+      Math.max(p0x, p1x) + radius,
+      Math.max(p0y, p1y) + radius,
+      Math.max(p0z, p1z) + radius,
       mask
     );
     if (n === 0) return 0;
@@ -1031,7 +982,7 @@ export class StaticWorld {
     const pos = this.pos;
     const nrm = this.nrm;
     const cl = this._cl2;
-    const r2 = r * r;
+    const r2 = radius * radius;
     let k = 0;
     for (let c = 0; c < n && k < cts.capacity; c++) {
       const tri = cand[c];
@@ -1080,7 +1031,7 @@ export class StaticWorld {
       cts.px[k] = cl.bx;
       cts.py[k] = cl.by;
       cts.pz[k] = cl.bz;
-      cts.depth[k] = r - d;
+      cts.depth[k] = radius - d;
       cts.s[k] = cl.s;
       cts.tri[k] = tri;
       k++;
@@ -1134,13 +1085,9 @@ function surfaceArea(
 
 /**
  * Flatten a Mesh / InstancedMesh into world-space triangles.
- * Handles indexed and non-indexed geometry, multi-material groups (each group
- * can carry its own surface, inferred from the material name), and instancing.
+ * Handles indexed and non-indexed geometry and instancing.
  */
-function bakeMesh(
-  mesh: THREE.Mesh | THREE.InstancedMesh,
-  surfaceOverride?: number | SurfaceName
-): BakedMesh | null {
+function bakeMesh(mesh: THREE.Mesh | THREE.InstancedMesh): BakedMesh | null {
   const geo = mesh.geometry;
   if (!geo.hasAttribute('position')) return null;
   validateTriangleGeometry(geo, '[physics] bakeMesh');
@@ -1158,7 +1105,6 @@ function bakeMesh(
   const total = triPerInstance * instances;
 
   const out = new Float32Array(total * 9);
-  const surfaces = new Uint8Array(total);
   const solids = new Int32Array(total);
   // Optional authored ids; three types getAttribute() as always present.
   const solidAttr = geo.hasAttribute('_solid') ? geo.getAttribute('_solid') : null;
@@ -1168,24 +1114,6 @@ function bakeMesh(
   if (solidAttr) for (let i = 0; i < ids.length; i++) solidCount = Math.max(solidCount, ids[i] + 1);
 
   mesh.updateWorldMatrix(true, false);
-
-  // Per-group surface resolution.
-  const groups = geo.groups.length ? geo.groups : null;
-  const baseSurface =
-    surfaceOverride !== undefined
-      ? surfaceIndex(surfaceOverride)
-      : mesh.userData.surface !== undefined
-        ? surfaceIndex(mesh.userData.surface)
-        : materialSurface(mesh.material, guessSurface(mesh.name));
-  const groupSurface = groups
-    ? groups.map((g, gi): number => {
-        if (surfaceOverride !== undefined) return baseSurface;
-        const mat = Array.isArray(mesh.material)
-          ? mesh.material[g.materialIndex ?? gi]
-          : mesh.material;
-        return materialSurface(mat, baseSurface);
-      })
-    : null;
 
   const pos = posAttr.array;
   const stride = posAttr.itemSize;
@@ -1211,18 +1139,6 @@ function bakeMesh(
         out[o + v * 3 + 1] = e[1] * px + e[5] * py + e[9] * pz + e[13];
         out[o + v * 3 + 2] = e[2] * px + e[6] * py + e[10] * pz + e[14];
       }
-      let s = baseSurface;
-      if (groupSurface) {
-        const vStart = t * 3;
-        for (let gi = 0; gi < geo.groups.length; gi++) {
-          const g = geo.groups[gi];
-          if (vStart >= g.start && vStart < g.start + g.count) {
-            s = groupSurface[gi];
-            break;
-          }
-        }
-      }
-      surfaces[base + t] = s;
       solids[base + t] = ids[idxArr ? idxArr[t * 3] : t * 3] + inst * solidCount;
     }
   }
@@ -1243,21 +1159,10 @@ function bakeMesh(
     if (cx * cx + cy * cy + cz * cz < 1e-14) continue;
     if (w !== t) {
       out.copyWithin(w * 9, p, p + 9);
-      surfaces[w] = surfaces[t];
       solids[w] = solids[t];
     }
     w++;
   }
 
-  return { pos: out, count: w, surfaces, solids, uniformSurface: baseSurface };
-}
-
-/** Metadata is explicit even without geometry groups; only native names are inferred. */
-function materialSurface(
-  materials: THREE.Material | THREE.Material[] | null | undefined,
-  fallback: number
-): number {
-  const material = Array.isArray(materials) ? materials[0] : materials;
-  const explicit: unknown = material?.userData.surface;
-  return explicit === undefined ? guessSurface(material?.name, fallback) : surfaceIndex(explicit);
+  return { pos: out, count: w, solids };
 }

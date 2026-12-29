@@ -72,7 +72,6 @@ export class GameSystem {
       if (
         ('staged' in target && target.staged) ||
         ('silentDeath' in target && target.silentDeath) ||
-        ('friendly' in target && target.friendly) ||
         ('team' in target && target.team === 0)
       )
         return;
@@ -89,7 +88,7 @@ export class GameSystem {
     on('game:restart', (): void => this.reset());
   }
 
-  addScore(points: number, reason = 'bonus'): number {
+  addScore(points: number, reason: string): number {
     if (points <= 0) return this.score;
     this.score += points;
     this.ctx.events.emit('score:change', {

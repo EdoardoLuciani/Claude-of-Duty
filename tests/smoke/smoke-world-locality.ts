@@ -8,7 +8,7 @@ import { Assembler } from '#worldgen/builder';
 import type { BuildingInfo } from '#worldgen/buildings';
 import { facadeWall } from '#worldgen/kit';
 import { BUILDINGS } from '#worldgen/level/layout';
-import { fillMasks } from '#worldgen/util';
+import { paintMasks } from '#worldgen/util';
 
 import { mergeProps } from '../../src/world/prop-merge.ts';
 
@@ -154,7 +154,11 @@ facadeWall(
 
 // Runtime merging draws every kind of prop in a map cell once, transformed as it was placed.
 const material = new THREE.MeshStandardMaterial();
-const geometry = fillMasks(new THREE.BoxGeometry(2, 2, 2), 0.25, 0.5, 0.75);
+const geometry = paintMasks(new THREE.BoxGeometry(2, 2, 2), ({ out }): void => {
+  out[0] = 0.25;
+  out[1] = 0.5;
+  out[2] = 0.75;
+});
 const placed = (
   castShadow: boolean,
   ...matrices: THREE.Matrix4[]

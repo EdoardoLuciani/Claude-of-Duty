@@ -32,7 +32,7 @@ export const DETAIL = 0,
   DETAIL_NORMAL = 1,
   MACRO = 2;
 
-export function bakeShared(renderer: Renderer, size = 1024): RenderTarget {
+export function bakeShared(renderer: Renderer, size: number): RenderTarget {
   const shared = new RenderTarget(size, size, { ...targetOptions, depth: 3 });
   const height = new RenderTarget(size, size, {
     depthBuffer: false,

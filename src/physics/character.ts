@@ -9,8 +9,6 @@ import { makeHitRecord } from './math.ts';
 import { MASK, SURFACE_PROPS, surfaceName } from './surfaces.ts';
 
 interface CharacterOptions {
-  id?: string;
-  owner?: unknown;
   radius?: number;
   height?: number;
   stepHeight?: number;
@@ -31,8 +29,6 @@ const SKIN = 0.008;
 
 export class CharacterController {
   declare world: StaticWorld;
-  declare id: string;
-  declare owner: unknown;
   declare radius: number;
   declare height: number;
   declare stepHeight: number;
@@ -64,9 +60,6 @@ export class CharacterController {
 
   constructor(world: StaticWorld, opts: CharacterOptions = {}) {
     this.world = world;
-    this.id = opts.id ?? 'character';
-    this.owner = opts.owner ?? null;
-
     this.radius = opts.radius ?? 0.32;
     this.height = opts.height ?? 1.78; // total capsule height, feet to crown
     this.stepHeight = opts.stepHeight ?? 0.42;
@@ -112,8 +105,8 @@ export class CharacterController {
    * Change capsule height keeping the feet planted. Returns false if standing
    * up is blocked by a ceiling (caller stays crouched).
    */
-  setHeight(h: number, force = false): boolean {
-    if (h > this.height && !force && !this.canFit(h)) return false;
+  setHeight(h: number): boolean {
+    if (h > this.height && !this.canFit(h)) return false;
     this.height = h;
     return true;
   }
@@ -132,8 +125,7 @@ export class CharacterController {
       p1y,
       this.position.z,
       r - 0.01,
-      this.mask,
-      0
+      this.mask
     );
     return n === 0;
   }
@@ -442,7 +434,7 @@ export class CharacterController {
   }
 
   /** Push the capsule out of anything it currently overlaps. */
-  depenetrate(iterations = 4): number {
+  depenetrate(iterations: number): number {
     const w = this.world;
     const startY = this.position.y;
     let moved = 0;
@@ -455,8 +447,7 @@ export class CharacterController {
         this.p1y,
         this.position.z,
         this.radius,
-        this.mask,
-        0
+        this.mask
       );
       if (n === 0) break;
       const c = w.contacts;
@@ -591,7 +582,7 @@ export class CharacterController {
    * Can the character stand here? Used by AI spawn placement and by `player`
    * before a mantle/vault commits.
    */
-  checkCapsule(x: number, y: number, z: number, height = this.height): boolean {
+  checkCapsule(x: number, y: number, z: number, height: number): boolean {
     return (
       this.world.overlapCapsule(
         x,
@@ -601,8 +592,7 @@ export class CharacterController {
         y + height - this.radius,
         z,
         this.radius - 0.005,
-        this.mask,
-        0
+        this.mask
       ) === 0
     );
   }

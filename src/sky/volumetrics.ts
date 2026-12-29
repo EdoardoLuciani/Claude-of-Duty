@@ -64,7 +64,7 @@ const skRayFor = Fn<[Node<'vec2'>, Node<'mat4'>, Node<'mat4'>], Node<'vec4'>>(
 
 export function createVolumetricNodes(
   { uFog, uFogAsymmetry, uKeyDir, uKeyIrr, ambientTex }: VolumetricShared,
-  { steps = 40, march = true }: { steps?: number; march?: boolean } = {}
+  { steps = 40, march = true }: { steps?: number; march?: boolean }
 ): { createNode: (options: VolumetricBuildOptions) => Node<'vec3'> } {
   function createNode({
     color,

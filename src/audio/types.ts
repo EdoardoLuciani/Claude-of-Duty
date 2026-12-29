@@ -5,7 +5,6 @@ export type SampleKind =
   | 'rifle'
   | 'ak'
   | 'lmg'
-  | 'smg'
   | 'pistol'
   | 'shotgun'
   | 'sniper'
@@ -22,7 +21,7 @@ export type SampleKind =
 export interface WeaponProfile {
   sample: SampleKind;
   /** Authored distant perspective of the same recorded donor as the close bank. */
-  distantSample?: SampleKind;
+  distantSample: SampleKind;
 }
 
 export interface SampleOptions {

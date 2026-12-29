@@ -145,7 +145,6 @@ assert.equal(detonations[0].source, thrower, 'the blast is credited to the throw
 assert(!live.phys.bodies.bodies.includes(body) && mesh.parent === null, 'detonation removes both');
 
 // Grazing sides: a 60 mm gap clears a 50 mm sphere, but a 40 mm gap blocks it.
-// The old live CCD core was 90 mm despite prediction sweeping only 50 mm.
 for (const gap of [0.06, 0.04]) {
   const side = fixture();
   side.addBox(6, 4, gap + 0.1, 1, 8, 0.2);
@@ -159,11 +158,6 @@ for (const gap of [0.06, 0.04]) {
   assert.equal(agent.grenade.unsafe(target), blocked);
   side.ai.throwGrenade(makeAgent(), from, target);
   const grenade = side.ai._grenades[0].body;
-  assert.equal(
-    Math.max(grenade.probeRadius, grenade.minExtent * 0.9),
-    Math.fround(GRENADE.radius),
-    'live CCD radius matches prediction'
-  );
   const result = measureFlight(side.phys, grenade, land);
   assert.equal(result.airborneImpacts > 0, blocked, 'side clearance agrees with live collisions');
   assert.equal(

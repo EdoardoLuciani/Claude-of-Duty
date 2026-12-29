@@ -1,7 +1,7 @@
 {
   "format": "mono 48000 Hz Opus, 96 kbps VBR, zero header gain",
   "rights": "Owner requested the selected professional-library replacements in a public PR in this implementation session. Original masters remain private; retain applicable library entitlement/licence records. Edited media do not inherit the code licence. Review mixes stay local and are not uploaded to the PR.",
-  "design": "Owner-selected Blastwave pass-bys 54507 through 54511 only (54504-54506 rejected at audition), material-dependent generic casing drops, family-matched dry-fire donors, isolated cloth throw movements. No synthesized layers or pitch variants. Sand donors stand in for dry earth; carpet for fabric/rubber; concrete for glass/plaster. Casings are not calibre-specific or verified 12-gauge hull recordings. Dry donors are M16, AK47, Glock45, MP5, Remington700 and Pumpgun, not claimed exact recordings of the in-game models. The rejected generic-metal pin donor is removed; pin audio is intentionally silent pending an approved suitable recording. Only these combat-foley paths change; voices, reports, other UI tones, explosions and master safety remain separate. The synthetic grenade cook-warning cue is removed at owner request.",
+  "design": "Owner-selected Blastwave pass-bys 54507 through 54511 only (54504-54506 rejected at audition), material-dependent generic casing drops, family-matched dry-fire donors, isolated cloth throw movements. No synthesized layers or pitch variants. Sand donors stand in for dry earth; carpet for fabric/rubber; concrete for glass/plaster. Casings are not calibre-specific or verified 12-gauge hull recordings. Dry donors are M16, Glock45, MP5, Remington700 and Pumpgun, not claimed exact recordings of the in-game models. The rejected generic-metal pin donor is removed; pin audio is intentionally silent pending an approved suitable recording. Only these combat-foley paths change; voices, reports, other UI tones, explosions and master safety remain separate. The synthetic grenade cook-warning cue is removed at owner request.",
   "processing": "Decode to mono arithmetic mean, resample 48 kHz, high-pass/low-pass per crop; trim to 5 ms before first 5 ms RMS block exceeding max(-70 dBFS, 4% of peak block RMS), retain the authored crop/tail. 1 ms linear entrance and 10 ms linear exit fades. Scale maximum sliding-window RMS to the listed target subject to -3 dBFS sample-peak headroom. No compression or limiting. Output hashes bind actual Opus files.",
   "sources": {
     "Bullets, Casings and Impacts [Blastwave FX]/BulletShellDropCement_BW_99.wav": {
@@ -108,11 +108,6 @@
       "sha256": "34108d8c63b3b6abf260b4ac38c512e5fd221579f06bdad666f7711176b9370e",
       "channels": 1,
       "description": "Colt M16 RIFLE DRY FIRE Pulling the trigger without ammunition. Gun, foley. Close, mono."
-    },
-    "BOOM Library - Gun Handling/AK47/AK47 Dry Fire 01.wav": {
-      "sha256": "61f55c11696c8258c6073ac59500fb7d0af6c89c1ff9729b28af516ae35efb9d",
-      "channels": 1,
-      "description": "Izhmash AK 47 RIFLE DRY FIRE Pulling the trigger without ammunition. Gun, foley. Close, mono."
     },
     "BOOM Library - Gun Handling/Glock 45/Glock 45 Dry Fire 01.wav": {
       "sha256": "ff7ed2a86a6c913fa63e13d0ca2d6fe719a48df1fa91dd0f9c4fa9f6663611aa",
@@ -585,51 +580,6 @@
       "rmsWindowSeconds": 0.02,
       "targetWindowRmsDb": -20,
       "sha256": "793d1ce883a98bad94e8432ff93bd17e4a0c37bde8e39c8e27ddb4d1ef371f6c"
-    },
-    "dry-ak-1": {
-      "layers": [
-        {
-          "source": "BOOM Library - Gun Handling/AK47/AK47 Dry Fire 01.wav",
-          "start": 0.205,
-          "duration": 0.145,
-          "filter": "highpass=150,lowpass=12000"
-        }
-      ],
-      "duration": 0.145,
-      "level": 0.36987334176150777,
-      "rmsWindowSeconds": 0.02,
-      "targetWindowRmsDb": -20,
-      "sha256": "c8a0049793fa5f662812d9ff00a968e2451ddc516a9166841ba55cf648e9306a"
-    },
-    "dry-ak-2": {
-      "layers": [
-        {
-          "source": "BOOM Library - Gun Handling/AK47/AK47 Dry Fire 01.wav",
-          "start": 2.265,
-          "duration": 0.145,
-          "filter": "highpass=150,lowpass=12000"
-        }
-      ],
-      "duration": 0.145,
-      "level": 0.3723807284953565,
-      "rmsWindowSeconds": 0.02,
-      "targetWindowRmsDb": -20,
-      "sha256": "7a969a84f31d420ed6c3ba85fc81d9177355edb9d5dd9f9bdef1b968f81e329b"
-    },
-    "dry-ak-3": {
-      "layers": [
-        {
-          "source": "BOOM Library - Gun Handling/AK47/AK47 Dry Fire 01.wav",
-          "start": 4.215,
-          "duration": 0.15,
-          "filter": "highpass=150,lowpass=12000"
-        }
-      ],
-      "duration": 0.15,
-      "level": 0.44032523951546737,
-      "rmsWindowSeconds": 0.02,
-      "targetWindowRmsDb": -20,
-      "sha256": "6a668b7d745c98f697c7adffc85eb199deefe582869d4694472cc0a5ecf905b2"
     },
     "dry-pistol-1": {
       "layers": [

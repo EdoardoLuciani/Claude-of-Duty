@@ -43,6 +43,10 @@ for (const pellets of [1, 8, 96]) {
       origin: v(),
       dir: v(1, 0),
       shooter,
+      weapon: def,
+      pellet: 0,
+      damage: def.damage,
+      penetration: def.penetration,
       speed: def.muzzleVelocity,
       dragK: def.dragK,
       maxRange: def.maxRange,
@@ -67,7 +71,6 @@ for (const pellets of [1, 8, 96]) {
       shooter,
       weapon: 'rifle',
       speed: 0,
-      tracer: false,
     });
   // A, B, A, B: another round must not erase the first round's marker.
   for (const shot of [101, 102, 101, 102]) emit(shot);
@@ -107,6 +110,9 @@ for (const pellets of [1, 8, 96]) {
       dir: v(1, 0),
       shooter: {},
       weapon,
+      pellet: 0,
+      damage: weapon.damage,
+      penetration: weapon.penetration,
       speed: weapon.muzzleVelocity,
       dragK: weapon.dragK,
       maxRange: opts.maxRange ?? 150,

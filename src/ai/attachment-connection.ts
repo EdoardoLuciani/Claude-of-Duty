@@ -3,7 +3,7 @@ import type { ClientMessage, InitMessage, WorkerMessage } from './attachment-typ
 export const ATTACHMENT_DEADLINE_MS = 10000;
 type ResultMessage = Extract<WorkerMessage, { type: 'result' }>;
 
-// Transport only: no world revisions, actor scopes, proof caches or retry policy.
+// Transport only: no actor scopes, proof caches or retry policy.
 export class AttachmentConnection {
   worker: Worker | null;
   readonly initialized: Promise<void>;
@@ -83,7 +83,7 @@ export class AttachmentConnection {
       worker.onmessage = worker.onmessageerror = worker.onerror = null;
       worker.terminate();
     }
-    this.cancelInit?.(); // Restart/disposal is benign, not a physical failure.
+    this.cancelInit?.(); // Disposal is benign, not a physical failure.
     this.cancelInit = this.rejectInit = null;
   }
 }
