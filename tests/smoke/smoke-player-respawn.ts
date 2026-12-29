@@ -50,7 +50,7 @@ function fixture(dead: boolean, stance: PlayerStance): RespawnFixture {
   player.rig = new CameraRig(ctx);
   player.health = new Health(ctx, player.rig);
   player.healCtrl = new HealController(player);
-  player.hitbox = new Collider({ owner: player });
+  player.hitbox = new Collider({ owner: player, radius: 0.3 });
   player.movement.teleport(-35, 0, -45);
   player.movement.stance = stance;
   player.movement.stanceWant = stance;
@@ -100,7 +100,6 @@ function assertReset(player: PlayerSystem): void {
   const c = player.hitbox;
   assert.deepEqual([c.ax, c.ay, c.az], [12, 2.03 + 0.3, 20]);
   assert.deepEqual([c.bx, c.by, c.bz], [12, 2.03 + STANCE.stand.height - 0.3, 20]);
-  assert.equal(c.radius, 0.3);
 }
 
 for (const dead of [true, false]) {

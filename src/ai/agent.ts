@@ -229,7 +229,6 @@ export class Agent {
     });
     const navCache = (): NavCache => ({
       nav: null,
-      version: -1,
       ref: 0,
       radius: this.radius,
       height: this.height,

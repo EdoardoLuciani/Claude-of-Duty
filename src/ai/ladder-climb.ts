@@ -263,18 +263,6 @@ export class LadderClimb {
     agent.combatAction = 'ladder';
     agent.yaw = agent.targetYaw = Math.atan2(-l.descriptor.normal.x, -l.descriptor.normal.z);
     this.pose(l);
-    // A rebuilt collision scene cannot authorize this retained route/descriptor.
-    if (
-      c.world !== l.nav.physics.staticWorld ||
-      c.world.dirty ||
-      !c.world.nodeCount ||
-      !c.world.triCount
-    ) {
-      l.motor?.cancel();
-      l.nav.worker?.cancel(`${agent.id}:ladder`);
-      l.status = 'blocked';
-      return;
-    }
     l.retry = Math.max(0, l.retry - dt);
     if (l.finished) {
       l.status = 'waiting';

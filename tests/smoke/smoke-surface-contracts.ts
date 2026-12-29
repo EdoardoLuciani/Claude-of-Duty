@@ -1,4 +1,4 @@
-/** Authored surface metadata is strict; only unlabelled mesh/material names are inferred. */
+/** Surface names are strict, and glass blocks bullets and bodies but not sight. */
 import assert from 'node:assert/strict';
 
 import { BoxGeometry, Mesh, MeshBasicMaterial, Vector3 } from 'three';
@@ -8,28 +8,15 @@ import { MASK, SURFACE } from '../../src/physics/surfaces.ts';
 
 const geometry = new BoxGeometry();
 const material = new MeshBasicMaterial();
-material.name = 'steel_panel';
 const mesh = new Mesh(geometry, material);
 const physics = new PhysicsSystem();
 const world = physics.staticWorld;
 
-mesh.userData.surface = 'metla';
-assert.throws((): unknown => physics.addStatic(mesh), /invalid surface/);
+assert.throws((): unknown => physics.addStatic(mesh, SURFACE.water + 100), /invalid surface/);
 assert.equal(world.objects.length, 0, 'rejection cannot register a collider');
-delete mesh.userData.surface;
-const inferred = physics.addStatic(mesh);
-assert.equal(world.objects[inferred]?.surface, SURFACE.metal, 'material names infer a surface');
-physics.removeStatic(inferred);
-geometry.clearGroups();
-material.userData.surface = 'fabric';
-const explicit = physics.addStatic(mesh);
-assert.equal(world.objects[explicit]?.surface, SURFACE.fabric, 'explicit metadata beats the name');
-physics.removeStatic(explicit);
-delete material.userData.surface;
-
 const id = physics.addStatic(mesh, 'glass', { ballisticSurface: 'metal' });
-assert.equal(world.objects[id]?.surface, SURFACE.glass);
-assert.equal(world.objects[id]?.ballisticSurface, SURFACE.metal);
+assert.equal(world.objects[id].surface, SURFACE.glass);
+assert.equal(world.objects[id].ballisticSurface, SURFACE.metal);
 physics.rebuildStatic();
 const blocked = (mask: number): boolean =>
   physics.raycast(new Vector3(0, 0, 3), new Vector3(0, 0, -1), 6, mask).hit;
@@ -38,4 +25,4 @@ assert(!blocked(MASK.SIGHT), 'soldiers and skylight see through glass');
 
 geometry.dispose();
 material.dispose();
-console.log('surface contracts: strict authored metadata, name inference, no partial registration');
+console.log('surface contracts: strict names, no partial registration, glass masks');

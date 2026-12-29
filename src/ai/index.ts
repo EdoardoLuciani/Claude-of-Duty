@@ -411,7 +411,6 @@ export class AiSystem {
       models = this.ctx.get('models');
     const { navBytes } = await models.worldPrefetch;
     if (!navBytes) throw new Error('[ai] missing cooked collision/navigation');
-    if (phys.staticWorld.dirty) phys.rebuildStatic();
     if (phys.triangleCount <= 0) throw new Error('[ai] no collision for navigation');
     const t0 = performance.now();
     const nav = await SurfaceNav.load(navBytes, phys);
@@ -1252,7 +1251,6 @@ export class AiSystem {
   /** Emergency rollback may neither pop into view nor overlap another actor. */
   canRollback(a: Agent, destination: THREE.Vector3): boolean {
     const cam = this.ctx.camera;
-    if (this.phys.staticWorld.dirty) return false;
     cam.updateMatrixWorld(true);
     for (const other of this.agents) {
       if (

@@ -26,7 +26,7 @@ function isSurfaceName(value: unknown): value is SurfaceName {
   return typeof value === 'string' && hasOwn(SURFACE, value);
 }
 
-/** Explicit authored metadata must use the canonical vocabulary, never fuzzy inference. */
+/** Authored metadata must use the canonical vocabulary. */
 export function parseSurfaceName(value: unknown): SurfaceName {
   if (!isSurfaceName(value)) throw new Error(`[physics] invalid surface: ${String(value)}`);
   return value;
@@ -154,7 +154,7 @@ export const SURFACE_PROPS: SurfaceProps[] = [
 // Asphalt keeps the existing hard-pavement response; its optical albedo differs.
 SURFACE_PROPS[SURFACE.asphalt] = SURFACE_PROPS[SURFACE.concrete];
 
-/** Parse an explicit surface name/index. Omitted values and label inference belong to callers. */
+/** Parse an explicit surface name/index. */
 export function surfaceIndex(value: unknown): number {
   if (isSurfaceName(value)) return SURFACE[value];
   if (
@@ -165,32 +165,6 @@ export function surfaceIndex(value: unknown): number {
   )
     return value;
   throw new Error(`[physics] invalid surface: ${String(value)}`);
-}
-
-const GUESS: [RegExp, number][] = [
-  [/asphalt|tarmac/i, SURFACE.asphalt],
-  [/concrete|cement|stone|brick|rock|road|kerb|curb|marble|tile/i, SURFACE.concrete],
-  [
-    /metal|steel|iron|alu|aluminium|aluminum|tin|pipe|rail|grate|vent|car|vehicle|chassis|barrel|drum|sign/i,
-    SURFACE.metal,
-  ],
-  [/wood|timber|plank|crate|pallet|door|plywood|fence|log|furnit/i, SURFACE.wood],
-  [/dirt|mud|soil|earth|ground|terrain|gravel|rubble/i, SURFACE.dirt],
-  [/sand|dune|beach/i, SURFACE.sand],
-  [/glass|window|mirror|screen|pane/i, SURFACE.glass],
-  [/water|pool|puddle|liquid/i, SURFACE.water],
-  [/foliage|leaf|leaves|bush|tree|grass|plant|hedge|shrub/i, SURFACE.foliage],
-  [/fabric|cloth|canvas|tarp|curtain|carpet|rug|sofa|awning/i, SURFACE.fabric],
-  [/flesh|body|skin|head|torso|limb|enemy|actor|char/i, SURFACE.flesh],
-  [/rubber|tyre|tire|hose|mat/i, SURFACE.rubber],
-  [/plaster|drywall|gypsum|stucco|wall|ceiling|partition/i, SURFACE.plaster],
-];
-
-/** Best-effort surface inference from a mesh/material name. */
-export function guessSurface(name: string | null | undefined, fallback = SURFACE.concrete): number {
-  if (!name) return fallback;
-  for (const [pattern, surface] of GUESS) if (pattern.test(name)) return surface;
-  return fallback;
 }
 
 export function surfaceName(i: number): SurfaceName {

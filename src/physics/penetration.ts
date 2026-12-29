@@ -73,12 +73,12 @@ interface ShotOptions {
   shooter?: unknown;
   weapon?: EventWeapon;
   shot?: number;
-  speed?: number;
-  maxDist?: number;
+  speed: number;
+  maxDist: number;
   travelled?: number;
-  dragK?: number;
-  damage?: number;
-  penetration?: number;
+  dragK: number;
+  damage: number;
+  penetration: number;
   rng?: { gauss(): number } | null;
   mask?: number;
   emit?: boolean;
@@ -199,7 +199,7 @@ export class Ballistics {
     result.shooter = o.shooter ?? null;
     result.weapon = o.weapon ?? null;
     result.shot = o.shot ?? phys.nextShotId();
-    result.speed = o.speed ?? 800;
+    result.speed = o.speed;
     result.stopReason = 'layer-limit';
 
     let ox = o.origin.x,
@@ -212,12 +212,12 @@ export class Ballistics {
     dx /= length;
     dy /= length;
     dz /= length;
-    let remaining = o.maxDist ?? 400;
+    let remaining = o.maxDist;
     let travelled = o.travelled ?? 0;
-    const dragK = o.dragK ?? 0;
+    const dragK = o.dragK;
     let speed = result.speed;
-    let damage = o.damage ?? 34;
-    let power = o.penetration ?? 1;
+    let damage = o.damage;
+    let power = o.penetration;
     const rng = o.rng ?? this.rng;
     const mask = o.mask ?? MASK.BULLET;
     result.end.set(ox, oy, oz);

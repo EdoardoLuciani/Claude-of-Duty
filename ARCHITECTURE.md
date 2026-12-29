@@ -99,8 +99,10 @@ capture:
 ## Physics and world
 
 `src/physics/surfaces.ts` owns `SurfaceName`; carry it through physics, events, FX and
-audio. Explicit collision/ballistic metadata is validated, never guessed; only unlabelled
-meshes use `guessSurface`.
+audio. Collision/ballistic metadata is validated, never guessed.
+
+Static collision is final once the world has loaded: navigation, cached AI proofs and the
+attachment worker's snapshot rely on it and never check for changes.
 
 `physics.fireBullet()` returns a pooled result valid until the next call. Player and AI
 rounds share this resolver with no separate range dropoff curve: quadratic air drag slows

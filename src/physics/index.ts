@@ -137,22 +137,13 @@ export class Collider {
     this.damageScale = opts.damageScale ?? 1;
   }
 
-  setSegment(
-    ax: number,
-    ay: number,
-    az: number,
-    bx: number,
-    by: number,
-    bz: number,
-    r?: number
-  ): this {
+  setSegment(ax: number, ay: number, az: number, bx: number, by: number, bz: number): this {
     this.ax = ax;
     this.ay = ay;
     this.az = az;
     this.bx = bx;
     this.by = by;
     this.bz = bz;
-    if (r !== undefined) this.radius = r;
     return this;
   }
 }
@@ -222,8 +213,6 @@ export class PhysicsSystem {
   _cl: ReturnType<typeof makeClosest> = makeClosest();
   _blastTarget: THREE.Vector3 = new THREE.Vector3();
   _blastWaypoint: THREE.Vector3 = new THREE.Vector3();
-  _explicitStatics: number = 0;
-  _loggedTris: number = -1;
 
   constructor() {
     this.bodies = new RigidBodyWorld(this.staticWorld, UNITS.gravity);
@@ -256,31 +245,26 @@ export class PhysicsSystem {
   }
 
   /**
-   * Register a mesh as static collision. `surfaceType` is one of the twelve
-   * names in ARCHITECTURE.md; omit it and we infer per material group, so a
-   * multi-material mesh gets per-triangle surfaces.
+   * Register a mesh as static collision; call `rebuildStatic` once all are added.
+   * `surfaceType` is one of the names in ARCHITECTURE.md.
    */
   addStatic(
     mesh: THREE.Mesh | THREE.InstancedMesh,
-    surfaceType?: SurfaceName | number,
+    surfaceType: SurfaceName | number,
     opts: StaticOptions = {}
   ): number {
-    const glass = surfaceType !== undefined && surfaceIndex(surfaceType) === SURFACE.glass;
+    const glass = surfaceIndex(surfaceType) === SURFACE.glass;
     const layer = glass ? LAYER.GLASS : LAYER.STATIC;
-    const id = this.staticWorld.addMesh(mesh, surfaceType, layer, opts);
-    if (id >= 0) this._explicitStatics++;
-    return id;
-  }
-
-  removeStatic(handle: number | THREE.Mesh | THREE.InstancedMesh): boolean {
-    if (typeof handle === 'number') return this.staticWorld.removeObject(handle);
-    const id = this.staticWorld.findByMesh(handle);
-    return id >= 0 ? this.staticWorld.removeObject(id) : false;
+    return this.staticWorld.addMesh(mesh, surfaceType, layer, opts);
   }
 
   rebuildStatic(): void {
     this.staticWorld.build();
-    this._logBuild();
+    const { triCount, nodeCount, buildMs, objects } = this.staticWorld;
+    console.info(
+      `[physics] ${triCount} tris / ${nodeCount} nodes · ` +
+        `${buildMs.toFixed(1)}ms · ${objects.length} registered`
+    );
   }
 
   get triangleCount(): number {
@@ -393,11 +377,11 @@ export class PhysicsSystem {
       out.triangle = raw.tri;
       out.frontFace = raw.frontFace;
       const object = this.staticWorld.objects[raw.object];
-      out.object = object?.mesh ?? null;
+      out.object = object.mesh;
       out.staticObject = raw.object;
       out.solid = this.staticWorld.solid[raw.tri];
-      out.ballisticSurfaceIndex = object?.ballisticSurface ?? raw.surface;
-      out.sheetThickness = object?.sheetThickness ?? 0;
+      out.ballisticSurfaceIndex = object.ballisticSurface ?? raw.surface;
+      out.sheetThickness = object.sheetThickness;
     }
 
     best = this._raycastColliders(
@@ -831,7 +815,7 @@ export class PhysicsSystem {
       out.surfaceIndex = raw.surface;
       out.surface = surfaceName(raw.surface);
       out.triangle = raw.tri;
-      out.object = this.staticWorld.objects[raw.object]?.mesh ?? null;
+      out.object = this.staticWorld.objects[raw.object].mesh;
     } else {
       out.distance = maxDist;
       out.point.set(p0.x + dx * maxDist, p0.y + dy * maxDist, p0.z + dz * maxDist);
@@ -1051,11 +1035,6 @@ export class PhysicsSystem {
   }
 
   fixedUpdate(h: number): void {
-    if (this.staticWorld.dirty) {
-      this.staticWorld.build();
-      this._logBuild();
-    }
-
     this.bodies.step(h);
     for (let i = 0; i < this.ragdolls.length; i++) this.ragdolls[i].step(h);
   }
@@ -1081,19 +1060,6 @@ export class PhysicsSystem {
 
   lateUpdate(): void {
     for (let i = 0; i < this.ragdolls.length; i++) this.ragdolls[i].writeToSkeleton();
-  }
-
-  _logBuild(): void {
-    const { triCount, nodeCount, buildMs } = this.staticWorld;
-    // One line per meaningful rebuild so other agents can see, in the capture
-    // log, whether their geometry actually reached the collision world.
-    if (triCount !== this._loggedTris) {
-      this._loggedTris = triCount;
-      console.info(
-        `[physics] ${triCount} tris / ${nodeCount} nodes · ` +
-          `${buildMs.toFixed(1)}ms · ${this._explicitStatics} registered`
-      );
-    }
   }
 
   // Engine teardown disposes every system, even one whose init never ran or failed.

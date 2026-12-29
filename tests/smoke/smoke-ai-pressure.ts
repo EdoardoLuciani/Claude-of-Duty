@@ -226,7 +226,7 @@ for (const reason of ['reload', 'vault', 'suppression', 'muzzle', 'unacquired', 
   ] as const) {
     phys
       .addCollider({ owner, layer, surface: 'flesh', radius: 0.1 })
-      .setSegment(x, 0.3, 0, x, 1.5, 0, 0.1);
+      .setSegment(x, 0.3, 0, x, 1.5, 0);
   }
   const origin = new THREE.Vector3(0, 1, 0),
     dir = new THREE.Vector3(1, 0, 0);
@@ -247,6 +247,8 @@ for (const reason of ['reload', 'vault', 'suppression', 'muzzle', 'unacquired', 
     shooter: a,
     damage: 40,
     penetration: 0.9,
+    speed: 800,
+    dragK: 0,
     maxDist: 200,
   });
   assert.equal(shot.stopReason, 'blocked');
@@ -304,7 +306,7 @@ for (const reason of ['reload', 'vault', 'suppression', 'muzzle', 'unacquired', 
       surface: 'flesh',
       radius: 0.3,
     })
-    .setSegment(0, 1.65, 0, 0, 1.75, 0, 0.3);
+    .setSegment(0, 1.65, 0, 0, 1.75, 0);
   const friend = makeAgent({
     id: 2,
     alive: true,
@@ -320,7 +322,7 @@ for (const reason of ['reload', 'vault', 'suppression', 'muzzle', 'unacquired', 
       surface: 'flesh',
       radius: 0.098,
     })
-    .setSegment(0, 1.65, 4, 0, 1.75, 4, 0.098);
+    .setSegment(0, 1.65, 4, 0, 1.75, 4);
   const damage: number[] = [];
   const stop = events.on('damage:dealt', ({ target, amount }): void => {
     if (target === friend || target === a) damage.push(amount);
@@ -345,6 +347,8 @@ for (const reason of ['reload', 'vault', 'suppression', 'muzzle', 'unacquired', 
     shooter: a,
     damage: a.rifle.damage,
     penetration: 0.9,
+    speed: 800,
+    dragK: 0,
     maxDist: 200,
   }); // Intentional unsafe shot tests the observer.
   assert.equal(

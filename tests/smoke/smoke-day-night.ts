@@ -219,7 +219,7 @@ for (const key of [moon, sun, moon]) {
       providers,
     }),
     phys: fixture<NonNullable<AiSystem['phys']>>({
-      staticWorld: fixture<NonNullable<AiSystem['phys']>['staticWorld']>({ dirty: false }),
+      staticWorld: fixture<NonNullable<AiSystem['phys']>['staticWorld']>({}),
     }),
     _frustum: new THREE.Frustum(),
     _mvp: new THREE.Matrix4(),

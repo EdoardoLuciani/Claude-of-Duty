@@ -258,28 +258,24 @@ function box(
   scene.add(mesh);
   return mesh;
 }
-function fixture(extra?: (scene: Scene) => void): {
+function fixture(
+  extra?: (scene: Scene) => void,
+  omit?: 'floor' | 'top'
+): {
   physics: ReturnType<typeof physicsFor>;
   c: CharacterController;
 } {
   const scene = new Scene();
-  box(scene, 0, -0.2, 0, 8, 0.4, 8);
-  box(scene, 2.75, 2.8, 0, 4.5, 0.4, 8);
+  if (omit !== 'floor') box(scene, 0, -0.2, 0, 8, 0.4, 8);
+  if (omit !== 'top') box(scene, 2.75, 2.8, 0, 4.5, 0.4, 8);
   extra?.(scene);
   const physics = physicsFor(scene),
     c = controller(physics.staticWorld, d, 'up', profiles[0]);
   return { physics, c };
 }
 for (const direction of ['up', 'down'] as const) {
-  const { physics } = fixture(),
+  const { physics } = fixture(undefined, direction === 'up' ? 'top' : 'floor'),
     target = directedPoints(d, direction)[3];
-  const supportY = direction === 'up' ? 2.8 : -0.2;
-  const support = physics.staticWorld.objects.find(
-    (o): boolean => o?.mesh?.position.y === supportY
-  );
-  assert(support);
-  physics.removeStatic(support.id);
-  physics.rebuildStatic();
   const c = new CharacterController(physics.staticWorld, {
     radius: profiles[0].radius,
     height: profiles[0].height,
@@ -327,28 +323,18 @@ for (const direction of ['up', 'down'] as const) {
   assert.equal(m.failure, 'trajectory');
   restored(c);
 }
-for (const reason of ['support', 'trajectory', 'entry', 'revision', 'initial-support'] as const) {
-  const { physics, c } = fixture();
-  if (reason === 'initial-support') {
-    const floor = physics.staticWorld.objects.find((o): boolean => o?.mesh?.position.y === -0.2);
-    assert(floor);
-    physics.removeStatic(floor.id);
-    physics.rebuildStatic();
-  }
-  if (reason === 'support') {
-    // Supported entry but missing upper platform: no projected-roof success.
-    const top = physics.staticWorld.objects.find((o): boolean => o?.mesh?.position.y === 2.8);
-    assert(top);
-    physics.removeStatic(top.id);
-    physics.rebuildStatic();
-  }
+for (const reason of ['support', 'trajectory', 'entry', 'controller', 'initial-support'] as const) {
+  // 'support' has a supported entry but no upper platform: no projected-roof success.
+  const { c } = fixture(
+    undefined,
+    reason === 'initial-support' ? 'floor' : reason === 'support' ? 'top' : undefined
+  );
   if (reason === 'entry') c.position.x += 0.01;
   const m = new LadderMotor(c, d, 'up');
   if (reason === 'trajectory') c.position.z += 0.01;
-  if (reason === 'revision') physics.rebuildStatic();
+  if (reason === 'controller') c.enabled = false;
   for (let i = 0; i < 300 && m.status === 'active'; i++) m.advance(1 / 60);
-  const expected =
-    reason === 'initial-support' ? 'support' : reason === 'revision' ? 'controller' : reason;
+  const expected = reason === 'initial-support' ? 'support' : reason;
   assert.equal(m.status, 'failed');
   assert.equal(m.failure, expected);
   restored(c);

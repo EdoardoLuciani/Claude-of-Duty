@@ -50,13 +50,11 @@ interface NavStats {
 }
 export interface NavCache {
   nav: SurfaceNav | null;
-  version: number;
   position: THREE.Vector3;
   point: THREE.Vector3;
   ref: number;
   radius?: number;
   height?: number;
-  generation?: number;
   proofRadius?: number;
   proofHeight?: number;
   goal?: boolean;
@@ -318,21 +316,15 @@ export class SurfaceNav {
   }
 
   /** Attach actual feet to a nearby surface, including the physical short link.
-   * Cache ownership, pose and collision revision are all checked. A moved actor
-   * tries its last polygon first; unchanged goals (including failures) skip probes. */
+   * Cache ownership and pose are checked. A moved actor tries its last polygon
+   * first; unchanged goals (including failures) skip probes. */
   project(
     p: THREE.Vector3,
     out: THREE.Vector3,
     cache: NavCache | null = null,
     goal = false
   ): number {
-    if (
-      this.physics.staticWorld.dirty ||
-      !Number.isFinite(p.x) ||
-      !Number.isFinite(p.y) ||
-      !Number.isFinite(p.z)
-    )
-      return 0;
+    if (!Number.isFinite(p.x) || !Number.isFinite(p.y) || !Number.isFinite(p.z)) return 0;
     if (p === out) {
       this._source.copy(p);
       p = this._source;
@@ -348,17 +340,10 @@ export class SurfaceNav {
         p.y > bounds.max[1] + EXTENTS.y)
     )
       return 0;
-    const version = this.physics.staticWorld.version;
     const radius = cache?.radius ?? NAV_PROFILE.radius,
       height = cache?.height ?? NAV_PROFILE.height;
-    // Endpoint caches contain physical proofs too. Invalid service state must
-    // miss even before update() starts the replacement generation.
-    const generation = cache && this.worker ? (this.worker.valid ? this.worker.generation : -1) : 0;
     if (
       cache?.nav === this &&
-      cache.version === version &&
-      generation >= 0 &&
-      cache.generation === generation &&
       cache.proofRadius === radius &&
       cache.proofHeight === height &&
       cache.goal === goal &&
@@ -396,11 +381,9 @@ export class SurfaceNav {
     } else ref = 0;
     if (cache && !this.worker?.pending) {
       cache.nav = this;
-      cache.version = this.physics.staticWorld.version;
       cache.position.copy(p);
       cache.point.set(out.x, out.y, out.z);
       cache.ref = ref;
-      cache.generation = generation;
       cache.proofRadius = radius;
       cache.proofHeight = height;
       cache.goal = goal;
@@ -452,11 +435,6 @@ export class SurfaceNav {
     this.lastOutcome = 'invalid';
     this.lastReason = 'start-attachment';
     this.resolvedFloor = NaN;
-    if (this.physics.staticWorld.dirty) {
-      this.startSurface = this.goalSurface = 0;
-      this.lastReason = 'collision-pending';
-      return 0;
-    }
     this.startSurface = this.project(from, this._a, actor?.navStart);
     this.goalSurface = this.project(to, this._b, actor?.navGoal, true);
     let n = 0;

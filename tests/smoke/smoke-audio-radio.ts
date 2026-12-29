@@ -16,6 +16,7 @@ import { audioFixture } from '../lib/audio-banks.ts';
 import { FixtureAudioBuffer, fixtureBuffer, fixtureEntries } from '../lib/audio-fixture.ts';
 import { createTestContext } from '../lib/context.ts';
 import { fixture } from '../lib/fixture.ts';
+import { idleViewmodel } from '../lib/viewmodel-fixture.ts';
 const { actx, sources } = audioFixture();
 const oscillators = actx.oscillators;
 const bank = new WeaponSampleBank(actx),
@@ -76,6 +77,7 @@ const events = new EventBus(),
 events.on('radio:strike', (): number => calls.push('radio_strike'));
 const w = new WeaponSystem();
 w.ctx = createTestContext({ events });
+w.viewmodel = idleViewmodel();
 w.radio.strikes = 2;
 assert(w.radio.equip());
 w.radioSys = new RadioSystem();

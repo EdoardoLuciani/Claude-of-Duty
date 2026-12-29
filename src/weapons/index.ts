@@ -408,7 +408,7 @@ export class WeaponSystem {
     if (!this.canConfigure(id, config)) return false;
     const state = this._requireState(id);
     if (SLOTS.every((slot): boolean => config[slot] === state.attachments[slot])) return true;
-    const entry = this._viewmodel?.weapons.get(id);
+    const entry = this.viewmodel.weapons.get(id);
     if (!entry) return false;
     configureWeaponAttachments(entry, config, this._attachments);
     if (config.rail !== state.attachments.rail) {
@@ -437,14 +437,13 @@ export class WeaponSystem {
     state.flashlightEnabled = false;
     if (state.attachments === BASE_ATTACHMENTS) return;
     this._storeBuild(state, BASE_ATTACHMENTS);
-    const entry = this._viewmodel?.weapons.get(id);
+    const entry = this.viewmodel.weapons.get(id);
     if (entry) configureWeaponAttachments(entry, BASE_ATTACHMENTS, this._attachments);
     if (id === this.activeId) this._hideModuleEffects();
   }
 
   _hasMesh(id: WeaponId): boolean {
-    const map = this._viewmodel?.weapons;
-    return !map || map.has(id);
+    return this.viewmodel.weapons.has(id);
   }
 
   async _mountRest(
@@ -467,7 +466,7 @@ export class WeaponSystem {
   /** Boot-only: stage hidden equipment variants for the shared graph warm. */
   async prewarmMaterials(): Promise<() => void> {
     const render = this.ctx.get('render');
-    if (!this._viewmodel?.heldGrenade.group.children.length)
+    if (!this.viewmodel.heldGrenade.group.children.length)
       throw new Error('[weapons] warmup viewmodel not ready');
     // Deferred assets must finish before the loading screen is released.
     await this._restTask;
@@ -580,7 +579,7 @@ export class WeaponSystem {
   }
 
   get adsProgress(): number {
-    return this._viewmodel?.adsT ?? 0;
+    return this.viewmodel.adsT;
   }
 
   get grenadeEquipped(): boolean {
@@ -600,20 +599,20 @@ export class WeaponSystem {
   }
 
   get reloading(): boolean {
-    const n = this._viewmodel?.clipName;
+    const n = this.viewmodel.clipName;
     return n === 'reloadTac' || n === 'reloadEmpty';
   }
 
   get pumping(): boolean {
-    return this._viewmodel?.clipName === 'pump';
+    return this.viewmodel.clipName === 'pump';
   }
 
   get cycling(): boolean {
-    return this._viewmodel?.clipName === 'cycle';
+    return this.viewmodel.clipName === 'cycle';
   }
 
   get inspecting(): boolean {
-    return this._viewmodel?.clipName === 'inspect';
+    return this.viewmodel.clipName === 'inspect';
   }
 
   get switching(): boolean {
@@ -621,7 +620,7 @@ export class WeaponSystem {
   }
 
   private get canUseRailModule(): boolean {
-    const clip = this._viewmodel?.clipName;
+    const clip = this.viewmodel.clipName;
     return (
       !this.disabled &&
       !this.player.dead &&
@@ -636,7 +635,7 @@ export class WeaponSystem {
 
   /** The held weapon's mounted instance while its rail modules may emit. */
   private get heldRailEntry(): WeaponEntry | null {
-    const entry = this._viewmodel?.active;
+    const entry = this.viewmodel.active;
     return this.canUseRailModule && entry?.id === this.activeId ? entry : null;
   }
 
@@ -671,7 +670,7 @@ export class WeaponSystem {
     const h = this._hudState;
     const s = this.state;
     if (!s) return h;
-    const vm = this._viewmodel;
+    const vm = this.viewmodel;
     h.name = s.def.label;
     h.mode = s.mode;
     h.spares = s.spares;
@@ -685,7 +684,7 @@ export class WeaponSystem {
     h.magazineOut = h.reloading && this.reloader.magazineOut;
     // 0..1 through the active reload clip, independent of magazine fill.
     h.reloadProgress =
-      h.reloading && vm?.clip?.duration ? Math.min(1, vm.clipT / vm.clip.duration) : 0;
+      h.reloading && vm.clip?.duration ? Math.min(1, vm.clipT / vm.clip.duration) : 0;
     h.lethalCount = this.grenade.count;
     h.cooking = this.cooking;
     h.grenadeEquipped = this.grenadeEquipped;
@@ -715,7 +714,7 @@ export class WeaponSystem {
 
   /** Reset the complete loadout and transient combat state for a fresh run. */
   resetForNewGame(): void {
-    this._viewmodel?.armAsset.blood.setHealthFraction(1);
+    this.viewmodel.armAsset.blood.setHealthFraction(1);
     for (const [id, s] of this.states) {
       this._resetAttachments(id);
       this.resetWeaponAmmo(s);
@@ -736,15 +735,13 @@ export class WeaponSystem {
     this.owned = new Set(['pistol']);
     this.activeId = 'pistol';
     this.player.clearFireVibe();
-    const vm = this._viewmodel;
-    if (vm) {
-      vm.anchor.visible = true;
-      vm.stopClip();
-      vm.recoil.reset();
-      vm.setActive(this.activeId);
-      vm.adsT = 0;
-      vm.play('draw');
-    }
+    const vm = this.viewmodel;
+    vm.anchor.visible = true;
+    vm.stopClip();
+    vm.recoil.reset();
+    vm.setActive(this.activeId);
+    vm.adsT = 0;
+    vm.play('draw');
   }
 
   setWeapon(id: WeaponId): boolean {
@@ -752,7 +749,7 @@ export class WeaponSystem {
     if (id === this.activeId) {
       // Selecting the active weapon draws it back from a held grenade or radio.
       if (!this.grenade.stow() && !this.radio.stow()) return false;
-      this._viewmodel?.play('draw');
+      this.viewmodel.play('draw');
       return true;
     }
     if (!this._hasMesh(id) || this.cycling || this._hands.grenadeLive) return false;
@@ -821,17 +818,17 @@ export class WeaponSystem {
   beginHeal(): boolean {
     if (!this.canBeginHeal() || !this._hands.hold('bandage')) return false;
     this._hideModuleEffects();
-    this._viewmodel?.stopClip();
-    this._viewmodel?.heldBandage.hold();
+    this.viewmodel.stopClip();
+    this.viewmodel.heldBandage.hold();
     return true;
   }
 
   setHealProgress(p: number): void {
-    this._viewmodel?.heldBandage.setProgress(p);
+    this.viewmodel.heldBandage.setProgress(p);
   }
 
   endHeal(): void {
-    if (this._hands.stow('bandage')) this._viewmodel?.heldBandage.end();
+    if (this._hands.stow('bandage')) this.viewmodel.heldBandage.end();
   }
 
   _interruptHeal(reason: string): void {
@@ -889,8 +886,7 @@ export class WeaponSystem {
 
   _setDeathDisabled(on: boolean): void {
     this.disabled = on;
-    if (!this._viewmodel) return;
-    this._viewmodel.anchor.visible = !this.disabled;
+    this.viewmodel.anchor.visible = !this.disabled;
     if (this.disabled) {
       this.trigger.burstLeft = 0;
       this.trigger.latched = false;
@@ -911,9 +907,9 @@ export class WeaponSystem {
   /** Restart/respawn discard the hand state, including any pending release. */
   _resetHandEquipment(): void {
     this._hands.reset();
-    this._viewmodel?.heldGrenade.end();
-    this._viewmodel?.heldRadio.end();
-    this._viewmodel?.heldBandage.end();
+    this.viewmodel.heldGrenade.end();
+    this.viewmodel.heldRadio.end();
+    this.viewmodel.heldBandage.end();
   }
 
   /** Only the transform belongs to the caller; weapons own the shared asset. */
@@ -933,7 +929,7 @@ export class WeaponSystem {
   _onPlayerDeath(): void {
     for (const state of this.states.values()) state.laserEnabled = false;
     this._hideModuleEffects();
-    this._viewmodel?.recoil.reset();
+    this.viewmodel.recoil.reset();
     this.grenade.dropCooked();
     this.grenade.stow(true);
     this.radio.stow();
@@ -1042,8 +1038,7 @@ export class WeaponSystem {
   }
 
   lateUpdate(dt: number, ctx: EngineContext): void {
-    const vm = this._viewmodel;
-    if (!vm) return;
+    const vm = this.viewmodel;
     // Input may fire after update gathered the pose state. Supply the belt's
     // post-shot count, including the final departing cartridge, this frame.
     if (this.state?.def.id === 'lmg') this._syncAmmoState(this.state);

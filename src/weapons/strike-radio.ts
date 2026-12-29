@@ -54,7 +54,7 @@ export class StrikeRadio {
       if (input.actionPressed('radioSend')) this.send();
     }
     // The LCD redraws only when what it shows actually changes.
-    weapons._viewmodel?.heldRadio.setScreen(this.strikes, this.cursor, this.markingTarget);
+    weapons.viewmodel.heldRadio.setScreen(this.strikes, this.cursor, this.markingTarget);
   }
 
   /** The radio is out with its laser on. */
@@ -69,8 +69,8 @@ export class StrikeRadio {
     weapons._hideModuleEffects();
     this.cursor = 0;
     this.marking = false;
-    if (weapons.reloading) weapons._viewmodel?.stopClip();
-    weapons._viewmodel?.heldRadio.hold();
+    if (weapons.reloading) weapons.viewmodel.stopClip();
+    weapons.viewmodel.heldRadio.hold();
     return true;
   }
 
@@ -111,7 +111,7 @@ export class StrikeRadio {
     weapons.trigger.latched = true;
     // Back to the weapon; the accepted radio:strike event owns the UI/audio acknowledgment once.
     this.stow();
-    weapons._viewmodel?.play('draw');
+    weapons.viewmodel.play('draw');
   }
 
   private deny(key: 'radioSend' | 'fire', text: string, sub: string): void {
@@ -151,7 +151,7 @@ export class StrikeRadio {
   stow(): boolean {
     const { weapons } = this;
     if (!weapons._hands.stow('radio')) return false;
-    weapons._viewmodel?.heldRadio.end();
+    weapons.viewmodel.heldRadio.end();
     weapons.ui.clearPrompt();
     return true;
   }

@@ -1,15 +1,6 @@
 import assert from 'node:assert/strict';
 
-import {
-  BoxGeometry,
-  Frustum,
-  Matrix4,
-  Mesh,
-  MeshBasicMaterial,
-  PerspectiveCamera,
-  Sphere,
-  Vector3,
-} from 'three';
+import { Frustum, Matrix4, PerspectiveCamera, Sphere, Vector3 } from 'three';
 
 import { AiSystem } from '../../src/ai/index.ts';
 import type { SurfaceNav } from '../../src/ai/nav.ts';
@@ -116,29 +107,6 @@ assert.equal(
   'vertical overlap uses both actor heights'
 );
 a.ai.agents.pop();
-const wall = new Mesh(new BoxGeometry(1, 2, 1), new MeshBasicMaterial());
-wall.position.set(-6, 1, 0);
-wall.updateMatrixWorld(true);
-phys.addStatic(wall, 'concrete');
-tick();
-assert.equal(a.recovery.relocations, 0, 'dirty collision forbids rollback');
-phys.rebuildStatic();
-tick();
-assert.equal(a.recovery.relocations, 0, 'a previously safe but now blocked pose is not reusable');
-phys.removeStatic(wall);
-phys.rebuildStatic();
-tick();
-assert.equal(
-  a.recovery.relocations,
-  0,
-  'collision rebuild invalidates old checkpoints, even after removing the obstruction'
-);
-// Establish a new physically occupied checkpoint in the new collision revision.
-a.position.copy(checkpoint);
-a.controller.setPosition(checkpoint.x, checkpoint.y, checkpoint.z);
-a.recovery.safeSurface = 0;
-a.recovery.count = 0;
-a.recovery.rememberSafePosition();
 a.position.copy(old);
 a.controller.setPosition(old.x, old.y, old.z);
 a.recovery.count = 3;
@@ -163,8 +131,6 @@ assert.ok(
 );
 phys.removeCharacter(a.controller);
 grid.dispose();
-wall.geometry.dispose();
-wall.material.dispose();
 console.log(
   'ok  bounded, revalidated, invisible rollback; collision/visibility/occupancy guards; explicit relocation and normal solve budget'
 );

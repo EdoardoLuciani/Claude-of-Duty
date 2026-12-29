@@ -152,6 +152,8 @@ for (const [offset, impacts] of [
     origin: new Vector3(near.x + offset, near.y, near.z + 1),
     dir: new Vector3(0, 0, -1),
     maxDist: 2,
+    speed: rifle.muzzleVelocity,
+    dragK: rifle.dragK,
     damage: rifle.damage,
     penetration: rifle.penetration,
     emit: false,

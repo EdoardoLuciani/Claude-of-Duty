@@ -400,19 +400,6 @@ export function paintMasks(geo: THREE.BufferGeometry, fn: MaskPainter): THREE.Bu
   return geo;
 }
 
-/** Uniform mask fill (cheap path for props that don't need spatial variation). */
-export function fillMasks(geo: THREE.BufferGeometry, w = 0, g = 0, a = 0): THREE.BufferGeometry {
-  const pa = geo.getAttribute('position');
-  const arr = new Float32Array(pa.count * 3);
-  for (let i = 0; i < pa.count; i++) {
-    arr[i * 3] = w;
-    arr[i * 3 + 1] = g;
-    arr[i * 3 + 2] = a;
-  }
-  geo.setAttribute('color', new THREE.Float32BufferAttribute(arr, 3));
-  return geo;
-}
-
 // -------------------------------------------------------------- chamfered --
 /**
  * A chamfered box. Real edges catch a specular highlight and give the vertex

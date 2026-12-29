@@ -32,16 +32,13 @@ export class AttachmentQueries {
   current: PlanningScope | null = null;
   private connection: AttachmentConnection | null = null;
   error: Error | null = null;
-  private worldVersion = -1;
   samples: QuerySample[] = [];
   costs: QueryCosts | null = null;
-  rebuilding = false;
   nav: SurfaceNav;
   workerFactory: () => Worker;
   profile: boolean;
   collectSamples: boolean;
   nextId = 0;
-  generation = 0;
   ready = false;
   paused = false;
   disposed = false;
@@ -79,29 +76,14 @@ export class AttachmentQueries {
   get pending(): boolean {
     return this.current?.pending === true;
   }
-  get valid(): boolean {
-    const world = this.nav.physics.staticWorld;
-    return this.ready && !world.dirty && world.version === this.worldVersion;
-  }
+  /** Runs once, before any query: static collision is final when navigation loads. */
   async start(): Promise<void> {
-    if (this.error) throw this.error;
-    if (this.disposed) return;
-    const generation = ++this.generation;
-    this.closeConnection();
-    this.clear();
     const world = this.nav.physics.staticWorld,
       c = this.nav._probe;
     try {
       if (!c || c.world !== world)
         throw new Error('[ai worker] controller collision world mismatch');
-      const version = world.version;
-      this.worldVersion = version;
-      const current = (): boolean =>
-        !this.disposed &&
-        !this.error &&
-        generation === this.generation &&
-        !world.dirty &&
-        world.version === version;
+      const current = (): boolean => !this.disposed && !this.error;
       const data = await querySnapshot(world, current);
       if (!data || !current()) return;
       const controller = {
@@ -130,10 +112,9 @@ export class AttachmentQueries {
         (error): Error => this.failure(error)
       ));
       await connection.initialized;
-      if (current() && this.connection === connection) this.ready = true;
+      if (current()) this.ready = true;
     } catch (error) {
-      // oxlint-disable-next-line typescript/no-unnecessary-condition -- dispose() may run during the await
-      if (!this.disposed && generation === this.generation) throw this.failure(error);
+      if (!this.disposed) throw this.failure(error);
     }
   }
   private closeConnection(): void {
@@ -152,19 +133,6 @@ export class AttachmentQueries {
     const p = this.nav.physics;
     if (this.nav._probe?.world !== p.staticWorld)
       throw new Error('[ai worker] controller collision world mismatch');
-    if (!this.valid) {
-      if (!this.rebuilding) {
-        this.rebuilding = true;
-        void this.start()
-          .catch((error): void => {
-            this.failure(error);
-          })
-          .finally((): void => {
-            this.rebuilding = false;
-          });
-      }
-      return;
-    }
     const now = performance.now();
     for (const [key, scope] of this.scopes) {
       if ((scope.actor >= 0 && !alive.has(scope.actor)) || frame - scope.lastFrame > 120)
@@ -183,7 +151,7 @@ export class AttachmentQueries {
     if (this.error) throw this.error;
     if (this.current) throw new Error('[ai worker] nested planning scope');
     if (this.paused) return NAV_PENDING;
-    if (!this.valid) return NAV_PENDING;
+    if (!this.ready) return NAV_PENDING;
     const key = `${actor}:${kind}`;
     let scope = this.scopes.get(key);
     if (!scope) {
@@ -226,7 +194,6 @@ export class AttachmentQueries {
     scope.origin = origin;
     scope.lastFrame = this.frame;
     scope.pending = false;
-    scope.cancelled = false;
     scope.unsent.length = 0;
     scope.used.clear();
     this.current = scope;
@@ -239,8 +206,6 @@ export class AttachmentQueries {
     } finally {
       this.current = null;
     }
-    // oxlint-disable-next-line typescript/no-unnecessary-condition -- cancel() may run during the await
-    if (scope.cancelled) return NAV_CANCELLED;
     const obsolete = [];
     for (const [id, job] of this.jobs)
       if (job.scope === scope && !scope.used.has(id)) {
@@ -297,13 +262,6 @@ export class AttachmentQueries {
     if (!this.current) throw new Error('[ai worker] query outside planning scope');
     const c = this.nav._probe;
     if (!c) throw new Error('[ai worker] missing controller');
-    const world = this.nav.physics.staticWorld;
-    // A copied worker BVH may still be alive after the owned source dies.
-    // Cancel this attempt before even looking up a completed ladder proof.
-    if (!this.valid || world.nodeCount === 0 || world.triCount === 0) {
-      this.invalidateCurrent();
-      return false;
-    }
     const {
       stepHeight = c.stepHeight,
       snapDistance = c.snapDistance,
@@ -330,12 +288,6 @@ export class AttachmentQueries {
     };
     return this.submit(key, foot === this.current.origin);
   }
-  private invalidateCurrent(): void {
-    if (this.current) this.current.cancelled = true;
-    this.generation++;
-    this.closeConnection();
-    this.clear();
-  }
   submit(
     key: QueryKey,
     liveOrigin: boolean,
@@ -343,10 +295,6 @@ export class AttachmentQueries {
   ): boolean {
     const scope = this.current;
     if (!scope) throw new Error('[ai worker] query outside planning scope');
-    if (!this.valid) {
-      this.invalidateCurrent();
-      return false;
-    }
     const identity = queryIdentity(key),
       known = this.proofs.get(identity),
       proof = scope.proofs.get(identity);
@@ -376,7 +324,6 @@ export class AttachmentQueries {
         scope,
         frame: this.frame,
         sent: performance.now(),
-        generation: this.generation,
       };
     scope.proofs.set(identity, { id });
     this.jobs.set(id, job);
@@ -402,7 +349,7 @@ export class AttachmentQueries {
         queueMs: message.queueMs ?? null,
         moves: message.moves,
       });
-    if (!job || job.generation !== this.generation) {
+    if (!job) {
       this.stats.stale++;
       return;
     }
@@ -450,7 +397,6 @@ export class AttachmentQueries {
   }
   dispose(): void {
     this.disposed = true;
-    this.generation++;
     this.closeConnection();
     this.clear();
   }

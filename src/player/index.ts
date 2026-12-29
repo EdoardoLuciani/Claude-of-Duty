@@ -418,8 +418,7 @@ export class PlayerSystem {
       p.z,
       p.x + m.leanOffsetX,
       p.y + Math.max(r, h - r - drop),
-      p.z + m.leanOffsetZ,
-      r
+      p.z + m.leanOffsetZ
     );
     this.hitbox.enabled = !this.health.dead;
   }

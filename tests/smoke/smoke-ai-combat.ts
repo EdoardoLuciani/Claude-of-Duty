@@ -64,6 +64,9 @@ function fireAt(
     origin: new THREE.Vector3(0, y, 8),
     dir: new THREE.Vector3(0, 0, -1),
     damage: 17,
+    penetration: 1,
+    speed: 800,
+    dragK: 0,
     maxDist: endZ == null ? 200 : 8 - endZ,
   });
   const hit = shot.impacts.find((i): boolean => !i.exit && i.actor === ai.ctx.get('player'));

@@ -103,7 +103,6 @@ try {
           id = ++actor;
         const cache = (): NavCache => ({
           nav: null,
-          version: 0,
           position: new Vector3(),
           point: new Vector3(),
           ref: 0,
@@ -294,21 +293,6 @@ try {
   assert.equal(descend.travel.pathPending, false);
   assert.equal(nav.stats.queries, solved);
   await drive((): boolean => arrived(descend, retarget));
-  assert.equal(ai.ladderClaims.size, 0);
-
-  // Stale collision freezes the climb; it resumes from the shaft once that is rebuilt.
-  const resumed = climber(at(d.points[0], 2, -1));
-  resumed.travel.goTo(goal);
-  await drive((): boolean => onShaft(resumed));
-  const frozen = resumed.position.clone(),
-    travel = resumed.animator.climbTravel;
-  f.physics.staticWorld.dirty = true;
-  for (let i = 0; i < 30; i++) resumed.locomotion.update(1 / 60);
-  assert.ok(resumed.position.equals(frozen), 'no shaft motion on stale collision');
-  assert.equal(resumed.animator.climbTravel, travel);
-  assert.equal(ai.ladderClaims.get(d.id), resumed, 'a frozen climber keeps the shaft');
-  f.physics.staticWorld.dirty = false;
-  await drive((): boolean => arrived(resumed, goal));
   assert.equal(ai.ladderClaims.size, 0);
 
   // A queued arrival holds clear of an owned shaft and climbs once the owner has landed.

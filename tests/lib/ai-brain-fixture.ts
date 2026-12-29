@@ -128,7 +128,7 @@ export class BrainPlayer extends PlayerSystem {
   fitHitbox(): void {
     const r = this.hitbox.radius,
       p = this.testPosition;
-    this.hitbox.setSegment(p.x, p.y + r, p.z, p.x, p.y + Math.max(r, this.testHeight - r), p.z, r);
+    this.hitbox.setSegment(p.x, p.y + r, p.z, p.x, p.y + Math.max(r, this.testHeight - r), p.z);
   }
 }
 

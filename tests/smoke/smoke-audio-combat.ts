@@ -26,6 +26,7 @@ import { at, FixtureAudioBuffer, fixtureBuffer, fixtureEntries } from '../lib/au
 import { createTestContext, createTestInput } from '../lib/context.ts';
 import { fixture } from '../lib/fixture.ts';
 import { initializePlayer } from '../lib/player-fixture.ts';
+import { idleViewmodel } from '../lib/viewmodel-fixture.ts';
 
 const { actx, sources } = audioFixture(2);
 const gains = actx.gains;
@@ -209,6 +210,7 @@ events.emit = (): never => {
 };
 weapon.ctx = createTestContext({ events, rng });
 weapon.player = initializePlayer(weapon.ctx);
+weapon.viewmodel = idleViewmodel();
 weapon.ui = fixture<UiSystem>({ clearPrompt(): void {}, setPrompt(): void {} });
 assert.equal(weapon.trigger.tryFire(), false);
 assert.deepEqual(dryCalls, [['dryfire', null, { dryWeapon: 'pistol' }]]);

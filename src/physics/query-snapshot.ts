@@ -14,22 +14,17 @@ type BufferKey =
   | 'triBounds';
 
 /** Query-only copy of a StaticWorld, sent to the AI attachment worker. */
-export type QuerySnapshot = Pick<
-  StaticWorld,
-  BufferKey | 'version' | 'dirty' | 'nodeCount' | 'triCount'
-> & { stackSize: number };
+export type QuerySnapshot = Pick<StaticWorld, BufferKey | 'nodeCount' | 'triCount'> & {
+  stackSize: number;
+};
 
 export async function querySnapshot(
   world: StaticWorld,
   current: () => boolean = (): boolean => true
 ): Promise<{ snapshot: QuerySnapshot; transfer: ArrayBuffer[] } | null> {
-  const { version, nodeCount, triCount } = world;
+  const { nodeCount, triCount } = world;
   const valid = (): boolean =>
-    current() &&
-    !world.dirty &&
-    world.version === version &&
-    world.nodeCount === nodeCount &&
-    world.triCount === triCount;
+    current() && world.nodeCount === nodeCount && world.triCount === triCount;
   const transfer: ArrayBuffer[] = [];
   // Cooperative target, not a hard bound on allocation/GC or one copy chunk.
   let yieldAt = performance.now() + 2;
@@ -45,7 +40,7 @@ export async function querySnapshot(
     ArrayType: new (length: number) => T,
     length: number
   ): Promise<T> {
-    // Once stale, the remaining arrays are never used: do not allocate them.
+    // Once torn down, the remaining arrays are never used: do not allocate them.
     const copy = new ArrayType(valid() ? length : 0);
     for (let offset = 0; offset < copy.length; offset += 65536) {
       if (!valid()) break;
@@ -68,13 +63,11 @@ export async function querySnapshot(
   const nodeBounds = await copyArray(world.nodeBounds, Float32Array, nodeCount * 6);
   const nodeMeta = await copyArray(world.nodeMeta, Int32Array, nodeCount * 2);
   const triBounds = await copyArray(world.triBounds, Float32Array, triCount * 6);
-  // A stale world never becomes valid again, so this also covers copies cut short above.
+  // A torn-down world never becomes valid again, so this also covers copies cut short above.
   if (!valid()) return null;
 
   return {
     snapshot: {
-      version,
-      dirty: false,
       nodeCount,
       triCount,
       stackSize: world._stackNode.length,
@@ -152,8 +145,6 @@ class SnapshotWorld extends StaticWorld {
 /** Rebuild a query-only world from a snapshot; its traversal scratch is the caller's own. */
 export function restoreSnapshot(snapshot: QuerySnapshot): StaticWorld {
   const world = new SnapshotWorld();
-  world.version = snapshot.version;
-  world.dirty = snapshot.dirty;
   world.nodeCount = snapshot.nodeCount;
   world.triCount = snapshot.triCount;
   world.pos = snapshot.pos;

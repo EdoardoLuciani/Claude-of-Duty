@@ -23,7 +23,6 @@ export class StuckRecovery {
   readonly origin: THREE.Vector3;
   readonly safePosition: THREE.Vector3;
   safeSurface: number = 0;
-  private safeVersion: number = -1;
   relocations: number = 0;
   lastRollback: { t: number; from: THREE.Vector3Tuple; to: THREE.Vector3Tuple } | null = null;
 
@@ -77,18 +76,14 @@ export class StuckRecovery {
       return;
     this.safePosition.copy(agent.position);
     this.safeSurface = ref;
-    this.safeVersion = grid.physics.staticWorld.version;
   }
 
   private rollback(): boolean {
     const { agent } = this;
     const grid = agent.ai.grid;
-    // A rebuilt collision scene invalidates the checkpoint. Surface overlap
-    // alone cannot prove a capsule isn't wholly enclosed by a new solid.
     if (
       !this.safeSurface ||
       !agent.controller ||
-      this.safeVersion !== grid.physics.staticWorld.version ||
       agent.position.distanceToSquared(this.safePosition) < 0.25 ||
       !agent.ai.canRollback(agent, this.safePosition) ||
       !grid.canStand(this.safePosition, agent.radius, agent.height)

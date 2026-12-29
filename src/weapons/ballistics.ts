@@ -26,11 +26,11 @@ type ProjectileContext = EngineContext;
 interface SpawnOptions {
   origin: THREE.Vector3;
   dir: THREE.Vector3;
-  speed?: number;
-  damage?: number;
-  penetration?: number;
-  dragK?: number;
-  maxRange?: number;
+  speed: number;
+  damage: number;
+  penetration: number;
+  dragK: number;
+  maxRange: number;
   weapon?: EventWeapon;
   pellet?: number;
   shooter?: unknown;
@@ -122,21 +122,18 @@ export class ProjectileSim {
     p.pos.copy(o.origin);
     p.prev.copy(o.origin);
     p.origin.copy(o.origin);
-    p.vel
-      .copy(o.dir)
-      .normalize()
-      .multiplyScalar(o.speed ?? 800);
-    p.damage = o.damage ?? 30;
-    p.penetration = o.penetration ?? 1;
-    p.dragK = o.dragK ?? 0.0012;
-    p.maxRange = o.maxRange ?? 400;
+    p.vel.copy(o.dir).normalize().multiplyScalar(o.speed);
+    p.damage = o.damage;
+    p.penetration = o.penetration;
+    p.dragK = o.dragK;
+    p.maxRange = o.maxRange;
     p.travelled = 0;
     p.age = 0;
     p.weapon = o.weapon ?? null;
     p.pellet = o.pellet ?? 0;
     p.shooter = o.shooter ?? this.ctx.get('player');
     p.shot = this.physics.nextShotId();
-    p.speed = o.speed ?? 800;
+    p.speed = o.speed;
     p.hitActors.length = 0;
     p.layers = p.materialTime = 0;
     p.hasImpact = false;
