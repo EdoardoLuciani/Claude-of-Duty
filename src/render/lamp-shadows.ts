@@ -48,13 +48,14 @@ function decode(u: number, v: number, out: Vector3): Vector3 {
  * via Three's `light.shadow.shadowNode` — no shadow maps, no extra texture slots.
  */
 export class LampShadows {
-  readonly reach: Float32Array<ArrayBuffer>;
-  readonly lights: readonly ShadowedLamp[];
+  private readonly reach: Float32Array<ArrayBuffer>;
+  private readonly lights: readonly ShadowedLamp[];
 
   constructor(lights: readonly ShadowedLamp[], wallDistance: WallDistance) {
     this.lights = lights;
     this.reach = new Float32Array(Math.max(1, lights.length) * SIZE * SIZE);
     const traced = new Float32Array(SIZE * SIZE);
+    const table = storage(new StorageBufferAttribute(this.reach, 1), 'float').toReadOnly();
     lights.forEach((light, layer): void => {
       for (let i = 0; i < traced.length; i++) {
         decode(((i % SIZE) + 0.5) / SIZE, (Math.floor(i / SIZE) + 0.5) / SIZE, _direction);
@@ -70,13 +71,6 @@ export class LampShadows {
               far = Math.max(far, traced[v * SIZE + u]);
           this.reach[(layer * SIZE + y) * SIZE + x] = far;
         }
-    });
-  }
-
-  /** Attach each lamp's shadow node backed by the shared read-only storage buffer. */
-  attach(): void {
-    const table = storage(new StorageBufferAttribute(this.reach, 1), 'float').toReadOnly();
-    this.lights.forEach((light, layer): void => {
       const origin = vec3(light.position.x, light.position.y, light.position.z);
       const rangeSq = float(light.distance * light.distance);
       const start = int(layer * SIZE * SIZE);

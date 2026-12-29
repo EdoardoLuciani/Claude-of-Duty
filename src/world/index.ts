@@ -203,7 +203,6 @@ export class WorldSystem {
         return hit.hit ? hit.distance : far;
       }
     );
-    this.lampShadows.attach();
     this._outage = { elapsed: -1 };
     this._streetlightPower = 1;
     this._offRestart = ctx.events.on('game:restart', (): void => {
@@ -247,21 +246,18 @@ export class WorldSystem {
       const day = entry.dayCd / SCENE_LUX;
       const night = entry.nightCd / SCENE_LUX;
       const street = entry.kind !== 'interior';
-      let light: THREE.PointLight | THREE.SpotLight;
-      if (street) {
-        const spot = new THREE.SpotLight(color, day, entry.range, (70 * Math.PI) / 180, 0.55, 2);
-        spot.position.fromArray(entry.position);
-        spot.target.position.set(entry.position[0], entry.position[1] - 1, entry.position[2]);
-        this.root.add(spot, spot.target);
-        spot.updateMatrixWorld();
-        spot.target.updateMatrixWorld();
-        light = spot;
-      } else {
-        light = new THREE.PointLight(color, day, entry.range, 2);
-        light.position.fromArray(entry.position);
-        this.root.add(light);
-      }
+      const light = street
+        ? new THREE.SpotLight(color, day, entry.range, (70 * Math.PI) / 180, 0.55, 2)
+        : new THREE.PointLight(color, day, entry.range, 2);
+      light.position.fromArray(entry.position);
       light.castShadow = false;
+      this.root.add(light);
+      if (light instanceof THREE.SpotLight) {
+        light.target.position.set(entry.position[0], entry.position[1] - 1, entry.position[2]);
+        this.root.add(light.target);
+        light.updateMatrixWorld();
+        light.target.updateMatrixWorld();
+      }
       this.practicals.push({ light, day, night, street });
     }
     this.lampLens = this._material('lamp_lens');

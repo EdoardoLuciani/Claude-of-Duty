@@ -329,7 +329,6 @@ assert.equal(lamp.intensity, 250 / SCENE_LUX);
     const ground = direction.y < 0 ? -origin.y / direction.y : far;
     return Math.min(far, t, ground);
   });
-  shadows.attach();
   assert.equal(street.castShadow, true);
   assert.ok(street.shadow.shadowNode, 'attaches a custom shadow node without a shadow map');
   const at = (x: number, y: number, z: number): number =>
