@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 
 import { UNITS } from '../../src/core/config.ts';
+import { GRENADE_BODY } from '../../src/core/grenades.ts';
 import { Rng } from '../../src/core/rng.ts';
 import { ShellSystem } from '../../src/fx/shells.ts';
 import { StaticWorld } from '../../src/physics/bvh.ts';
@@ -141,7 +142,6 @@ const spinner = parallel.add(
     velocity: { x: 8, y: 0, z: 0 },
     angularVelocity: { x: 36, y: 5, z: -9 },
     linearDamping: 0,
-    angularDamping: 0,
   })
 );
 const spin = spinner.angularVelocity.clone();
@@ -152,6 +152,21 @@ parallel.step(dt);
 assert(Math.abs(spinner.position.x - 8 * dt) < 1e-12 && spinner.position.y === 0.04, 'free flight');
 assert(spinner.angularVelocity.equals(spin), 'unreachable floor makes no contact');
 assert(spinner.quaternion.angleTo(expectedRotation) < 1e-7, 'exact world-space rotation');
+
+// Rolling faster than a radius per step touches the floor every step and must not stall there.
+const roll = new RigidBodyWorld(ground, UNITS.gravity);
+const roller = roll.add(
+  new RigidBody({
+    ...GRENADE_BODY,
+    position: { x: -2.5, y: GRENADE_BODY.radius, z: 0 },
+    velocity: { x: 15, y: 0, z: 0 },
+  })
+);
+for (let i = 0; i < 30; i++) {
+  roll.step(dt);
+  const moved = roller.position.x - roller.prevPosition.x;
+  assert(moved > roller.linearVelocity.x * dt * 0.9, 'fast roll keeps moving');
+}
 
 // Every weapon's cases come to rest lying on the floor.
 const range = new PhysicsSystem();
