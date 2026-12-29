@@ -821,19 +821,12 @@ assert.throws(
   rig.fov = camera.fov;
   rig.fireVibe = 1;
   rig.fireVibeTime = 0.07;
-  const actor = physics.addCollider({
-    shape: 'sphere',
-    radius: 0.5,
-    center: new THREE.Vector3(0, 0, -5),
-    layer: LAYER.ACTOR,
-  });
-  physics.addCollider({
-    shape: 'sphere',
-    radius: 1,
-    center: new THREE.Vector3(0, 0, -10),
-    layer: LAYER.STATIC,
-    surface: 'concrete',
-  });
+  const actor = physics
+    .addCollider({ radius: 0.5, layer: LAYER.ACTOR })
+    .setSegment(0, 0, -5, 0, 0, -5);
+  physics
+    .addCollider({ radius: 1, layer: LAYER.STATIC, surface: 'concrete' })
+    .setSegment(0, 0, -10, 0, 0, -10);
   const positions = laser.geometry.getAttribute('position');
   const beamEnd = new THREE.Vector3();
   const dot = new THREE.Vector3();
@@ -871,13 +864,9 @@ assert.throws(
   assert(laser.mesh.visible);
   assert.equal(laser.geometry.drawRange.count, 12, 'a hit draws the beam and spot');
   assert(Math.abs(beamEnd.z + 4.5) < 0.01, 'beam stops on the AI surface');
-  const occluder = physics.addCollider({
-    shape: 'sphere',
-    radius: 0.01,
-    center: new THREE.Vector3(0.035, 0, -0.7),
-    layer: LAYER.STATIC,
-    surface: 'metal',
-  });
+  const occluder = physics
+    .addCollider({ radius: 0.01, layer: LAYER.STATIC, surface: 'metal' })
+    .setSegment(0.035, 0, -0.7, 0.035, 0, -0.7);
   update();
   assert(Math.abs(beamEnd.z + 0.69) < 0.02, 'emitter obstruction clips a clear muzzle aim');
   occluder.enabled = false;

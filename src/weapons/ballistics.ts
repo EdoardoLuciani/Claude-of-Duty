@@ -9,10 +9,10 @@ import { type ActorRegionImpact, MAX_BULLET_LAYERS } from '../physics/penetratio
  *
  * Rounds are simulated, not hitscanned: each shot is a body with a muzzle
  * velocity, gravity and a drag term, stepped at the physics rate. A 9 mm round
- * takes 140 ms to cross a 50 m street and drops about 10 cm doing it, and you
- * can see the tracer travel. Terminal effects (penetration, spall, damage) are
- * handed to `physics.fireBullet()` at contact, stopping at the first authorized
- * exit. The surviving round resumes timed flight with its remaining energy.
+ * takes 140 ms to cross a 50 m street and drops about 10 cm doing it. Terminal
+ * effects (penetration, spall, damage) are handed to `physics.fireBullet()` at
+ * contact, stopping at the first authorized exit. The surviving round resumes
+ * timed flight with its remaining energy.
  */
 
 const GRAVITY = -9.81;
@@ -33,9 +33,7 @@ interface SpawnOptions {
   maxRange?: number;
   weapon?: EventWeapon;
   pellet?: number;
-  mask?: number;
   shooter?: unknown;
-  tracer?: boolean;
 }
 function isActorEntry(hit: BulletImpact): boolean {
   return !hit.exit && Boolean(hit.actor);
@@ -79,11 +77,9 @@ class Projectile {
   age: number = 0;
   weapon: EventWeapon = null;
   pellet: number = 0;
-  mask: number | undefined = undefined;
   shooter: unknown = null;
   shot: number = 0;
   speed: number = 800;
-  tracer: boolean = false;
 
   constructor() {
     this.path = { from: this.prev, to: this.pos, distance: 0, damage: 0, endDamage: 0 };
@@ -106,7 +102,7 @@ export class ProjectileSim {
 
   /**
    * @param {object} o origin, dir (unit), speed, damage, penetration, dragK,
-   *                   maxRange, weapon, tracer
+   *                   maxRange, weapon
    */
   spawn(o: SpawnOptions): Projectile {
     let p: Projectile | null = null;
@@ -138,11 +134,9 @@ export class ProjectileSim {
     p.age = 0;
     p.weapon = o.weapon ?? null;
     p.pellet = o.pellet ?? 0;
-    p.mask = o.mask;
     p.shooter = o.shooter ?? this.ctx.get('player');
     p.shot = this.physics.nextShotId();
     p.speed = o.speed ?? 800;
-    p.tracer = o.tracer === true;
     p.hitActors.length = 0;
     p.layers = p.materialTime = 0;
     p.hasImpact = false;
@@ -174,7 +168,7 @@ export class ProjectileSim {
           p.prev,
           this._hitDir,
           segLen,
-          p.mask ?? phys.MASK.BULLET,
+          phys.MASK.BULLET,
           p.shooter,
           p.hitActors
         );
@@ -188,12 +182,10 @@ export class ProjectileSim {
             damage: p.damage,
             penetration: p.penetration,
             dragK: p.dragK,
-            mask: p.mask ?? phys.MASK.BULLET,
             shooter: p.shooter,
             weapon: p.weapon,
             shot: p.shot,
             speed,
-            tracer: p.tracer,
             stopAtExit: true,
             deferActorDamage: true,
             emit: false,
@@ -289,7 +281,7 @@ export class ProjectileSim {
     const plane = pending.extent,
       n = plane.normal;
     for (const c of phys.colliders) {
-      if (!c.enabled || c.owner !== pending.hit.actor || c.shape === 'box') continue;
+      if (!c.enabled || c.owner !== pending.hit.actor) continue;
       const a = c.ax * n.x + c.ay * n.y + c.az * n.z;
       const b = c.bx * n.x + c.by * n.y + c.bz * n.z;
       // Actors move between ticks. Extend the frontier, never shrink it past

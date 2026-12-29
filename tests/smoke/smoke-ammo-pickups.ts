@@ -380,14 +380,6 @@ function matricesMatch(pickups: AmmoPickups): void {
   const actor = { position: new THREE.Vector3(1, 2, 3) };
   assert.equal(
     pickups.onActorDeath({
-      actor: { ...actor, friendly: true },
-      point: actor.position,
-      impulse: new THREE.Vector3(),
-    }),
-    null
-  );
-  assert.equal(
-    pickups.onActorDeath({
       actor: { ...actor, isPlayerCorpse: true },
       point: actor.position,
       impulse: new THREE.Vector3(),

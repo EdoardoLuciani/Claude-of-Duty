@@ -190,8 +190,6 @@ export class Movement {
     this.physics = physics;
     this.probe = new LedgeProbe(physics);
     const character: CharacterController = physics.createCharacter({
-      id: 'player',
-      owner: this.player,
       radius: 0.32,
       height: STANCE.stand.height,
       stepHeight: STANCE.stand.stepHeight,

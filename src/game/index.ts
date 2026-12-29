@@ -72,7 +72,6 @@ export class GameSystem {
       if (
         ('staged' in target && target.staged) ||
         ('silentDeath' in target && target.silentDeath) ||
-        ('friendly' in target && target.friendly) ||
         ('team' in target && target.team === 0)
       )
         return;

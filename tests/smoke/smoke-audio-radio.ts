@@ -84,7 +84,7 @@ w.radioSys.callStrike = (): boolean => {
   return true;
 };
 w.audio = new AudioSystem();
-w.audio.playUi = (id): boolean => {
+w.audio.ui = (id): boolean => {
   calls.push(id);
   return true;
 };

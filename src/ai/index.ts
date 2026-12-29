@@ -509,18 +509,12 @@ export class AiSystem {
    * the same rendering, shadows and collision response as every other body,
    * without keeping another skinned character alive during normal play.
    */
-  spawnPlayerCorpse(
-    position: THREE.Vector3,
-    yaw = 0,
-    impulse: THREE.Vector3 | null = null
-  ): Agent | null {
+  spawnPlayerCorpse(position: THREE.Vector3, yaw = 0, impulse: THREE.Vector3 | null = null): Agent {
     const feet = this._v3.copy(position).clone();
     const corpse = this.spawn('vanguard', feet, yaw, {
       team: 0,
       silentDeath: true,
     });
-    corpse.name = 'PLAYER';
-    corpse.friendly = true;
     corpse.isPlayerCorpse = true;
     const point = feet.clone();
     point.y += 1.15;
@@ -534,7 +528,7 @@ export class AiSystem {
    * wave director calls this; it deliberately does not advance wave state by
    * itself, so failed spawn attempts cannot skip a wave number.
    */
-  populate(opts: Partial<WaveConfig> = {}): number {
+  populate(opts: WaveConfig): number {
     const spawns = this.ctx.get('world').spawnPoints;
     if (!spawns.length) return 0;
     const player = this.playerPosition(this._v3).clone();
@@ -551,8 +545,7 @@ export class AiSystem {
       );
     if (!ranked.length) return 0;
 
-    const squads = opts.squads ?? 2;
-    const per = opts.perSquad ?? 3;
+    const { squads, perSquad: per } = opts;
     const anchors = pickSquadAnchors(ranked, player, Math.min(squads, ranked.length));
     const reachCache = new Map<THREE.Vector3, number>();
     let made = 0;
@@ -638,10 +631,8 @@ export class AiSystem {
   }
 
   /** Materialise and publish a wave. Returns zero when no valid spawn exists. */
-  startWave(
-    number: number,
-    config: WaveConfig = SURVIVAL_WAVES[Math.min(number, SURVIVAL_WAVES.length) - 1]
-  ): number {
+  startWave(number: number): number {
+    const config = SURVIVAL_WAVES[Math.min(number, SURVIVAL_WAVES.length) - 1];
     const made = this.populate(config);
     if (made <= 0) return 0;
     this._wave = number;

@@ -1,6 +1,6 @@
 /** 6-DoF debris/casings: semi-implicit Euler, rotated inertia, sequential impulses,
  * Coulomb friction/restitution, Baumgarte correction and sleep skipping.
- * Contact proxies are local spheres: eight box corners, one sphere, or two/three capsule probes.
+ * Contact proxies are local spheres: eight box corners or one sphere.
  */
 
 import * as THREE from 'three';
@@ -13,24 +13,18 @@ const _m3 = new THREE.Matrix3();
 const _m3b = new THREE.Matrix3();
 
 let _nextId = 1;
-type BodyShape = 'box' | 'sphere' | 'capsule';
+type BodyShape = 'box' | 'sphere';
 export interface RigidBodyOptions {
   shape?: BodyShape;
   halfExtents?: Partial<THREE.Vector3Like>;
   radius?: number;
-  halfHeight?: number;
   mass?: number;
   restitution?: number;
   friction?: number;
   linearDamping?: number;
   angularDamping?: number;
-  gravityScale?: number;
-  mask?: number;
-  layer?: number;
-  ccd?: boolean;
   lifetime?: number;
   object3D?: THREE.Object3D | null;
-  onSleep?: ((body: RigidBody) => void) | null;
   onImpact?:
     | ((
         body: RigidBody,
@@ -61,21 +55,15 @@ export class RigidBody {
   declare hy: number;
   declare hz: number;
   declare radius: number;
-  declare halfHeight: number;
   declare mass: number;
   declare invMass: number;
   declare restitution: number;
   declare friction: number;
   declare linearDamping: number;
   declare angularDamping: number;
-  declare gravityScale: number;
   surface: number = 0;
-  declare mask: number;
-  declare layer: number;
-  declare ccd: boolean;
   declare lifetime: number;
   declare object3D: THREE.Object3D | null;
-  declare onSleep: RigidBodyOptions['onSleep'];
   declare onImpact: RigidBodyOptions['onImpact'];
   declare probes: Float32Array;
   declare probeCount: number;
@@ -111,25 +99,19 @@ export class RigidBody {
     this.hy = hy;
     this.hz = hz;
     this.radius = opts.radius ?? Math.min(hx, hy, hz);
-    this.halfHeight = opts.halfHeight ?? Math.max(0, hy - this.radius);
 
     this.mass = opts.mass ?? 1;
-    this.invMass = this.mass > 0 ? 1 / this.mass : 0;
+    this.invMass = 1 / this.mass;
 
     this.restitution = opts.restitution ?? 0.25;
     this.friction = opts.friction ?? 0.6;
     /** Exponential air drag, 1/s. */
     this.linearDamping = opts.linearDamping ?? 0.16;
     this.angularDamping = opts.angularDamping ?? 0.5;
-    this.gravityScale = opts.gravityScale ?? 1;
-    this.mask = opts.mask ?? MASK.DEBRIS;
-    this.layer = opts.layer ?? 0;
-    this.ccd = opts.ccd ?? true;
 
     this.lifetime = opts.lifetime ?? Infinity;
 
     this.object3D = opts.object3D ?? null;
-    this.onSleep = opts.onSleep ?? null;
     this.onImpact = opts.onImpact ?? null;
 
     this._computeInertia();
@@ -150,9 +132,6 @@ export class RigidBody {
     if (this.shape === 'sphere') {
       this.boundRadius = this.radius;
       this.minExtent = this.radius;
-    } else if (this.shape === 'capsule') {
-      this.boundRadius = this.halfHeight + this.radius;
-      this.minExtent = this.radius;
     } else {
       this.boundRadius = Math.hypot(hx, hy, hz);
       this.minExtent = Math.min(hx, hy, hz);
@@ -168,25 +147,10 @@ export class RigidBody {
 
   _computeInertia(): void {
     const m = this.mass;
-    if (m <= 0) {
-      this.invInertiaLocal.set(0, 0, 0);
-      return;
-    }
     let ix, iy, iz;
     if (this.shape === 'sphere') {
       const i = 0.4 * m * this.radius * this.radius;
       ix = iy = iz = i;
-    } else if (this.shape === 'capsule') {
-      const r = this.radius,
-        h = this.halfHeight * 2;
-      // cylinder + two hemispheres, standard composite
-      const mc = m * (h / (h + 1.3333 * r));
-      const ms = m - mc;
-      const iyy = 0.5 * mc * r * r + 0.8 * ms * r * r;
-      const ixx =
-        mc * (0.25 * r * r + (h * h) / 12) + ms * (0.4 * r * r + 0.375 * r * h + 0.25 * h * h);
-      ix = iz = ixx;
-      iy = iyy;
     } else {
       const w = this.hx * 2,
         ht = this.hy * 2,
@@ -196,7 +160,7 @@ export class RigidBody {
       iy = k * (w * w + d * d);
       iz = k * (w * w + ht * ht);
     }
-    this.invInertiaLocal.set(ix > 0 ? 1 / ix : 0, iy > 0 ? 1 / iy : 0, iz > 0 ? 1 / iz : 0);
+    this.invInertiaLocal.set(1 / ix, 1 / iy, 1 / iz);
   }
 
   updateInertiaWorld(): void {
@@ -234,7 +198,6 @@ export class RigidBody {
   }
 
   applyImpulse(ix: number, iy: number, iz: number, px: number, py: number, pz: number): void {
-    if (this.invMass === 0) return;
     this.wake();
     this.linearVelocity.x += ix * this.invMass;
     this.linearVelocity.y += iy * this.invMass;
@@ -260,10 +223,6 @@ function _mat4FromQuat(q: THREE.Quaternion): THREE.Matrix4 {
 function buildProbes(body: RigidBody): Float32Array {
   if (body.shape === 'sphere') {
     return new Float32Array([0, 0, 0, body.radius]);
-  }
-  if (body.shape === 'capsule') {
-    const h = body.halfHeight;
-    return new Float32Array([0, -h, 0, body.radius, 0, h, 0, body.radius, 0, 0, 0, body.radius]);
   }
   // Box: 8 corners, each a small sphere so edges/corners generate contacts.
   // The radius is a real fraction of the box (not an epsilon) — it sets the
@@ -387,7 +346,7 @@ export class RigidBodyWorld {
     if (b._impactCooldown > 0) b._impactCooldown -= dt;
 
     // --- integrate velocity ---
-    b.linearVelocity.y += this.gravity * b.gravityScale * dt;
+    b.linearVelocity.y += this.gravity * dt;
     const ld = Math.exp(-b.linearDamping * dt);
     const ad = Math.exp(-b.angularDamping * dt);
     b.linearVelocity.multiplyScalar(ld);
@@ -401,7 +360,7 @@ export class RigidBodyWorld {
     const speed = b.linearVelocity.length();
     const travel = speed * dt;
     const probeR = b.probeRadius;
-    if (b.ccd && travel > probeR && this.world.triCount > 0) {
+    if (travel > probeR && this.world.triCount > 0) {
       const inv = 1 / speed;
       const dx = b.linearVelocity.x * inv;
       const dy = b.linearVelocity.y * inv;
@@ -421,7 +380,7 @@ export class RigidBodyWorld {
           dy,
           dz,
           travel,
-          b.mask,
+          MASK.DEBRIS,
           hit
         )
       ) {
@@ -474,7 +433,7 @@ export class RigidBodyWorld {
 
     // --- Discrete substepping --------------------------------------------
     const maxStepDist = Math.max(0.004, probeR * 0.75);
-    let sub = b.ccd ? Math.ceil(travel / maxStepDist) : 1;
+    let sub = Math.ceil(travel / maxStepDist);
     if (!(sub >= 1)) sub = 1;
     if (sub > 12) sub = 12;
     const h = dt / sub;
@@ -521,7 +480,6 @@ export class RigidBodyWorld {
         b.sleeping = true;
         b.linearVelocity.set(0, 0, 0);
         b.angularVelocity.set(0, 0, 0);
-        b.onSleep?.(b);
       }
     } else {
       b.sleepTimer = 0;
@@ -545,7 +503,7 @@ export class RigidBodyWorld {
       Math.max(x, endX) + R,
       Math.max(y, endY) + R,
       Math.max(z, endZ) + R,
-      b.mask
+      MASK.DEBRIS
     );
   }
 

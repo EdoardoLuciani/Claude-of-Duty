@@ -227,12 +227,11 @@ ui.ctx = createTestContext({ providers: { ai } });
 ui._blips = Array.from({ length: 48 }, (): MapBlip => ({
   x: 0,
   z: 0,
-  kind: 'enemy',
   fade: 1,
 }));
 ui._collectBlips();
 assert.equal(ui._blipCount, 1, 'only the live, visible enemy reaches the UI');
-assert.deepEqual(ui._blips[0], { x: 3, z: -12, kind: 'enemy', fade: 1 });
+assert.deepEqual(ui._blips[0], { x: 3, z: -12, fade: 1 });
 ctx.time.elapsed = 17;
 ui._collectBlips();
 assert.equal(ui._blipCount, 0, 'expired contacts clear the UI snapshot');

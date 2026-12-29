@@ -55,7 +55,6 @@ export interface BulletSegmentEvent {
   shot: number;
   weapon: EventWeapon;
   speed: number;
-  tracer: boolean;
 }
 interface BulletImpactEvent {
   point: Vector3;
@@ -79,9 +78,6 @@ export interface EngineEventMap {
     origin: Vector3;
     dir: Vector3;
     seed: number;
-    empty?: boolean;
-    firstPerson?: boolean;
-    fx?: boolean;
     intensity?: number;
     light?: number;
     flashScale?: number;

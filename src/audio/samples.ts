@@ -69,7 +69,6 @@ const URLS = {
   ak: recordingUrls('ak', 3),
   'ak-distant': recordingUrls('ak-distant', 2),
   lmg: recordingUrls('lmg', 3),
-  smg: recordingUrls('smg', 3),
   pistol: recordingUrls('pistol', 3),
   shotgun: recordingUrls('shotgun', 3),
 } satisfies Record<SampleKind, readonly string[]>;

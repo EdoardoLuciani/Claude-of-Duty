@@ -114,7 +114,6 @@ export class BrainPlayer extends PlayerSystem {
     this.testHeight = height;
     this.ctx = createTestContext();
     this.hitbox = physics.addCollider({
-      shape: 'capsule',
       layer: physics.LAYER.PLAYER,
       surface: 'flesh',
       owner: this,

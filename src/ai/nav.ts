@@ -80,10 +80,9 @@ interface CoverPickOptions {
   squad?: { id: number; alive: boolean; position: THREE.Vector3 }[];
   maxTravel?: number;
   elevated?: boolean;
-  yRef?: number;
   failed?: CoverFailedPoint[];
   now?: number;
-  avoid?: { x: number; z: number; r?: number } | null;
+  avoid?: { x: number; z: number; r: number } | null;
   eyeHeight?: number;
 }
 export interface NavActor {
@@ -200,7 +199,6 @@ export class SurfaceNav {
       height: NAV_PROFILE.height,
       stepHeight: INFANTRY.stepHeight,
       slopeLimit: INFANTRY.slopeRadians,
-      id: 'nav-attachment',
     });
     physics.removeCharacter(this._probe);
   }
@@ -723,7 +721,7 @@ export class CoverMap {
     const claimId = opts.id ?? -1,
       squad = opts.squad ?? null,
       maxTravel = opts.maxTravel ?? 22;
-    const yRef = opts.elevated ? null : (opts.yRef ?? pos.y),
+    const yRef = opts.elevated ? null : pos.y,
       yTol = 1.6;
     const ref = grid.project(pos, this._v3),
       component = grid.walkingComponents.get(ref);
@@ -767,7 +765,7 @@ export class CoverMap {
       score -= travel * 0.16;
       if (opts.avoid) {
         const ad = Math.hypot(p.x - opts.avoid.x, p.z - opts.avoid.z),
-          ar = opts.avoid.r ?? 4;
+          ar = opts.avoid.r;
         if (ad < ar) score -= (ar - ad) * 2.4 + 6;
       }
       if (squad)

@@ -40,7 +40,6 @@ interface StaticObject {
   solids: Int32Array;
   ballisticSurface: number | null;
   sheetThickness: number;
-  userData: unknown;
 }
 interface BakedMesh {
   pos: Float32Array;
@@ -52,7 +51,6 @@ interface BakedMesh {
 interface StaticMeshOptions {
   ballisticSurface?: number | SurfaceName;
   sheetThickness?: number;
-  userData?: unknown;
 }
 interface WorldAabb {
   minx: number;
@@ -149,7 +147,6 @@ export class StaticWorld {
       solids: baked.solids,
       ballisticSurface: ballisticIndex,
       sheetThickness: typeof sheetThickness === 'number' ? sheetThickness : 0,
-      userData: opts.userData ?? null,
     };
     this.objects[id] = obj;
     this.dirty = true;

@@ -76,8 +76,8 @@ export class Health {
     return this.fraction < HEALTH.lowThreshold;
   }
 
-  reset(full = true): void {
-    if (full) this.value = this.max;
+  reset(): void {
+    this.value = this.max;
     this.armour = 0; // plates do not regen; spawn/restart issue one plate
     this.dead = false;
     this.suppression = 0;
@@ -100,7 +100,7 @@ export class Health {
   /**
    * @param {number} amount
    * @param {THREE.Vector3|null} from  world position of the attacker/blast
-   * @param {object} opts { yaw, type, suppress }
+   * @param {object} opts { yaw }
    */
   damage(amount: number, from: THREE.Vector3 | null, opts: DamageOptions = {}): number {
     if (this.dead || amount <= 0) return 0;

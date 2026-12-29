@@ -83,8 +83,6 @@ class FxStage {
         `n=(${target.normal.x.toFixed(2)},${target.normal.y.toFixed(2)},${target.normal.z.toFixed(2)}) ` +
         `support=${this.targetSupport ?? -1} span=${target.spanU.toFixed(2)}x${target.spanV.toFixed(2)}`
     );
-    at(0.3, (): void => this.stageCrossfire());
-    at(0.74, (): void => this.stageCrossfire());
     at(0.18, (): void => this.stageShell());
     at(0.52, (): void => this.stageShell());
   }
@@ -162,20 +160,6 @@ class FxStage {
     this.tmpB.set(fx.rng.range(1.3, 2.1), fx.rng.range(1.2, 2.0), fx.rng.range(-0.4, 0.4));
     this.tmpB.applyMatrix4(cam.matrixWorld).sub(cam.position);
     fx.spawnShell(this.tmpA, this.tmpB);
-  }
-
-  /** Incoming round crossing the frame — reads as a firefight, not a range. */
-  private stageCrossfire(): void {
-    const fx = this.fx;
-    const cam = fx.ctx.camera;
-    const rng = fx.rng;
-    this.tmpA
-      .set(rng.range(-14, -9), rng.range(-1.2, 1.4), rng.range(-16, -8))
-      .applyMatrix4(cam.matrixWorld);
-    this.tmpB
-      .set(rng.range(9, 15), rng.range(-1.4, 1.2), rng.range(-18, -9))
-      .applyMatrix4(cam.matrixWorld);
-    fx.tracer(this.tmpA, this.tmpB, 280);
   }
 
   private findTarget(): FxTargetFrame {

@@ -67,7 +67,6 @@ for (const pellets of [1, 8, 96]) {
       shooter,
       weapon: 'rifle',
       speed: 0,
-      tracer: false,
     });
   // A, B, A, B: another round must not erase the first round's marker.
   for (const shot of [101, 102, 101, 102]) emit(shot);

@@ -1,6 +1,5 @@
 import { CSMFrustum } from 'three/addons/csm/CSMFrustum.js';
 import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
-import type { CSMShadowNodeData } from 'three/addons/csm/CSMShadowNode.js';
 import type NodeBuilder from 'three/src/nodes/core/NodeBuilder.js';
 import type { FnNode } from 'three/src/nodes/tsl/TSLCore.js';
 import {
@@ -84,10 +83,6 @@ export class StableCSMShadowNode extends CSMShadowNode {
   _cameraProjection = new Matrix4();
   _lastSun = new Vector3();
   _nextFar = 0;
-
-  constructor(light: DirectionalLight, data?: CSMShadowNodeData) {
-    super(light, data);
-  }
 
   override updateFrustums(): void {
     super.updateFrustums();

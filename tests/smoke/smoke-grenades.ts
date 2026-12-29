@@ -250,7 +250,7 @@ assert.equal(wp.grenadeEquipped, false, 'with zero grenades G does not equip');
 const cookAudio: string[] = [],
   previousAudio = wp.audio;
 wp.audio = new AudioSystem();
-wp.audio.playUi = (kind): boolean => {
+wp.audio.ui = (kind): boolean => {
   cookAudio.push(kind);
   return true;
 };

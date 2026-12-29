@@ -68,8 +68,6 @@ export interface AgentOptions {
   yaw?: number;
   silentDeath?: boolean;
   team?: number;
-  friendly?: boolean;
-  name?: string;
   squad?: Squad | null;
   patrol?: THREE.Vector3[] | null;
 }
@@ -155,13 +153,12 @@ export class Agent {
   clip: string = 'idle';
   declare navStart: NavCache;
   declare navGoal: NavCache;
-  declare name?: string;
-  declare friendly?: boolean;
   declare isPlayerCorpse?: boolean;
   declare staged?: StagedAgent;
-  declare hudX?: number;
-  declare hudZ?: number;
-  declare hudFade?: number;
+  /** Minimap contact written by AiSystem.getHudActors. */
+  hudX: number = 0;
+  hudZ: number = 0;
+  hudFade: number = 0;
   // Each behaviour owns its state; what they share is above.
   readonly travel: Travel;
   readonly locomotion: Locomotion;
@@ -244,7 +241,6 @@ export class Agent {
 
     for (const [part, , , r, dmg] of HITBOXES) {
       const c = phys.addCollider({
-        shape: 'capsule',
         layer: phys.LAYER.ACTOR,
         surface: 'flesh',
         owner: this,

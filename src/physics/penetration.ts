@@ -60,7 +60,6 @@ interface ShotResult {
   weapon: EventWeapon;
   shot: number;
   speed: number;
-  tracer: boolean;
   stopReason: string;
 }
 interface ShotOptions {
@@ -75,7 +74,6 @@ interface ShotOptions {
   weapon?: EventWeapon;
   shot?: number;
   speed?: number;
-  tracer?: boolean;
   maxDist?: number;
   travelled?: number;
   dragK?: number;
@@ -84,7 +82,6 @@ interface ShotOptions {
   rng?: { gauss(): number } | null;
   mask?: number;
   emit?: boolean;
-  impulse?: number;
 }
 type BallisticsPhysics = Pick<
   PhysicsSystem,
@@ -132,7 +129,6 @@ export class Ballistics {
     weapon: null,
     shot: 0,
     speed: 800,
-    tracer: false,
     stopReason: 'range',
   };
   _paths: ResolvedPath[] = Array.from(
@@ -204,7 +200,6 @@ export class Ballistics {
     result.weapon = o.weapon ?? null;
     result.shot = o.shot ?? phys.nextShotId();
     result.speed = o.speed ?? 800;
-    result.tracer = o.tracer === true;
     result.stopReason = 'layer-limit';
 
     let ox = o.origin.x,
@@ -377,28 +372,27 @@ export class Ballistics {
     }
 
     this._selectActorRegions();
-    if (o.emit !== false) this.publish(result, o);
+    if (o.emit !== false) this.publish(result);
     return result;
   }
 
   /** Publish the resolved pooled shot without another raycast or RNG draw. */
-  publish(shot: ShotResult, o: { impulse?: number } = {}): void {
+  publish(shot: ShotResult): void {
     let nextImpact = 0;
     for (const segment of shot.segments) {
       const before = segment.impact < 0 ? shot.impacts.length : segment.impact;
-      while (nextImpact < before) this._publish(shot.impacts[nextImpact++], shot, o);
+      while (nextImpact < before) this._publish(shot.impacts[nextImpact++], shot);
       this.phys.emitBulletSegment(segment.from, segment.to, shot);
-      if (segment.impact >= 0) this._publish(shot.impacts[nextImpact++], shot, o);
+      if (segment.impact >= 0) this._publish(shot.impacts[nextImpact++], shot);
     }
-    while (nextImpact < shot.impacts.length) this._publish(shot.impacts[nextImpact++], shot, o);
+    while (nextImpact < shot.impacts.length) this._publish(shot.impacts[nextImpact++], shot);
   }
 
-  _publish(hit: ShotImpact, shot: ShotResult, o: { impulse?: number }): void {
+  _publish(hit: ShotImpact, shot: ShotResult): void {
     this.phys.emitImpact(hit, shot, !shot.deferActorDamage);
     if (hit.exit) return;
-    hit.collider?.onHit?.(hit, hit.damage, hit.incident.x, hit.incident.y, hit.incident.z);
     if (hit.body) {
-      const j = (o.impulse ?? 6) * hit.damage * 0.02;
+      const j = 6 * hit.damage * 0.02;
       hit.body.applyImpulse(
         hit.incident.x * j,
         hit.incident.y * j,
@@ -448,8 +442,7 @@ export class Ballistics {
   selectActorRegion(hit: ActorRegionImpact, path?: ResolvedPath): void {
     let scale = hit.collider?.damageScale ?? 1;
     for (const c of this.phys.colliders) {
-      if (!c.enabled || c.owner !== hit.actor || c.shape === 'box' || c.damageScale <= scale)
-        continue;
+      if (!c.enabled || c.owner !== hit.actor || c.damageScale <= scale) continue;
       for (let i = 0; i < (path ? 1 : this._pathCount); i++) {
         const p = path ?? this._paths[i],
           length = p.from.distanceTo(p.to);
@@ -519,25 +512,22 @@ export class Ballistics {
     const c = entry.collider;
     let distance = -1;
     if (c) {
-      distance =
-        c.shape === 'box'
-          ? rayObbFar(p.x, p.y, p.z, dx, dy, dz, c.inverse.elements, c.hx, c.hy, c.hz, probe)
-          : rayCapsuleFar(
-              p.x,
-              p.y,
-              p.z,
-              dx,
-              dy,
-              dz,
-              c.ax,
-              c.ay,
-              c.az,
-              c.bx,
-              c.by,
-              c.bz,
-              c.radius,
-              probe
-            );
+      distance = rayCapsuleFar(
+        p.x,
+        p.y,
+        p.z,
+        dx,
+        dy,
+        dz,
+        c.ax,
+        c.ay,
+        c.az,
+        c.bx,
+        c.by,
+        c.bz,
+        c.radius,
+        probe
+      );
     } else if (entry.body) {
       const b = entry.body;
       if (b.shape === 'sphere') {
@@ -568,9 +558,9 @@ export class Ballistics {
           dy,
           dz,
           this._inverse.elements,
-          b.shape === 'capsule' ? b.radius : b.hx,
-          b.shape === 'capsule' ? b.halfHeight + b.radius : b.hy,
-          b.shape === 'capsule' ? b.radius : b.hz,
+          b.hx,
+          b.hy,
+          b.hz,
           probe
         );
       }

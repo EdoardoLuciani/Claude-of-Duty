@@ -92,25 +92,14 @@ function actor(
   c.setSegment(x, 0.3, 0, x, 1.5, 0, radius);
   return c;
 }
-function boxProxy(
-  f: BallisticsFixture,
-  rigid: boolean,
-  surface: SurfaceName,
-  halfExtents: THREE.Vector3
-): void {
-  if (rigid)
-    f.phys.addRigidBody({
-      shape: 'box',
-      halfExtents,
-      position: v(2),
-      surfaceType: surface,
-      mass: 10,
-    });
-  else {
-    const { x: hx, y: hy, z: hz } = halfExtents;
-    const c = f.phys.addCollider({ shape: 'box', surface, hx, hy, hz });
-    c.setMatrix(new THREE.Matrix4().makeTranslation(2, 1, 0));
-  }
+function boxBody(f: BallisticsFixture, surface: SurfaceName, halfExtents: THREE.Vector3): void {
+  f.phys.addRigidBody({
+    shape: 'box',
+    halfExtents,
+    position: v(2),
+    surfaceType: surface,
+    mass: 10,
+  });
 }
 type RoundOptions = Parameters<ProjectileSim['spawn']>[0];
 /** Straight, drag-free 100 m/s round along +X; tests override only what they probe. */
@@ -187,7 +176,7 @@ for (const layerName of ['PLAYER', 'ACTOR'] as const) {
 }
 
 // Adding penetrable cover must not remove protection inside its exit interval.
-for (const shell of ['mesh', 'sheet', 'collider', 'body', 'merged', 'instanced']) {
+for (const shell of ['mesh', 'sheet', 'body', 'merged', 'instanced']) {
   const f = fixture();
   if (shell === 'mesh') wall(f, 'wood', 0.2);
   else if (shell === 'sheet') {
@@ -195,8 +184,8 @@ for (const shell of ['mesh', 'sheet', 'collider', 'body', 'merged', 'instanced']
     plane.position.set(1.9, 1, 0);
     plane.updateMatrixWorld(true);
     f.phys.addStatic(plane, 'wood', { sheetThickness: 0.2 });
-  } else if (shell === 'collider' || shell === 'body') {
-    boxProxy(f, shell === 'body', 'wood', v(0.1, 2, 2));
+  } else if (shell === 'body') {
+    boxBody(f, 'wood', v(0.1, 2, 2));
   } else {
     let mesh;
     if (shell === 'merged')
@@ -232,9 +221,9 @@ for (const shell of ['mesh', 'sheet', 'collider', 'body', 'merged', 'instanced']
   assert.ok(Math.abs(shot.end.x - 1.9) < 1e-5);
 }
 // An isolated analytic shell still penetrates; it must exclude itself, not all proxies.
-for (const body of [false, true]) {
+{
   const f = fixture();
-  boxProxy(f, body, 'wood', v(0.1, 2, 2));
+  boxBody(f, 'wood', v(0.1, 2, 2));
   actor(f, 4);
   fire(f);
   assert.equal(f.damage.length, 1);
@@ -242,10 +231,10 @@ for (const body of [false, true]) {
   assert.equal(f.effects.filter((e): boolean => e.exit).length, 1);
 }
 // Proxies inside mesh cover are also collisions, not skipped material interiors.
-for (const body of [false, true]) {
+{
   const f = fixture();
   wall(f, 'wood', 0.2);
-  boxProxy(f, body, 'concrete', v(0.05, 1, 1));
+  boxBody(f, 'concrete', v(0.05, 1, 1));
   actor(f, 4);
   assert.equal(fire(f).stopReason, 'overlapping-solids');
   assert.equal(f.damage.length, 0);
@@ -379,9 +368,9 @@ for (const instanced of [false, true]) {
 }
 
 // Analytic proxies have real thickness, even without a triangle backface.
-for (const dynamic of [false, true]) {
+{
   const f = fixture();
-  boxProxy(f, dynamic, 'metal', v(0.1, 1, 1));
+  boxBody(f, 'metal', v(0.1, 1, 1));
   assert.equal(fire(f).impacts.length, 1);
 }
 
@@ -1066,7 +1055,6 @@ for (const friendly of [true, false]) {
     shooter: {},
     weapon: null,
     speed: 0,
-    tracer: false,
   };
   audio._onBulletSegment(stopped);
   player._onBulletSegment(stopped);

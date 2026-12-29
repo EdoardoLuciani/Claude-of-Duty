@@ -299,7 +299,6 @@ for (const reason of ['reload', 'vault', 'suppression', 'muzzle', 'unacquired', 
   // not hide an ally's head from the safety query.
   phys
     .addCollider({
-      shape: 'capsule',
       owner: a,
       layer: phys.LAYER.ACTOR,
       surface: 'flesh',
@@ -315,7 +314,6 @@ for (const reason of ['reload', 'vault', 'suppression', 'muzzle', 'unacquired', 
   ai.agents.push(a, friend);
   phys
     .addCollider({
-      shape: 'capsule',
       owner: friend,
       layer: phys.LAYER.ACTOR,
       part: 'head',

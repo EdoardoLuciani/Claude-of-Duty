@@ -22,13 +22,7 @@ import type { UiSystem } from '../../src/ui/index.ts';
 import { WEAPON_IDS } from '../../src/weapons/defs.ts';
 import { WeaponSystem } from '../../src/weapons/index.ts';
 import { audioFixture } from '../lib/audio-banks.ts';
-import {
-  at,
-  FixtureAudioBuffer,
-  fixtureBuffer,
-  fixtureEntries,
-  fixtureMixer,
-} from '../lib/audio-fixture.ts';
+import { at, FixtureAudioBuffer, fixtureBuffer, fixtureEntries } from '../lib/audio-fixture.ts';
 import { createTestContext, createTestInput } from '../lib/context.ts';
 import { fixture } from '../lib/fixture.ts';
 import { initializePlayer } from '../lib/player-fixture.ts';
@@ -98,10 +92,8 @@ for (const [weapon, expected] of [
   ['lmg', 'dry-ar'],
   ['pistol', 'dry-pistol'],
   ['smg', 'dry-smg'],
-  ['mpx', 'dry-smg'],
   ['sniper', 'dry-bolt'],
   ['shotgun', 'dry-shotgun'],
-  ['ak', 'dry-ak'],
 ] as const) {
   assert.equal(dryBank(weapon), expected);
   audio._build('dryfire', 4, 0, { dryWeapon: weapon });
@@ -134,7 +126,7 @@ audio._playDry = (...args): boolean => {
   calls.push(args);
   return true;
 };
-for (const cue of ['grenade_throw', 'hitmarker']) audio.playUi(cue, 0.9);
+for (const cue of ['grenade_throw', 'hitmarker']) audio.ui(cue, 0.9);
 assert.deepEqual(
   calls.map((c): BusName | undefined => c[2]),
   ['foley', 'ui']
@@ -161,21 +153,6 @@ assert.deepEqual(listenerPose, [
 ]);
 audio.running = true;
 audio.field = fixture<SpatialField>({});
-const dryMixer = fixtureMixer(actx);
-dryMixer.duck = (): never => assert.fail('dry fire must not duck the mix');
-audio.mixer = dryMixer;
-for (const id of ['rifle', 'pistol', 'smg', 'sniper', 'shotgun'] as const) {
-  audio._onFire({
-    weapon: { id },
-    empty: true,
-    actor: null,
-    origin: new Vector3(),
-    dir: new Vector3(),
-    seed: 0,
-  });
-  assert.equal(at(calls, -1)[0], 'dryfire');
-  assert.equal(at(calls, -1)[1]?.dryWeapon, id);
-}
 // Keep reached-segment ownership, shot deduplication and local-shooter rejection.
 const nearCalls: Parameters<AudioSystem['_playAt']>[] = [];
 audio.field = fixture<SpatialField>({ listenerPos: { x: 0, y: 1.6, z: 0 } });
@@ -190,7 +167,6 @@ const segment = {
   shooter: null,
   weapon: 'rifle' as const,
   speed: 0,
-  tracer: false,
 };
 audio._onBulletSegment(segment);
 audio._onBulletSegment(segment);

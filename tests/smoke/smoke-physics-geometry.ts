@@ -98,24 +98,16 @@ for (const query of ['raycast', 'raycastAny'] as const) {
   assert.equal(plane[query](0, 0, 0, 1, 0, 0, 1.000001, MASK.ALL, hit), true);
 }
 
-// Probe-reach broadphase bounds must include large spheres and rotated capsule caps.
-for (const shape of ['sphere', 'capsule'] as const) {
+// Probe-reach broadphase bounds must include large spheres.
+{
   const contactWorld = new StaticWorld();
-  const x = shape === 'sphere' ? 0.29 : 0.64;
-  addTriangles(contactWorld, [x, -2, -2, x, 0, 2, x, 2, -2], 'concrete');
+  addTriangles(contactWorld, [0.29, -2, -2, 0.29, 0, 2, 0.29, 2, -2], 'concrete');
   contactWorld.build();
   const simulation = new RigidBodyWorld(contactWorld, 0);
-  const body = simulation.add(
-    new RigidBody({
-      shape,
-      radius: shape === 'sphere' ? 0.3 : 0.05,
-      halfHeight: 0.6,
-      quaternion: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.PI / 2),
-    })
-  );
-  assert.equal(body.minExtent, body.radius, `${shape} CCD core uses the radius`);
+  const body = simulation.add(new RigidBody({ shape: 'sphere', radius: 0.3 }));
+  assert.equal(body.minExtent, body.radius, 'sphere CCD core uses the radius');
   simulation.step(1 / 120);
-  assert(body.position.x < 0, `${shape} end contact must reach the discrete solver`);
+  assert(body.position.x < 0, 'sphere contact must reach the discrete solver');
 }
 
 const dt = 1 / 120;
@@ -181,7 +173,8 @@ addTriangles(patch, tiles, 'concrete');
 patch.build();
 function settlePatch(allTriangles: boolean): number[] {
   const sim = new RigidBodyWorld(patch, -9.81);
-  if (allTriangles) sim._queryMotion = (b): number => patch.queryAabb(-1, -1, -1, 1, 1, 1, b.mask);
+  if (allTriangles)
+    sim._queryMotion = (): number => patch.queryAabb(-1, -1, -1, 1, 1, 1, MASK.DEBRIS);
   const resting = sim.add(
     new RigidBody({
       halfExtents: { x: 0.02, y: 0.02, z: 0.02 },

@@ -5,7 +5,6 @@ export type SampleKind =
   | 'rifle'
   | 'ak'
   | 'lmg'
-  | 'smg'
   | 'pistol'
   | 'shotgun'
   | 'sniper'

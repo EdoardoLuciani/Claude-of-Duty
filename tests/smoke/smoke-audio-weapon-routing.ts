@@ -71,14 +71,7 @@ function capture(
   assert.equal(voice.node.gain.value, 1, 'no per-profile boost');
   return true;
 }
-let dryFires = 0;
 audio._playDry = (kind, options, bus, send): boolean => {
-  if (kind === 'dryfire') {
-    assert.equal(bus, 'weapons');
-    assert.equal(send, 0.15);
-    dryFires++;
-    return true;
-  }
   assert.equal(kind, 'shot');
   assert.equal(bus, 'weapons');
   assert.equal(send, 0);
@@ -146,20 +139,10 @@ assert.equal(
   'base MPX uses its unsuppressed recording'
 );
 
-// Empty triggers remain mechanical clicks, even for an unsupported suppressed report.
-audio._onFire({
-  weapon: { id: 'ai_rifle', audio: 'ak', muzzleGas: 'trapped' },
-  origin: new Vector3(),
-  actor: null,
-  dir: new Vector3(),
-  seed: 0,
-  empty: true,
-});
-assert.equal(dryFires, 1);
 assert.equal(resolveProfile(null), WEAPON_PROFILES.rifle);
 assert.equal(resolveProfile('ai_rifle'), WEAPON_PROFILES.rifle);
 console.log(
-  'All seven firearm banks switch on the next shot at every range; unsupported suppressed reports stay silent, empty triggers still click'
+  'All seven firearm banks switch on the next shot at every range; unsupported suppressed reports stay silent'
 );
 
 function latestCapture(): Seen | null {

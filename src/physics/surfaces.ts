@@ -198,41 +198,26 @@ export function surfaceName(i: number): SurfaceName {
 }
 
 export const LAYER = {
-  /** Immovable level geometry. */ STATIC: 1 << 0,
-  /** Static props — crates, cars. Same BVH, separate bit so AI can ignore. */ PROP: 1 << 1,
-  /** Simulated debris & dropped weapons. */ DEBRIS: 1 << 2,
-  /** Player capsule. */ PLAYER: 1 << 3,
-  /** AI character capsules / hitboxes. */ ACTOR: 1 << 4,
-  /** Ragdoll bones. */ RAGDOLL: 1 << 5,
-  /** Breakable glass — blocks bullets briefly, never blocks sight. */ GLASS: 1 << 6,
-  /** Water volumes. */ WATER: 1 << 7,
-  /** Invisible clip: stops characters, ignored by bullets and cameras. */ CLIP: 1 << 8,
-  /** Blocks bullets but not movement (grates, railings modelled thin). */ SHOOT_ONLY: 1 << 9,
-  /** Non-colliding trigger volume. */ TRIGGER: 1 << 10,
-  /** Foliage — no collision, deflects bullets barely, blocks nothing. */ FOLIAGE: 1 << 11,
+  /** Immovable level geometry and props. */ STATIC: 1 << 0,
+  /** Simulated debris & dropped weapons. */ DEBRIS: 1 << 1,
+  /** Player capsule. */ PLAYER: 1 << 2,
+  /** AI character capsules / hitboxes. */ ACTOR: 1 << 3,
+  /** Ragdoll bones. */ RAGDOLL: 1 << 4,
+  /** Breakable glass — blocks bullets briefly, never blocks sight. */ GLASS: 1 << 5,
 };
 
 export const MASK = {
-  ALL: 0xffff & ~LAYER.TRIGGER,
+  ALL: 0xffff,
   /** Everything a character capsule collides with. */
-  CHARACTER: LAYER.STATIC | LAYER.PROP | LAYER.GLASS | LAYER.CLIP,
+  CHARACTER: LAYER.STATIC | LAYER.GLASS,
   /** Everything a bullet can strike. */
-  BULLET:
-    LAYER.STATIC |
-    LAYER.PROP |
-    LAYER.DEBRIS |
-    LAYER.PLAYER |
-    LAYER.ACTOR |
-    LAYER.RAGDOLL |
-    LAYER.GLASS |
-    LAYER.SHOOT_ONLY |
-    LAYER.FOLIAGE,
+  BULLET: LAYER.STATIC | LAYER.DEBRIS | LAYER.PLAYER | LAYER.ACTOR | LAYER.RAGDOLL | LAYER.GLASS,
   /** Static-only: camera collision, cover queries, decal projection. */
-  WORLD: LAYER.STATIC | LAYER.PROP,
-  /** Line of sight — glass and foliage do not block vision. */
-  SIGHT: LAYER.STATIC | LAYER.PROP | LAYER.DEBRIS,
+  WORLD: LAYER.STATIC,
+  /** Line of sight — glass does not block vision. */
+  SIGHT: LAYER.STATIC | LAYER.DEBRIS,
   /** What rigid debris bounces off. */
-  DEBRIS: LAYER.STATIC | LAYER.PROP | LAYER.GLASS | LAYER.CLIP,
+  DEBRIS: LAYER.STATIC | LAYER.GLASS,
   /** Explosion occlusion. */
-  EXPLOSION: LAYER.STATIC | LAYER.PROP,
+  EXPLOSION: LAYER.STATIC,
 };

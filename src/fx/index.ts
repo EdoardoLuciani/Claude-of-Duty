@@ -26,7 +26,6 @@ import {
 } from './particles.ts';
 import { type ShellOptions, ShellSystem } from './shells.ts';
 import { strikeDebris } from './strike.ts';
-import { spawnTracer } from './tracers.ts';
 import { cone, V } from './util.ts';
 
 /** Bounded GPU particle/decal rings, instanced casings and haze; quality settings set hard caps.
@@ -231,9 +230,6 @@ export class FxSystem {
     on('bullet:impact', (e): void => this.onImpact(e));
     on('intel:secured', (e): void => this.onIntelSpark(e));
     on('intel:spark', (e): void => this.onIntelSpark(e));
-    on('bullet:segment', (e): void => {
-      if (e.tracer) this.tracer(e.from, e.to, e.speed);
-    });
     on('weapon:fire', (e): void => this.onWeaponFire(e));
     on('weapon:shell', (e): void => this.spawnShell(e.position, e.velocity, e));
     on('explosion', (e): void => this.explosion(e));
@@ -312,10 +308,20 @@ export class FxSystem {
   /** The view light uses the world spill's peak with a short, weapon-local cutoff. */
   viewFlash(x: number, y: number, z: number, r: number, g: number, b: number, peak: number): void {
     this._attachView();
-    const pool = this.viewLights;
-    if (!pool) return;
     // Lift 4 cm off the bore: an on-axis source grazes the receiver (N.L ~0.15).
-    pool.flash(x, y + 0.04, z, r, g, b, peak, VIEW_FLASH_TIME, VIEW_FLASH_DECAY, 1.6, 2);
+    this.viewLights!.flash(
+      x,
+      y + 0.04,
+      z,
+      r,
+      g,
+      b,
+      peak,
+      VIEW_FLASH_TIME,
+      VIEW_FLASH_DECAY,
+      1.6,
+      2
+    );
   }
 
   /** Electrical arcs from the exposed cache controller, also on completion. */
@@ -333,9 +339,7 @@ export class FxSystem {
     spawn(this, e.point, e.normal, e.incident, e.surface, energy);
   }
 
-  /** `weapon:fire` — set `e.fx === false` to suppress and drive FX yourself. */
   onWeaponFire(e: FxEventMap['weapon:fire']): void {
-    if (e.fx === false) return;
     this.now = this.ctx.time.elapsed;
     this._camPos.setFromMatrixPosition(this.ctx.camera.matrixWorld);
     const firstPerson = this._camPos.distanceToSquared(e.origin) < 2.25;
@@ -422,12 +426,6 @@ export class FxSystem {
       .transformDirection(cam.matrixWorldInverse)
       .transformDirection(vcam.matrixWorld);
     this._d2.normalize();
-  }
-
-  /** A travelling tracer round. */
-  tracer(from: THREE.Vector3, to: THREE.Vector3, speed: number): void {
-    this.now = this.ctx.time.elapsed;
-    spawnTracer(this, from, to, speed);
   }
 
   /** Full explosion: fireball, shockwave, debris, smoke column, light, scorch. */

@@ -146,14 +146,6 @@ export class EventBus<Events extends object = EngineEventMap> {
     return (): void => this.off(type, fn);
   }
 
-  once<K extends keyof Events>(type: K, fn: (payload: Events[K]) => void): () => void {
-    const off = this.on(type, (event): void => {
-      off();
-      fn(event);
-    });
-    return off;
-  }
-
   off<K extends keyof Events>(type: K, fn: (payload: Events[K]) => void): void {
     this.#map[type]?.delete(fn);
   }

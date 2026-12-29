@@ -40,7 +40,7 @@ import { reportDistanceGain, resolveProfile, WEAPON_PROFILES } from './weapons.t
 
 const PROBE_RAYS = 9;
 const PROBE_DIST = 40;
-// Preserve overlapping full-length player report tails, including compatibility SMG aliases.
+// Preserve overlapping full-length player report tails.
 const DRY_SLOTS = 80;
 // Native button clicks also cover keyboard activation inside input-isolating dialogs.
 const GESTURES = ['pointerdown', 'mousedown', 'keydown', 'touchstart', 'wheel', 'click'];
@@ -460,7 +460,7 @@ export class AudioSystem {
           send: COMBAT_MIX.whizzSend,
         });
       case 'dryfire':
-        return this.samples!.combat(dryBank(o.dryWeapon ?? o.profile?.sample), rng, {
+        return this.samples!.combat(dryBank(o.dryWeapon), rng, {
           when,
           level: o.level,
           send: COMBAT_MIX.drySend,
@@ -661,12 +661,6 @@ export class AudioSystem {
     return this._playDry(kind, { level }, BUS_FOR[kind] ?? 'ui', 0);
   }
 
-  /** Adapter the `ui` subsystem probes for: playUi(id, gain). */
-  playUi(id: string, gain = 1): boolean {
-    return this.ui(id, gain);
-  }
-
-  /** Adapter the `fx` subsystem probes for: playShell(position, gain). */
   playShell(position: Vec3Like, gain = 1): boolean {
     return this._playAt(
       'shell',
@@ -680,11 +674,11 @@ export class AudioSystem {
   }
 
   /** Intent-correct nearby speech and separate nonverbal reactions. Never invent a cue. */
-  bark(kind: string, position: Vec3Like | null = null, opts: AudioOptions = {}): boolean {
+  bark(kind: string, position: Vec3Like, opts: AudioOptions = {}): boolean {
     if (!this.running || this.actx!.state === 'suspended') return false;
     const reaction = reactionKind(kind);
     if (!reaction) {
-      if (this._calloutBlocks || !position || !isCalloutKind(kind)) return false;
+      if (this._calloutBlocks || !isCalloutKind(kind)) return false;
       return this._callouts?.play(kind, position, opts.voice ?? 0, opts.level) ?? false;
     }
     const now = this.actx!.currentTime;
@@ -692,9 +686,7 @@ export class AudioSystem {
       return false;
     this._lastBarkTime = now;
     const o = { bark: reaction, voice: opts.voice ?? 0, level: opts.level ?? 1, send: opts.send };
-    const played = position
-      ? this._playAt('bark', position.x, position.y, position.z, o, 'voice', 0.85)
-      : this._playDry('bark', o, 'voice', 0.25);
+    const played = this._playAt('bark', position.x, position.y, position.z, o, 'voice', 0.85);
     if (played) this._callouts?.stop(o.voice);
     return played;
   }
@@ -808,11 +800,6 @@ export class AudioSystem {
       mixer = this.mixer!;
     const w = p.weapon;
     const name = typeof w === 'string' ? w : (w?.audio ?? w?.id);
-    if (p.empty) {
-      this._playDry('dryfire', { dryWeapon: typeof w === 'string' ? w : w?.id }, 'weapons', 0.15);
-      return;
-    }
-
     const profile = resolveProfile(name, typeof w === 'object' && w?.muzzleGas === 'trapped');
     if (!profile) return;
 
@@ -821,7 +808,7 @@ export class AudioSystem {
       y = o.y,
       z = o.z;
     const dist = field.distanceTo(x, y, z);
-    const firstPerson = p.firstPerson ?? dist < 2.6;
+    const firstPerson = dist < 2.6;
 
     if (firstPerson) {
       // The complete recording owns its action and decay; no additional body or reverb.

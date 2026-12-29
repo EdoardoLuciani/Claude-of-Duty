@@ -40,7 +40,6 @@ export class Trigger {
     dragK: number;
     maxRange: number;
     weapon: WeaponDef;
-    tracer: boolean;
     pellet: number;
   } = {
     origin: new THREE.Vector3(),
@@ -51,7 +50,6 @@ export class Trigger {
     dragK: 0,
     maxRange: 0,
     weapon: WEAPON_DEFS.rifle,
-    tracer: false,
     pellet: 0,
   };
   private payload: {
@@ -153,7 +151,6 @@ export class Trigger {
     shot.dragK = def.dragK;
     shot.maxRange = def.maxRange;
     shot.weapon = def;
-    shot.tracer = false;
     for (let i = 0; i < pellets; i++) {
       this.dir.copy(this.baseDir);
       if (spreadRad > 1e-5) {
