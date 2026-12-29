@@ -92,10 +92,9 @@ function actor(
   c.setSegment(x, 0.3, 0, x, 1.5, 0);
   return c;
 }
-function boxBody(f: BallisticsFixture, surface: SurfaceName, halfExtents: THREE.Vector3): void {
+function ball(f: BallisticsFixture, surface: SurfaceName, radius: number): void {
   f.phys.addRigidBody({
-    shape: 'box',
-    halfExtents,
+    radius,
     position: v(2),
     surfaceType: surface,
     mass: 10,
@@ -189,7 +188,7 @@ for (const shell of ['mesh', 'sheet', 'body', 'merged', 'instanced']) {
     plane.updateMatrixWorld(true);
     f.phys.addStatic(plane, 'wood', { sheetThickness: 0.2 });
   } else if (shell === 'body') {
-    boxBody(f, 'wood', v(0.1, 2, 2));
+    ball(f, 'wood', 0.1);
   } else {
     let mesh;
     if (shell === 'merged')
@@ -227,7 +226,7 @@ for (const shell of ['mesh', 'sheet', 'body', 'merged', 'instanced']) {
 // An isolated analytic shell still penetrates; it must exclude itself, not all proxies.
 {
   const f = fixture();
-  boxBody(f, 'wood', v(0.1, 2, 2));
+  ball(f, 'wood', 0.1);
   actor(f, 4);
   fire(f);
   assert.equal(f.damage.length, 1);
@@ -238,7 +237,7 @@ for (const shell of ['mesh', 'sheet', 'body', 'merged', 'instanced']) {
 {
   const f = fixture();
   wall(f, 'wood', 0.2);
-  boxBody(f, 'concrete', v(0.05, 1, 1));
+  ball(f, 'concrete', 0.05);
   actor(f, 4);
   assert.equal(fire(f).stopReason, 'overlapping-solids');
   assert.equal(f.damage.length, 0);
@@ -374,7 +373,7 @@ for (const instanced of [false, true]) {
 // Analytic proxies have real thickness, even without a triangle backface.
 {
   const f = fixture();
-  boxBody(f, 'metal', v(0.1, 1, 1));
+  ball(f, 'metal', 0.1);
   assert.equal(fire(f).impacts.length, 1);
 }
 

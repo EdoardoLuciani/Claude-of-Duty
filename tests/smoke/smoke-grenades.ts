@@ -83,8 +83,7 @@ const physics = new PhysicsSystem();
 const addRigidBody = physics.addRigidBody.bind(physics);
 physics.addRigidBody = (opts): RigidBody => {
   const body = addRigidBody(opts);
-  assert.equal(body.boundRadius, 0.05, 'player grenades use their sphere bounds');
-  assert.equal(body.minExtent, 0.05, 'player grenades do not inherit box-sized CCD');
+  assert.equal(body.radius, 0.05);
   bodies.push(body);
   return body;
 };

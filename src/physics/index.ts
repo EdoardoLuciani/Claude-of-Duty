@@ -11,14 +11,7 @@ import type { EngineContext, EngineTime, SystemId } from '../core/context.ts';
 import type { BulletSegmentEvent, EngineEventMap } from '../core/events.ts';
 import { type StaticMeshOptions, StaticWorld } from './bvh.ts';
 import { CharacterController } from './character.ts';
-import {
-  closestPtSegSeg,
-  makeClosest,
-  makeHitRecord,
-  rayCapsule,
-  rayObb,
-  raySphere,
-} from './math.ts';
+import { closestPtSegSeg, makeClosest, makeHitRecord, rayCapsule, raySphere } from './math.ts';
 import { type ActorRegionImpact, Ballistics } from './penetration.ts';
 import { Ragdoll, specFromSkeleton } from './ragdoll.ts';
 import { RigidBody, RigidBodyWorld } from './rigidbody.ts';
@@ -144,9 +137,6 @@ export class Collider {
 }
 
 const _v = new THREE.Vector3();
-const _m4 = new THREE.Matrix4();
-const _m4i = new THREE.Matrix4();
-const _one = new THREE.Vector3(1, 1, 1);
 
 // [side, up] detours around the first blocker, shortest first.
 const BLAST_ROUTE_OFFSETS = [0, 1, -1, 0.35, 1, 0.35, -1, 1, 1, 1, 0, 2, -2, 0.5, 2, 0.5];
@@ -545,26 +535,19 @@ export class PhysicsSystem {
     for (let i = 0; i < list.length; i++) {
       const b = list[i];
       if (b === ignoreBody) continue;
-      let t;
-      if (b.shape === 'sphere') {
-        t = raySphere(
-          ox,
-          oy,
-          oz,
-          dx,
-          dy,
-          dz,
-          b.position.x,
-          b.position.y,
-          b.position.z,
-          b.radius,
-          best
-        );
-      } else {
-        _m4.compose(b.position, b.quaternion, _one);
-        _m4i.copy(_m4).invert();
-        t = rayObb(ox, oy, oz, dx, dy, dz, _m4i.elements, b.hx, b.hy, b.hz, best);
-      }
+      const t = raySphere(
+        ox,
+        oy,
+        oz,
+        dx,
+        dy,
+        dz,
+        b.position.x,
+        b.position.y,
+        b.position.z,
+        b.radius,
+        best
+      );
       if (t < 0 || t >= best) continue;
       best = t;
       out.point.set(ox + dx * t, oy + dy * t, oz + dz * t);

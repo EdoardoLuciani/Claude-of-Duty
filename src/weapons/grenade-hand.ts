@@ -138,7 +138,6 @@ export class GrenadeHand {
     mesh.position.set(position.x, position.y, position.z);
     weapons.ctx.scene.add(mesh);
     const body = weapons.physics.addRigidBody({
-      shape: 'sphere',
       radius: 0.05,
       mass: 0.42,
       position,

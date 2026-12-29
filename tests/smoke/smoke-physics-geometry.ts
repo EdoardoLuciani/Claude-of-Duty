@@ -13,8 +13,6 @@ import {
   makeHitRecord,
   rayCapsule,
   rayCapsuleFar,
-  rayObb,
-  rayObbFar,
   segTriangleClosest,
 } from '../../src/physics/math.ts';
 import { RigidBody, RigidBodyWorld } from '../../src/physics/rigidbody.ts';
@@ -92,9 +90,6 @@ for (const [z0, z1, s] of [
 // the middle of the segment passes the triangle's top vertex.
 assert.equal(segTriangleClosest(-1, 2, 0.5, 1, 2, 0.5, ...triangle, closest), 1.25);
 assert.deepEqual([closest.s, closest.bx, closest.by, closest.bz], [0.5, 0, 1, 0]);
-const identity = new THREE.Matrix4().elements;
-assert.equal(rayObb(0, 0, 0, 1, 0, 0, identity, 1, 1, 1, 10), 0);
-assert.equal(rayObbFar(0, 0, 0, 1, 0, 0, identity, 1, 1, 1, 10), 1);
 const plane = new StaticWorld();
 addTriangles(plane, [1, -2, -2, 1, 2, -2, 1, 0, 2], 'concrete');
 plane.build();
@@ -109,16 +104,15 @@ for (const query of ['raycast', 'raycastAny'] as const) {
   assert.equal(plane[query](0, 0, 0, 1, 0, 0, 1.000001, MASK.ALL, hit), true);
 }
 
-// Probe-reach broadphase bounds must include large spheres.
+// Broadphase bounds must include large spheres.
 {
   const contactWorld = new StaticWorld();
   addTriangles(contactWorld, [0.29, -2, -2, 0.29, 0, 2, 0.29, 2, -2], 'concrete');
   contactWorld.build();
   const simulation = new RigidBodyWorld(contactWorld, 0);
-  const body = simulation.add(new RigidBody({ shape: 'sphere', radius: 0.3 }));
-  assert.equal(body.minExtent, body.radius, 'sphere CCD core uses the radius');
+  const body = simulation.add(new RigidBody({ radius: 0.3 }));
   simulation.step(1 / 120);
-  assert(body.position.x < 0, 'sphere contact must reach the discrete solver');
+  assert(body.position.x < 0, 'sphere contact must be found without a sweep');
 }
 
 const dt = 1 / 120;
@@ -126,7 +120,7 @@ const dt = 1 / 120;
 const flight = new RigidBodyWorld(plane, 0);
 const casing = flight.add(
   new RigidBody({
-    halfExtents: { x: 0.005, y: 0.0175, z: 0.005 },
+    radius: 0.005,
     position: { x: 0.98, y: 0, z: 0 },
     velocity: { x: 6, y: 0, z: 0 },
   })
@@ -138,11 +132,10 @@ assert(casing.linearVelocity.x < 0, 'casing rebounds instead of tunnelling');
 const ground = new StaticWorld();
 addTriangles(ground, FLOOR, 'concrete');
 ground.build();
-// The floor is inside the old 5 cm broadphase margin but beyond every rotating probe.
 const parallel = new RigidBodyWorld(ground, 0);
 const spinner = parallel.add(
   new RigidBody({
-    halfExtents: { x: 0.0047, y: 0.0225, z: 0.0047 },
+    radius: 0.0047,
     position: { x: 0, y: 0.04, z: 0 },
     quaternion: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), 0.7),
     velocity: { x: 8, y: 0, z: 0 },
@@ -160,18 +153,7 @@ assert(Math.abs(spinner.position.x - 8 * dt) < 1e-12 && spinner.position.y === 0
 assert(spinner.angularVelocity.equals(spin), 'unreachable floor makes no contact');
 assert(spinner.quaternion.angleTo(expectedRotation) < 1e-7, 'exact world-space rotation');
 
-const skim = new RigidBodyWorld(ground, UNITS.gravity);
-const box = skim.add(
-  new RigidBody({
-    halfExtents: { x: 0.01, y: 0.02, z: 0.02 },
-    position: { x: 0, y: 0.021, z: 0 },
-    velocity: { x: 4, y: -0.6, z: 0 },
-  })
-);
-skim.step(dt);
-assert(box.linearVelocity.y > 0, 'corner contacts turn downward motion upward');
-
-// Cases must come to rest well before they are removed. A rare one may keep rocking.
+// Every weapon's cases come to rest lying on the floor.
 const range = new PhysicsSystem();
 addTriangles(
   range.staticWorld,
@@ -187,9 +169,8 @@ const shells = new ShellSystem({
   emitLit: (): number => 0,
 });
 for (const { id, shell, fxClass } of [P320, MPX, MCX, M4, EVOLYS, AX338, M590]) {
-  let awake = 0;
   for (let batch = 0; batch < 3; batch++) {
-    const slots = Array.from({ length: shells.slots.length }, (): RigidBody | null => {
+    const slots = Array.from({ length: shells.slots.length }, (): RigidBody => {
       const position = new THREE.Vector3(rng.range(-2, 2), 1.4, rng.range(-2, 2));
       const velocity = new THREE.Vector3(rng.range(0.5, 3.5), rng.range(1, 2.5), rng.signed());
       return shells.spawn(position, velocity, {
@@ -197,15 +178,18 @@ for (const { id, shell, fxClass } of [P320, MPX, MCX, M4, EVOLYS, AX338, M590]) 
         caseRadius: shell.rimR,
         spin: rng.range(28, 62),
         fxClass: fxClass ?? id,
-      }).body;
+      }).body!;
     });
     for (let i = 0; i < 600; i++) range.fixedUpdate(dt);
-    awake += slots.filter((body): boolean => !body?.sleeping).length;
+    for (const { sleeping, position, quaternion, radius } of slots) {
+      const axis = new THREE.Vector3(0, 1, 0).applyQuaternion(quaternion);
+      assert(sleeping && Math.abs(position.y - radius) < 0.002, `${id}: case rests on the floor`);
+      assert(Math.abs(axis.y) < 1e-6, `${id}: case lies on its side`);
+    }
   }
-  assert(awake <= 2, `${id}: ${awake} cases never settle`);
 }
 
-// Probe-reach queries must settle exactly like testing the whole patch.
+// Swept queries must settle exactly like testing the whole patch.
 const patch = new StaticWorld();
 const tiles: number[] = [];
 for (let x = -6; x < 6; x++)
@@ -220,41 +204,19 @@ function settlePatch(allTriangles: boolean): number[] {
     sim._queryMotion = (): number => patch.queryAabb(-1, -1, -1, 1, 1, 1, MASK.DEBRIS);
   const resting = sim.add(
     new RigidBody({
-      halfExtents: { x: 0.0048, y: 0.0223, z: 0.0048 },
+      radius: 0.0048,
       position: { x: 0, y: 0.01, z: 0 },
-      quaternion: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2),
+      velocity: { x: 0.1, y: 0, z: 0.05 },
+      rolls: false,
     })
   );
   for (let i = 0; i < 180 && !resting.sleeping; i++) sim.step(dt);
   assert(
-    resting.sleeping && Math.abs(resting.position.y - resting.hx) < 0.001,
-    'case rests on the patch'
+    resting.sleeping && Math.abs(resting.position.y - resting.radius) < 0.002,
+    'body rests on the patch'
   );
   return [...resting.position.toArray(), ...resting.quaternion.toArray()];
 }
 assert.deepEqual(settlePatch(false), settlePatch(true), 'dense floor preserves contacts and pose');
-
-// The core fits through the front slot; the corners rebound toward a wall behind the start.
-const slot = new StaticWorld();
-function strip(x: number, lo: number, hi: number, z: number): void {
-  addTriangles(slot, [x, lo, -z, x, hi, z, x, hi, -z, x, lo, -z, x, lo, z, x, hi, z], 'metal');
-}
-strip(0.047, 0.016, 0.1, 1);
-strip(0.047, -0.1, -0.016, 1);
-strip(-0.09, -0.1, 0.1, -1);
-slot.build();
-const rebound = new RigidBodyWorld(slot, 0);
-const chip = rebound.add(
-  new RigidBody({
-    halfExtents: { x: 0.014, y: 0.025, z: 0.014 },
-    velocity: { x: 50, y: 0, z: 0 },
-    restitution: 0.9,
-    friction: 0,
-    linearDamping: 0,
-  })
-);
-rebound.step(dt);
-assert(chip.linearVelocity.x > 0, 'chip rebounds off the rear wall within the tick');
-assert(chip.position.x > -0.09 && chip.position.x < 0.047, 'chip stays between the walls');
 
 console.log('smoke-physics-geometry: ok');

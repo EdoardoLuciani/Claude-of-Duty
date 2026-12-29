@@ -8,7 +8,7 @@ import * as THREE from 'three';
 
 import type { EventWeapon } from '../core/events.ts';
 import type { PhysicsHit, PhysicsSystem } from './index.ts';
-import { makeHitRecord, rayCapsule, rayCapsuleFar, rayObbFar } from './math.ts';
+import { makeHitRecord, rayCapsule, rayCapsuleFar } from './math.ts';
 import type { SurfaceName } from './surfaces.ts';
 import { MASK, SURFACE_PROPS, surfaceName } from './surfaces.ts';
 
@@ -155,9 +155,6 @@ export class Ballistics {
     point: new THREE.Vector3(),
     normal: new THREE.Vector3(),
   };
-  _matrix: THREE.Matrix4 = new THREE.Matrix4();
-  _inverse: THREE.Matrix4 = new THREE.Matrix4();
-  _one: THREE.Vector3 = new THREE.Vector3(1, 1, 1);
 
   constructor(phys: BallisticsPhysics) {
     this.phys = phys;
@@ -530,40 +527,22 @@ export class Ballistics {
       );
     } else if (entry.body) {
       const b = entry.body;
-      if (b.shape === 'sphere') {
-        distance = rayCapsuleFar(
-          p.x,
-          p.y,
-          p.z,
-          dx,
-          dy,
-          dz,
-          b.position.x,
-          b.position.y,
-          b.position.z,
-          b.position.x,
-          b.position.y,
-          b.position.z,
-          b.radius,
-          probe
-        );
-      } else {
-        this._matrix.compose(b.position, b.quaternion, this._one);
-        this._inverse.copy(this._matrix).invert();
-        distance = rayObbFar(
-          p.x,
-          p.y,
-          p.z,
-          dx,
-          dy,
-          dz,
-          this._inverse.elements,
-          b.hx,
-          b.hy,
-          b.hz,
-          probe
-        );
-      }
+      distance = rayCapsuleFar(
+        p.x,
+        p.y,
+        p.z,
+        dx,
+        dy,
+        dz,
+        b.position.x,
+        b.position.y,
+        b.position.z,
+        b.position.x,
+        b.position.y,
+        b.position.z,
+        b.radius,
+        probe
+      );
     } else if (entry.ragdoll) {
       const r = entry.ragdoll,
         i = entry.ragdollBone;

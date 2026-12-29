@@ -159,11 +159,7 @@ for (const gap of [0.06, 0.04]) {
   assert.equal(agent.grenade.unsafe(target), blocked);
   side.ai.throwGrenade(makeAgent(), from, target);
   const grenade = side.ai._grenades[0].body;
-  assert.equal(
-    Math.max(grenade.probeRadius, grenade.minExtent * 0.9),
-    Math.fround(GRENADE.radius),
-    'live CCD radius matches prediction'
-  );
+  assert.equal(grenade.radius, GRENADE.radius, 'live radius matches prediction');
   const result = measureFlight(side.phys, grenade, land);
   assert.equal(result.airborneImpacts > 0, blocked, 'side clearance agrees with live collisions');
   assert.equal(

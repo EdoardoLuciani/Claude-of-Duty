@@ -10,13 +10,16 @@ import type { FxSystem } from './index.ts';
 import { resetSpawn, setSpawnPosition, setSpawnVelocity } from './particles.ts';
 
 /** Bounded casing slots use rigid bodies and one brass InstancedMesh; shotgun hulls add one draw.
- * Bodies own tumble/collision/sleep and publish contact audio/dust. Brass uses a hollow
+ * Bodies are spheres of the case's radius that keep their tumble until the last bounce lays
+ * them flat; contacts publish audio/dust. Brass uses a hollow
  * 5.56-profile lathe with independent calibre length/radius scaling.
  */
 
 const CAPACITY = 14;
 const LIFETIME = 9.0;
 const FADE = 0.7;
+/** Rebound speed under which a case stops tumbling and lies on its side, m/s. */
+const LAST_BOUNCE = 1.5;
 /** Length of the modelled case (5.56x45), in metres — the scale=1 reference. */
 const CASE_LEN = 0.045;
 /** Base radius of the modelled case — the width reference: a 7.62x51 case is
@@ -119,6 +122,10 @@ export class ShellSystem {
   _vel: THREE.Vector3 = new THREE.Vector3();
   _spin: THREE.Vector3 = new THREE.Vector3();
   _s: THREE.Vector3 = new THREE.Vector3(1, 1, 1);
+  _normal: THREE.Vector3 = new THREE.Vector3();
+  _axis: THREE.Vector3 = new THREE.Vector3();
+  _flat: THREE.Vector3 = new THREE.Vector3();
+  _turn: THREE.Quaternion = new THREE.Quaternion();
 
   constructor(fx: ShellFx) {
     this.fx = fx;
@@ -200,12 +207,6 @@ export class ShellSystem {
     slot.proxy.quaternion.setFromEuler(this._e);
 
     slot.body = fx.physics.addRigidBody({
-      shape: 'box',
-      halfExtents: {
-        x: 0.0047 * slot.radiusScale,
-        y: 0.0225 * slot.lengthScale,
-        z: 0.0047 * slot.radiusScale,
-      },
       radius: 0.0047 * slot.radiusScale,
       mass: 0.0115 * slot.lengthScale * slot.radiusScale ** 2, // brass volume
       position,
@@ -216,6 +217,7 @@ export class ShellSystem {
       friction: 0.42,
       linearDamping: 0.1,
       angularDamping: 0.25,
+      rolls: false,
       lifetime: LIFETIME + 1,
       surfaceType: 'metal',
       object3D: slot.proxy,
@@ -231,7 +233,7 @@ export class ShellSystem {
   }
 
   _onImpact = (
-    _body: RigidBody,
+    body: RigidBody,
     px: number,
     py: number,
     pz: number,
@@ -240,6 +242,8 @@ export class ShellSystem {
     nz: number,
     speed: number
   ): void => {
+    this._normal.set(nx, ny, nz);
+    if (ny > 0.5 && body.linearVelocity.dot(this._normal) < LAST_BOUNCE) this._layFlat(body);
     const fx = this.fx;
     if (speed < 0.7) return;
     const rng = fx.rng;
@@ -269,6 +273,15 @@ export class ShellSystem {
     s.seed = rng.float();
     fx.emitLit(s);
   };
+
+  /** Turn the case's long axis into the surface it lies on, and stop the tumble. */
+  _layFlat(body: RigidBody): void {
+    const axis = this._axis.set(0, 1, 0).applyQuaternion(body.quaternion);
+    const flat = this._flat.copy(axis).projectOnPlane(this._normal);
+    if (flat.lengthSq() > 1e-8)
+      body.quaternion.premultiply(this._turn.setFromUnitVectors(axis, flat.normalize()));
+    body.angularVelocity.set(0, 0, 0);
+  }
 
   update(dt: number): void {
     let count = 0;

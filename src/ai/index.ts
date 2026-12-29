@@ -948,7 +948,6 @@ export class AiSystem {
     mesh.position.copy(from);
     this.root.add(mesh);
     const body = phys.addRigidBody({
-      shape: 'sphere',
       radius: GRENADE.radius,
       mass: 0.42,
       // Keep free-flight drag consistent with the safety prediction.
