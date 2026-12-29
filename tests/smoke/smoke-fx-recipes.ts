@@ -14,6 +14,7 @@ import { fixture } from '../lib/fixture.ts';
 // Evicting one permanent mark must keep the batch visible until the last one goes.
 const atlas = new THREE.Texture();
 const marks = new DecalSystem({ capacity: 8, cols: 4, albedo: atlas, normal: atlas, orm: atlas });
+assert(marks.mesh.receiveShadow, 'marks in a dark room must not catch light through its walls');
 const mark = {
   point: new THREE.Vector3(),
   normal: new THREE.Vector3(0, 1, 0),

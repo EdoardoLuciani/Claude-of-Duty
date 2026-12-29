@@ -98,7 +98,7 @@ function shellMesh(
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   mesh.frustumCulled = false;
   mesh.castShadow = false;
-  mesh.receiveShadow = false;
+  mesh.receiveShadow = true;
   mesh.count = 0;
   mesh.name = name;
   return mesh;

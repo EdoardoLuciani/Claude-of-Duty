@@ -131,7 +131,7 @@ export class DecalSystem {
     this.mesh.matrixAutoUpdate = false;
     this.mesh.renderOrder = 4;
     this.mesh.name = 'fx-decals';
-    this.mesh.receiveShadow = false;
+    this.mesh.receiveShadow = true;
     this.mesh.castShadow = false;
     this.mesh.visible = false;
   }
