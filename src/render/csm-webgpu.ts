@@ -80,9 +80,7 @@ const _corners = [_slice.vertices.near, _slice.vertices.far];
 const _sun = new Vector3();
 export class StableCSMShadowNode extends CSMShadowNode {
   declare light: DirectionalLight;
-  declare _stableOutput: ReturnType<CSMShadowNode['setup']>;
-  declare _stableFade: boolean;
-  declare _stableCascades: number;
+  _stableOutput: ReturnType<CSMShadowNode['setup']> | null = null;
   _cameraProjection = new Matrix4();
   _lastSun = new Vector3();
   _nextFar = 0;
@@ -143,16 +141,7 @@ export class StableCSMShadowNode extends CSMShadowNode {
   override setup(builder: NodeBuilder): ReturnType<CSMShadowNode['setup']> {
     // The inherited Fn still runs setupShadowPosition for each builder/context.
     // Its camera, split and far-distance references remain live native nodes.
-    if (
-      !this._stableOutput ||
-      this.camera === null ||
-      this._stableFade !== this.fade ||
-      this._stableCascades !== this.cascades
-    ) {
-      this._stableOutput = super.setup(builder);
-      this._stableFade = this.fade;
-      this._stableCascades = this.cascades;
-    }
+    this._stableOutput ??= super.setup(builder);
     for (const light of this.lights) {
       const shadow = light.shadow;
       if (!shadow) continue;

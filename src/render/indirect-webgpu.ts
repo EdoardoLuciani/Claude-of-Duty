@@ -26,7 +26,7 @@ class IndirectEnvironmentNode extends EnvironmentNode {
     const transfer = f.transfer;
     if (!transfer) throw new Error('[render] missing sky transfer');
     const n = negateOnBackSide(normalWorldGeometry);
-    // Skeletons distinguish shader variants in Three's cache; owStatic does not.
+    // Skeletons distinguish shader variants in Three's cache.
     const field = (
       this.view || builder.object instanceof SkinnedMesh
         ? transfer.local.sample(

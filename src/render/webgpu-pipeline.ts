@@ -42,7 +42,6 @@ import type {
 } from 'three/webgpu';
 import {
   AgXToneMapping,
-  Color,
   Lighting,
   NodeMaterial,
   RedFormat,
@@ -119,7 +118,6 @@ export function createWorldViewPipeline(
   setWorldScale(scale: number): void;
   preGain: UniformNode<'float', number>;
   linearDepth: TextureNode;
-  detach: () => void;
   render(): void;
   dispose(): void;
 } {
@@ -159,43 +157,11 @@ export function createWorldViewPipeline(
   worldPass.contextNode = context({ ...guides, getOutput: packHdr });
   const lighting = new ClusteredLighting();
   worldPass.lighting = lighting;
-  const worldLights = lighting.getNode(scene);
   const clusterSize = new Vector2();
   const viewPass = pass(viewScene, viewCamera, { samples: 0 });
   // Environment hooks specialize by camera. Give the view pass an explicit
   // cache identity even when its light/environment topology equals the world.
   viewPass.contextNode = context({ getOutput: packHdr });
-  // PassNode resets Three's clear alpha to one for each pass (including after
-  // native CSM renders). Clear the view scene to transparent black, otherwise
-  // an empty pixel covers the entire world during alpha composition.
-  const oldBefore: unknown = Reflect.get(viewScene, 'onBeforeRender');
-  const oldAfter: unknown = Reflect.get(viewScene, 'onAfterRender');
-  const savedColor = new Color();
-  let savedAlpha = 0;
-  type ViewRenderHook = (renderer: Renderer, scene: Scene, camera: Camera, target: unknown) => void;
-  const callViewHook = (hook: unknown, r: Renderer, s: Scene, c: Camera, target: unknown): void => {
-    if (typeof hook === 'function') Reflect.apply(hook, viewScene, [r, s, c, target]);
-  };
-  const beforeView: ViewRenderHook = (r, s, c, target): void => {
-    callViewHook(oldBefore, r, s, c, target);
-    if (target !== viewPass.renderTarget) return;
-    r.getClearColor(savedColor);
-    savedAlpha = r.getClearAlpha();
-    r.setClearColor(0, 0);
-  };
-  const afterView: ViewRenderHook = (r, s, c, target): void => {
-    if (target === viewPass.renderTarget) r.setClearColor(savedColor, savedAlpha);
-    callViewHook(oldAfter, r, s, c, target);
-  };
-  // The pinned WebGPU Scene hooks differ from Object3D's WebGL signatures.
-  Reflect.set(viewScene, 'onBeforeRender', beforeView);
-  Reflect.set(viewScene, 'onAfterRender', afterView);
-  const detach = (): void => {
-    const before: unknown = Reflect.get(viewScene, 'onBeforeRender');
-    const after: unknown = Reflect.get(viewScene, 'onAfterRender');
-    if (before === beforeView) Reflect.set(viewScene, 'onBeforeRender', oldBefore);
-    if (after === afterView) Reflect.set(viewScene, 'onAfterRender', oldAfter);
-  };
   // Keep the original materials for mapped normals, alpha tests and vertex
   // deformation, but skip lighting/IBL and their bindings. A separate manager
   // isolates the prepass render-list/light cache from the lit world pass.
@@ -340,7 +306,6 @@ export function createWorldViewPipeline(
     },
     preGain,
     linearDepth,
-    detach,
     render(): void {
       // The pass and compute nodes update once per native frame. A second
       // presentation/readback in that frame must publish the SAME history.
@@ -366,7 +331,6 @@ export function createWorldViewPipeline(
       prePass.setSize(w, h);
       worldPass.setSize(w, h);
       const { width, height } = worldPass.renderTarget;
-      worldLights.setSize(width, height);
       fogPass?.setSize(w, h, width, height);
       if (!temporal) {
         pipeline.render();
@@ -390,11 +354,10 @@ export function createWorldViewPipeline(
           }
         }
       }
-      detach();
       pipeline.dispose();
       for (const node of intermediates) node.dispose();
       worldPass.dispose();
-      worldLights.dispose(); // PassNode does not dispose its lighting node.
+      lighting.dispose(); // PassNode does not dispose its lighting.
       viewPass.dispose();
       prePass.dispose();
       fogPass?.dispose();

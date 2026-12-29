@@ -1,35 +1,24 @@
-import { InstancedMesh, Mesh } from 'three';
 import type {
   BufferGeometry,
-  Camera,
   LightShadow,
   Material,
   Matrix4,
+  Mesh,
   Object3D,
-  PerspectiveCamera,
-  Scene,
   Texture,
 } from 'three';
+import { positionWorld, uniform } from 'three/tsl';
 import {
-  lightPosition,
-  lightTargetPosition,
-  positionWorld,
-  sharedUniformGroup,
-  uniform,
-} from 'three/tsl';
-import {
-  Color,
   DirectionalLight,
   Light,
   PCFShadowMap,
   PointLight,
   RenderTarget,
   SpotLight,
-  StorageInstancedBufferAttribute,
   Vector2,
   Vector3,
 } from 'three/webgpu';
-import type { Node, Renderer, TextureNode, UniformNode } from 'three/webgpu';
+import type { Node, Renderer, TextureNode } from 'three/webgpu';
 
 import type { EngineContext, SystemId } from '../core/context.ts';
 import { clamp01 } from '../core/math.ts';
@@ -73,15 +62,6 @@ export class RenderSystem {
   declare renderer: Renderer;
   screenSize: { width: number; height: number } = { width: 1, height: 1 };
   passes: PostPass[] = [];
-  // Share the public world-space light/target uniforms. View positions are now
-  // camera-dependent Fn nodes; leave their internal uniforms owned by Three.
-  _lightPositionGroup: ReturnType<typeof sharedUniformGroup> = sharedUniformGroup(
-    'owLightPositions',
-    0,
-    'render'
-  );
-  _lightUniformGroups: Map<UniformNode<'vec3'>, import('three/webgpu').UniformGroupNode> =
-    new Map();
   grade: ReturnType<typeof createGradeLut> = createGradeLut('default');
   _exposure: number = 1;
   _exposureTarget: number = 1;
@@ -128,6 +108,7 @@ export class RenderSystem {
     // projection (including the first, empty prewarm frame).
     ctx.camera.coordinateSystem = this.renderer.coordinateSystem;
     ctx.camera.updateProjectionMatrix();
+    // Transparent: an empty first-person pixel must leave the world visible.
     this.renderer.setClearColor(0, 0);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFShadowMap;
@@ -216,47 +197,13 @@ export class RenderSystem {
     return this._graph;
   }
 
-  _shareLightPosition(node: UniformNode<'vec3'>): void {
-    if (this._lightUniformGroups.has(node)) return;
-    this._lightUniformGroups.set(node, node.groupNode);
-    node.setGroup(this._lightPositionGroup);
-  }
-
-  _tagLight(light: Light): void {
-    if (light instanceof DirectionalLight || light instanceof SpotLight) {
-      this._shareLightPosition(lightPosition(light));
-      this._shareLightPosition(lightTargetPosition(light));
-    }
-  }
-
   _tagPrepassMesh = (object: Object3D): void => {
     if (object instanceof Light) {
-      this._tagLight(object);
       object.layers.enable(1);
       return;
     }
     if (!isMesh(object)) return;
     const mesh = object;
-    const instanced = object;
-    if (
-      instanced instanceof InstancedMesh &&
-      mesh.userData.owStatic &&
-      !(
-        instanced.instanceMatrix as typeof instanced.instanceMatrix & {
-          isStorageInstancedBufferAttribute?: boolean;
-        }
-      ).isStorageInstancedBufferAttribute
-    ) {
-      // Native instancing otherwise uploads small matrix arrays as per-object
-      // uniforms in every pass. Storage keeps immutable world arrays resident
-      // and still honours needsUpdate/version if an owner edits an instance.
-      const source = instanced.instanceMatrix;
-      const storage = new StorageInstancedBufferAttribute(source.array, source.itemSize);
-      storage.setUsage(source.usage);
-      storage.normalized = source.normalized;
-      storage.meshPerAttribute = source.meshPerAttribute;
-      instanced.instanceMatrix = storage;
-    }
     const material = mesh.material;
     if (Array.isArray(material)) {
       for (const entry of material) this.indirect.patch(entry);
@@ -269,10 +216,6 @@ export class RenderSystem {
   };
 
   _tagViewMesh = (object: Object3D): void => {
-    if (object instanceof Light) {
-      this._tagLight(object);
-      return;
-    }
     if (!isMesh(object)) return;
     const mesh = object;
     const material = mesh.material;
@@ -392,8 +335,6 @@ export class RenderSystem {
   _releaseGraph(): void {
     const meter = this._meterPass,
       graph = this._graph;
-    // Readback may retain targets, but must not retain scene callback ownership.
-    graph?.detach();
     this._meterPass = null;
     this._graph = null;
     const dispose = (): void => {
@@ -426,55 +367,8 @@ export class RenderSystem {
     const saved: Array<[Mesh, boolean, boolean, number]> = [];
     const lightShadows: Array<[LightShadow, boolean, boolean]> = [];
     const ranges = new Map<BufferGeometry, [number, number]>();
-    const target = this.renderer.getRenderTarget();
-    const camera = this.ctx.camera;
-    const projection = camera.projectionMatrix.clone(),
-      inverse = camera.projectionMatrixInverse.clone();
-    const clear = this.renderer.getClearColor(new Color()),
-      alpha = this.renderer.getClearAlpha();
-    const rendererState = {
-      toneMapping: this.renderer.toneMapping,
-      outputColorSpace: this.renderer.outputColorSpace,
-      autoClear: this.renderer.autoClear,
-      autoClearColor: this.renderer.autoClearColor,
-      autoClearDepth: this.renderer.autoClearDepth,
-      autoClearStencil: this.renderer.autoClearStencil,
-      opaque: this.renderer.opaque,
-      transparent: this.renderer.transparent,
-      lighting: this.renderer.lighting,
-      contextNode: this.renderer.contextNode,
-    };
-    const mrt = this.renderer.getMRT(),
-      renderObject = this.renderer.getRenderObjectFunction();
-    const xr = this.renderer.xr.enabled,
-      shadows = this.renderer.shadowMap.enabled;
-    const cameraMasks: Array<[Camera, number]> = [camera, this.ctx.viewCamera].map(
-      (c): [PerspectiveCamera, number] => [c, c.layers.mask]
-    );
-    const sceneStates = [this.ctx.scene, this.ctx.viewScene].map(
-      (
-        scene
-      ): readonly [
-        Scene,
-        {
-          readonly name: string;
-          readonly overrideMaterial: Material | null;
-          readonly background: Texture | Color | null;
-          readonly backgroundNode: Node | null | undefined;
-        },
-      ] =>
-        [
-          scene,
-          {
-            name: scene.name,
-            overrideMaterial: scene.overrideMaterial,
-            background: scene.background,
-            backgroundNode: scene.backgroundNode,
-          },
-        ] as const
-    );
-    // compileAsync() uses a different nested render-context key. Exercise the
-    // native graph without any world/view geometry, simulation or RNG.
+    // compileAsync() skips shadow maps. Exercise the native graph without any
+    // world/view geometry, simulation or RNG.
     for (const scene of [this.ctx.scene, this.ctx.viewScene])
       scene.traverse((object): void => {
         // Redraw on-demand shadow maps too, so every staged caster gets its
@@ -535,32 +429,6 @@ export class RenderSystem {
       }
       // Never let the empty warm draws contribute to gameplay history.
       graph.temporal?.reset();
-      camera.projectionMatrix.copy(projection);
-      camera.projectionMatrixInverse.copy(inverse);
-      this.renderer.setClearColor(clear, alpha);
-      // Native PassNode/shadow draws also lack exception-safe restoration.
-      for (const [scene, state] of sceneStates) {
-        scene.name = state.name;
-        scene.overrideMaterial = state.overrideMaterial;
-        scene.background = state.background;
-        scene.backgroundNode = state.backgroundNode;
-      }
-      for (const [c, mask] of cameraMasks) c.layers.mask = mask;
-      this.renderer.toneMapping = rendererState.toneMapping;
-      this.renderer.outputColorSpace = rendererState.outputColorSpace;
-      this.renderer.autoClear = rendererState.autoClear;
-      this.renderer.autoClearColor = rendererState.autoClearColor;
-      this.renderer.autoClearDepth = rendererState.autoClearDepth;
-      this.renderer.autoClearStencil = rendererState.autoClearStencil;
-      this.renderer.opaque = rendererState.opaque;
-      this.renderer.transparent = rendererState.transparent;
-      this.renderer.lighting = rendererState.lighting;
-      this.renderer.contextNode = rendererState.contextNode;
-      this.renderer.setMRT(mrt);
-      this.renderer.setRenderObjectFunction(renderObject);
-      this.renderer.xr.enabled = xr;
-      this.renderer.shadowMap.enabled = shadows;
-      this.renderer.setRenderTarget(target);
     }
     // The warm drew every caster, so Three's geometry buffers and the cascade
     // targets exist; capture the casters with their draw ranges restored.
@@ -613,12 +481,6 @@ export class RenderSystem {
     this._csm.dispose();
     this._key.shadow.dispose();
     this.ctx.scene.remove(this._key, this._key.target);
-    try {
-      await this.renderer.dispose();
-    } finally {
-      // Restore shared-node identity even when native teardown rejects.
-      for (const [node, group] of this._lightUniformGroups) node.setGroup(group);
-      this._lightUniformGroups.clear();
-    }
+    await this.renderer.dispose();
   }
 }
