@@ -449,9 +449,9 @@ for (const reason of ['reload', 'vault', 'suppression', 'muzzle', 'unacquired', 
     },
   });
   let routes = 0;
-  a.ai.requestPath = (from, _dest, _out, completion): PathResult => {
+  a.ai.requestPath = (actor, _dest, completion): PathResult => {
     routes++;
-    assert.equal(from, a.position);
+    assert.equal(actor, a);
     return completion;
   };
   a.reposition.finishPlan();
@@ -489,7 +489,7 @@ for (const admitted of [true, false]) {
     !a.positions.failed.some((p): boolean => p.until > a.combat.clock),
     'waiting is not a physical failure'
   );
-  a.ai.requestPath = (_from, _dest, out, completion): PathResult => {
+  a.ai.requestPath = ({ travel: { path: out } }, _dest, completion): PathResult => {
     if (admitted) {
       (out[0] ??= new THREE.Vector3()).copy(a.position);
       (out[1] ??= new THREE.Vector3()).copy(destination);

@@ -404,51 +404,26 @@ export class SurfaceNav {
     return this.project(this._sample, out);
   }
 
-  findPath(
-    from: THREE.Vector3,
-    to: THREE.Vector3,
-    out: THREE.Vector3[],
-    actor: NavActor | null = null
-  ): number {
-    return this.solveRoute(from, to, out, null, actor);
-  }
-
-  /** Explicit opt-in. Call inside worker.run; pending/failure preserves ALL out
-   * vectors and traversal metadata. Never run a full ladder oracle on this thread. */
-  findRoute(
-    from: THREE.Vector3,
-    to: THREE.Vector3,
-    out: NavRoute,
-    actor: NavActor | null = null
-  ): number {
-    return this.solveRoute(from, to, out.points, out.ladderSteps, actor);
-  }
-
-  private solveRoute(
-    from: THREE.Vector3,
-    to: THREE.Vector3,
-    out: THREE.Vector3[],
-    steps: NavLadderStep[] | null,
-    actor: NavActor | null
-  ): number {
+  /** Call inside worker.run; pending/failure preserves ALL out vectors and
+   * traversal metadata. Never run a full ladder oracle on this thread. */
+  findRoute(from: THREE.Vector3, to: THREE.Vector3, out: NavRoute, actor: NavActor): number {
     this.stats.queries++;
     this.lastOutcome = 'invalid';
     this.lastReason = 'start-attachment';
     this.resolvedFloor = NaN;
-    this.startSurface = this.project(from, this._a, actor?.navStart);
-    this.goalSurface = this.project(to, this._b, actor?.navGoal, true);
+    this.startSurface = this.project(from, this._a, actor.navStart);
+    this.goalSurface = this.project(to, this._b, actor.navGoal, true);
     let n = 0;
     const staged = this.staged;
     staged.ladderSteps.length = 0;
-    const components = steps ? this.components : this.walkingComponents;
     if (this.startSurface && this.goalSurface) {
       this.resolvedFloor = this._b.y;
       this.lastOutcome = 'unreachable';
       this.lastReason = 'disconnected';
-      if (components.get(this.startSurface) === components.get(this.goalSurface)) {
+      if (this.components.get(this.startSurface) === this.components.get(this.goalSurface)) {
         const path = this.query.findPath(this.startSurface, this.goalSurface, this._a, this._b, {
           maxPathPolys: MAX_PATH,
-          filter: steps ? this.routeFilter : this.query.defaultFilter,
+          filter: this.routeFilter,
         });
         try {
           if (path.status & Detour.DT_OUT_OF_NODES) this.lastReason = 'search-limit';
@@ -481,8 +456,8 @@ export class SurfaceNav {
                 let valid = true,
                   legStart = this._a,
                   corridorStart = 0;
-                const radius = actor?.navStart?.radius ?? NAV_PROFILE.radius,
-                  height = actor?.navStart?.height ?? NAV_PROFILE.height;
+                const radius = actor.navStart?.radius ?? NAV_PROFILE.radius,
+                  height = actor.navStart?.height ?? NAV_PROFILE.height;
                 const append = (p: NavCoordinate): number => {
                   (staged.points[n] ??= new THREE.Vector3()).copy(p);
                   return n++;
@@ -539,7 +514,6 @@ export class SurfaceNav {
                         ? 'down'
                         : null;
                   if (
-                    !steps ||
                     !link ||
                     !direction ||
                     !this.worker?.active ||
@@ -587,12 +561,10 @@ export class SurfaceNav {
                   // The start and actual requested goal were independently attached.
                   (staged.points[n++] ??= new THREE.Vector3()).copy(to);
                   for (let i = 0; i < n; i++)
-                    (out[i] ??= new THREE.Vector3()).copy(staged.points[i]);
-                  if (steps) {
-                    out.length = n;
-                    steps.length = 0;
-                    for (const step of staged.ladderSteps) steps.push({ ...step });
-                  }
+                    (out.points[i] ??= new THREE.Vector3()).copy(staged.points[i]);
+                  out.points.length = n;
+                  out.ladderSteps.length = 0;
+                  for (const step of staged.ladderSteps) out.ladderSteps.push({ ...step });
                   this.lastOutcome = 'success';
                   this.lastReason = 'complete';
                 } else {

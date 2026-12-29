@@ -21,15 +21,14 @@ const first: (number | null)[] = Array.from({ length: 4 }, (): null => null);
 const request = ai.requestPath.bind(ai);
 ai.requestPath = (...args): PathResult => {
   const result = request(...args);
-  const actor = args[4];
-  assert(actor);
+  const [actor] = args;
   if (result.outcome !== 'deferred' && first[actor.id] === null) first[actor.id] = frame;
   return result;
 };
 const goals: Vector3[] = [];
 const reached = new Array<boolean>(4).fill(false);
 for (let i = 0; i < 4; i++) {
-  const a = makeWalker(f, null, vec([i % 2 ? 4.6 : 3.4, 0, i < 2 ? -4.4 : -5.5]), i);
+  const a = makeWalker(f, vec([i % 2 ? 4.6 : 3.4, 0, i < 2 ? -4.4 : -5.5]), i);
   a.ai = ai;
   ai.agents.push(a);
   goals.push(vec([i % 2 ? 4.8 : 3.2, 3.04, i < 2 ? 2.7 : 1.8]));
@@ -61,8 +60,8 @@ for (const a of ai.agents) {
 }
 
 // Actors on vertically separated surfaces must not repel each other in X/Z.
-const lower = makeWalker(f, null, vec([-4, 0, -2]), 10);
-const upper = makeWalker(f, null, vec([-3.8, 3.15, -2]), 11);
+const lower = makeWalker(f, vec([-4, 0, -2]), 10);
+const upper = makeWalker(f, vec([-3.8, 3.15, -2]), 11);
 lower.ai.agents.push(upper);
 lower.locomotion.update(1 / 60);
 assert.equal(

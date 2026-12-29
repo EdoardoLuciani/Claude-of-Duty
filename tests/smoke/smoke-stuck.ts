@@ -12,17 +12,7 @@ import { testNav } from '../lib/test-nav.ts';
 const grid = await testNav();
 assert(grid.physics instanceof PhysicsSystem);
 const walkerFixture = { grid, physics: grid.physics };
-const candidate = {
-  query(
-    from: Vector3,
-    to: Vector3
-  ): { points: Vector3[]; outcome: SurfaceNav['lastOutcome']; reason?: string | null } {
-    const points: Vector3[] = [],
-      n = grid.findPath(from, to, points);
-    return { outcome: grid.lastOutcome, points: points.slice(0, n) };
-  },
-};
-const a = makeWalker(walkerFixture, candidate, new Vector3(1, 0, 1), 7);
+const a = makeWalker(walkerFixture, new Vector3(1, 0, 1), 7);
 const dest = new Vector3(6, 0, 1),
   origin = a.position.clone();
 const requested: Vector3[] = [],

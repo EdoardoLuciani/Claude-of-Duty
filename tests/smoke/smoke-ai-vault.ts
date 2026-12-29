@@ -63,14 +63,7 @@ const { nav: occupied } = await obstructed([2.5, 0.5, 1, 0.6, 1, 0.6]);
 assert.equal(occupied.canVault(from, to, next), false, 'occupied landing rejected');
 for (const n of [low, walled, farWalled, occupied]) n.dispose();
 
-const candidate = {
-  query(start: Vector3, end: Vector3): { points: Vector3[]; outcome: SurfaceNav['lastOutcome'] } {
-    const points: Vector3[] = [],
-      n = nav.findPath(start, end, points);
-    return { outcome: nav.lastOutcome, points: points.slice(0, n) };
-  },
-};
-const a = makeWalker({ grid: nav, physics: phys }, candidate, from, 1);
+const a = makeWalker({ grid: nav, physics: phys }, from, 1);
 box(phys, [1.7, 0.2, 1, 0.1, 0.4, 2]);
 for (const waypoint of [next, new Vector3(6, 0, 1)]) {
   a.controller.setPosition(from.x, from.y, from.z);

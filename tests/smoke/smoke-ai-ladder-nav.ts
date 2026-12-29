@@ -46,12 +46,6 @@ for (const d of descriptors) {
   const before = [v({ x: 123, y: 456, z: 789 })],
     snapshot = JSON.stringify(before);
   assert.equal(
-    nav.findPath(v(d.points[0]), v(d.points[3]), before),
-    0,
-    'old Vector3[] API cannot consume a ladder'
-  );
-  assert.equal(JSON.stringify(before), snapshot);
-  assert.equal(
     nav.lineOfWalk(v(d.points[0]), v(d.points[3])),
     false,
     'linked components are not a walking shortcut'
@@ -59,7 +53,7 @@ for (const d of descriptors) {
   assert.equal(nav.canVault(v(d.points[0]), v(d.points[3]), v(d.points[3])), false);
   const out = { points: before, ladderSteps: [] };
   assert.equal(
-    nav.findRoute(v(d.points[0]), v(d.points[3]), out),
+    nav.findRoute(v(d.points[0]), v(d.points[3]), out, {}),
     0,
     'no synchronous full ladder oracle fallback'
   );
@@ -192,7 +186,7 @@ try {
   service.checkLadder = (): false => false;
   assert.equal(
     service.run(++actor, 'route', (): number =>
-      nav.findRoute(v(descriptors[0].points[0]), v(descriptors[0].points[3]), owned)
+      nav.findRoute(v(descriptors[0].points[0]), v(descriptors[0].points[3]), owned, {})
     ),
     0
   );
@@ -209,7 +203,7 @@ try {
     result = service.run(
       actor,
       'route',
-      (): number => nav.findRoute(street, v(e4.points[3]), out),
+      (): number => nav.findRoute(street, v(e4.points[3]), out, {}),
       street
     );
     if (result === NAV_PENDING)

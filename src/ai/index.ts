@@ -1067,24 +1067,15 @@ export class AiSystem {
     g.end();
   }
 
-  /** Ration completed solves; deferrals preserve both caller buffers for retry. */
-  requestPath(
-    from: THREE.Vector3,
-    dest: THREE.Vector3,
-    out: THREE.Vector3[],
-    completion: PathCompletion,
-    actor: Agent | null = null
-  ): PathResult {
+  /** Ration completed solves; deferrals preserve the actor's route and completion for retry. */
+  requestPath(actor: Agent, dest: THREE.Vector3, completion: PathCompletion): PathResult {
     const { grid } = this;
     if (this._pathBudget <= 0) {
       this.stats.pathsDeferred++;
       return PATH_DEFERRED.budget;
     }
-    const solve = (): number =>
-      actor && out === actor.travel.path
-        ? grid.findRoute(from, dest, actor.travel.route, actor)
-        : grid.findPath(from, dest, out, actor);
-    const n = grid.worker ? grid.worker.run(actor?.id ?? -1, 'path', solve, from) : solve();
+    const solve = (): number => grid.findRoute(actor.position, dest, actor.travel.route, actor);
+    const n = grid.worker ? grid.worker.run(actor.id, 'path', solve, actor.position) : solve();
     if (n === NAV_PENDING || n === NAV_CANCELLED) {
       this.stats.pathsDeferred++;
       return n === NAV_PENDING ? PATH_DEFERRED.pending : PATH_DEFERRED.superseded;

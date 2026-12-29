@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { Frustum, Matrix4, PerspectiveCamera, Sphere, Vector3 } from 'three';
 
 import { AiSystem } from '../../src/ai/index.ts';
-import type { SurfaceNav } from '../../src/ai/nav.ts';
 import type { EngineSystems } from '../../src/core/context.ts';
 import { PhysicsSystem } from '../../src/physics/index.ts';
 import { makeAgent } from '../lib/agent-fixture.ts';
@@ -18,17 +17,7 @@ const grid = await testNav([
 ]);
 const phys = grid.physics;
 assert(phys instanceof PhysicsSystem);
-const candidate = {
-  query(
-    from: Vector3,
-    to: Vector3
-  ): { points: Vector3[]; outcome: SurfaceNav['lastOutcome']; reason?: string | null } {
-    const points: Vector3[] = [];
-    grid.findPath(from, to, points);
-    return { points, outcome: grid.lastOutcome, reason: grid.lastReason };
-  },
-};
-const a = makeWalker({ grid, physics: phys }, candidate, new Vector3(-6, 0.008, 0), 1);
+const a = makeWalker({ grid, physics: phys }, new Vector3(-6, 0.008, 0), 1);
 const camera = new PerspectiveCamera(60, 1, 0.1, 100);
 const sky = { keyDirection: new Vector3(0, 1, 0) };
 Object.assign(

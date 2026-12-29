@@ -66,14 +66,13 @@ const map = {
   ...source,
   grid: await SurfaceNav.load(source.surfaceRaw, source.physics),
 };
-const direct = {
-  query: (
-    _from: THREE.Vector3,
-    to: THREE.Vector3
-  ): { outcome: 'success'; points: THREE.Vector3[] } => ({
-    outcome: 'success',
-    points: [to.clone()],
-  }),
+// Straight lines only: this measures the body, not the route.
+map.grid.findRoute = (_from, to, out): number => {
+  map.grid.lastOutcome = 'success';
+  map.grid.resolvedFloor = to.y;
+  (out.points[0] ??= new THREE.Vector3()).copy(to);
+  out.ladderSteps.length = 0;
+  return 1;
 };
 for (const scale of [1, INFANTRY.maxScale])
   for (const slopeLimit of [48, INFANTRY.slopeRadians]) {
@@ -82,7 +81,7 @@ for (const scale of [1, INFANTRY.maxScale])
     for (const sample of map.cases.filter((c): boolean =>
       /^access\/(W5|W2|E1)\/flight-/.test(c.name)
     )) {
-      const r = execute(map, direct, sample, { scale, slopeLimit });
+      const r = execute(map, sample, { scale, slopeLimit });
       assert.equal(
         r.arrived,
         true,
@@ -105,7 +104,7 @@ for (const sample of [
   { name: 'W4/physical-landing-down', from: to, to: from },
 ]) {
   assert.equal(canConnect(map.physics, sample.from, sample.to), true);
-  const r = execute(map, direct, sample);
+  const r = execute(map, sample);
   assert.equal(r.arrived, true, 'descent must not finish one tread above the requested floor');
   assert.equal(r.recovery.length, 0);
 }
