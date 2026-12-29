@@ -89,6 +89,13 @@ const drift = (amount: number, height = 0.9): NonNullable<MaterialOptions['under
   tint: 0xeee4d4,
 });
 
+/** Hills seen from afar: broad variation only, as their meshes are too coarse for vertex masks. */
+const DISTANT = {
+  parallax: 0,
+  macro: [0.004, 0.14, 0.1, 0.1],
+  weather: [0, 0, 0, 0],
+} satisfies MaterialOptions;
+
 /** Canonical world finishes; meshes sharing a key can batch together. Tint multiplies the
  * baked linear albedo.
  */
@@ -229,7 +236,6 @@ export const PALETTE = {
   wood_prop: timber(0xe0c49c, { scale: 0.6 }),
   wood_prop_dark: timber(0xa58a68, { scale: 0.6 }),
   wood_dark: timber(0x8f6c50),
-  wood_pale: timber(0xf0dfc4),
   joinery_teal: joinery(0x3f8288),
   joinery_green: joinery(0x55755c),
   joinery_blue: joinery(0x3d6590),
@@ -260,18 +266,20 @@ export const PALETTE = {
   training_gravel: {
     name: 'gravel',
     surface: 'dirt',
-    opts: { vertexMasks: true, tint: 0xe8dcc8, wear: [0, 0.5, 0.45, 0] },
+    opts: { vertexMasks: true, tint: 0xccc8c6, wear: [0, 0.5, 0.45, 0] },
   },
   training_yard_asphalt: {
     name: 'asphalt',
     surface: 'asphalt',
-    opts: { vertexMasks: true, weather: [0.19, 0.04, 0.1, 0.1] },
+    opts: { vertexMasks: true, tint: 0xd0dcec },
   },
   training_hardstand: {
-    name: 'concrete',
+    name: 'slab',
     surface: 'concrete',
-    opts: { vertexMasks: true, tint: 0xe8ddd0 },
+    opts: { vertexMasks: true, tint: 0xf6f2ec },
   },
+  /** Stained softwood for the fences and the pavilion frame. */
+  training_timber: timber(0xc8a07c),
   training_masonry: {
     name: 'concrete',
     surface: 'concrete',
@@ -280,23 +288,29 @@ export const PALETTE = {
   training_earth_bank: {
     name: 'dirt',
     surface: 'dirt',
-    opts: { vertexMasks: true, tint: 0xf0dcb8, weather: [0.4, 0.4, 0.4, 0.1] },
+    opts: {
+      vertexMasks: true,
+      tint: 0xe0cfbe,
+      macro: [0.012, 0.35, 0.1, 0.35],
+      weather: [0.15, 0.4, 0.4, 0.1],
+      wear: [0.2, 0.2, 0.3, 0],
+    },
   },
   training_scrub: { name: 'scrub', surface: 'foliage', opts: { vertexMasks: true } },
   training_foothill: {
     name: 'dirt',
     surface: 'dirt',
-    opts: { vertexMasks: true, tint: 0xbfd09a, scale: 3, parallax: 0 },
+    opts: { ...DISTANT, tint: 0x9cb19c, scale: 3 },
   },
   training_ridgeline: {
     name: 'dirt',
     surface: 'dirt',
-    opts: { vertexMasks: true, tint: 0xa8c4d2, scale: 5, parallax: 0 },
+    opts: { ...DISTANT, tint: 0x8fabc0, scale: 5 },
   },
   training_roof: {
     name: 'corrugated',
     surface: 'metal',
-    opts: { vertexMasks: true, tint: 0xb8ccc0 },
+    opts: { vertexMasks: true, tint: 0x44685a, scale: 1.4, weather: [0, 0.4, 0, 0.2] },
   },
   training_board_range: { ...flat(0x3c7166, { normalStrength: 0.4 }), surface: 'metal' },
   training_board_yard: { ...flat(0xaa651e, { normalStrength: 0.4 }), surface: 'metal' },
