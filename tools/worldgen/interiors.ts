@@ -120,7 +120,7 @@ function wallBacking(
   return true;
 }
 
-/** Bare bulb on a twisted flex — the only light source in most of these rooms. */
+/** Bare bulb on a twisted flex, with its point light. */
 function hangingBulb(A: Assembler, x: number, yCeil: number, z: number, drop: number): void {
   A.putS('bulb_cord', x, yCeil, z, 0, 1, drop, 1);
   A.put('bulb_holder', x, yCeil - drop, z);

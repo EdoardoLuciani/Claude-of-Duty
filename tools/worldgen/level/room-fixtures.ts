@@ -32,7 +32,7 @@ export type RoomFixture =
       prototype: string,
     ]
   | ['joists', count: number]
-  /** Always lit, and shines through walls and floors: one per ground floor, then objectives. */
+  /** Always lit, and shines through walls and floors: light only the rooms that need it. */
   | ['bulb', x: number, z: number, drop: number]
   | ['ruin', x: number, z: number, radius: number];
 
