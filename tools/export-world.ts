@@ -76,14 +76,9 @@ async function compileWorld(
   const collisionSource = new THREE.Scene();
   A.finalize(visualRoot, collisionSource);
 
-  const visualScene = new THREE.Scene();
-  visualScene.add(visualRoot);
-  const visualBuffer = await exportGlb(visualScene);
   const collision = buildCollision(collisionSource);
   const collisionBuffer = await exportGlb(collision.scene);
-  const visualGzip = gzipSync(visualBuffer, { level: 9 });
   const collisionGzip = gzipSync(collisionBuffer, { level: 9 });
-  const visualFile = assetName('visual', visualGzip);
   const collisionFile = assetName('collision', collisionGzip);
   const stats = { ...A.stats, collideTris: collision.collideTris };
   const phys = new PhysicsSystem();
@@ -93,10 +88,9 @@ async function compileWorld(
     if (isMesh(object) && surface) phys.addStatic(object, parseSurfaceName(surface));
   });
   phys.rebuildStatic();
-  const minimap = bakeMinimap(phys.staticWorld, metadata);
-  const minimapFile = assetName('minimap', minimap, 'png');
-  const nav = SESSION_MODE_POLICY[map.mode].survivalSystems
-    ? await bakePhysicsNav(
+  // Its workers build tiles while this thread exports the visuals and minimap.
+  const navBake = SESSION_MODE_POLICY[map.mode].survivalSystems
+    ? bakePhysicsNav(
         phys,
         new THREE.Box3(
           new THREE.Vector3(...metadata.bounds.min),
@@ -106,6 +100,14 @@ async function compileWorld(
         metadata.volumes
       )
     : undefined;
+  const visualScene = new THREE.Scene();
+  visualScene.add(visualRoot);
+  const visualBuffer = await exportGlb(visualScene);
+  const visualGzip = gzipSync(visualBuffer, { level: 9 });
+  const visualFile = assetName('visual', visualGzip);
+  const minimap = bakeMinimap(phys.staticWorld, metadata);
+  const minimapFile = assetName('minimap', minimap, 'png');
+  const nav = await navBake;
   const navGzip = nav && gzipSync(Buffer.from(nav.buffer), { level: 9 });
   const navFile = navGzip && assetName('nav', navGzip, 'bin.gz');
   const skyGzip = await bakeTransfer(

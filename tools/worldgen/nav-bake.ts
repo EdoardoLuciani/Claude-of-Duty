@@ -1,5 +1,4 @@
 import { Detour, exportNavMesh, type OffMeshConnectionParams } from '@recast-navigation/core';
-import { generateTiledNavMesh } from '@recast-navigation/generators';
 import * as THREE from 'three';
 
 import { INFANTRY } from '../../src/ai/capabilities.ts';
@@ -17,6 +16,7 @@ import {
   packNav,
   validateNativeNav,
 } from '../lib/nav-format.ts';
+import { buildTiledNavMesh } from './nav-tiles.ts';
 
 interface NavBakeResult {
   buffer: Uint8Array;
@@ -124,28 +124,25 @@ export async function bakePhysicsNav(
   provenance: { sourceHash?: string; collisionAsset?: string } = {},
   volumes: WorldLadder[] = []
 ): Promise<NavBakeResult> {
-  await SurfaceNav.prefetch();
   const positions = phys.staticWorld.pos.subarray(0, phys.triangleCount * 9);
-  const indices = Uint32Array.from({ length: positions.length / 3 }, (_, i): number => i);
   const ladders = checkedLadderDescriptors(volumes);
-  const generated = generateTiledNavMesh(positions, indices, {
-    ...NAV_CONFIG,
-    offMeshConnections: ladders.map((d): OffMeshConnectionParams => ({
+  const navMesh = await buildTiledNavMesh(
+    positions,
+    ladders.map((d): OffMeshConnectionParams => ({
       startPosition: d.points[0],
       endPosition: d.points[3],
       radius: NAV_LINK_RADIUS,
       bidirectional: true,
       flags: NAV_LADDER_FLAG,
       userId: d.id,
-    })),
-  });
-  if (!generated.success) throw new Error(`[nav bake] ${generated.error}`);
-  const { componentRecords, walkingComponents } = navigationComponents(generated.navMesh);
-  const nav = new SurfaceNav(phys, generated.navMesh, componentRecords, walkingComponents, {
+    }))
+  );
+  const { componentRecords, walkingComponents } = navigationComponents(navMesh);
+  const nav = new SurfaceNav(phys, navMesh, componentRecords, walkingComponents, {
     ladders,
   });
   try {
-    validateNativeNav(generated.navMesh, walkingComponents, ladders);
+    validateNativeNav(navMesh, walkingComponents, ladders);
     // Fail the bake, not individual links, if the real motor or either final
     // Detour walking attachment cannot execute. No shaft-top endpoint guesses.
     for (const [ref, { descriptor: d, lowerRef }] of nav.ladderLinks) {
@@ -162,7 +159,7 @@ export async function bakePhysicsNav(
         if (motor.status !== 'complete')
           throw new Error(`[nav bake] ladder ${d.id}/${direction}: ${motor.failure}`);
       }
-      const native = generated.navMesh.getOffMeshConnectionPolyEndPoints(lowerRef, ref);
+      const native = navMesh.getOffMeshConnectionPolyEndPoints(lowerRef, ref);
       if (!native.success) throw new Error('[nav bake] missing final ladder endpoints');
       for (const [i, p] of [native.start, native.end].entries()) {
         const a = new THREE.Vector3().copy(p),
@@ -185,7 +182,7 @@ export async function bakePhysicsNav(
       bounds: { min: bounds.min.toArray(), max: bounds.max.toArray() },
       config: NAV_CONFIG,
     };
-    const buffer = packNav(metadata, exportNavMesh(generated.navMesh), componentRecords, points);
+    const buffer = packNav(metadata, exportNavMesh(navMesh), componentRecords, points);
     return {
       buffer,
       polygons: nav.components.size,
