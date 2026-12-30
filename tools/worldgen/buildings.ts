@@ -176,6 +176,8 @@ const WALL = 0.34;
 const GROUND_H = 3.45;
 const UPPER_H = 3.05;
 const PLINTH_H = 0.42;
+/** Every ground floor lies level with the pavement. */
+const GROUND_FLOOR_Y = 0.16;
 const storeyH = (f: number): number => (f === 0 ? GROUND_H : UPPER_H);
 
 function panelMatrix(
@@ -916,7 +918,6 @@ function fenceHole(A: Assembler, { x0, x1, z0, z1, rails, railKey }: StairHole, 
 // ============================================================= interiors ====
 function buildInterior(A: Assembler, spec: BuildingSpec, info: BuildingInfo): void {
   const it = PARTITION_THICKNESS;
-  const groundFloorY = spec.interiorFloors ? 0.16 : PLINTH_H;
 
   // Share one floor datum between the slab, furnishing and traversal. It stands on the ground:
   // its edge is the step up from every door.
@@ -926,11 +927,11 @@ function buildInterior(A: Assembler, spec: BuildingSpec, info: BuildingInfo): vo
     LL(
       IDENT,
       spec.x,
-      (groundFloorY - BED) / 2,
+      (GROUND_FLOOR_Y - BED) / 2,
       spec.z,
       0,
       spec.w - WALL * 2,
-      groundFloorY + BED,
+      GROUND_FLOOR_Y + BED,
       spec.d - WALL * 2
     ),
     { masks: [0.3, 0.6, 0.4] }
@@ -945,8 +946,8 @@ function buildInterior(A: Assembler, spec: BuildingSpec, info: BuildingInfo): vo
     const id = fs.d - WALL * 2;
     const x0 = fs.x - iw / 2;
     const z0 = fs.z - id / 2;
-    const fy = info.floorY[f] + (f === 0 ? groundFloorY : 0);
-    const fh = f === 0 ? GROUND_H - groundFloorY : UPPER_H;
+    const fy = info.floorY[f] + (f === 0 ? GROUND_FLOOR_Y : 0);
+    const fh = f === 0 ? GROUND_H - GROUND_FLOOR_Y : UPPER_H;
     // partitions for this floor
     const plan = rooms[Math.min(f, rooms.length - 1)];
     const partitions = [];

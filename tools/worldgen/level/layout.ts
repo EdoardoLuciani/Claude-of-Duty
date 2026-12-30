@@ -189,8 +189,8 @@ export const BUILDINGS: BuildingSpec[] = [
     ],
     ladders: [{ floor: 1, along: 0.72, key: 'wood_dark' }],
     stairHoles: {
-      // Meet the last tread (z=-1.6584), rather than relying on capsule bridging.
-      1: { x0: -21.16, x1: -19.9, z0: -7.6, z1: -1.69, rails: ['east'] },
+      // Meet the last tread (z=-1.3834), rather than relying on capsule bridging.
+      1: { x0: -21.16, x1: -19.9, z0: -7.6, z1: -1.415, rails: ['east'] },
       2: { x0: -21.16, x1: -20.3, z0: 0.81, z1: 1.61, rails: ['north', 'south'] },
     },
     rooms: [
@@ -406,7 +406,7 @@ export const BUILDINGS: BuildingSpec[] = [
         x0: 16.5,
         x1: 17.8,
         z0: 10.18,
-        z1: 14.54,
+        z1: 14.815,
         rails: ['east', 'west'],
         railKey: 'metal_rust',
       },
@@ -551,7 +551,7 @@ export const BUILDINGS: BuildingSpec[] = [
         x0: 13.41,
         x1: 14.71,
         z0: -24.68,
-        z1: -20.24,
+        z1: -19.965,
         rails: ['east', 'west', 'south'],
         railKey: 'metal_rust',
       },

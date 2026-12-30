@@ -31,10 +31,10 @@ function terrainVertexY(x: number, z: number): number {
   }
   const rise = Math.min(1, Math.max(0, (away - TERRAIN_STEP) / 8));
   const y = (fbm3(x * 0.045, 7.3, z * 0.045, 3) - 0.5) * 1.1 * rise + 0.055;
-  // Every vertex of a quad under a low ground floor stays below its slab.
+  // Every vertex of a quad under a ground floor stays below its slab.
   const underFloor = BUILDINGS.some(
     (b): boolean =>
-      b.interiorFloors !== undefined &&
+      b.enterable === true &&
       Math.abs(x - b.x) < b.w / 2 + TERRAIN_STEP &&
       Math.abs(z - b.z) < b.d / 2 + TERRAIN_STEP
   );

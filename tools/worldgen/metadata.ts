@@ -18,15 +18,7 @@ import { placed } from './placement.ts';
 interface BakedBuilding extends Pick<BuildingInfo, 'floorY' | 'roofY' | 'traversable'> {
   spec: Pick<
     BuildingSpec,
-    | 'id'
-    | 'x'
-    | 'z'
-    | 'w'
-    | 'd'
-    | 'enterable'
-    | 'interiorFloors'
-    | 'stairFlights'
-    | 'exteriorStairs'
+    'id' | 'x' | 'z' | 'w' | 'd' | 'enterable' | 'stairFlights' | 'exteriorStairs'
   >;
 }
 /** All of level.json; the game reads the `WorldManifest` part. */
@@ -89,9 +81,9 @@ export function worldMetadata(A: Assembler, buildings: BuildingInfo[]): BuildMet
     bounds: { min: bounds.min.toArray(), max: bounds.max.toArray() },
     spawns,
     buildings: buildings.map(({ spec, floorY, roofY, traversable }): BakedBuilding => {
-      const { id, x, z, w, d, enterable, interiorFloors, stairFlights, exteriorStairs } = spec;
+      const { id, x, z, w, d, enterable, stairFlights, exteriorStairs } = spec;
       return {
-        spec: { id, x, z, w, d, enterable, interiorFloors, stairFlights, exteriorStairs },
+        spec: { id, x, z, w, d, enterable, stairFlights, exteriorStairs },
         floorY,
         roofY,
         traversable,
