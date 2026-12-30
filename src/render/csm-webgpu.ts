@@ -3,18 +3,11 @@ import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
 import type NodeBuilder from 'three/src/nodes/core/NodeBuilder.js';
 import type { FnNode } from 'three/src/nodes/tsl/TSLCore.js';
 import {
-  abs,
-  dot,
   float,
   Fn,
   If,
-  lightPosition,
-  lightTargetPosition,
   max,
-  normalWorldGeometry,
-  reference,
   renderGroup,
-  sqrt,
   uniform,
   uniformTexture,
   vec2,
@@ -39,33 +32,10 @@ import type {
   VarNode,
 } from 'three/webgpu';
 
-// PCF spans neighboring depth texels on a sloping receiver. Express the
-// conservative receiver bias in cascade texels, not a resolution-independent
-// normalized-depth constant. Keep the authored normal offset and base bias.
-const CSM_BIAS = Object.freeze({ texels: 0.5, slopeTexels: 1.5, maxSlope: 5 });
-type CascadeShadow = DirectionalLightShadow & { bias: number };
-const field = (name: string, object: object): Node<'float'> =>
-  reference(name, 'float', object).setGroup(renderGroup);
-function cascadeBias(shadow: CascadeShadow, key: DirectionalLight): Node<'float'> {
-  const camera = shadow.camera;
-  const width = field('right', camera).sub(field('left', camera));
-  const range = field('far', camera).sub(field('near', camera));
-  const mapSize = reference('mapSize', 'vec2', shadow).setGroup(renderGroup);
-  const base = field('bias', shadow);
-  const direction = lightPosition(key).sub(lightTargetPosition(key)).normalize();
-  return Fn((): Node<'float'> => {
-    const cosine = abs(dot(normalWorldGeometry, direction)).clamp(0.12, 1).toVar();
-    const slope = sqrt(max(0, cosine.mul(cosine).oneMinus()))
-      .div(cosine)
-      .min(CSM_BIAS.maxSlope);
-    return base.sub(
-      width
-        .div(mapSize.x)
-        .mul(slope.mul(CSM_BIAS.slopeTexels).add(CSM_BIAS.texels))
-        .div(max(range, 1))
-    );
-  })();
-}
+// PCF spans neighboring depth texels on a sloping receiver. Lift the receiver along
+// its normal by the texels of the cascade it reads: the depth bias for the same span
+// has no limit on a surface the sun grazes, and lights a wall through the roof above it.
+const CSM_BIAS = Object.freeze({ texels: 0.5, normalTexels: 1.5 });
 
 // An abrupt key-light change redraws every cascade so they never disagree.
 const LIGHT_CUT_ANGLE_COS = Math.cos((2 * Math.PI) / 180);
@@ -85,6 +55,13 @@ export class StableCSMShadowNode extends CSMShadowNode {
   override updateFrustums(): void {
     super.updateFrustums();
     if (this.camera) this._cameraProjection.copy(this.camera.projectionMatrix);
+    for (const { shadow } of this.lights) {
+      if (!shadow) continue;
+      const { camera, mapSize } = shadow;
+      const texel = (camera.right - camera.left) / mapSize.x;
+      shadow.bias = this.light.shadow.bias - (texel * CSM_BIAS.texels) / (camera.far - camera.near);
+      shadow.normalBias = this.light.shadow.normalBias + texel * CSM_BIAS.normalTexels;
+    }
   }
 
   // Called before the graph applies temporal jitter. Refit only real lens
@@ -134,11 +111,7 @@ export class StableCSMShadowNode extends CSMShadowNode {
   override setup(builder: NodeBuilder): ReturnType<CSMShadowNode['setup']> {
     // The inherited Fn still runs setupShadowPosition for each builder/context.
     // Its camera, split and far-distance references remain live native nodes.
-    if (this._stableOutput) return this._stableOutput;
-    this._stableOutput = super.setup(builder);
-    for (const { shadow } of this.lights)
-      if (shadow) shadow.biasNode = cascadeBias(shadow, this.light);
-    return this._stableOutput;
+    return (this._stableOutput ??= super.setup(builder));
   }
 }
 
