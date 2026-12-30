@@ -156,9 +156,12 @@ try {
         let worst = 0;
         for (const h of knots)
           for (const p of probes) {
+            // The sides are closer than a sun step, so only a new sky resolves each of them.
             sky.hour = h - 1e-6;
+            sky.envRevision++;
             const a = await window.__MEASURE_FIELD__!(p);
             sky.hour = h + 1e-6;
+            sky.envRevision++;
             const b = await window.__MEASURE_FIELD__!(p);
             for (let k = 0; k < 3; k++)
               worst = Math.max(worst, Math.abs(a[k] - b[k]) / Math.max(1, a[k], b[k]));
