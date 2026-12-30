@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 
 import * as THREE from 'three';
+import { OBB } from 'three/addons/math/OBB.js';
 
 import { buildWorld } from '#worldgen/build';
 import { Assembler } from '#worldgen/builder';
@@ -10,6 +11,9 @@ import { facadeWall } from '#worldgen/kit';
 import { BUILDINGS } from '#worldgen/level/layout';
 import { keyedRng, paintMasks } from '#worldgen/util';
 
+import { StaticWorld } from '../../src/physics/bvh.ts';
+import { makeHitRecord } from '../../src/physics/math.ts';
+import { LAYER } from '../../src/physics/surfaces.ts';
 import { mergeProps } from '../../src/world/prop-merge.ts';
 
 const box = new THREE.Box3();
@@ -197,4 +201,83 @@ material.dispose();
     assert(ray.intersectObject(visible).length, 'every piece renders');
     assert.equal(ray.intersectObject(physical).length > 0, x === 0, 'only the wall collides');
   }
+}
+
+// Hard props stand beside or on each other, never through each other.
+{
+  const DEPTH = 0.02;
+  // Bags, debris and leaves lie in heaps; aerials, wheels and covers are set into their mounts.
+  const interlocking =
+    /sandbag|shard|rebar|plank|brick|rubble|weeds|shrub|frond|aerial|wheel|blanket|cover|grate/;
+  const assembler = new Assembler();
+  buildWorld(assembler);
+  const world = new StaticWorld();
+  const mesh = new THREE.Mesh();
+  mesh.matrixWorldAutoUpdate = false;
+  const props: {
+    id: string;
+    object: number;
+    matrix: THREE.Matrix4;
+    box: OBB;
+    edges: Float32Array;
+  }[] = [];
+  for (const [id, { geo, visualOnly, matrices }] of assembler._protos) {
+    if (visualOnly || interlocking.test(id)) continue;
+    geo.computeBoundingBox();
+    mesh.geometry = geo;
+    const edges = new Float32Array(new THREE.EdgesGeometry(geo, 1).getAttribute('position').array);
+    for (const matrix of matrices) {
+      mesh.matrixWorld.copy(matrix);
+      const obb = new OBB().fromBox3(geo.boundingBox!).applyMatrix4(matrix);
+      obb.halfSize.subScalar(DEPTH / 2);
+      props.push({ id, object: world.addMesh(mesh, 'concrete'), matrix, box: obb, edges });
+    }
+  }
+  world.build();
+
+  const hit = makeHitRecord();
+  const from = new THREE.Vector3();
+  const along = new THREE.Vector3();
+  const crossing = new THREE.Box3();
+  const size = new THREE.Vector3();
+  /** Grow `crossing` by the points where the edges of `a` pass through `b`. */
+  const cross = (a: (typeof props)[number], b: (typeof props)[number]): void => {
+    for (let i = 0; i < a.edges.length; i += 6) {
+      from.fromArray(a.edges, i).applyMatrix4(a.matrix);
+      along
+        .fromArray(a.edges, i + 3)
+        .applyMatrix4(a.matrix)
+        .sub(from);
+      const length = along.length();
+      along.divideScalar(length);
+      if (
+        world.raycast(
+          ...from.toArray(),
+          ...along.toArray(),
+          length,
+          LAYER.STATIC,
+          hit,
+          -1,
+          b.object
+        )
+      )
+        crossing.expandByPoint(from.addScaledVector(along, hit.t));
+    }
+  };
+  const overlaps: string[] = [];
+  for (const [i, a] of props.entries())
+    for (const b of props.slice(i + 1)) {
+      if (!a.box.intersectsOBB(b.box)) continue;
+      crossing.makeEmpty();
+      cross(a, b);
+      cross(b, a);
+      crossing.getSize(size);
+      if (Math.min(size.y, Math.max(size.x, size.z)) <= DEPTH) continue;
+      const at = crossing
+        .getCenter(from)
+        .toArray()
+        .map((v): string => v.toFixed(2));
+      overlaps.push(`${a.id} through ${b.id} at ${at.join(', ')}`);
+    }
+  assert.deepEqual(overlaps, [], 'props pass through each other');
 }
