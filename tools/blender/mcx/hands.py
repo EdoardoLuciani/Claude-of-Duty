@@ -99,6 +99,11 @@ def author_hands(root,asset,parts,clips):
             idle = next(t for t in ad.nla_tracks if t.name=='Idle').strips[0].action
             action = bpy.data.actions.new(name+' | '+obj.name) if obj==rig else idle.copy()
             ad.action = action
+            # Idle is a single key; hold its pose to the end of the clip.
+            for curve in () if obj==rig else fcurves(action):
+                first = curve.keyframe_points[0]
+                value,interpolation = first.co.y,first.interpolation
+                curve.keyframe_points.insert(duration*FPS,value).interpolation = interpolation
             if obj==rig:
                 for t,pos,rot in keys:
                     transform = FRAME.inverted() @ Matrix.LocRotScale(Vector(pos),eq(rot),Vector((1,1,1))) @ FRAME
@@ -198,5 +203,5 @@ def bake_export_actions(objects,clips):
                 for i,curve in enumerate(group):
                     curve.keyframe_points.clear(); curve.keyframe_points.add(len(indices))
                     curve.keyframe_points.foreach_set('co',[x for k in indices for x in (min(frames[k],end),values[k][i])])
-                    for point in curve.keyframe_points: point.interpolation = 'LINEAR'
+                    for point in curve.keyframe_points: point.interpolation = 'CONSTANT' if path=='scale' else 'LINEAR'
                     curve.update()
