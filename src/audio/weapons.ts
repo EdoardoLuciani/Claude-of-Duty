@@ -36,13 +36,9 @@ export const REPORT_DISTANT_MATCH: Readonly<Partial<Record<SampleKind, number>>>
   'shotgun-suppressed-distant': 2.537453457313371,
 };
 
-/** Equal-power perspective transition; head-locked own shots bypass it. */
-export function reportDistantMix(
-  distance: number,
-  profile?: WeaponProfile,
-  firstPerson = false
-): number {
-  if (firstPerson || !profile) return 0;
+/** Equal-power perspective transition. */
+export function reportDistantMix(distance: number, profile?: WeaponProfile): number {
+  if (!profile) return 0;
   return clamp(
     (distance - REPORT_DISTANCE.blendStart) /
       (REPORT_DISTANCE.blendEnd - REPORT_DISTANCE.blendStart),
@@ -51,12 +47,8 @@ export function reportDistantMix(
   );
 }
 
-export function reportDistanceGain(
-  distance: number,
-  profile?: WeaponProfile,
-  firstPerson = false
-): number {
-  const mix = reportDistantMix(distance, profile, firstPerson);
+export function reportDistanceGain(distance: number, profile?: WeaponProfile): number {
+  const mix = reportDistantMix(distance, profile);
   const match = profile ? (REPORT_DISTANT_MATCH[profile.distantSample] ?? 1) : 1;
   // Factor the crossfade's level into the existing distance node so the source
   // mix is convex, its output stays unity, and pure-bank routes stay unchanged.

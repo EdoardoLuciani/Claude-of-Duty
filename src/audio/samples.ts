@@ -300,7 +300,7 @@ export class WeaponSampleBank {
 
   /** Complete recorded reports at every range; no pitch/level jitter or repair layers. */
   shot(profile: WeaponProfile, o: ShotOptions): AudioVoice {
-    const mix = reportDistantMix(o.distance, profile, o.firstPerson);
+    const mix = reportDistantMix(o.distance, profile);
     const actx = this.actx;
     const src = actx.createBufferSource();
     const buffer = this._nextReport(mix === 1 ? profile.distantSample : profile.sample);
@@ -332,9 +332,9 @@ export class WeaponSampleBank {
   }
 
   /** One required recorded physical cue, with source timing/identity left intact. */
-  combat(kind: CombatKind, rng: Rng, o: CueOptions & { delay?: number; send: number }): AudioVoice {
+  combat(kind: CombatKind, rng: Rng, o: CueOptions & { send: number }): AudioVoice {
     const buffer = this._nextTake(this.hitBuffers[kind], rng);
-    return this._playRecording(buffer, o.level ?? 1, o.when + (o.delay ?? 0), o.send);
+    return this._playRecording(buffer, o.level ?? 1, o.when, o.send);
   }
 
   /** Required recorded blast at every distance, with no synthetic reinforcement. */

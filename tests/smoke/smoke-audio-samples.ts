@@ -14,7 +14,6 @@ type RecordingCase = {
   play: (options: { when: number }) => AudioVoice;
   level: () => number;
   send: number;
-  delay: number;
 } & (
   | { key: 'ar-out'; reload: true }
   | { key: 'reaction-1-hurt' | 'environment-heli' | 'whizz'; reload?: false }
@@ -26,29 +25,24 @@ const cases: RecordingCase[] = [
     play: (options): AudioVoice => bank.reload('rifle', 'magout', rng, options),
     level: (): number => oracle.range(0.97, 1.03),
     send: 0.12,
-    delay: 0,
   },
   {
     key: 'reaction-1-hurt',
     play: (options): AudioVoice => bank.reaction('hurt', 3, rng, { ...options, level: 0.6 }),
     level: (): number => 0.6,
     send: 0.45,
-    delay: 0,
   },
   {
     key: 'environment-heli',
     play: (options): AudioVoice => bank.environment('heli', rng, { ...options, level: 0.6 }),
     level: (): number => 6,
     send: 0.65,
-    delay: 0,
   },
   {
     key: 'whizz',
-    play: (options): AudioVoice =>
-      bank.combat('whizz', rng, { ...options, level: 0.6, delay: 0.3, send: 0.2 }),
+    play: (options): AudioVoice => bank.combat('whizz', rng, { ...options, level: 0.6, send: 0.2 }),
     level: (): number => 0.6,
     send: 0.2,
-    delay: 0.3,
   },
 ];
 for (const test of cases) {
@@ -69,7 +63,7 @@ for (const test of cases) {
     assert.equal(source.buffer, buffers[index], test.key + ' take and RNG order');
     assert.notEqual(index, previous, test.key + ' never immediately repeats');
     assert.equal(source.playbackRate.value, 1, 'authored timing remains natural');
-    assert.equal(source.when, options.when + test.delay);
+    assert.equal(source.when, options.when);
     assert.equal(source.output, voice.node, 'one source feeds exactly the returned top gain');
     assert.equal(voice.node.gain.value, level, test.key + ' exact gain, no envelope added');
     assert.equal(voice.send, test.send);

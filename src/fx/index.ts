@@ -5,6 +5,7 @@ import type { EngineContext, EngineSystems, SystemId } from '../core/context.ts'
 import type { EngineEventMap } from '../core/events.ts';
 import { clamp, TAU } from '../core/math.ts';
 import type { Rng } from '../core/rng.ts';
+import type { SurfaceName } from '../physics/surfaces.ts';
 import { SCENE_LUX } from '../sky/atmosphere.ts';
 import { Ambience } from './ambience.ts';
 import { D, loadFxAtlases, P } from './atlas.ts';
@@ -14,7 +15,7 @@ import { explode } from './explosions.ts';
 import { HazeSystem } from './haze.ts';
 import { spawnExit, spawnImpact, spawnIntelSparks } from './impacts.ts';
 import { LightPool } from './lights.ts';
-import { muzzleFlash, VIEW_FLASH_DECAY, VIEW_FLASH_TIME } from './muzzle.ts';
+import { FLASH_DECAY, FLASH_TIME, muzzleFlash } from './muzzle.ts';
 import {
   ParticleLayer,
   resetSpawn,
@@ -176,8 +177,7 @@ export class FxSystem {
   emitAdd = (s: typeof SP): number => this.add.emit(s, this.now);
   emitLit = (s: typeof SP): number => this.lit.emit(s, this.now);
   emitMote = (s: typeof SP): number => this.motes.emit(s, this.now);
-  /** View flame may be as brief as the muzzle pulse, below the default life floor. */
-  emitViewAdd = (s: typeof SP): number => this.viewAdd.emit(s, this.now, VIEW_FLASH_TIME);
+  emitViewAdd = (s: typeof SP): number => this.viewAdd.emit(s, this.now);
   emitViewLit = (s: typeof SP): number => this.viewLit.emit(s, this.now);
 
   /**
@@ -193,7 +193,7 @@ export class FxSystem {
   /** The view light uses the world spill's peak with a short, weapon-local cutoff. */
   viewFlash(x: number, y: number, z: number, r: number, g: number, b: number, peak: number): void {
     // Lift 4 cm off the bore: an on-axis source grazes the receiver (N.L ~0.15).
-    this.viewLights.flash(x, y + 0.04, z, r, g, b, peak, VIEW_FLASH_TIME, VIEW_FLASH_DECAY, 1.6, 2);
+    this.viewLights.flash(x, y + 0.04, z, r, g, b, peak, FLASH_TIME, FLASH_DECAY, 1.6, 2);
   }
 
   /** Electrical arcs from the exposed cache controller, also on completion. */
@@ -213,8 +213,7 @@ export class FxSystem {
 
   onWeaponFire(e: EngineEventMap['weapon:fire']): void {
     this.now = this.ctx.time.elapsed;
-    const camPos = this._tmpA.setFromMatrixPosition(this.ctx.camera.matrixWorld);
-    muzzleFlash(this, e, camPos.distanceToSquared(e.origin) < 2.25);
+    muzzleFlash(this, e);
   }
 
   /** Full explosion: fireball, shockwave, debris, smoke column, light, scorch. */
@@ -330,9 +329,9 @@ export class FxSystem {
     this.hazeSys.emit(this.now, x, y, z, radius, grow, life, strength, tile, this.rng.float());
   }
 
-  audioPing(x: number, y: number, z: number, gain: number): void {
+  audioPing(x: number, y: number, z: number, gain: number, surface: SurfaceName): void {
     this._tmpA.set(x, y, z);
-    this._audio.playShell(this._tmpA, gain);
+    this._audio.playShell(this._tmpA, gain, surface);
   }
 
   onActorDeath(e: EngineEventMap['actor:death']): void {

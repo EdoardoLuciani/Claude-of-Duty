@@ -145,23 +145,11 @@ export class AiSystem {
   _path: THREE.Line3 = new THREE.Line3();
   _crackDir: THREE.Vector3 = new THREE.Vector3();
   _crackPoint: THREE.Vector3 = new THREE.Vector3();
-  _fireEvent: EngineEventMap['weapon:fire'] & {
-    intensity: number;
-    light: number;
-    flashScale: number;
-  } = {
+  _fireEvent: EngineEventMap['weapon:fire'] = {
     actor: null,
     weapon: 'ai_rifle',
     origin: new THREE.Vector3(),
     dir: new THREE.Vector3(),
-    // Sprites and light are gained SEPARATELY: see _flashGain/_flashLight.
-    // The sprites have to read as fire at 25 m; the punctual light must not
-    // turn the shooter into the brightest object in the frame.
-    intensity: 0.12,
-    light: 0.006,
-    // Size is gained separately from radiance: a 0.12-intensity flash scaled
-    // geometrically by 0.12 is 3 mm across and invisible at 20 m.
-    flashScale: 0.8,
   };
   _shellEvent: EngineEventMap['weapon:shell'] = {
     position: new THREE.Vector3(),
@@ -708,31 +696,6 @@ export class AiSystem {
     this._nextWaveAt = this.ctx.time.elapsed + OPENING_WAVE_DELAY;
   }
 
-  /** 0 at night, 1 in full daylight. Drives both flash gains below. */
-  _daylight(): number {
-    const sky = this.ctx.get('sky');
-    const alt = sky.sunAltitude; // radians above the horizon
-    return Math.min(1, Math.max(0, Math.sin(Math.max(0, alt)) * 4));
-  }
-
-  /**
-   * SPRITE gain. The flash itself has to be *visible* — a firefight with no fire
-   * in it is not a firefight — so this stays high enough to read as burning gas
-   * at 10-25 m and is only trimmed in daylight, where the sun is competing.
-   */
-  _flashGain(): number {
-    return 0.12 + 0.5 * (1 - this._daylight());
-  }
-
-  /** Light gain is independent of sprite size/intensity. The crown is near the shooter's chest:
-   * daylight muzzle illumination should be a brief highlight, not brighter than sunlight;
-   * night flashes may provide the dominant local light.
-   */
-  _flashLight(): number {
-    const day = this._daylight();
-    return 0.006 + 0.05 * (1 - day);
-  }
-
   onAgentFire(agent: Agent, origin: THREE.Vector3, dir: THREE.Vector3): boolean {
     const ctx = this.ctx;
     const phys = this.phys;
@@ -775,8 +738,6 @@ export class AiSystem {
     fe.actor = agent;
     fe.origin.copy(origin);
     fe.dir.copy(dir);
-    fe.intensity = this._flashGain();
-    fe.light = this._flashLight();
     ctx.events.emit('weapon:fire', fe);
 
     // ejected case
