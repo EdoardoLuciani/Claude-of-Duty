@@ -75,8 +75,8 @@ test('the controller climbs authored stairs at base and max scale', async (): Pr
     return 1;
   };
   for (const scale of [1, INFANTRY.maxScale])
-    for (const sample of ['W5', 'W2', 'E1'].flatMap((id): NavigationCase[] =>
-      stairCases(map, id)
+    for (const sample of map.meta.buildings!.flatMap(({ spec }): NavigationCase[] =>
+      stairCases(map, spec.id)
     )) {
       const r = execute(map, sample, { scale });
       assert.equal(r.arrived, true, `${sample.name} scale=${scale}: ${r.status}`);

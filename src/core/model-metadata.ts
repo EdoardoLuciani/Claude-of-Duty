@@ -102,6 +102,8 @@ export interface WorldManifest {
     range: number;
     dayCd: number;
     nightCd: number;
+    /** World height the light stops at. */
+    ceiling?: number;
   }>;
   WORLD?: WorldMarkerData | undefined;
   query?: WorldQueryData | undefined;

@@ -8,7 +8,7 @@ export const INTEL_POINTS = [
   { id: 'w5-living', x: -10.4, y: 0.16, z: 34.2, tag: 'W5 living' },
   { id: 'w5-f1', x: -13.6, y: 3.45, z: 34.8, tag: 'W5 upper' },
   { id: 'w1-roof', x: -16.4, y: 6.5, z: 12.6, tag: 'W1 roof' },
-  { id: 'w2-living', x: -18.4, y: 0.42, z: 1.8, tag: 'W2 living' },
+  { id: 'w2-living', x: -18.4, y: 0.16, z: 1.8, tag: 'W2 living' },
   { id: 'w2-f1', x: -17.6, y: 3.45, z: 2.6, tag: 'W2 upper' },
   { id: 'w2-terrace', x: -7.8, y: 3.45, z: 2.2, tag: 'W2 terrace' },
   { id: 'w3-f1', x: -10, y: 3.45, z: -16.8, tag: 'W3 upper' },

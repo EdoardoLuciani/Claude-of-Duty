@@ -6,6 +6,7 @@ import 'three/src/nodes/core/Node.js';
 import 'three/src/renderers/common/Backend.js';
 import 'three/src/nodes/lighting/ShadowNode.js';
 import 'three/examples/jsm/csm/CSMShadowNode.js';
+import 'three/examples/jsm/tsl/lighting/ClusteredLightsNode.js';
 
 // src/nodes/core/NodeBuilder.js: shaderStage, hasGeometryAttribute.
 declare module 'three/src/nodes/core/NodeBuilder.js' {
@@ -53,6 +54,17 @@ declare module 'three/src/nodes/lighting/ShadowNode.js' {
 declare module 'three/examples/jsm/csm/CSMShadowNode.js' {
   export interface CSMShadowNode {
     _shadowNodes: Array<import('three/src/nodes/lighting/ShadowNode.js').default>;
+  }
+}
+
+// examples/jsm/tsl/lighting/ClusteredLightsNode.js: the per-light texture, its upload
+// (lights sorted by depth) and its shader read.
+declare module 'three/examples/jsm/tsl/lighting/ClusteredLightsNode.js' {
+  export default interface ClusteredLightsNode {
+    _lightsTexture: { image: { data: Float32Array; width: number } };
+    _lightSortOrder: number[];
+    _updateLightsTexture(camera: import('three').Camera): void;
+    _getLightData(index: Node<'int'>): { spotOffset: Node<'float'> };
   }
 }
 

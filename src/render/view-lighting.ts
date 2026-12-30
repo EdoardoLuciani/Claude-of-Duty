@@ -19,7 +19,8 @@ export function updateViewLighting(r: RenderSystem, ctx: EngineContext): void {
     slot.score = 0;
   }
   for (const { light } of ctx.get('world').practicals) {
-    if (light.intensity <= 0) continue;
+    // Same ceiling cut-off as the world's (room-lights.ts), taken at the eye.
+    if (light.intensity <= 0 || p.y > (light.userData.ceiling ?? Infinity)) continue;
     light.getWorldPosition(r._viewLightPosition);
     const distance = r._viewLightPosition.distanceTo(p);
     // Rank sources by native punctual attenuation at the camera.

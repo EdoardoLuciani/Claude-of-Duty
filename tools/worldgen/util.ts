@@ -223,6 +223,29 @@ function alongGrain(geo: THREE.BufferGeometry, matrix: THREE.Matrix4 | null): TH
   return flat;
 }
 
+/** An unshared chamfered box whose bevel stays in proportion to its thinnest side. Stretched with
+ * the box, a slab's bevel would eat decimetres off its corners and edges. */
+function evenChamfer(
+  geo: THREE.BufferGeometry,
+  bevel: number,
+  matrix: THREE.Matrix4
+): THREE.BufferGeometry {
+  const box = geo.clone();
+  const scale = new THREE.Vector3().setFromMatrixScale(matrix);
+  const width = bevel * Math.min(scale.x, scale.y, scale.z);
+  const position = box.getAttribute('position');
+  const normal = box.getAttribute('normal');
+  for (let i = 0; i < position.count; i++) {
+    for (const [axis, size] of scale.toArray().entries()) {
+      const v = position.getComponent(i, axis);
+      if (Math.abs(v) < 0.5) position.setComponent(i, axis, Math.sign(v) * (0.5 - width / size));
+    }
+    _n.fromBufferAttribute(normal, i).multiply(scale).normalize();
+    normal.setXYZ(i, _n.x, _n.y, _n.z);
+  }
+  return box;
+}
+
 // ------------------------------------------------------------ accumulator --
 /**
  * Merges transformed geometries into one indexed BufferGeometry.
@@ -245,6 +268,8 @@ export class Accum {
     matrix: THREE.Matrix4 | null = null,
     opts: AssemblyOptions | null = null
   ): void {
+    const bevel: unknown = geo.userData.chamfer;
+    if (matrix && typeof bevel === 'number') geo = evenChamfer(geo, bevel, matrix);
     if (this.timber && !geo.userData.metreUVs) geo = alongGrain(geo, matrix);
     const pa = geo.getAttribute('position');
     const na = geo.getAttribute('normal');
@@ -448,6 +473,7 @@ export function chamferBox(bevel: number): THREE.BufferGeometry {
   g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.userData.chamfer = bevel;
   return g;
 }
 
@@ -568,6 +594,9 @@ function stitchWallCaps(geo: THREE.ExtrudeGeometry): void {
   geo.deleteAttribute('normal');
 }
 
+/** A wider bevel simplifies into tilted collision slivers. */
+export const WALL_BEVEL = 0.008;
+
 /**
  * A wall panel: a slab of real thickness with real holes, extruded so every
  * opening has depth and a chamfered reveal.
@@ -584,14 +613,12 @@ export function wallPanel(
   openings: WallOpening[],
   rng: Rng
 ): THREE.ExtrudeGeometry {
-  // A wider bevel simplifies into tilted collision slivers.
-  const bevel = 0.008;
   const curveSegments = 7;
   const shape = new THREE.Shape();
   const x0 = -w / 2;
   const x1 = w / 2;
   shape.moveTo(x0, 0);
-  // As a hole, a doorway would keep a lip of bevel across its threshold.
+  // As a hole, a doorway would keep a lip of WALL_BEVEL across its threshold.
   for (const o of openings.toSorted((a, b): number => a.x - b.x)) {
     const path = holePath(o, rng);
     if (o.ragged || o.y - o.h / 2 > 0.001) shape.holes.push(path);
@@ -605,15 +632,15 @@ export function wallPanel(
   shape.lineTo(x0, 0);
 
   const geo = new THREE.ExtrudeGeometry(shape, {
-    depth: Math.max(0.02, t - bevel * 2),
-    bevelThickness: bevel,
-    bevelSize: bevel,
+    depth: Math.max(0.02, t - WALL_BEVEL * 2),
+    bevelThickness: WALL_BEVEL,
+    bevelSize: WALL_BEVEL,
     bevelOffset: 0,
     bevelSegments: 1,
     curveSegments,
     steps: 1,
   });
-  geo.translate(0, 0, bevel);
+  geo.translate(0, 0, WALL_BEVEL);
   stitchWallCaps(geo);
   geo.computeVertexNormals();
 

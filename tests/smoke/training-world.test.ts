@@ -167,7 +167,7 @@ test('Training Grounds loads alone with a supported spawn and practice targets',
   assert(proneHit.hit && Math.abs(proneHit.point.z - near.z) < 0.001, 'prone lane is unobstructed');
 
   player.setPosition(-13.5, 0, -0.98);
-  assert.equal(new LedgeProbe(physics).probe(player, 0, -1, UNITS.playerHeight), LEDGE_VAULT);
+  assert.equal(new LedgeProbe(physics).probe(player, 0, -1, true), LEDGE_VAULT);
   for (const [px, pz, top] of [
     [-13.5, -4.7, 0.65],
     [-14.6, -8.15, 1],
@@ -192,7 +192,7 @@ test('Training Grounds loads alone with a supported spawn and practice targets',
   // The eastern perimeter offers no step up and over.
   assert(player.checkCapsule(38.48, 0.03, -11.3, UNITS.playerHeight));
   player.setPosition(38.94, 0, -11.3);
-  assert.equal(new LedgeProbe(physics).probe(player, 1, 0, UNITS.playerHeight), LEDGE_NONE);
+  assert.equal(new LedgeProbe(physics).probe(player, 1, 0, true), LEDGE_NONE);
 
   const world = new WorldSystem();
   world.bounds = new Box3(new Vector3(...meta.bounds.min), new Vector3(...meta.bounds.max));

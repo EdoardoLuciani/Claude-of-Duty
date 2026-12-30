@@ -1,9 +1,13 @@
 import { test } from 'bun:test';
 import assert from 'node:assert/strict';
 
+import * as THREE from 'three';
+
 import type { WorldLadder } from '../../src/core/model-metadata.ts';
 import { StaticWorld } from '../../src/physics/bvh.ts';
 import { CharacterController } from '../../src/physics/character.ts';
+import type { PhysicsSystem } from '../../src/physics/index.ts';
+import { LEDGE_NONE } from '../../src/player/mantle.ts';
 import { Movement } from '../../src/player/movement.ts';
 import { MOVE } from '../../src/player/tuning.ts';
 import type { WorldSystem } from '../../src/world/index.ts';
@@ -11,6 +15,8 @@ import { WorldQueries } from '../../src/world/queries.ts';
 import { readWorldManifest } from '../../tools/lib/model-metadata-parse.ts';
 import { createTestContext } from '../lib/context.ts';
 import { fixture as partialFixture } from '../lib/fixture.ts';
+import { physicsFor } from '../lib/nav240/fixtures.ts';
+import { boxMesh } from '../lib/static-world.ts';
 
 const manifest = readWorldManifest(
   new URL('../../public/models/world/level.json', import.meta.url)
@@ -125,4 +131,53 @@ test('the ladder lookup returns the authored volume', (): void => {
     found,
     'typed lookup borrows the validated ladder without hot-path allocations'
   );
+});
+
+// A window a crouched body fits is climbed however it is met: square or at an angle, off centre,
+// over a plinth, onto a floor behind it or, above a long drop, onto its own sill.
+test('a window is climbed at any angle, offset and drop', (): void => {
+  const sill = 0.95;
+  const head = 2.43;
+  const half = 0.6;
+  const window = (beyond: number, plinth: boolean): PhysicsSystem => {
+    const scene = new THREE.Scene();
+    scene.add(boxMesh(-3, -0.1, 0, 6, 0.2, 8)); // the floor inside, up to the wall at x 0
+    scene.add(boxMesh(3.34, beyond - 0.1, 0, 6, 0.2, 8));
+    scene.add(boxMesh(0.17, (sill - 4) / 2, 0, 0.34, sill + 4, 8));
+    scene.add(boxMesh(0.17, (head + 4) / 2, 0, 0.34, 4 - head, 8));
+    for (const side of [-1, 1]) scene.add(boxMesh(0.17, 1.7, side * (half + 1.7), 0.34, 1.6, 3.4));
+    scene.add(boxMesh(0.42, sill - 0.05, 0, 0.16, 0.1, 1.5)); // the proud outer sill
+    scene.add(boxMesh(0.21, sill + 0.03, 0, 0.08, 0.06, 2 * half)); // the frame on it
+    // An open shutter, whose top is in reach of the sill but only through the lintel.
+    scene.add(boxMesh(0.72, (sill + head) / 2, half + 0.05, 0.6, head - sill, 0.05));
+    if (plinth) scene.add(boxMesh(-0.05, 0.25, 0, 0.1, 0.5, 8));
+    return physicsFor(scene);
+  };
+  for (const beyond of [0, -3.3])
+    for (const plinth of [false, true]) {
+      const physics = window(beyond, plinth);
+      for (const angle of [-25, 0, 25])
+        for (const z of [-0.3, 0, 0.3]) {
+          const m = fixture(null, { ladderAt: (): null => null }).movement;
+          m.init(physics, new THREE.Vector3(-1, 0.02, z));
+          m.yaw = -Math.PI / 2 + THREE.MathUtils.degToRad(angle);
+          Object.assign(m.cmd, { y: 1, jumpHeld: true });
+          const label = `drop ${beyond}, plinth ${plinth}, ${angle} degrees, ${z} m off centre`;
+          for (let i = 0; i < 90 && !m.mantleEvent; i++) m.step(1 / 60);
+          assert.ok(m.mantleEvent, `${label}: no climb`);
+          m.cmd.jumpHeld = false;
+          while (m.mantleMotion.active) m.step(1 / 60);
+          if (beyond < 0) {
+            assert.ok(m.position.y > sill, `${label}: not on the sill`);
+            assert.equal(m.stance, 'crouch', label);
+            m.character.teleport(0.4, sill + 0.07, 0); // at its outer edge
+            const up = m.probe.probe(m.character, Math.SQRT1_2, Math.SQRT1_2, true);
+            assert.equal(up, LEDGE_NONE, `${label}: climbs the shutter through the lintel`);
+          }
+          m.yaw = -Math.PI / 2;
+          for (let i = 0; i < 90; i++) m.step(1 / 60);
+          assert.ok(m.position.x > 0.8, `${label}: never got out`);
+          assert.equal(m.stance, 'stand', `${label}: still crouched outside`);
+        }
+    }
 });

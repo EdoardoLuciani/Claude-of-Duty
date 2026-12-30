@@ -76,25 +76,31 @@ def window_band(m):
     sill(m, w, -h / 2, .16)
 
 
-@module((1.35, 1.9), wall=True)
+ARCH = (1.35, 1.9)
+SPRING = ARCH[1] / 2 - ARCH[0] / 2 * .62
+
+
+def arch_curve(t):
+    """Point and outward normal on the right half of the pointed arch the wall panel cuts
+    (`holePath` in worldgen/util.ts), from the springing at 0 to the apex at 1."""
+    half, top = ARCH[0] / 2, ARCH[1] / 2
+    x = (1 - t) * (1 - t) * half + 2 * t * (1 - t) * half
+    z = (1 - t) * (1 - t) * SPRING + (2 * t * (1 - t) + t * t) * top
+    dx, dz = -t * half * 2, 2 * (1 - t) * (top - SPRING)
+    n = math.hypot(dx, dz) or 1
+    return x, z, dz / n, -dx / n
+
+
+@module(ARCH, wall=True)
 def window_arch(m):
-    """Voussoirs round the pointed arch the wall panel cuts (`holePath` in worldgen/util.ts)."""
-    w, h = 1.35, 1.9
-    r = w / 2 * .62
-    spring, top = h / 2 - r, h / 2
-    jambs(m, w, -h / 2, spring, courses=6)
+    """Voussoirs round the arch."""
+    w, h = ARCH
+    top = h / 2
+    jambs(m, w, -h / 2, SPRING, courses=6)
     stones = 5
-
-    def curve(t):
-        x = (1 - t) * (1 - t) * w / 2 + 2 * t * (1 - t) * w / 2
-        z = (1 - t) * (1 - t) * spring + (2 * t * (1 - t) + t * t) * top
-        dx, dz = -t * w / 2 * 2, 2 * (1 - t) * (top - spring)
-        n = math.hypot(dx, dz) or 1
-        return x, z, dz / n, -dx / n
-
     for side in (-1, 1):
         for k in range(stones):
-            ends = [curve((k + e) / stones * .93) for e in (0, .5, 1)]
+            ends = [arch_curve((k + e) / stones * .93) for e in (0, .5, 1)]
             inner = [(x - nx * .012, z - nz * .012) for x, z, nx, nz in ends]
             outer = [(x + nx * (.2 if k % 2 else .24), z + nz * (.2 if k % 2 else .24)) for x, z, nx, nz in ends]
             loop = inner + outer[::-1]
@@ -123,7 +129,7 @@ def leaf(m, x0, x1, z0, z1, bars):
 
 
 @module((1.2, 1.55))
-def casement(m):
+def casement_glazed(m):
     w, h = 1.2, 1.55
     frame(m, w, h)
     light = h / 2 - .40
@@ -136,6 +142,34 @@ def casement(m):
 @module((1.2, 1.55))
 def casement_frame(m):
     frame(m, 1.2, 1.55)
+
+
+@module(ARCH)
+def arch_frame(m):
+    """A casement frame whose head follows the arch."""
+    (w, h), b, d = ARCH, .06, .085
+    for side in (-1, 1):
+        m.box('frame', (side * (w - b) / 2, 0, (SPRING - h / 2) / 2), (b, d, SPRING + h / 2), .006, solid=True, hide='Z')
+        steps = 6
+        ends = [arch_curve(k / steps) for k in range(steps + 1)]
+        inner = [(side * max(0, x - nx * b), z - nz * b) for x, z, nx, nz in ends]
+        outer = [(side * x, z) for x, z, _, _ in ends]
+        for k in range(steps):
+            m.prism('frame', [inner[k], outer[k], outer[k + 1], inner[k + 1]], -d / 2, d / 2, 0, solid=True, hide='')
+    m.box('frame', (0, 0, (b - h) / 2), (w - .004, d, b), .006, solid=True, hide='xX')
+
+
+@module(ARCH)
+def arch_glazed(m):
+    """Two sashes under a fanlight."""
+    w, h = ARCH
+    arch_frame(m)
+    m.box('frame', (0, 0, SPRING), (w - .12, .07, .05), .005, solid=True, hide='xX')
+    leaf(m, -w / 2 + .06, 0, -h / 2 + .06, SPRING - .025, 3)
+    leaf(m, 0, w / 2 - .06, -h / 2 + .06, SPRING - .025, 3)
+    m.box('frame', (0, 0, (SPRING + h / 2) / 2), (.03, .03, h / 2 - SPRING - .06), 0, hide='zZ')
+    # The corners of the pane stay inside the wall.
+    m.pane('window_glass', -w / 2 + .03, w / 2 - .03, SPRING, h / 2 - .03, 0)
 
 
 @module((.54, 1.43))
@@ -435,8 +469,9 @@ def railing(m):
         m.tube(k, [(x, 0, 0), (x, 0, .97)], .011, 4, solid=True)
         m.tube(k, [(x + .125, 0, .08), (x + .125, 0, .84)], .009, 3, solid=True)
         for flip in (-1, 1):
-            m.tube(k, scroll(x + .125 + flip * .056, .27, .046, .9, flip), .006, 3)
-        ring = [(x + .125 + math.cos(a) * .046, 0, .905 + math.sin(a) * .046) for a in (math.tau * i / 6 for i in range(7))]
+            m.tube(k, scroll(x + .125 + flip * .047, .27, .046, .9, flip), .006, 3)
+        # Flat edges up and down, touching both rails.
+        ring = [(x + .125 + math.cos(a) * .066, 0, .91 + math.sin(a) * .066) for a in (math.tau * i / 6 for i in range(7))]
         m.tube(k, ring, .006, 3)
 
 

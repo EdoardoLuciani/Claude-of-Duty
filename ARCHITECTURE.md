@@ -212,7 +212,7 @@ fog/haze → first-person pass → low-health effects → exposure → glare →
 - Street lamps are downward spotlights with no shadow maps. `src/render/lamp-shadows.ts`
   traces how far each lamp reaches across the lower hemisphere at load and attaches a
   storage-backed `light.shadow.shadowNode`; interior point lights stay clustered and ignore
-  walls.
+  walls and floors, but stop at their room's ceiling (`src/render/room-lights.ts`).
 - World diffuse comes from the baked transfer, not PMREM diffuse. World, characters and weapon
   read the same probe volume; the weapon reads it at the eye, as it can poke through walls.
 - Lighting is scene-linear in `SCENE_LUX` units (`src/sky/atmosphere.ts`). Practicals are

@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { clamp01, DEG, smootherstep, smoothstep } from '../core/math.ts';
 import type { CharacterController } from '../physics/character.ts';
 import type { PhysicsSystem } from '../physics/index.ts';
-import { MOVE } from './tuning.ts';
+import { MOVE, STANCE } from './tuning.ts';
 
 export const LEDGE_NONE = 0;
 export const LEDGE_VAULT = 1; // over the obstacle, land on the far side
@@ -17,28 +17,52 @@ type LedgeKind = typeof LEDGE_NONE | typeof LEDGE_VAULT | typeof LEDGE_MANTLE;
 interface LedgeResult {
   kind: LedgeKind;
   fast: boolean;
+  /** Too low to cross upright: the climb is made crouched. */
+  low: boolean;
   obstacleHeight: number;
   topY: number;
   landX: number;
   landY: number;
   landZ: number;
+  /** The way across, which an assisted climb squares to the face. */
+  dirX: number;
+  dirZ: number;
   distance: number;
 }
+
+/** Radius of the lip probe, and how far past the face it drops. */
+const LIP = 0.06;
+/** Sideways offsets a landing tries, nearest first. */
+const LAND_SHIFTS = [0, 0.1, -0.1, 0.2, -0.2] as const;
+/** Heights over the feet that the lip probe drops from. */
+const LIP_FROM = [MOVE.mantle.maxHeight + 0.35, 1] as const;
+/** Clearance of the way across over the lip, for the frame that stands on a sill. */
+const LIFT = 0.1;
+/** Sideways offsets an assisted climb tries, nearest first. */
+const ASSIST_SHIFTS = [0, 0.18, -0.18, 0.36, -0.36] as const;
+
 export class LedgeProbe {
   physics: PhysicsSystem;
   // Preallocated query scratch — nothing here allocates per probe.
   _p0: THREE.Vector3 = new THREE.Vector3();
   _p1: THREE.Vector3 = new THREE.Vector3();
   _dir: THREE.Vector3 = new THREE.Vector3();
+  /** Unit direction into the first face the last probe met, zero if none. */
+  _face: THREE.Vector3 = new THREE.Vector3();
+  /** Height above which the next face is sought. */
+  _tier: number = 0;
   /** Last successful result. Reused; copy anything you keep. */
   result: LedgeResult = {
     kind: LEDGE_NONE,
     fast: false,
+    low: false,
     obstacleHeight: 0,
     topY: 0,
     landX: 0,
     landY: 0,
     landZ: 0,
+    dirX: 0,
+    dirZ: 1,
     distance: 0,
   };
 
@@ -50,10 +74,52 @@ export class LedgeProbe {
    * @param {object} c   the CharacterController (read-only here)
    * @param {number} fx  forward x (unit, horizontal)
    * @param {number} fz  forward z (unit, horizontal)
-   * @param {number} standHeight height the player will occupy after the climb
+   * @param {boolean} assist a climb was asked for: find ledges too high to vault unasked, and also
+   *   try square to the face and a little to either side, so it does not hang on the exact aim
    * @returns {number} LEDGE_NONE | LEDGE_VAULT | LEDGE_MANTLE
    */
-  probe(c: CharacterController, fx: number, fz: number, standHeight: number): LedgeKind {
+  probe(c: CharacterController, fx: number, fz: number, assist = false): LedgeKind {
+    const { x, z } = c.position;
+    const kind = this._probeAlong(c, x, z, fx, fz, assist);
+    if (kind !== LEDGE_NONE || !assist || this._face.lengthSq() === 0) return kind;
+    const { x: nx, z: nz } = this._face;
+    for (const shift of ASSIST_SHIFTS) {
+      const found = this._probeAlong(c, x - nz * shift, z + nx * shift, nx, nz, true);
+      if (found !== LEDGE_NONE) return found;
+    }
+    return LEDGE_NONE;
+  }
+
+  /** One crossing from beside the player, straight along (fx, fz). */
+  _probeAlong(
+    c: CharacterController,
+    x: number,
+    z: number,
+    fx: number,
+    fz: number,
+    assist: boolean
+  ): LedgeKind {
+    this._face.set(0, 0, 0);
+    this._tier = c.position.y;
+    // A plinth or a proud sill is the first step of a face: look over each to the next.
+    for (let i = 0; i < 3; i++) {
+      const below = this._tier;
+      const kind = this._probeTier(c, x, z, fx, fz, assist);
+      if (kind !== LEDGE_NONE) return kind;
+      if (this._tier <= below) break;
+    }
+    return LEDGE_NONE;
+  }
+
+  /** The lowest ledge above `_tier`, which moves up to that ledge when it leads nowhere. */
+  _probeTier(
+    c: CharacterController,
+    x: number,
+    z: number,
+    fx: number,
+    fz: number,
+    assist: boolean
+  ): LedgeKind {
     const phys = this.physics;
     const m = MOVE.mantle;
     const r = this.result;
@@ -62,98 +128,115 @@ export class LedgeProbe {
     const feetY = c.position.y;
     const radius = c.radius;
     const mask = phys.MASK.CHARACTER;
+    const stand = STANCE.stand.height;
+    const crouch = STANCE.crouch.height;
 
     // ---- 1. a face in front of us -------------------------------------
     // A short capsule at shin-to-chest height. Kept clear of the very bottom so
     // a kerb the step-offset already handles never reads as a ledge.
-    const lo = feetY + Math.max(0.14, m.minHeight * 0.5) + radius * 0.6;
-    const hi = feetY + Math.min(m.maxHeight + 0.1, standHeight - 0.12);
-    if (hi <= lo) return LEDGE_NONE;
-    this._p0.set(c.position.x, lo, c.position.z);
-    this._p1.set(c.position.x, hi, c.position.z);
+    const lo = this._tier + Math.max(0.14, m.minHeight * 0.5) + radius * 0.6;
+    const hi = Math.max(lo, feetY + stand - 0.12);
+    this._p0.set(x, lo, z);
+    this._p1.set(x, hi, z);
     this._dir.set(fx, 0, fz);
 
     const wall = phys.capsuleCast(this._p0, this._p1, radius * 0.86, this._dir, m.reach, mask);
     if (!wall.hit) return LEDGE_NONE;
     // Must be a wall, not a ramp or a ceiling, and must face us.
-    if (Math.abs(wall.normal.y) > 0.55) return LEDGE_NONE;
-    if (wall.normal.x * fx + wall.normal.z * fz > -0.3) return LEDGE_NONE;
+    const { normal } = wall;
+    if (Math.abs(normal.y) > 0.55) return LEDGE_NONE;
+    if (normal.x * fx + normal.z * fz > -0.3) return LEDGE_NONE;
+    if (this._face.lengthSq() === 0) this._face.set(-normal.x, 0, -normal.z).normalize();
 
     const wallDist = wall.distance;
 
     // ---- 2. find the lip ----------------------------------------------
-    // Probe just past the face. 6 cm of bite is enough to land on the top slab
-    // without reaching over a thin lip and finding the floor behind it.
-    const lipX = c.position.x + fx * (wallDist + radius * 0.86 + 0.06);
-    const lipZ = c.position.z + fz * (wallDist + radius * 0.86 + 0.06);
-    const above = feetY + m.maxHeight + 0.35;
-    const top = phys.raycastCoords(lipX, above, lipZ, 0, -1, 0, m.maxHeight + 1.4, phys.MASK.WORLD);
-    if (!top.hit || top.normal.y < 0.62) return LEDGE_NONE;
-
-    const topY = top.point.y;
-    const obstacleHeight = topY - feetY;
-    if (obstacleHeight < m.minHeight || obstacleHeight > m.maxHeight) return LEDGE_NONE;
-
-    // ---- 3. is the far side standable? --------------------------------
-    // How deep is the top face? A thin obstacle (railing, window sill, low wall)
-    // is vaulted clean over; a deep one is mantled onto.
-    const deepX = lipX + fx * m.landDepth;
-    const deepZ = lipZ + fz * m.landDepth;
-    const deep = phys.raycastCoords(deepX, topY + 0.35, deepZ, 0, -1, 0, 2.6, phys.MASK.WORLD);
-    const deepSupported = deep.hit && deep.point.y > topY - 0.14 && deep.normal.y > 0.6;
-
-    const stand = standHeight;
-    let kind: LedgeKind = LEDGE_NONE;
-
-    if (deepSupported) {
-      // Wide ledge: stand on top of it.
-      if (c.checkCapsule(deepX, topY + 0.02, deepZ, stand)) {
-        kind = LEDGE_MANTLE;
-        r.landX = deepX;
-        r.landY = topY;
-        r.landZ = deepZ;
-      } else if (
-        c.checkCapsule(lipX + fx * 0.3, topY + 0.02, lipZ + fz * 0.3, Math.min(stand, 1.2))
-      ) {
-        // Only crouch-height clearance up there — still worth mantling.
-        kind = LEDGE_MANTLE;
-        r.landX = lipX + fx * 0.3;
-        r.landY = topY;
-        r.landZ = lipZ + fz * 0.3;
-      }
-    } else {
-      // Thin obstacle: hop the far side. Find the floor beyond it.
-      const overX = lipX + fx * (m.landDepth + 0.28);
-      const overZ = lipZ + fz * (m.landDepth + 0.28);
-      const floor = phys.raycastCoords(overX, topY + 0.3, overZ, 0, -1, 0, 3.2, phys.MASK.WORLD);
-      if (floor.hit && floor.normal.y > 0.55 && topY - floor.point.y < 2.4) {
-        const ly = floor.point.y;
-        if (c.checkCapsule(overX, ly + 0.02, overZ, stand)) {
-          kind = LEDGE_VAULT;
-          r.landX = overX;
-          r.landY = ly;
-          r.landZ = overZ;
-        }
-      }
-      if (
-        kind === LEDGE_NONE &&
-        c.checkCapsule(lipX + fx * 0.24, topY + 0.02, lipZ + fz * 0.24, stand)
-      ) {
-        kind = LEDGE_MANTLE;
-        r.landX = lipX + fx * 0.24;
-        r.landY = topY;
-        r.landZ = lipZ + fz * 0.24;
-      }
+    // Drop a fist-sized probe just past the face: wide enough to meet a handrail, and not so
+    // deep that it reaches over one and finds the floor behind it. In mid-air the top of the
+    // reach can lie above a lintel, so look again from lower down.
+    const lipX = x + fx * (wallDist + radius * 0.86 + LIP);
+    const lipZ = z + fz * (wallDist + radius * 0.86 + LIP);
+    let topY = Infinity;
+    this._dir.set(0, -1, 0);
+    for (const from of LIP_FROM) {
+      this._p0.set(lipX, feetY + from, lipZ);
+      const top = phys.sphereCast(this._p0, this._dir, LIP, from + 0.4, mask);
+      if (top.hit && top.normal.y >= 0.62) topY = top.point.y;
+      if (topY <= feetY + m.maxHeight) break;
     }
-    if (kind === LEDGE_NONE) return LEDGE_NONE;
+    const obstacleHeight = topY - feetY;
+    if (obstacleHeight < m.minHeight || obstacleHeight > (assist ? m.maxHeight : m.autoVaultMax))
+      return LEDGE_NONE;
+    if (topY > this._tier) this._tier = topY + 0.01;
 
-    // Head clearance directly over the lip — do not climb into a soffit.
-    if (!c.checkCapsule(lipX, topY + 0.02, lipZ, Math.min(stand, 1.15))) return LEDGE_NONE;
+    // ---- 3. where do we end up? ----------------------------------------
+    let kind: LedgeKind = LEDGE_NONE;
+    let landX = lipX + fx * m.landDepth;
+    let landZ = lipZ + fz * m.landDepth;
+    let landY = topY;
+
+    // A deep top is stood on.
+    const deep = phys.raycastCoords(landX, topY + 0.35, landZ, 0, -1, 0, 0.49, phys.MASK.WORLD);
+    if (deep.hit && deep.normal.y > 0.6 && c.checkCapsule(landX, topY + 0.02, landZ, stand))
+      kind = LEDGE_MANTLE;
+
+    // Anything else is hopped, onto the first floor beyond it with room to stand: a railing's is
+    // right behind it, a window's is past the wall and both sills. A balcony is barely wider than
+    // the player, so the landing may settle to either side.
+    for (let d = m.landDepth + 0.28; kind === LEDGE_NONE && d <= m.vaultDepth; d += 0.09)
+      for (const shift of LAND_SHIFTS) {
+        const overX = lipX + fx * d - fz * shift;
+        const overZ = lipZ + fz * d + fx * shift;
+        const floor = phys.raycastCoords(overX, topY + 0.3, overZ, 0, -1, 0, 2.7, phys.MASK.WORLD);
+        if (!floor.hit || floor.normal.y < 0.55 || floor.point.y > topY - 0.14) continue;
+        if (!c.checkCapsule(overX, floor.point.y + 0.02, overZ, stand)) continue;
+        kind = LEDGE_VAULT;
+        landX = overX;
+        landZ = overZ;
+        landY = floor.point.y;
+        break;
+      }
+
+    // Nowhere to land, or too far down: climb onto the ledge itself, crouched under a lintel,
+    // on top of whatever stands proud of it there.
+    const over = topY + LIFT;
+    if (kind === LEDGE_NONE) {
+      landX = lipX + fx * 0.24;
+      landZ = lipZ + fz * 0.24;
+      if (!c.checkCapsule(landX, over, landZ, crouch)) return LEDGE_NONE;
+      this._p0.set(landX, over + radius, landZ);
+      this._dir.set(0, -1, 0);
+      const rest = phys.sphereCast(this._p0, this._dir, radius - 0.005, LIFT, mask);
+      if (rest.hit) landY = over - rest.distance;
+      kind = LEDGE_MANTLE;
+    }
+
+    // The climb is not swept, so the whole way has to be open to a crouched body: up from where
+    // the player is, which a lintel overhead stops, then across.
+    const { x: atX, z: atZ } = c.position;
+    this._p0.set(atX, feetY + radius, atZ);
+    this._p1.set(atX, feetY + crouch - radius, atZ);
+    this._dir.set(0, 1, 0);
+    if (phys.capsuleCast(this._p0, this._p1, radius - 0.01, this._dir, over - feetY, mask).hit)
+      return LEDGE_NONE;
+    const travel = Math.hypot(landX - x, landZ - z);
+    this._p0.set(x, over + radius, z);
+    this._p1.set(x, over + crouch - radius, z);
+    this._dir.set(landX - x, 0, landZ - z);
+    if (phys.capsuleCast(this._p0, this._p1, radius - 0.01, this._dir, travel, mask).hit)
+      return LEDGE_NONE;
+    this._p1.y = over + stand - radius;
+    r.low = phys.capsuleCast(this._p0, this._p1, radius - 0.01, this._dir, travel, mask).hit;
 
     r.kind = kind;
     r.fast = obstacleHeight <= m.autoVaultMax;
     r.obstacleHeight = obstacleHeight;
     r.topY = topY;
+    r.landX = landX;
+    r.landY = landY;
+    r.landZ = landZ;
+    r.dirX = fx;
+    r.dirZ = fz;
     r.distance = wallDist;
     return kind;
   }
@@ -190,14 +273,7 @@ export class MantleMotion {
   camRoll: number = 0;
 
   /** @param {object} ledge a LedgeProbe.result */
-  begin(
-    ledge: LedgeResult,
-    c: CharacterController,
-    fx: number,
-    fz: number,
-    side: number,
-    speed: number
-  ): void {
+  begin(ledge: LedgeResult, c: CharacterController, side: number, speed: number): void {
     const m = MOVE.mantle;
     this.active = true;
     this.t = 0;
@@ -209,8 +285,8 @@ export class MantleMotion {
     this.landX = ledge.landX;
     this.landY = ledge.landY;
     this.landZ = ledge.landZ;
-    this.fx = fx;
-    this.fz = fz;
+    this.fx = ledge.dirX;
+    this.fz = ledge.dirZ;
     this.side = side;
 
     if (ledge.kind === LEDGE_VAULT) {
@@ -225,6 +301,8 @@ export class MantleMotion {
       this.duration = m.mantleTime + (m.highMantleTime - m.mantleTime) * f;
       this.exitSpeed = 1.35;
     }
+    // Come to rest on a sill: there may be a storey of air beyond it.
+    if (ledge.low && ledge.kind === LEDGE_MANTLE) this.exitSpeed = 0;
     this.evaluate(0);
   }
 

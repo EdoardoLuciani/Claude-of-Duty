@@ -62,7 +62,7 @@ export function stairCases({ meta }: MapFixture, id: string): NavigationCase[] {
   const w = s.w - 0.68,
     d = s.d - 0.68; // inside the 0.34 m walls
   return (s.stairFlights ?? []).flatMap((fl): NavigationCase[] => {
-    const base = floorY[fl.floor] + (fl.floor === 0 ? (s.interiorFloors ? 0.16 : 0.42) : 0);
+    const base = floorY[fl.floor] + (fl.floor === 0 ? 0.16 : 0);
     const top = floorY[fl.floor + 1] ?? roofY;
     const run = Math.max(6, Math.round((top - base) / 0.19)) * 0.275;
     const x = s.x - w / 2 + fl.x * w,

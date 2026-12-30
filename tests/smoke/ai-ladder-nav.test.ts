@@ -45,6 +45,11 @@ test('agents route over ladders through the real worker and reject corrupt links
     'each authored ladder merges two walking islands'
   );
   const v = (p: Vector3Like): Vector3 => new Vector3().copy(p);
+  const [{ position: start }] = f.meta.spawns;
+  const spawn = nav.components.get(nav.sampleGround(start[0], start[2], start[1], new Vector3()));
+  assert(spawn !== undefined);
+  for (const [ref, { descriptor }] of nav.ladderLinks)
+    assert.equal(nav.components.get(ref), spawn, `ladder ${descriptor.id} is reachable from spawn`);
   for (const d of descriptors) {
     const before = [v({ x: 123, y: 456, z: 789 })],
       snapshot = JSON.stringify(before);
@@ -190,10 +195,10 @@ test('agents route over ladders through the real worker and reject corrupt links
     );
     assert.equal(JSON.stringify(owned), snapshot);
     service.checkLadder = check;
-    // E4's lower island remains disconnected from the street even after its link.
+    // E4's ladder is the only way from the street to its roof.
     const e4 = descriptors[5],
       street = new Vector3().fromArray(f.meta.spawns[0].position),
-      out = { points: [], ladderSteps: [] };
+      out: NavRoute = { points: [], ladderSteps: [] };
     actor++;
     let result,
       attempts = 0;
@@ -208,9 +213,11 @@ test('agents route over ladders through the real worker and reject corrupt links
         await new Promise((resolve): NodeJS.Timeout => setTimeout(resolve, 1));
       assert.ok(attempts++ < 10000);
     } while (result === NAV_PENDING);
-    assert.equal(result, 0);
-    assert.equal(nav.lastReason, 'disconnected');
-    assert.deepEqual(out, { points: [], ladderSteps: [] });
+    assert(typeof result === 'number' && result > 0);
+    assert.deepEqual(
+      out.ladderSteps.map(({ ladderId, direction }): unknown => ({ ladderId, direction })),
+      [{ ladderId: e4.id, direction: 'up' }]
+    );
     // Real agents traverse real routes: claim, shaft, landing and release.
     // Landing records a safe position with the existing main-thread attachment check.
     nav._checkAttachment = originalOracle;

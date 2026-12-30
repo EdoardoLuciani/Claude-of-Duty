@@ -8,6 +8,10 @@ import type { LadderCursor, LadderDescriptor } from './ladder.ts';
 import type { NavLadderStep, SurfaceNav } from './nav.ts';
 import { PATH_FAIL_WAIT } from './tuning.ts';
 
+const _path = new THREE.Line3();
+const _feet = new THREE.Vector3();
+const _near = new THREE.Vector3();
+
 interface LiveLadder {
   step: NavLadderStep;
   descriptor: LadderDescriptor;
@@ -68,26 +72,14 @@ export class LadderClimb {
 
   /** Never infer a resume from a failed motor's stale cursor. */
   private resumeCursor(l: LiveLadder): boolean {
-    const c = this.agent.controller!;
+    _feet.copy(this.agent.controller!.position);
     for (let segment = 0; segment < 3; segment++) {
-      const a = ladderTraversalPoint(l.descriptor, l.step.direction, segment),
-        b = ladderTraversalPoint(l.descriptor, l.step.direction, segment + 1);
-      const dx = b.x - a.x,
-        dy = b.y - a.y,
-        dz = b.z - a.z;
-      const span = Math.hypot(dx, dy, dz),
-        p = c.position;
-      const distance = ((p.x - a.x) * dx + (p.y - a.y) * dy + (p.z - a.z) * dz) / span;
-      if (distance < 0 || distance > span) continue;
-      if (
-        Math.hypot(
-          p.x - a.x - (dx * distance) / span,
-          p.y - a.y - (dy * distance) / span,
-          p.z - a.z - (dz * distance) / span
-        ) > 1e-6
-      )
-        continue;
-      l.cursor = { segment, distance, pendingTime: 0, moves: 0 };
+      _path.start.copy(ladderTraversalPoint(l.descriptor, l.step.direction, segment));
+      _path.end.copy(ladderTraversalPoint(l.descriptor, l.step.direction, segment + 1));
+      // Clamped, so rounding just past an end is held to the same tolerance as anywhere else.
+      const t = _path.closestPointToPointParameter(_feet, true);
+      if (_path.at(t, _near).distanceTo(_feet) > 1e-6) continue;
+      l.cursor = { segment, distance: t * _path.distance(), pendingTime: 0, moves: 0 };
       return true;
     }
     return false;

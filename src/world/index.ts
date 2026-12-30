@@ -214,6 +214,7 @@ export class WorldSystem {
         ? new THREE.SpotLight(color, day, entry.range, 70 * DEG, 0.55, 2)
         : new THREE.PointLight(color, day, entry.range, 2);
       light.position.fromArray(entry.position);
+      if (entry.ceiling) light.userData.ceiling = entry.ceiling;
       this.root.add(light);
       if (light instanceof THREE.SpotLight) {
         light.target.position.set(0, -1, 0);

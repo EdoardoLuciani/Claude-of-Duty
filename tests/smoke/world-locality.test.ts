@@ -3,6 +3,7 @@ import { test } from 'bun:test';
 import assert from 'node:assert/strict';
 
 import * as THREE from 'three';
+import { OBB } from 'three/addons/math/OBB.js';
 
 import { buildWorld } from '#worldgen/build';
 import { Assembler } from '#worldgen/builder';
@@ -11,95 +12,99 @@ import { facadeWall } from '#worldgen/kit';
 import { BUILDINGS } from '#worldgen/level/layout';
 import { keyedRng, paintMasks } from '#worldgen/util';
 
+import { StaticWorld } from '../../src/physics/bvh.ts';
+import { makeHitRecord } from '../../src/physics/math.ts';
+import { LAYER } from '../../src/physics/surfaces.ts';
 import { mergeProps } from '../../src/world/prop-merge.ts';
 
-test('editing one building never re-rolls another', (): void => {
-  const box = new THREE.Box3();
-  const identity = new THREE.Matrix4();
-  const down = new THREE.Vector3(0, -1, 0);
-  const seatProbes = [
-    new THREE.Vector3(-10.02, 3.505, -8.809), // W2 bucket
-    new THREE.Vector3(5.611, 3.53, 16.262), // E1 bucket
-    new THREE.Vector3(-4.041, 9.605, -48.289), // BS3 carton
-  ];
+const box = new THREE.Box3();
+const identity = new THREE.Matrix4();
+const down = new THREE.Vector3(0, -1, 0);
+const seatProbes = [
+  new THREE.Vector3(-10.02, 3.505, -8.809), // W2 bucket
+  new THREE.Vector3(5.611, 3.53, 16.262), // E1 bucket
+  new THREE.Vector3(-4.041, 9.605, -48.289), // BS3 carton
+];
 
-  /** Every merged piece and surviving instance as `key min max` -> { n, x, z }. */
-  type Piece = { n: number; x: number; z: number };
-  function emitted(): { pieces: Map<string, Piece>; w2Openings: BuildingInfo['facadeOpenings'] } {
-    const out = new Map<string, Piece>();
-    const record = (
-      key: string,
-      geo: THREE.BufferGeometry,
-      matrix?: THREE.Matrix4 | null
-    ): void => {
-      if (!geo.boundingBox) geo.computeBoundingBox();
-      assert(geo.boundingBox);
-      box.copy(geo.boundingBox);
-      if (matrix) box.applyMatrix4(matrix);
-      const k = `${key} ${box.min
-        .toArray()
-        .map((v): string => v.toFixed(4))
-        .join(',')} ${box.max
-        .toArray()
-        .map((v): string => v.toFixed(4))
-        .join(',')}`;
-      const piece = out.getOrInsertComputed(k, (): Piece => ({ n: 0, x: box.min.x, z: box.min.z }));
-      piece.n++;
-    };
-    const A = new Assembler();
-    // Record merged pieces without merging them: nothing reads the batches here.
-    const unsupported = new Set(
-      seatProbes.map((origin): THREE.Raycaster => new THREE.Raycaster(origin, down, 0, 0.06))
-    );
-    const seat = new THREE.Mesh(undefined, new THREE.MeshBasicMaterial());
-    A.add = (key, geo, matrix): void => {
-      record(key, geo, matrix);
-      seat.geometry = geo;
-      seat.matrixWorld.copy(matrix ?? identity);
-      for (const probe of unsupported) {
-        if (
-          box.max.y >= probe.ray.origin.y - probe.far &&
-          probe.ray.intersectsBox(box) &&
-          probe.intersectObject(seat, false).length
-        )
-          unsupported.delete(probe);
-      }
-    };
-    const w2 = buildWorld(A).find((info): boolean => info.spec.id === 'W2');
-    assert(w2);
-    assert.equal(unsupported.size, 0, 'baked balcony props keep a physical seat');
-    for (const id of ['tyre', 'tyre_small']) {
-      const visual = A._protos.get(id)?.geo;
-      assert(visual);
-      visual.computeBoundingBox();
-      assert(visual.boundingBox);
-      const { min, max } = visual.boundingBox;
-      seat.geometry = visual;
-      seat.matrixWorld.identity();
-      const ray = new THREE.Raycaster(new THREE.Vector3(max.x * 0.74, max.y + 1, 0), down);
-      const hit = ray.intersectObject(seat, false)[0];
-      assert(hit && hit.point.y > (min.y + max.y) / 2, `${id}: top sidewall faces outward`);
+/** Every merged piece and surviving instance as `key min max` -> { n, x, z }. */
+type Piece = { n: number; x: number; z: number };
+function emitted(): {
+  pieces: Map<string, Piece>;
+  w2Openings: BuildingInfo['facadeOpenings'];
+  protos: Assembler['_protos'];
+} {
+  const out = new Map<string, Piece>();
+  const record = (key: string, geo: THREE.BufferGeometry, matrix?: THREE.Matrix4 | null): void => {
+    if (!geo.boundingBox) geo.computeBoundingBox();
+    assert(geo.boundingBox);
+    box.copy(geo.boundingBox);
+    if (matrix) box.applyMatrix4(matrix);
+    const k = `${key} ${box.min
+      .toArray()
+      .map((v): string => v.toFixed(4))
+      .join(',')} ${box.max
+      .toArray()
+      .map((v): string => v.toFixed(4))
+      .join(',')}`;
+    const piece = out.getOrInsertComputed(k, (): Piece => ({ n: 0, x: box.min.x, z: box.min.z }));
+    piece.n++;
+  };
+  const A = new Assembler();
+  // Record merged pieces without merging them: nothing reads the batches here.
+  const unsupported = new Set(
+    seatProbes.map((origin): THREE.Raycaster => new THREE.Raycaster(origin, down, 0, 0.06))
+  );
+  const seat = new THREE.Mesh(undefined, new THREE.MeshBasicMaterial());
+  A.add = (key, geo, matrix): void => {
+    record(key, geo, matrix);
+    seat.geometry = geo;
+    seat.matrixWorld.copy(matrix ?? identity);
+    for (const probe of unsupported) {
+      if (
+        box.max.y >= probe.ray.origin.y - probe.far &&
+        probe.ray.intersectsBox(box) &&
+        probe.intersectObject(seat, false).length
+      )
+        unsupported.delete(probe);
     }
-    seat.material.dispose();
-    // Instances after clutter clearance, so culling differences count too.
-    for (const [id, proto] of A._protos) {
-      for (const m of proto.matrices) record(id, proto.geo, m);
-    }
-    return {
-      pieces: out,
-      w2Openings: w2.facadeOpenings.filter((opening): boolean => opening.f < 2),
-    };
+  };
+  const w2 = buildWorld(A).find((info): boolean => info.spec.id === 'W2');
+  assert(w2);
+  assert.equal(unsupported.size, 0, 'baked balcony props keep a physical seat');
+  for (const id of ['tyre', 'tyre_small']) {
+    const visual = A._protos.get(id)?.geo;
+    assert(visual);
+    visual.computeBoundingBox();
+    assert(visual.boundingBox);
+    const { min, max } = visual.boundingBox;
+    seat.geometry = visual;
+    seat.matrixWorld.identity();
+    const ray = new THREE.Raycaster(new THREE.Vector3(max.x * 0.74, max.y + 1, 0), down);
+    const hit = ray.intersectObject(seat, false)[0];
+    assert(hit && hit.point.y > (min.y + max.y) / 2, `${id}: top sidewall faces outward`);
   }
+  seat.material.dispose();
+  // Instances after clutter clearance, so culling differences count too.
+  for (const [id, proto] of A._protos) {
+    for (const m of proto.matrices) record(id, proto.geo, m);
+  }
+  return {
+    pieces: out,
+    protos: A._protos,
+    w2Openings: w2.facadeOpenings.filter((opening): boolean => opening.f < 2),
+  };
+}
 
+test('editing one building never re-rolls another', (): void => {
   // W2 has facades, an interior stair, furnished rooms, a ladder and roof dressing.
   const spec = BUILDINGS.find((building): boolean => building.id === 'W2');
   assert(spec);
   const { pieces: before, w2Openings: beforeOpenings } = emitted();
-  const damage = spec.damage;
-  spec.damage = damage + 0.25; // changes the draw count of every W2 facade
+  const { secondarySide = 0 } = spec;
+  spec.secondarySide = 2; // changes the finish and the draw count of W2's side facades
   const { pieces: after, w2Openings: afterOpenings } = emitted();
-  spec.damage = damage;
-  assert.deepEqual(afterOpenings, beforeOpenings, 'weathering cannot change playable bays');
+  spec.secondarySide = secondarySide;
+  assert.deepEqual(afterOpenings, beforeOpenings, 'a finish cannot change playable bays');
 
   const near = ({ x, z }: Piece): boolean =>
     Math.abs(x - spec.x) < spec.w / 2 + 3 && Math.abs(z - spec.z) < spec.d / 2 + 3;
@@ -207,4 +212,82 @@ test('editing one building never re-rolls another', (): void => {
       assert.equal(ray.intersectObject(physical).length > 0, x === 0, 'only the wall collides');
     }
   }
+});
+
+// Hard props stand beside or on each other, never through each other.
+test('hard props never pass through each other', (): void => {
+  const { protos } = emitted();
+  const DEPTH = 0.02;
+  // Bags, debris and leaves lie in heaps; aerials, wheels and covers are set into their mounts.
+  const interlocking =
+    /sandbag|shard|rebar|plank|brick|rubble|weeds|shrub|frond|aerial|wheel|blanket|cover|grate/;
+  const world = new StaticWorld();
+  const mesh = new THREE.Mesh();
+  mesh.matrixWorldAutoUpdate = false;
+  const props: {
+    id: string;
+    object: number;
+    matrix: THREE.Matrix4;
+    box: OBB;
+    edges: Float32Array;
+  }[] = [];
+  for (const [id, { geo, visualOnly, matrices }] of protos) {
+    if (visualOnly || interlocking.test(id)) continue;
+    geo.computeBoundingBox();
+    mesh.geometry = geo;
+    const edges = new Float32Array(new THREE.EdgesGeometry(geo, 1).getAttribute('position').array);
+    for (const matrix of matrices) {
+      mesh.matrixWorld.copy(matrix);
+      const obb = new OBB().fromBox3(geo.boundingBox!).applyMatrix4(matrix);
+      obb.halfSize.subScalar(DEPTH / 2);
+      props.push({ id, object: world.addMesh(mesh, 'concrete'), matrix, box: obb, edges });
+    }
+  }
+  world.build();
+
+  const hit = makeHitRecord();
+  const from = new THREE.Vector3();
+  const along = new THREE.Vector3();
+  const crossing = new THREE.Box3();
+  const size = new THREE.Vector3();
+  /** Grow `crossing` by the points where the edges of `a` pass through `b`. */
+  const cross = (a: (typeof props)[number], b: (typeof props)[number]): void => {
+    for (let i = 0; i < a.edges.length; i += 6) {
+      from.fromArray(a.edges, i).applyMatrix4(a.matrix);
+      along
+        .fromArray(a.edges, i + 3)
+        .applyMatrix4(a.matrix)
+        .sub(from);
+      const length = along.length();
+      along.divideScalar(length);
+      if (
+        world.raycast(
+          ...from.toArray(),
+          ...along.toArray(),
+          length,
+          LAYER.STATIC,
+          hit,
+          -1,
+          b.object
+        )
+      )
+        crossing.expandByPoint(from.addScaledVector(along, hit.t));
+    }
+  };
+  const overlaps: string[] = [];
+  for (const [i, a] of props.entries())
+    for (const b of props.slice(i + 1)) {
+      if (!a.box.intersectsOBB(b.box)) continue;
+      crossing.makeEmpty();
+      cross(a, b);
+      cross(b, a);
+      crossing.getSize(size);
+      if (Math.min(size.y, Math.max(size.x, size.z)) <= DEPTH) continue;
+      const at = crossing
+        .getCenter(from)
+        .toArray()
+        .map((v): string => v.toFixed(2));
+      overlaps.push(`${a.id} through ${b.id} at ${at.join(', ')}`);
+    }
+  assert.deepEqual(overlaps, [], 'props pass through each other');
 });
