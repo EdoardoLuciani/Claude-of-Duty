@@ -26,7 +26,8 @@ interface MuzzleProfile {
   scale: number;
   lobes: number;
   jet: number;
-  light: number;
+  /** Peak luminous intensity, before any flash hider or brake. */
+  candela: number;
   smoke: number;
   temp: number;
 }
@@ -46,16 +47,19 @@ export function screenAngle(fx: FxSystem, dx: number, dy: number, dz: number): n
   return Math.atan2(vy, vx);
 }
 
-/** Per-class signature relative to the rifle; unknown weapons use rifle. */
+/** Per-class signature; unknown weapons use rifle. Only the rifle's candela is measured, with a
+ * large uncertainty: about 200 klx from a bare 11-inch 5.56 barrel (Pemčák et al., §2.3), taken as
+ * a point source at a nominal quarter metre. The other classes are judged from it.
+ */
 const MUZZLE_PROFILES = {
-  rifle: { scale: 1.0, lobes: 3, jet: 1.0, light: 1, smoke: 1.0, temp: 1.0 },
-  carbine: { scale: 0.92, lobes: 3, jet: 0.9, light: 0.875, smoke: 0.9, temp: 1.02 },
-  smg: { scale: 0.78, lobes: 3, jet: 0.75, light: 0.675, smoke: 0.7, temp: 1.05 },
-  pistol: { scale: 0.66, lobes: 2, jet: 0.6, light: 0.5, smoke: 0.55, temp: 1.06 },
-  shotgun: { scale: 1.5, lobes: 4, jet: 1.35, light: 1.65, smoke: 1.8, temp: 0.92 },
-  sniper: { scale: 1.35, lobes: 3, jet: 1.6, light: 1.45, smoke: 1.4, temp: 0.95 },
-  lmg: { scale: 1.15, lobes: 4, jet: 1.1, light: 1.175, smoke: 1.2, temp: 0.98 },
-  suppressed: { scale: 0.34, lobes: 2, jet: 0.4, light: 0.18, smoke: 1.6, temp: 1.1 },
+  rifle: { scale: 1.0, lobes: 3, jet: 1.0, candela: 12_500, smoke: 1.0, temp: 1.0 },
+  carbine: { scale: 0.92, lobes: 3, jet: 0.9, candela: 10_900, smoke: 0.9, temp: 1.02 },
+  smg: { scale: 0.78, lobes: 3, jet: 0.75, candela: 8_400, smoke: 0.7, temp: 1.05 },
+  pistol: { scale: 0.66, lobes: 2, jet: 0.6, candela: 6_250, smoke: 0.55, temp: 1.06 },
+  shotgun: { scale: 1.5, lobes: 4, jet: 1.35, candela: 20_600, smoke: 1.8, temp: 0.92 },
+  sniper: { scale: 1.35, lobes: 3, jet: 1.6, candela: 18_100, smoke: 1.4, temp: 0.95 },
+  lmg: { scale: 1.15, lobes: 4, jet: 1.1, candela: 14_700, smoke: 1.2, temp: 0.98 },
+  suppressed: { scale: 0.34, lobes: 2, jet: 0.4, candela: 2_250, smoke: 1.6, temp: 1.1 },
 } satisfies Record<string, MuzzleProfile>;
 
 // The measured rifle pulse in Pemčák et al. (2024), Fig. 6, is nearly gone by 6 ms.
@@ -63,9 +67,6 @@ const MUZZLE_PROFILES = {
 export const FLASH_TIME = 0.005;
 export const FLASH_DECAY = 2 / FLASH_TIME;
 
-// Pemčák et al., §2.3: about 200 klx at 0.25 m side-on (large absolute uncertainty).
-// Point-source equivalent at a nominal quarter metre, NOT an isotropic measurement.
-const FLASH_PEAK_CD = 200_000 * 0.25 ** 2;
 // Judged, not measured: a flash hider trims the whole flame (spill and sprites alike).
 const FLASH_HIDER = 0.96;
 // Judged sprite-only share: the flame is mostly seen end-on, along the bore.
@@ -75,11 +76,10 @@ const END_ON = 0.29;
 // sit ~11 degrees above horizontal on each side (`elevation`, radians) with a closed bottom.
 const PORTED = { flash: 1.5, jet: 0.55, elevation: 0.19 };
 // Photosensitive safety, not physics: dark-adapted, a real flash floods the whole frame, and
-// automatic fire repeats it far above 3 Hz. Cap the flash intensity times the camera
-// gain (its displayed brightness); open daylight sits far below it, dim interiors only just
-// reach it. The cap is set on the rifle and scales every class alike, so suppressors and
-// pistols stay dimmer.
-const FLASH_DISPLAY_LIMIT = 30;
+// automatic fire repeats it far above 3 Hz. Beyond this camera gain flashes stop getting brighter
+// on screen; open daylight sits far below it, dim interiors only just reach it. Every class dims
+// alike, so suppressors and pistols stay dimmer.
+const FLASH_GAIN_LIMIT = 60;
 // Model the narrow spike inside the visible window, not five milliseconds at peak.
 // The decay time and emitting area are VFX approximations, not measured flame properties.
 const FLASH_EFOLD = 0.00045;
@@ -153,16 +153,17 @@ export function muzzleFlash(fx: FxSystem, shot: EngineEventMap['weapon:fire']): 
   const shutter = fx.ctx.time.dt;
   const ported = typeof shot.weapon !== 'string' && shot.weapon?.muzzleGas === 'ported';
   const device = ported ? PORTED.flash : FLASH_HIDER;
-  const classCd = prof.light * FLASH_PEAK_CD * device;
+  const candela = prof.candela * device;
   const pulse =
     shutter > 0
       ? (-Math.expm1(-Math.min(shutter, FLASH_TIME) / FLASH_EFOLD) * FLASH_EFOLD) / shutter
       : 1;
-  // The cap holds a brighter muzzle device to the same displayed level as the flash hider.
-  const displayed = ((FLASH_PEAK_CD * device) / SCENE_LUX) * fx.render.cameraGain;
-  // The last factor varies the radiance from shot to shot.
+  // The gain limit holds a brighter muzzle device to the same displayed level as the flash
+  // hider. The last factor varies the radiance from shot to shot.
   const exposure =
-    Math.min(1, FLASH_DISPLAY_LIMIT / displayed) * pulse * (0.86 + rng.float() * 0.28);
+    Math.min(1, FLASH_GAIN_LIMIT / (fx.render.cameraGain * device)) *
+    pulse *
+    (0.86 + rng.float() * 0.28);
   // Size jitter, independent of the radiance above.
   const sc = prof.scale * (0.88 + rng.float() * 0.24);
   const temp = prof.temp * (0.96 + rng.float() * 0.09);
@@ -183,7 +184,7 @@ export function muzzleFlash(fx: FxSystem, shot: EngineEventMap['weapon:fire']): 
   // A brake vents two jets per side.
   const ports = ported ? 4 : Math.min(4, Math.max(3, prof.lobes + (rng.float() < 0.45 ? 1 : 0)));
   // I = sum of amplitude x photopic tint x luminous projected area over the flame layers
-  // (heart, crown, lobes, jet); flameGain scales the amplitudes to the class candela.
+  // (heart, crown, lobes, jet); flameGain scales the amplitudes to the gun's candela.
   const crownY = luminance(gr, gg, gb);
   const jet = JET_SIZE * prof.jet * (ported ? PORTED.jet : 1);
   const unitCd =
@@ -191,7 +192,7 @@ export function muzzleFlash(fx: FxSystem, shot: EngineEventMap['weapon:fire']): 
     (CORE_COVERAGE * (HEART_AMP * coreY * HEART_SIZE ** 2 + CROWN_AMP * crownY * CROWN_SIZE ** 2) +
       ports * LOBE_COVERAGE * LOBE_MEAN_AMP * crownY * LOBE_MEAN_SIZE ** 2 +
       STREAK_COVERAGE * JET_AMP * JET_Y * jet ** 2 * (1 + JET_STRETCH * prof.jet * JET_SPEED));
-  const flameGain = (exposure * END_ON * classCd) / (unitCd * ADDITIVE_LUMINANCE_UNIT);
+  const flameGain = (exposure * END_ON * candela) / (unitCd * ADDITIVE_LUMINANCE_UNIT);
 
   // Keep the hottest part centred on the barrel crown.
   let s = flame(rng, P.FLASH_CORE, CROWN_SIZE * sc, CROWN_AMP * flameGain, gr, gg, gb);
@@ -319,7 +320,7 @@ export function muzzleFlash(fx: FxSystem, shot: EngineEventMap['weapon:fire']): 
     emitLit(s);
   }
 
-  const peak = ((classCd / coreY) * exposure) / SCENE_LUX;
+  const peak = ((candela / coreY) * exposure) / SCENE_LUX;
   fx.lights.flash(
     p.x + d.x * 0.1,
     p.y + d.y * 0.1,
