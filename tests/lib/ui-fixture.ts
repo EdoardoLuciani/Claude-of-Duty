@@ -1,4 +1,4 @@
-import { vi } from 'bun:test';
+import { spyOn, vi } from 'bun:test';
 import assert from 'node:assert/strict';
 
 import { PixiHud } from '../../src/ui/pixi-hud.ts';
@@ -125,17 +125,13 @@ export function memoryStorage(): { items: Map<string, string>; blocked: boolean 
     items: new Map<string, string>(),
     blocked: false,
   };
-  // stubGlobal only takes a value; it still removes the throwing getter put over it.
   vi.stubGlobal('localStorage', null);
-  Object.defineProperty(globalThis, 'localStorage', {
-    configurable: true,
-    get(): Pick<Storage, 'getItem' | 'setItem'> {
-      if (storage.blocked) throw new Error('blocked storage');
-      return {
-        getItem: (key: string): string | null => storage.items.get(key) ?? null,
-        setItem: (key: string, value: string): void => void storage.items.set(key, value),
-      };
-    },
+  spyOn(globalThis, 'localStorage', 'get').mockImplementation((): Storage => {
+    if (storage.blocked) throw new Error('blocked storage');
+    return fixture<Storage>({
+      getItem: (key): string | null => storage.items.get(key) ?? null,
+      setItem: (key, value): void => void storage.items.set(key, value),
+    });
   });
   return storage;
 }
