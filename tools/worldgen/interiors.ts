@@ -108,7 +108,8 @@ function hangingBulb(A: Assembler, x: number, yCeil: number, z: number, drop: nu
   A.putS('bulb_cord', x, yCeil, z, 0, 1, drop, 1);
   A.put('bulb_holder', x, yCeil - drop, z);
   A.put('bulb_glass', x, yCeil - drop - 0.05, z);
-  A.interiorLights.push({ x, y: yCeil - drop - 0.05, z });
+  // Halfway up the slab, clear of both the ceiling it should light and the floor above.
+  A.interiorLights.push({ x, y: yCeil - drop - 0.05, z, ceiling: yCeil - 0.05 });
 }
 
 /** Lay counters end to end over the footprint; returns the height of the top. */

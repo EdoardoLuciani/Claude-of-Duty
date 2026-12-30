@@ -65,13 +65,14 @@ export function worldMetadata(A: Assembler, buildings: BuildingInfo[]): BuildMet
   const warm: ModelVec3 = [1, 0.5271151065826416, 0.1946178376674652];
   const amber: ModelVec3 = [1, 0.47353148460388184, 0.13013647496700287];
   const lights: WorldManifest['lights'] = [
-    ...A.interiorLights.map(({ x, y, z }): WorldManifest['lights'][number] => ({
+    ...A.interiorLights.map(({ x, y, z, ceiling }): WorldManifest['lights'][number] => ({
       kind: 'interior',
       position: worldOf(matrix, x, y, z),
       color: warm,
       range: 13,
       dayCd: 64,
       nightCd: 64,
+      ceiling: worldOf(matrix, x, ceiling, z)[1],
     })),
     ...placed('lamp_glass').map(({ elements: e }): WorldManifest['lights'][number] => ({
       kind: 'street',

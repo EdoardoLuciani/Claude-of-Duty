@@ -1,6 +1,5 @@
 import type { Camera, PerspectiveCamera, Scene } from 'three';
 import { Layers } from 'three';
-import { ClusteredLighting } from 'three/addons/lighting/ClusteredLighting.js';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import type GTAONode from 'three/addons/tsl/display/GTAONode.js';
 import { lut3D } from 'three/addons/tsl/display/Lut3DNode.js';
@@ -59,6 +58,7 @@ import { createAoBilateralBlur } from './ao-blur-webgpu.ts';
 import { createFogCompute } from './fog-compute-webgpu.ts';
 import { createGlare } from './glare-webgpu.ts';
 import { HALF_FLOAT_MAX, packHdr, preGain } from './pre-gain.ts';
+import { RoomLighting } from './room-lights.ts';
 import { TemporalResolve } from './temporal-resolve.ts';
 
 export interface PostPass {
@@ -136,7 +136,7 @@ export function createWorldViewPipeline(
   const guides = effects ? { invariant: true, worldFootprint } : { invariant: true };
   prePass.contextNode = context(guides);
   worldPass.contextNode = context({ ...guides, getOutput: packHdr });
-  const lighting = new ClusteredLighting();
+  const lighting = new RoomLighting();
   worldPass.lighting = lighting;
   const bufferSize = new Vector2();
   const viewPass = pass(viewScene, viewCamera, { samples: 0 });

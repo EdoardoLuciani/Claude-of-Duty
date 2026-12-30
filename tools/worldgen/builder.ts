@@ -106,7 +106,7 @@ export class Assembler {
   /** LEVEL -> WORLD, set by setTransform. */
   readonly xform = new THREE.Matrix4();
   /** Filled by interiors.ts: where a bare bulb wants a point light. */
-  readonly interiorLights: THREE.Vector3Like[] = [];
+  readonly interiorLights: Array<THREE.Vector3Like & { ceiling: number }> = [];
   readonly stats = { staticTris: 0, instTris: 0, instances: 0, drawCalls: 0 };
   readonly _protos = new Map<string, Prototype>();
   private identity = true;
