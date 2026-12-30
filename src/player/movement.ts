@@ -743,13 +743,15 @@ export class Movement {
     // still possible — the window closes the instant the step offset starts
     // lifting the capsule.
     this._ledgeProbeTimer = clamp(0.1 / Math.max(1.5, sp), 0.008, 0.05);
+    // Low obstacles are cleared automatically at speed; anything taller is an explicit action, so
+    // you never get yanked up a wall by accident. An unasked probe only finds the low ones.
+    if (!pressing && sp < MOVE.mantle.autoSpeed) return false;
 
     const probe = this.probe;
     const kind = probe.probe(c, wish.x, wish.z, pressing);
     if (kind === LEDGE_NONE) return false;
 
     const r = probe.result;
-    const auto = r.fast && sp >= MOVE.mantle.autoSpeed;
 
     // A proactive vault (nothing blocked us, no jump pressed) has to be certain,
     // or a staircase turns into a series of animations. Two conditions do it:
@@ -763,10 +765,6 @@ export class Movement {
       if (r.distance > reach) return false;
       if (r.obstacleHeight < c.stepHeight + 0.07) return false;
     }
-
-    // Low obstacles are cleared automatically at speed; anything taller is an
-    // explicit action so you never get yanked up a wall by accident.
-    if (!auto && !pressing) return false;
 
     const side = cmd.x >= 0 ? 1 : -1;
     this.mantleMotion.begin(r, c, side, sp);

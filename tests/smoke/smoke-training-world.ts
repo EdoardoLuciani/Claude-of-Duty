@@ -168,7 +168,7 @@ const proneHit = physics.raycast(muzzle, direction, 20);
 assert(proneHit.hit && Math.abs(proneHit.point.z - near.z) < 0.001, 'prone lane is unobstructed');
 
 player.setPosition(-13.5, 0, -0.98);
-assert.equal(new LedgeProbe(physics).probe(player, 0, -1), LEDGE_VAULT);
+assert.equal(new LedgeProbe(physics).probe(player, 0, -1, true), LEDGE_VAULT);
 for (const [px, pz, top] of [
   [-13.5, -4.7, 0.65],
   [-14.6, -8.15, 1],

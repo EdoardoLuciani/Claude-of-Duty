@@ -47,10 +47,9 @@ export class LedgeProbe {
   _p0: THREE.Vector3 = new THREE.Vector3();
   _p1: THREE.Vector3 = new THREE.Vector3();
   _dir: THREE.Vector3 = new THREE.Vector3();
-  /** Unit direction into the face the last probe met. */
-  _faceFound: boolean = false;
-  _faceX: number = 0;
-  _faceZ: number = 0;
+  /** Unit direction into the first face the last probe met, zero if none. */
+  _face: THREE.Vector3 = new THREE.Vector3();
+  /** Height above which the next face is sought. */
   _tier: number = 0;
   /** Last successful result. Reused; copy anything you keep. */
   result: LedgeResult = {
@@ -75,31 +74,37 @@ export class LedgeProbe {
    * @param {object} c   the CharacterController (read-only here)
    * @param {number} fx  forward x (unit, horizontal)
    * @param {number} fz  forward z (unit, horizontal)
-   * @param {boolean} assist also try square to the face and a little to either side, so an
-   *   asked-for climb does not hang on the exact aim through a narrow opening
+   * @param {boolean} assist a climb was asked for: find ledges too high to vault unasked, and also
+   *   try square to the face and a little to either side, so it does not hang on the exact aim
    * @returns {number} LEDGE_NONE | LEDGE_VAULT | LEDGE_MANTLE
    */
   probe(c: CharacterController, fx: number, fz: number, assist = false): LedgeKind {
     const { x, z } = c.position;
-    const kind = this._probeAlong(c, x, z, fx, fz);
-    if (kind !== LEDGE_NONE || !assist || !this._faceFound) return kind;
-    const nx = this._faceX;
-    const nz = this._faceZ;
+    const kind = this._probeAlong(c, x, z, fx, fz, assist);
+    if (kind !== LEDGE_NONE || !assist || this._face.lengthSq() === 0) return kind;
+    const { x: nx, z: nz } = this._face;
     for (const shift of ASSIST_SHIFTS) {
-      const found = this._probeAlong(c, x - nz * shift, z + nx * shift, nx, nz);
+      const found = this._probeAlong(c, x - nz * shift, z + nx * shift, nx, nz, true);
       if (found !== LEDGE_NONE) return found;
     }
     return LEDGE_NONE;
   }
 
   /** One crossing from beside the player, straight along (fx, fz). */
-  _probeAlong(c: CharacterController, x: number, z: number, fx: number, fz: number): LedgeKind {
-    this._faceFound = false;
+  _probeAlong(
+    c: CharacterController,
+    x: number,
+    z: number,
+    fx: number,
+    fz: number,
+    assist: boolean
+  ): LedgeKind {
+    this._face.set(0, 0, 0);
     this._tier = c.position.y;
     // A plinth or a proud sill is the first step of a face: look over each to the next.
     for (let i = 0; i < 3; i++) {
       const below = this._tier;
-      const kind = this._probeTier(c, x, z, fx, fz);
+      const kind = this._probeTier(c, x, z, fx, fz, assist);
       if (kind !== LEDGE_NONE) return kind;
       if (this._tier <= below) break;
     }
@@ -107,7 +112,14 @@ export class LedgeProbe {
   }
 
   /** The lowest ledge above `_tier`, which moves up to that ledge when it leads nowhere. */
-  _probeTier(c: CharacterController, x: number, z: number, fx: number, fz: number): LedgeKind {
+  _probeTier(
+    c: CharacterController,
+    x: number,
+    z: number,
+    fx: number,
+    fz: number,
+    assist: boolean
+  ): LedgeKind {
     const phys = this.physics;
     const m = MOVE.mantle;
     const r = this.result;
@@ -123,7 +135,7 @@ export class LedgeProbe {
     // A short capsule at shin-to-chest height. Kept clear of the very bottom so
     // a kerb the step-offset already handles never reads as a ledge.
     const lo = this._tier + Math.max(0.14, m.minHeight * 0.5) + radius * 0.6;
-    const hi = Math.max(lo, feetY + Math.min(m.maxHeight + 0.1, stand - 0.12));
+    const hi = Math.max(lo, feetY + stand - 0.12);
     this._p0.set(x, lo, z);
     this._p1.set(x, hi, z);
     this._dir.set(fx, 0, fz);
@@ -134,12 +146,7 @@ export class LedgeProbe {
     const { normal } = wall;
     if (Math.abs(normal.y) > 0.55) return LEDGE_NONE;
     if (normal.x * fx + normal.z * fz > -0.3) return LEDGE_NONE;
-    if (!this._faceFound) {
-      const flat = Math.hypot(normal.x, normal.z);
-      this._faceFound = true;
-      this._faceX = -normal.x / flat;
-      this._faceZ = -normal.z / flat;
-    }
+    if (this._face.lengthSq() === 0) this._face.set(-normal.x, 0, -normal.z).normalize();
 
     const wallDist = wall.distance;
 
@@ -150,33 +157,32 @@ export class LedgeProbe {
     const lipX = x + fx * (wallDist + radius * 0.86 + LIP);
     const lipZ = z + fz * (wallDist + radius * 0.86 + LIP);
     let topY = Infinity;
+    this._dir.set(0, -1, 0);
     for (const from of LIP_FROM) {
       this._p0.set(lipX, feetY + from, lipZ);
-      this._dir.set(0, -1, 0);
-      const top = phys.capsuleCast(this._p0, this._p0, LIP, this._dir, from + 0.4, mask);
+      const top = phys.sphereCast(this._p0, this._dir, LIP, from + 0.4, mask);
       if (top.hit && top.normal.y >= 0.62) topY = top.point.y;
       if (topY <= feetY + m.maxHeight) break;
     }
     const obstacleHeight = topY - feetY;
-    if (obstacleHeight < m.minHeight || obstacleHeight > m.maxHeight) return LEDGE_NONE;
+    if (obstacleHeight < m.minHeight || obstacleHeight > (assist ? m.maxHeight : m.autoVaultMax))
+      return LEDGE_NONE;
     if (topY > this._tier) this._tier = topY + 0.01;
 
     // ---- 3. where do we end up? ----------------------------------------
     let kind: LedgeKind = LEDGE_NONE;
-    let depth: number = m.landDepth;
+    let landX = lipX + fx * m.landDepth;
+    let landZ = lipZ + fz * m.landDepth;
     let landY = topY;
 
     // A deep top is stood on.
-    const deepX = lipX + fx * depth;
-    const deepZ = lipZ + fz * depth;
-    const deep = phys.raycastCoords(deepX, topY + 0.35, deepZ, 0, -1, 0, 0.49, phys.MASK.WORLD);
-    if (deep.hit && deep.normal.y > 0.6 && c.checkCapsule(deepX, topY + 0.02, deepZ, stand))
+    const deep = phys.raycastCoords(landX, topY + 0.35, landZ, 0, -1, 0, 0.49, phys.MASK.WORLD);
+    if (deep.hit && deep.normal.y > 0.6 && c.checkCapsule(landX, topY + 0.02, landZ, stand))
       kind = LEDGE_MANTLE;
 
     // Anything else is hopped, onto the first floor beyond it with room to stand: a railing's is
     // right behind it, a window's is past the wall and both sills. A balcony is barely wider than
     // the player, so the landing may settle to either side.
-    let side = 0;
     for (let d = m.landDepth + 0.28; kind === LEDGE_NONE && d <= m.vaultDepth; d += 0.09)
       for (const shift of LAND_SHIFTS) {
         const overX = lipX + fx * d - fz * shift;
@@ -185,8 +191,8 @@ export class LedgeProbe {
         if (!floor.hit || floor.normal.y < 0.55 || floor.point.y > topY - 0.14) continue;
         if (!c.checkCapsule(overX, floor.point.y + 0.02, overZ, stand)) continue;
         kind = LEDGE_VAULT;
-        depth = d;
-        side = shift;
+        landX = overX;
+        landZ = overZ;
         landY = floor.point.y;
         break;
       }
@@ -195,13 +201,12 @@ export class LedgeProbe {
     // on top of whatever stands proud of it there.
     const over = topY + LIFT;
     if (kind === LEDGE_NONE) {
-      depth = 0.24;
-      const onX = lipX + fx * depth;
-      const onZ = lipZ + fz * depth;
-      if (!c.checkCapsule(onX, over, onZ, crouch)) return LEDGE_NONE;
-      this._p0.set(onX, over + radius, onZ);
+      landX = lipX + fx * 0.24;
+      landZ = lipZ + fz * 0.24;
+      if (!c.checkCapsule(landX, over, landZ, crouch)) return LEDGE_NONE;
+      this._p0.set(landX, over + radius, landZ);
       this._dir.set(0, -1, 0);
-      const rest = phys.capsuleCast(this._p0, this._p0, radius - 0.005, this._dir, LIFT, mask);
+      const rest = phys.sphereCast(this._p0, this._dir, radius - 0.005, LIFT, mask);
       if (rest.hit) landY = over - rest.distance;
       kind = LEDGE_MANTLE;
     }
@@ -214,8 +219,6 @@ export class LedgeProbe {
     this._dir.set(0, 1, 0);
     if (phys.capsuleCast(this._p0, this._p1, radius - 0.01, this._dir, over - feetY, mask).hit)
       return LEDGE_NONE;
-    const landX = lipX + fx * depth - fz * side;
-    const landZ = lipZ + fz * depth + fx * side;
     const travel = Math.hypot(landX - x, landZ - z);
     this._p0.set(x, over + radius, z);
     this._p1.set(x, over + crouch - radius, z);

@@ -132,9 +132,10 @@ assert.equal(
 // A window a crouched body fits is climbed however it is met: square or at an angle, off centre,
 // over a plinth, onto a floor behind it or, above a long drop, onto its own sill.
 {
-  const OPENING = { sill: 0.95, head: 2.43, half: 0.6 };
+  const sill = 0.95;
+  const head = 2.43;
+  const half = 0.6;
   const window = (beyond: number, plinth: boolean): PhysicsSystem => {
-    const { sill, head, half } = OPENING;
     const scene = new THREE.Scene();
     scene.add(boxMesh(-3, -0.1, 0, 6, 0.2, 8)); // the floor inside, up to the wall at x 0
     scene.add(boxMesh(3.34, beyond - 0.1, 0, 6, 0.2, 8));
@@ -163,9 +164,9 @@ assert.equal(
           m.cmd.jumpHeld = false;
           while (m.mantleMotion.active) m.step(1 / 60);
           if (beyond < 0) {
-            assert.ok(m.position.y > OPENING.sill, `${label}: not on the sill`);
+            assert.ok(m.position.y > sill, `${label}: not on the sill`);
             assert.equal(m.stance, 'crouch', label);
-            m.character.teleport(0.4, OPENING.sill + 0.07, 0); // at its outer edge
+            m.character.teleport(0.4, sill + 0.07, 0); // at its outer edge
             const up = m.probe.probe(m.character, Math.SQRT1_2, Math.SQRT1_2, true);
             assert.equal(up, LEDGE_NONE, `${label}: climbs the shutter through the lintel`);
           }

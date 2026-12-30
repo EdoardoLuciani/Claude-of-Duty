@@ -78,7 +78,7 @@ const player = physics.createCharacter();
 const ledge = new LedgeProbe(physics);
 for (const side of [-1, 1]) {
   player.setPosition(0, 0, side * 0.57);
-  assert.equal(ledge.probe(player, 0, -side), LEDGE_VAULT);
+  assert.equal(ledge.probe(player, 0, -side, true), LEDGE_VAULT);
   close(ledge.result.topY, 0.78, 'barrier vault lip');
 }
 console.log('industrial props: dimensions, canonical collision and vault');
