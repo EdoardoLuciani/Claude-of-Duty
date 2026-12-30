@@ -8,7 +8,8 @@ import bpy
 from mathutils import Matrix, Quaternion, Vector
 from common import fcurves
 from mcx.animations import CHARGE, FPS, MAG_OUT, SPARE_IN
-from review_hands import author_review_hands, eq
+from review_hands import author_review_hands, eq, turn
+from weapon_kit.actions import align_quaternions, hand_controls, hand_rotations, quat
 
 # Game -Z forward -> source +X forward. The manifest records RUNTIME_ORIGIN, the
 # game-space position of the source origin, for the runtime rebase.
@@ -20,10 +21,6 @@ FRAME = Matrix.Translation(ORIGIN) @ CI.to_4x4()
 GLTF_TO_SOURCE = Matrix.Rotation(math.pi/2,4,'X')
 
 
-def native(q):
-    return (C @ q.to_matrix() @ CI).to_quaternion()
-
-
 def basis(finger,back):
     z = -Vector(finger).normalized(); y = Vector(back); y = (y-z*y.dot(z)).normalized()
     return Matrix((y.cross(z),y,z)).transposed().to_quaternion()
@@ -33,25 +30,13 @@ def author_hands(root,asset,parts,clips):
     scene = bpy.context.scene
     rig,mag,spare,_,handle,*_ = parts
     ref = json.loads((root/'src/weapons/authored/mcx-virtus/hand-reference.json').read_text())
-    controls = []; hands = {}
-    def control(name):
-        obj = bpy.data.objects.new(name,None); asset.objects.link(obj); obj.parent = rig
-        obj.rotation_mode = 'QUATERNION'; obj.empty_display_size = .004; controls.append(obj)
-        return obj
-    for side,prefix in [('left','L'),('right','R')]:
-        cs = {'wrist':control('hand_'+prefix)}
-        for i in range(4):
-            cs[f'finger_{i}_root'] = control(f'{prefix}_finger_{i}_root')
-            for j in range(3): cs[f'finger_{i}_{j}'] = control(f'{prefix}_finger_{i}_{j}')
-        for name in ('thumb_base','thumb_0','thumb_1'): cs[name] = control(prefix+'_'+name)
-        hands[side] = cs
-
+    controls,hands = hand_controls(asset,rig)
     grip = {side:ref['sides'][side]['grip'] for side in hands}
     # Pinch/open replace the support curl; the fitted spread is retained.
     def curl(other):
         return {**grip['left'],'fingers':other['fingers'],'thumb':other['thumb'],'thumbBase':other['thumbBase']}
     pinch,opened = curl(ref['pinch']),curl(ref['open'])
-    held = {side:(C @ (Vector(ref['grips'][side]['pos'])-ORIGIN),native(Quaternion((ref['sides'][side]['quaternion'][3],*ref['sides'][side]['quaternion'][:3])))) for side in hands}
+    held = {side:(C @ (Vector(ref['grips'][side]['pos'])-ORIGIN),quat(turn(ref['sides'][side]),C)) for side in hands}
     rest = held['left'][0]
     def key(obj,prop,value,f):
         setattr(obj,prop,value); obj.keyframe_insert(prop,frame=f)
@@ -59,20 +44,15 @@ def author_hands(root,asset,parts,clips):
         key(hands[side]['wrist'],'location',pos if pos is not None else held[side][0],t*FPS)
         key(hands[side]['wrist'],'rotation_quaternion',q if q is not None else held[side][1],t*FPS)
     def pose(side,t,pos=None,q=None,p=None):
-        cs = hands[side]; f = t*FPS; p = p or grip[side]
         wrist(side,t,pos,q)
-        for i in range(4):
-            key(cs[f'finger_{i}_root'],'rotation_quaternion',native(eq((0,p['fingerSpread'][i],0))),f)
-            for j in range(3): key(cs[f'finger_{i}_{j}'],'rotation_quaternion',native(eq((-p['fingers'][i][j],0,0))),f)
-        key(cs['thumb_base'],'rotation_quaternion',native(eq(p['thumbBase'])),f)
-        for j in range(2): key(cs[f'thumb_{j}'],'rotation_quaternion',native(eq((-p['thumb'][j],0,0))),f)
+        for name,rotation in hand_rotations(p or grip[side],C).items(): key(hands[side][name],'rotation_quaternion',rotation,t*FPS)
     # Rigid contact on a moving part. Hidden-magazine STEP scales never collapse it.
     magazine = (Vector((-.007,-.139,-.049)),basis((.1,.72,-.68),(-.86,.34,-.38)))
     latch = (Vector((-.184,.02,-.05)),basis((.55,.2,.81),(-.2,.94,-.27)))
     def contact(part,grasp,frame):
         scene.frame_set(math.floor(frame),subframe=frame%1)
         rotation = part.rotation_euler.to_quaternion()
-        return Matrix.LocRotScale(part.location,rotation,Vector((1,1,1))) @ (GLTF_TO_SOURCE @ grasp[0]),rotation @ native(grasp[1])
+        return Matrix.LocRotScale(part.location,rotation,Vector((1,1,1))) @ (GLTF_TO_SOURCE @ grasp[0]),rotation @ quat(grasp[1],C)
     def follow(part,grasp,first,last):
         # The pinch holds through the window; only the wrist rides the part.
         for f in range(first,last+1):
@@ -89,11 +69,7 @@ def author_hands(root,asset,parts,clips):
             for track in obj.animation_data.nla_tracks: track.mute = True
         for side in hands: pose(side,0); pose(side,clips[name]['duration'])
     def interpolate(action,out):
-        # Each quaternion key takes the hemisphere nearest the previous key in time.
-        rotation = sorted((c for c in fcurves(action) if c.data_path=='rotation_quaternion'),key=lambda c:c.array_index)
-        for k in range(1,len(rotation[0].keyframe_points) if rotation else 0):
-            if sum(c.keyframe_points[k].co.y*c.keyframe_points[k-1].co.y for c in rotation) < 0:
-                for c in rotation: c.keyframe_points[k].co.y *= -1
+        align_quaternions(action)
         # BEZIER poses; `out` frames start a cubic ease-out (fast leave, soft arrival).
         for curve in fcurves(action):
             for point in curve.keyframe_points:
@@ -160,7 +136,7 @@ def author_hands(root,asset,parts,clips):
         elif name=='Inspect':
             # Fit the exposed firing hand to the MCX grip and trigger window.
             pos = C @ (Vector((.03311,-.01305,.07878))-ORIGIN)
-            q = native(Quaternion((.754389,-.025206,-.031537,-.655185)))
+            q = quat(Quaternion((.754389,-.025206,-.031537,-.655185)),C)
             fitted = {
                 'fingerSpread':[-.183,.012,-.090,-.250],
                 'fingers':[[-.285,1.477,.227],[.255,1.757,.818],[.465,1.685,.601],[.657,1.318,.550]],

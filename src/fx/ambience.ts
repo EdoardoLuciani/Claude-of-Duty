@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { TAU } from '../core/math.ts';
 import { P } from './atlas.ts';
 import type { FxSystem } from './index.ts';
-import { resetSpawn, setSpawnColorRamp, setSpawnPosition, setSpawnVelocity } from './particles.ts';
+import { resetSpawn, setSpawnColorRamp, setSpawnVelocity } from './particles.ts';
 import { cone, V } from './util.ts';
 
 /** Dust motes follow the camera; explosions and wrecks share a bounded smoke column pool. */
@@ -24,19 +24,18 @@ class Emitter {
   dark: number = 0.16;
   life: number = 2.6;
   growth: number = 3;
-  ember: number = 0;
 }
 
 /** Column controls exclude pooled position, lifetime bookkeeping and activation state. */
 export type ColumnOptions = Partial<
-  Pick<Emitter, 'duration' | 'rate' | 'radius' | 'rise' | 'dark' | 'life' | 'growth' | 'ember'>
+  Pick<Emitter, 'duration' | 'rate' | 'radius' | 'rise' | 'dark' | 'life' | 'growth'>
 >;
 
 interface AmbienceOptions {
   motes?: number;
   box?: number;
 }
-type AmbienceFx = Pick<FxSystem, 'rng' | 'emitLit' | 'emitAdd' | 'emitMote'>;
+type AmbienceFx = Pick<FxSystem, 'rng' | 'emitLit' | 'emitMote'>;
 
 export class Ambience {
   fx: AmbienceFx;
@@ -84,14 +83,13 @@ export class Ambience {
     e.dark = o.dark ?? 0.14;
     e.life = o.life ?? 3.2;
     e.growth = o.growth ?? 3;
-    e.ember = o.ember ?? 0;
   }
 
   _puff(e: Emitter, dt: number): void {
     const fx = this.fx;
     const rng = fx.rng;
     cone(V, rng, 0, 1, 0, 0.6, 0.7);
-    const s = resetSpawn();
+    const s = resetSpawn(rng.float());
     const r = e.radius;
     s.x = e.x + rng.signed() * r * 0.6;
     s.y = e.y + rng.range(0, r * 0.4);
@@ -116,30 +114,7 @@ export class Ambience {
     s.soft = 0.8;
     s.turb = r * 0.5;
     s.turbFreq = 0.55;
-    s.seed = rng.float();
     fx.emitLit(s);
-
-    if (e.ember > 0 && rng.float() < e.ember) {
-      const t = resetSpawn();
-      setSpawnPosition(t, s.x, e.y, s.z);
-      setSpawnVelocity(t, rng.signed() * 0.5, rng.range(1.2, 3.2), rng.signed() * 0.5);
-      t.tile = P.SPARK;
-      t.size0 = rng.range(0.006, 0.014);
-      t.size1 = t.size0 * 0.5;
-      t.life = rng.range(0.8, 1.9);
-      t.drag = 0.9;
-      t.gravity = 1.2;
-      setSpawnColorRamp(t, 1, 0.5, 0.16, 0.9, 0.14, 0.02);
-      t.i0 = rng.range(3, 9);
-      t.i1 = 0.1;
-      t.flags = 1;
-      t.alphaCurve = 1.2;
-      t.turb = 0.12;
-      t.turbFreq = 1.6;
-      t.soft = 0.1;
-      t.seed = rng.float();
-      fx.emitAdd(t);
-    }
   }
 
   _motes(dt: number, camera: THREE.Camera): void {
@@ -166,7 +141,7 @@ export class Ambience {
     const half = this.moteBox * 0.5;
     const bright = 0.16 * this.sunFactor;
     for (let i = 0; i < n; i++) {
-      const s = resetSpawn();
+      const s = resetSpawn(rng.float());
       s.x = cx + rng.signed() * half;
       s.y = cy + rng.signed() * half * 0.42;
       s.z = cz + rng.signed() * half;
@@ -189,7 +164,6 @@ export class Ambience {
       s.soft = 0.05;
       s.turb = rng.range(0.05, 0.22);
       s.turbFreq = rng.range(0.15, 0.5);
-      s.seed = rng.float();
       fx.emitMote(s);
     }
   }

@@ -17,11 +17,11 @@ import attachment_source
 import picatinny
 from attachment_source import FOREGRIP_ADAPTER_SURFACES, bounds, geometry, tree
 from common import ease
-from m4.actions import C, set_hand_pose
+from weapon_kit.actions import C, quat, set_hand_pose
 from m4.animations import select_clip
 from mcx.hands import C as MCX_BASIS
 from mpx.actions import C as MPX_BASIS
-from review_hands import author_review_hands, eq
+from review_hands import author_review_hands, eq, turn
 from rail_modules import MODULES as RAIL_MODULES, PROFILES
 
 # Hand basis, underside rail parts (teeth first) and catalog muzzle props.
@@ -111,8 +111,7 @@ def draft_arm(label, name, clip, fit, motion, controls, rig, carrier, home, basi
         obj.animation_data.action = bpy.data.actions.new(f'{label} | {obj.name}')
 
     def hand(pose):
-        x, y, z, w = fit['quaternion']
-        set_hand_pose(controls, fit['position'], Quaternion((w, x, y, z)), pose, basis=basis)
+        set_hand_pose(controls, fit['position'], turn(fit), pose, basis=basis)
         return [obj.rotation_quaternion.copy() for obj in joints]
 
     pose, (root, tip) = fit['pose'], fit['pose']['thumb']
@@ -121,7 +120,7 @@ def draft_arm(label, name, clip, fit, motion, controls, rig, carrier, home, basi
     held = hand(pose)
     rest = wrist.location.copy()
     peel, bow = basis @ Vector(motion['peelOffset']), basis @ Vector(motion['bow'])
-    peel_rotation = (basis @ eq(motion['peelRotation']).to_matrix() @ basis.inverted()).to_quaternion()
+    peel_rotation = quat(eq(motion['peelRotation']), basis)
     phase, cap = motion['peelPhase'], motion['returnLeadCap']
     for frame, slide, stock, rotations in samples:
         time = frame / scene.render.fps

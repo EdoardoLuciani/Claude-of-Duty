@@ -97,7 +97,7 @@ export class HazeSystem {
     tile: number,
     seed: number
   ): void {
-    const s = resetSpawn();
+    const s = resetSpawn(seed);
     setSpawnPosition(s, x, y, z);
     s.size0 = radius;
     s.size1 = radius * grow;
@@ -116,7 +116,6 @@ export class HazeSystem {
     s.g1 = strength;
     s.b1 = strength;
     s.i1 = 1;
-    s.seed = seed;
     this.layer.emit(s, now);
   }
 

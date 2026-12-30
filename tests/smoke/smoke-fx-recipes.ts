@@ -110,7 +110,7 @@ assert(Math.abs(portedNight.spriteFlux / night.spriteFlux - 1) < 0.05);
 // A real particle layer verifies bounded slot reuse, exact packing and upload/expiry lifecycle.
 const texture = new THREE.Texture();
 const layer = new ParticleLayer({ capacity: 16, mode: 'additive', atlas: texture, cols: 4 });
-const defaults = { ...resetSpawn() };
+const defaults = { ...resetSpawn(0) };
 try {
   for (let i = 0; i < 18; i++) {
     const spawn = { ...defaults, x: i, life: 0, delay: 0.25, flags: 2 };

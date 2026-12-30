@@ -113,7 +113,6 @@ export class Movement {
   /** One-shot flags consumed (and cleared) by PlayerSystem each frame. */
   jumped: boolean = false;
   slideStarted: boolean = false;
-  slideEnded: boolean = false;
   // ---- input snapshot (latched once per rendered frame) ---------------
   cmd: MovementInput = {
     x: 0,
@@ -529,7 +528,6 @@ export class Movement {
     } else {
       this.stanceWant = 'crouch';
     }
-    this.slideEnded = true;
   }
 
   _accelerateSlide(h: number, wish: THREE.Vector3, wishLen: number): void {

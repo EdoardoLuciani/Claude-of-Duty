@@ -12,6 +12,8 @@ import { isSkinnedMesh } from '../../../src/core/three-guards.ts';
 import { Arm } from '../../../src/weapons/hands.ts';
 import {
   basis,
+  fingerRadii,
+  fitGrip,
   type GripFrame,
   type HandPose,
   handPose,
@@ -420,7 +422,7 @@ function curlFinger(arm: Arm, i: number, knuckle: number, curl: number): void {
 function padGap(arm: Arm, i: number, gap: Gap): number {
   const tip = arm.fingers[i].joints[2];
   tip.updateWorldMatrix(true, false);
-  samplePoint.set(0, -arm._segRadius[i][3] * 1.05, -arm._segLength[i][2] * 0.5);
+  samplePoint.set(0, -fingerRadii(arm, i)[3] * 1.05, -arm._segLength[i][2] * 0.5);
   return Math.abs(gap(samplePoint.applyMatrix4(tip.matrixWorld)));
 }
 function armAt(side: Side, { pos, finger, back }: GripFrame): Arm {
@@ -489,7 +491,7 @@ function cradle(
   clearance = contactGap
 ): void {
   arm.setPose('clamp');
-  arm.fitGrip(name, { thumb, thumbPole: [-0.7, 0.25, -0.67] });
+  fitGrip(arm, name, { thumb, thumbPole: [-0.7, 0.25, -0.67] });
   closeFingers(arm, contactGap, clearance);
   const pose = Object.assign(fittedPose(arm, name), snapshotFingers(arm));
   refineThumb(arm, pose, clearance, contactGap);
@@ -509,7 +511,7 @@ const result: Reference = { grips, sides: {} };
 {
   const arm = armAt('right', grips.right);
   arm.setPose('gripRifle');
-  arm.fitGrip('ax338', { thumb: [-0.0255, 0.0055, 0.086], spread: [0, 0, 0, 0] });
+  fitGrip(arm, 'ax338', { thumb: [-0.0255, 0.0055, 0.086], spread: [0, 0, 0, 0] });
   fitTrigger(arm);
   closeFingers(arm, pistolGap, firingClearance, 1);
   const start = Object.assign(fittedPose(arm, 'ax338'), snapshotFingers(arm));
@@ -528,7 +530,7 @@ const result: Reference = { grips, sides: {} };
   }));
   result.rightUnwrap = [];
   // Straight across behind the grip, the thumb leaves with the hand's sideways move.
-  arm.fitGrip('thumbOpen', { thumb: [-0.045, 0.004, 0.124] });
+  fitGrip(arm, 'thumbOpen', { thumb: [-0.045, 0.004, 0.124] });
   const thumbOpen = fittedPose(arm, 'thumbOpen').thumbBase;
   for (let step = 0; step <= 12; step++) {
     const t = step / 12,
@@ -613,7 +615,7 @@ result.magazine = {
   quaternion: magArm.hand.quaternion.toArray(),
   pose: structuredClone(fittedPose(magArm, 'magazine')),
 };
-magArm.fitGrip('magazineOpen', {
+fitGrip(magArm, 'magazineOpen', {
   fingers: [
     [0.05, 0.1, 0.12],
     [0.05, 0.1, 0.12],

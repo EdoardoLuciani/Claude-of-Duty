@@ -429,15 +429,7 @@ export class UiSystem {
     s.credits = marketState.credits;
     s.marketIn = marketState.marketIn;
 
-    const ps = ctx.get('player').getHudState();
-    s.health = ps.health;
-    s.maxHealth = ps.maxHealth;
-    s.armour = ps.armour;
-    s.bandages = ps.bandages;
-    s.healing = ps.healing;
-    s.healProgress = ps.healProgress;
-    s.hurt = ps.hurt;
-    s.pulse = ps.pulse;
+    ctx.get('player').fillHud(s);
 
     // ---- camera basis ----------------------------------------------------
     const m = ctx.camera.matrixWorld.elements;

@@ -80,7 +80,7 @@ function spark(
   o: SparkOptions
 ): void {
   const rng = fx.rng;
-  const s = resetSpawn();
+  const s = resetSpawn(rng.float());
   const kelvinHot = o.kelvin ?? 2600;
   blackbody(C, kelvinHot * rng.range(0.92, 1.08));
   blackbody(C2, 1200);
@@ -104,7 +104,6 @@ function spark(
   s.flags = 1;
   s.alphaCurve = 0.45;
   s.soft = 0.05;
-  s.seed = rng.float();
   fx.emitAdd(s);
 
   const bounces = o.bounces ?? 0;
@@ -215,7 +214,7 @@ function concrete(fx: ImpactFx, p: Vec3Like, n: Vec3Like, inc: Vec3Like, e: numb
   const rz = (V.z + n.z) * 0.5;
 
   // muzzle-side flash of pulverised, incandescent grit — two frames only
-  let s = resetSpawn();
+  let s = resetSpawn(rng.float());
   setSpawnPosition(s, p.x + n.x * 0.01, p.y + n.y * 0.01, p.z + n.z * 0.01);
   s.tile = P.FLASH_CORE;
   s.size0 = 0.045 * e;
@@ -228,7 +227,6 @@ function concrete(fx: ImpactFx, p: Vec3Like, n: Vec3Like, inc: Vec3Like, e: numb
   s.i1 = 0;
   s.alphaCurve = 0.7;
   s.soft = 0.25;
-  s.seed = rng.float();
   fx.emitAdd(s);
 
   // Three staggered sub-puffs read as an aerosol. Use the struck surface's albedo
@@ -242,7 +240,7 @@ function concrete(fx: ImpactFx, p: Vec3Like, n: Vec3Like, inc: Vec3Like, e: numb
     towardHemi(V2, n.x, n.y, n.z, 0.05);
     const sp =
       band === 0 ? rng.range(1.8, 3.2) : band === 1 ? rng.range(0.9, 1.9) : rng.range(0.4, 1.0);
-    s = resetSpawn();
+    s = resetSpawn(rng.float());
     discOn(V, rng, n.x, n.y, n.z, 0.09);
     const off = rng.range(0.05, 0.16);
     setSpawnPosition(s, p.x + V.x + n.x * off, p.y + V.y + n.y * off, p.z + V.z + n.z * off);
@@ -275,7 +273,6 @@ function concrete(fx: ImpactFx, p: Vec3Like, n: Vec3Like, inc: Vec3Like, e: numb
     s.soft = 0.09;
     s.turb = 0.05;
     s.turbFreq = 2.4;
-    s.seed = rng.float();
     fx.emitLit(s);
   }
 
@@ -286,7 +283,7 @@ function concrete(fx: ImpactFx, p: Vec3Like, n: Vec3Like, inc: Vec3Like, e: numb
   for (let i = 0; i < nJet; i++) {
     cone(V2, rng, rx, ry, rz, 0.34, 1.6);
     const sp = rng.range(3.4, 7.5);
-    s = resetSpawn();
+    s = resetSpawn(rng.float());
     setSpawnPosition(s, p.x + n.x * 0.02, p.y + n.y * 0.02, p.z + n.z * 0.02);
     setSpawnVelocity(s, V2.x * sp, V2.y * sp + 0.2, V2.z * sp);
     s.tile = P.DUST;
@@ -302,7 +299,6 @@ function concrete(fx: ImpactFx, p: Vec3Like, n: Vec3Like, inc: Vec3Like, e: numb
     s.alpha = rng.range(0.35, 0.6);
     s.alphaCurve = 1.2;
     s.soft = 0.08;
-    s.seed = rng.float();
     fx.emitLit(s);
   }
 
@@ -311,7 +307,7 @@ function concrete(fx: ImpactFx, p: Vec3Like, n: Vec3Like, inc: Vec3Like, e: numb
   for (let i = 0; i < nChip; i++) {
     cone(V2, rng, rx, ry, rz, 0.85, 1.4);
     const sp = rng.range(3.5, 9.5);
-    s = resetSpawn();
+    s = resetSpawn(rng.float());
     setSpawnPosition(s, p.x + n.x * 0.01, p.y + n.y * 0.01, p.z + n.z * 0.01);
     setSpawnVelocity(s, V2.x * sp, V2.y * sp, V2.z * sp);
     s.tile = P.CHIP;
@@ -327,7 +323,6 @@ function concrete(fx: ImpactFx, p: Vec3Like, n: Vec3Like, inc: Vec3Like, e: numb
     s.i1 = 1;
     s.alphaCurve = 0.25;
     s.soft = 0.06;
-    s.seed = rng.float();
     fx.emitLit(s);
   }
 
@@ -362,7 +357,7 @@ function concrete(fx: ImpactFx, p: Vec3Like, n: Vec3Like, inc: Vec3Like, e: numb
   const nWisp = Math.round(2 * q) + 1;
   for (let i = 0; i < nWisp; i++) {
     cone(V2, rng, n.x, n.y, n.z, 1.0, 0.6);
-    s = resetSpawn();
+    s = resetSpawn(rng.float());
     s.x = p.x + n.x * 0.16 + V2.x * 0.07;
     s.y = p.y + n.y * 0.16 + V2.y * 0.07;
     s.z = p.z + n.z * 0.16 + V2.z * 0.07;
@@ -382,7 +377,6 @@ function concrete(fx: ImpactFx, p: Vec3Like, n: Vec3Like, inc: Vec3Like, e: numb
     s.soft = 0.14;
     s.turb = 0.14;
     s.turbFreq = 1.1;
-    s.seed = rng.float();
     fx.emitLit(s);
   }
 
@@ -411,7 +405,7 @@ function plaster(fx: ImpactFx, p: Vec3Like, n: Vec3Like, inc: Vec3Like, e: numbe
     cone(V2, rng, rx, ry, rz, 1.3, 0.6);
     towardHemi(V2, n.x, n.y, n.z, 0.05);
     const sp = rng.range(0.6, 2.2);
-    s = resetSpawn();
+    s = resetSpawn(rng.float());
     const off = rng.range(0.05, 0.14);
     setSpawnPosition(s, p.x + n.x * off, p.y + n.y * off, p.z + n.z * off);
     setSpawnVelocity(s, V2.x * sp, V2.y * sp + 0.4, V2.z * sp);
@@ -439,14 +433,13 @@ function plaster(fx: ImpactFx, p: Vec3Like, n: Vec3Like, inc: Vec3Like, e: numbe
     s.soft = 0.09;
     s.turb = 0.06;
     s.turbFreq = 2;
-    s.seed = rng.float();
     fx.emitLit(s);
   }
   const nChip = Math.round(7 * q) + 2;
   for (let i = 0; i < nChip; i++) {
     cone(V2, rng, rx, ry, rz, 0.95, 1.3);
     const sp = rng.range(2, 6);
-    s = resetSpawn();
+    s = resetSpawn(rng.float());
     setSpawnPosition(s, p.x + n.x * 0.01, p.y + n.y * 0.01, p.z + n.z * 0.01);
     setSpawnVelocity(s, V2.x * sp, V2.y * sp, V2.z * sp);
     s.tile = P.CHIP;
@@ -460,14 +453,13 @@ function plaster(fx: ImpactFx, p: Vec3Like, n: Vec3Like, inc: Vec3Like, e: numbe
     setSpawnColorRamp(s, 0.72, 0.65, 0.52, 0.64, 0.575, 0.46);
     s.alphaCurve = 0.25;
     s.soft = 0.06;
-    s.seed = rng.float();
     fx.emitLit(s);
   }
   // 0.3 s directional ejecta along the reflected ray
   for (let i = 0; i < Math.round(4 * q) + 2; i++) {
     cone(V2, rng, rx, ry, rz, 0.32, 1.6);
     const sp = rng.range(3, 6.5);
-    s = resetSpawn();
+    s = resetSpawn(rng.float());
     setSpawnPosition(s, p.x + n.x * 0.02, p.y + n.y * 0.02, p.z + n.z * 0.02);
     setSpawnVelocity(s, V2.x * sp, V2.y * sp + 0.2, V2.z * sp);
     s.tile = P.DUST;
@@ -483,7 +475,6 @@ function plaster(fx: ImpactFx, p: Vec3Like, n: Vec3Like, inc: Vec3Like, e: numbe
     s.alpha = rng.range(0.35, 0.6);
     s.alphaCurve = 1.2;
     s.soft = 0.08;
-    s.seed = rng.float();
     fx.emitLit(s);
   }
   bulletHole(fx, p, n, { tile: D.HOLE_PLASTER, min: 0.045, max: 0.07, e, soot: 0.15 });
@@ -503,7 +494,7 @@ function metal(fx: ImpactFx, p: Vec3Like, n: Vec3Like, inc: Vec3Like, e: number)
   // reflected ray, gone in 3 frames. FLASH_LOBE is rooted at its -X edge, so it
   // is rolled to the ray's screen angle and slid out to put that root on the
   // impact point instead of straddling it.
-  let s = resetSpawn();
+  let s = resetSpawn(rng.float());
   const rlen = 0.5 * e * 0.3;
   s.x = p.x + n.x * 0.012 + rx * rlen;
   s.y = p.y + n.y * 0.012 + ry * rlen;
@@ -523,9 +514,8 @@ function metal(fx: ImpactFx, p: Vec3Like, n: Vec3Like, inc: Vec3Like, e: number)
   s.i1 = 0;
   s.alphaCurve = 0.6;
   s.soft = 0.2;
-  s.seed = rng.float();
   fx.emitAdd(s);
-  s = resetSpawn();
+  s = resetSpawn(rng.float());
   setSpawnPosition(s, p.x + n.x * 0.012, p.y + n.y * 0.012, p.z + n.z * 0.012);
   s.tile = P.FLASH_CORE;
   s.size0 = 0.03 * e;
@@ -541,7 +531,6 @@ function metal(fx: ImpactFx, p: Vec3Like, n: Vec3Like, inc: Vec3Like, e: number)
   s.i1 = 0;
   s.alphaCurve = 0.5;
   s.soft = 0.2;
-  s.seed = rng.float();
   fx.emitAdd(s);
 
   // spark shower — velocity-aligned streaks, flickering, tight around the
@@ -580,7 +569,7 @@ function metal(fx: ImpactFx, p: Vec3Like, n: Vec3Like, inc: Vec3Like, e: number)
     towardHemi(V2, n.x, n.y, n.z, 0.1);
     clampCone(V2, n.x, n.y, n.z, COS55);
     const sp = rng.range(2, 6);
-    s = resetSpawn();
+    s = resetSpawn(rng.float());
     setSpawnPosition(s, p.x, p.y, p.z);
     setSpawnVelocity(s, V2.x * sp, V2.y * sp, V2.z * sp);
     s.tile = P.SPARK;
@@ -598,7 +587,6 @@ function metal(fx: ImpactFx, p: Vec3Like, n: Vec3Like, inc: Vec3Like, e: number)
     s.alphaCurve = 0.7;
     s.flags = 1;
     s.soft = 0.05;
-    s.seed = rng.float();
     fx.emitAdd(s);
   }
 
@@ -606,7 +594,7 @@ function metal(fx: ImpactFx, p: Vec3Like, n: Vec3Like, inc: Vec3Like, e: number)
   const nSm = Math.round(2 * q) + 1;
   for (let i = 0; i < nSm; i++) {
     cone(V2, rng, n.x, n.y, n.z, 1.1, 0.7);
-    s = resetSpawn();
+    s = resetSpawn(rng.float());
     setSpawnPosition(s, p.x + n.x * 0.1, p.y + n.y * 0.1, p.z + n.z * 0.1);
     setSpawnVelocity(s, V2.x * 0.7, V2.y * 0.7 + 0.5, V2.z * 0.7);
     s.tile = P.WISP;
@@ -624,7 +612,6 @@ function metal(fx: ImpactFx, p: Vec3Like, n: Vec3Like, inc: Vec3Like, e: number)
     s.soft = 0.1;
     s.turb = 0.09;
     s.turbFreq = 1.8;
-    s.seed = rng.float();
     fx.emitLit(s);
   }
 
@@ -665,7 +652,7 @@ function wood(fx: ImpactFx, p: Vec3Like, n: Vec3Like, inc: Vec3Like, e: number):
   for (let i = 0; i < nSpl; i++) {
     cone(V2, rng, rx, ry, rz, 0.9, 1.3);
     const sp = rng.range(2.5, 7.5);
-    s = resetSpawn();
+    s = resetSpawn(rng.float());
     setSpawnPosition(s, p.x + n.x * 0.01, p.y + n.y * 0.01, p.z + n.z * 0.01);
     setSpawnVelocity(s, V2.x * sp, V2.y * sp, V2.z * sp);
     s.tile = i % 4 === 0 ? P.CHIP : P.SPLINTER;
@@ -679,14 +666,13 @@ function wood(fx: ImpactFx, p: Vec3Like, n: Vec3Like, inc: Vec3Like, e: number):
     setSpawnColorRamp(s, 0.44, 0.3, 0.16, 0.36, 0.24, 0.13);
     s.alphaCurve = 0.25;
     s.soft = 0.06;
-    s.seed = rng.float();
     fx.emitLit(s);
   }
   const nDust = Math.round(5 * q) + 2;
   for (let i = 0; i < nDust; i++) {
     cone(V2, rng, rx, ry, rz, 1.1, 0.7);
     const sp = rng.range(0.6, 2);
-    s = resetSpawn();
+    s = resetSpawn(rng.float());
     const off = rng.range(0.05, 0.12);
     setSpawnPosition(s, p.x + n.x * off, p.y + n.y * off, p.z + n.z * off);
     setSpawnVelocity(s, V2.x * sp, V2.y * sp + 0.35, V2.z * sp);
@@ -705,7 +691,6 @@ function wood(fx: ImpactFx, p: Vec3Like, n: Vec3Like, inc: Vec3Like, e: number):
     s.soft = 0.09;
     s.turb = 0.05;
     s.turbFreq = 2.2;
-    s.seed = rng.float();
     fx.emitLit(s);
   }
   bulletHole(fx, p, n, { tile: D.HOLE_WOOD, min: 0.05, max: 0.075, e, soot: 0.5, haloScale: 0.85 });
@@ -724,7 +709,7 @@ function ground(fx: ImpactFx, p: Vec3Like, n: Vec3Like, e: number, sand: boolean
   for (let i = 0; i < nPlume; i++) {
     cone(V2, rng, n.x, n.y, n.z, 0.75, 0.55);
     const sp = rng.range(1.6, 4.2) * e;
-    s = resetSpawn();
+    s = resetSpawn(rng.float());
     discOn(V, rng, n.x, n.y, n.z, 0.06);
     setSpawnPosition(s, p.x + V.x, p.y + V.y + 0.01, p.z + V.z);
     setSpawnVelocity(s, V2.x * sp, V2.y * sp, V2.z * sp);
@@ -743,14 +728,13 @@ function ground(fx: ImpactFx, p: Vec3Like, n: Vec3Like, e: number, sand: boolean
     s.soft = 0.14;
     s.turb = 0.08;
     s.turbFreq = 1.6;
-    s.seed = rng.float();
     fx.emitLit(s);
   }
   const nClod = Math.round(13 * q) + 5;
   for (let i = 0; i < nClod; i++) {
     cone(V2, rng, n.x, n.y, n.z, 0.95, 1.1);
     const sp = rng.range(3, 9);
-    s = resetSpawn();
+    s = resetSpawn(rng.float());
     setSpawnPosition(s, p.x, p.y + 0.01, p.z);
     setSpawnVelocity(s, V2.x * sp, V2.y * sp, V2.z * sp);
     s.tile = P.CHIP;
@@ -764,7 +748,6 @@ function ground(fx: ImpactFx, p: Vec3Like, n: Vec3Like, e: number, sand: boolean
     setSpawnColorRamp(s, cr * 0.8, cg * 0.8, cb * 0.8, cr * 0.7, cg * 0.7, cb * 0.7);
     s.alphaCurve = 0.3;
     s.soft = 0.06;
-    s.seed = rng.float();
     fx.emitLit(s);
   }
   // The crater a rifle round digs in soil is 8-15 cm, not a third of a metre;
@@ -801,7 +784,7 @@ function glass(fx: ImpactFx, p: Vec3Like, n: Vec3Like, inc: Vec3Like): void {
     const az = back ? -fz0 : fz0;
     cone(V2, rng, ax, ay, az, 1.0, 1.2);
     const sp = rng.range(2.5, 8);
-    s = resetSpawn();
+    s = resetSpawn(rng.float());
     setSpawnPosition(s, p.x, p.y, p.z);
     setSpawnVelocity(s, V2.x * sp, V2.y * sp, V2.z * sp);
     s.tile = rng.float() < 0.4 ? P.SPLINTER : P.CHIP;
@@ -816,7 +799,6 @@ function glass(fx: ImpactFx, p: Vec3Like, n: Vec3Like, inc: Vec3Like): void {
     s.alpha = 0.85;
     s.alphaCurve = 0.3;
     s.soft = 0.06;
-    s.seed = rng.float();
     fx.emitLit(s);
     // the glint that sells glass: a bright specular twinkle riding the shard
     if (rng.float() < 0.55) {
@@ -835,7 +817,7 @@ function glass(fx: ImpactFx, p: Vec3Like, n: Vec3Like, inc: Vec3Like): void {
   const nMist = Math.round(4 * q) + 1;
   for (let i = 0; i < nMist; i++) {
     cone(V2, rng, fx0, fy0, fz0, 1.2, 0.7);
-    s = resetSpawn();
+    s = resetSpawn(rng.float());
     setSpawnPosition(s, p.x, p.y, p.z);
     setSpawnVelocity(s, V2.x * 1.6, V2.y * 1.6, V2.z * 1.6);
     s.tile = P.MIST;
@@ -850,7 +832,6 @@ function glass(fx: ImpactFx, p: Vec3Like, n: Vec3Like, inc: Vec3Like): void {
     s.alpha = 0.5;
     s.alphaCurve = 1.6;
     s.soft = 0.1;
-    s.seed = rng.float();
     fx.emitLit(s);
   }
   fx.addDecal(p, n, {
@@ -871,7 +852,7 @@ function water(fx: ImpactFx, p: Vec3Like, n: Vec3Like, _inc: Vec3Like, e: number
 
   const nCol = Math.round(4 * q) + 2;
   for (let i = 0; i < nCol; i++) {
-    s = resetSpawn();
+    s = resetSpawn(rng.float());
     discOn(V, rng, n.x, n.y, n.z, 0.05);
     setSpawnPosition(s, p.x + V.x, p.y + 0.02, p.z + V.z);
     setSpawnVelocity(s, V.x * 2.5, rng.range(2.4, 4.6) * e, V.z * 2.5);
@@ -888,14 +869,13 @@ function water(fx: ImpactFx, p: Vec3Like, n: Vec3Like, _inc: Vec3Like, e: number
     s.alpha = rng.range(0.6, 0.9);
     s.alphaCurve = 1.5;
     s.soft = 0.1;
-    s.seed = rng.float();
     fx.emitLit(s);
   }
   const nDrop = Math.round(18 * q) + 6;
   for (let i = 0; i < nDrop; i++) {
     cone(V2, rng, n.x, n.y, n.z, 0.85, 0.9);
     const sp = rng.range(2.5, 7.5);
-    s = resetSpawn();
+    s = resetSpawn(rng.float());
     setSpawnPosition(s, p.x, p.y + 0.02, p.z);
     setSpawnVelocity(s, V2.x * sp, V2.y * sp, V2.z * sp);
     s.tile = P.DROPLET;
@@ -909,12 +889,11 @@ function water(fx: ImpactFx, p: Vec3Like, n: Vec3Like, _inc: Vec3Like, e: number
     s.alpha = 0.8;
     s.alphaCurve = 0.4;
     s.soft = 0.05;
-    s.seed = rng.float();
     fx.emitLit(s);
   }
   // fine mist over the impact
   for (let i = 0; i < Math.round(3 * q) + 1; i++) {
-    s = resetSpawn();
+    s = resetSpawn(rng.float());
     setSpawnPosition(s, p.x, p.y + 0.05, p.z);
     s.vy = 0.7;
     s.tile = P.MIST;
@@ -929,7 +908,6 @@ function water(fx: ImpactFx, p: Vec3Like, n: Vec3Like, _inc: Vec3Like, e: number
     s.alpha = 0.4;
     s.alphaCurve = 1.7;
     s.soft = 0.12;
-    s.seed = rng.float();
     fx.emitLit(s);
   }
   fx.addDecal(p, n, {
@@ -956,7 +934,7 @@ function flesh(fx: ImpactFx, p: Vec3Like, n: Vec3Like, inc: Vec3Like, e: number)
   for (let i = 0; i < nMist; i++) {
     cone(V2, rng, ax, ay, az, 0.95, 0.8);
     const sp = rng.range(1.2, 4.5);
-    s = resetSpawn();
+    s = resetSpawn(rng.float());
     setSpawnPosition(s, p.x - n.x * 0.02, p.y - n.y * 0.02, p.z - n.z * 0.02);
     setSpawnVelocity(s, V2.x * sp, V2.y * sp + 0.3, V2.z * sp);
     s.tile = i % 3 === 0 ? P.SMOKE_A : P.MIST;
@@ -974,14 +952,13 @@ function flesh(fx: ImpactFx, p: Vec3Like, n: Vec3Like, inc: Vec3Like, e: number)
     s.soft = 0.08;
     s.turb = 0.04;
     s.turbFreq = 3;
-    s.seed = rng.float();
     fx.emitLit(s);
   }
   const nDrop = Math.round(14 * q) + 5;
   for (let i = 0; i < nDrop; i++) {
     cone(V2, rng, ax, ay, az, 1.1, 1.2);
     const sp = rng.range(2, 8);
-    s = resetSpawn();
+    s = resetSpawn(rng.float());
     setSpawnPosition(s, p.x, p.y, p.z);
     setSpawnVelocity(s, V2.x * sp, V2.y * sp, V2.z * sp);
     s.tile = P.DROPLET;
@@ -995,7 +972,6 @@ function flesh(fx: ImpactFx, p: Vec3Like, n: Vec3Like, inc: Vec3Like, e: number)
     s.alpha = 0.95;
     s.alphaCurve = 0.35;
     s.soft = 0.05;
-    s.seed = rng.float();
     fx.emitLit(s);
   }
   fx.bloodSpatterBehind(p, inc);
@@ -1009,7 +985,7 @@ function foliage(fx: ImpactFx, p: Vec3Like, n: Vec3Like, inc: Vec3Like): void {
   for (let i = 0; i < Math.round(10 * q) + 4; i++) {
     cone(V2, rng, V.x, V.y, V.z, 1.3, 1);
     const sp = rng.range(1.5, 5);
-    const s = resetSpawn();
+    const s = resetSpawn(rng.float());
     setSpawnPosition(s, p.x, p.y, p.z);
     setSpawnVelocity(s, V2.x * sp, V2.y * sp, V2.z * sp);
     s.tile = rng.float() < 0.5 ? P.CHIP : P.SPLINTER;
@@ -1023,7 +999,6 @@ function foliage(fx: ImpactFx, p: Vec3Like, n: Vec3Like, inc: Vec3Like): void {
     setSpawnColorRamp(s, 0.14, 0.22, 0.08, 0.11, 0.17, 0.06);
     s.alphaCurve = 0.4;
     s.soft = 0.06;
-    s.seed = rng.float();
     fx.emitLit(s);
   }
 }
@@ -1039,7 +1014,7 @@ function soft(fx: ImpactFx, p: Vec3Like, n: Vec3Like, inc: Vec3Like, rubber: boo
   for (let i = 0; i < Math.round(6 * q) + 2; i++) {
     cone(V2, rng, rx, ry, rz, 1.1, 0.8);
     const sp = rng.range(0.8, 3);
-    const s = resetSpawn();
+    const s = resetSpawn(rng.float());
     setSpawnPosition(s, p.x + n.x * 0.02, p.y + n.y * 0.02, p.z + n.z * 0.02);
     setSpawnVelocity(s, V2.x * sp, V2.y * sp + 0.3, V2.z * sp);
     s.tile = i % 2 ? P.DUST : P.MIST;
@@ -1059,13 +1034,12 @@ function soft(fx: ImpactFx, p: Vec3Like, n: Vec3Like, inc: Vec3Like, rubber: boo
     s.alpha = rng.range(0.45, 0.7);
     s.alphaCurve = 1.5;
     s.soft = 0.09;
-    s.seed = rng.float();
     fx.emitLit(s);
   }
   for (let i = 0; i < Math.round(5 * q) + 2; i++) {
     cone(V2, rng, rx, ry, rz, 1, 1.2);
     const sp = rng.range(1.5, 4.5);
-    const s = resetSpawn();
+    const s = resetSpawn(rng.float());
     setSpawnPosition(s, p.x, p.y, p.z);
     setSpawnVelocity(s, V2.x * sp, V2.y * sp, V2.z * sp);
     s.tile = P.SPLINTER;
@@ -1090,7 +1064,6 @@ function soft(fx: ImpactFx, p: Vec3Like, n: Vec3Like, inc: Vec3Like, rubber: boo
     s.b1 = s.b0 * 0.9;
     s.alphaCurve = 0.35;
     s.soft = 0.06;
-    s.seed = rng.float();
     fx.emitLit(s);
   }
   fx.addDecal(p, n, {
@@ -1147,7 +1120,7 @@ export function spawnExit(
   for (let i = 0; i < Math.round(8 * fx.pScale) + 2; i++) {
     cone(V2, rng, incident.x, incident.y, incident.z, 0.65, 0.8);
     towardHemi(V2, normal.x, normal.y, normal.z, 0.05);
-    const s = resetSpawn();
+    const s = resetSpawn(rng.float());
     const chip = i % 3 !== 0;
     const speed = rng.range(chip ? 2 : 0.6, chip ? 7 : 2);
     s.x = point.x + normal.x * 0.01;
@@ -1167,7 +1140,6 @@ export function spawnExit(
     s.soft = 0.04;
     s.rot = rng.float() * TAU;
     s.spin = rng.signed() * 8;
-    s.seed = rng.float();
     fx.emitLit(s);
   }
 }

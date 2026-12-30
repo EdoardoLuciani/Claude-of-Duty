@@ -4,85 +4,37 @@ import json
 import math
 import bpy
 from mathutils import Vector, Matrix
-from review_hands import author_review_hands, eq, turn
+from review_hands import turn
+from weapon_kit.actions import C, Actions
 
-C=Matrix(((1,0,0),(0,0,-1),(0,1,0)));CI=C.inverted();FPS=120
-def xyz(v):return C@Vector(v)
-def quat(q):return (C@q.to_matrix()@CI).to_quaternion()
+CI=C.inverted();FPS=Actions.fps
 
 def author_actions(root,asset,rig,parts,mag,spare,bolt,trigger):
     scene=bpy.context.scene
     ref=json.loads((root/'src/weapons/authored/ax338/hand-reference.json').read_text())
+    kit=Actions(asset,rig,parts,ref,hidden=(spare,));key,pose,clips=kit.key,kit.pose,kit.clips;rest=kit.rest
+    right_ranges=[]
+    def begin(name,duration):right_ranges.clear();kit.begin(name,duration)
+    def finish(name,left_ranges=()):
+        def interpolation(o,frame):
+            # Dense skin-fitted contact spans are samples, not free Bezier tangents: easing
+            # their channels independently can overshoot the clearance solve.
+            if o.name.startswith(('R_finger_1_','R_finger_2_','R_finger_3_')):return 'LINEAR'
+            left,right=(o.name=='hand_'+side or o.name.startswith(side+'_') for side in 'LR')
+            ranges=left_ranges if left else right_ranges if right else ()
+            return 'LINEAR' if any(lo*FPS<=frame<hi*FPS-.00001 for lo,hi in ranges) else 'BEZIER'
+        kit.finish(name,interpolation)
     indexed,opened=(ref['rightUnwrap'][i]['pose'] for i in (0,-1))
-    controls=[];hand_controls={};right_ranges=[]
-    def control(name):
-        o=bpy.data.objects.new(name,None);asset.objects.link(o);o.parent=rig;o.rotation_mode='QUATERNION';o.empty_display_size=.004;controls.append(o);return o
-    for side,prefix in [('left','L'),('right','R')]:
-        values={'wrist':control('hand_'+prefix)}
-        for i in range(4):
-            values[f'finger_{i}_root']=control(f'{prefix}_finger_{i}_root')
-            for j in range(3):values[f'finger_{i}_{j}']=control(f'{prefix}_finger_{i}_{j}')
-        for name in ('thumb_base','thumb_0','thumb_1'):values[name]=control(prefix+'_'+name)
-        hand_controls[side]=values
-    all_parts=parts+controls
-    for o in parts:o.rotation_mode='QUATERNION'
-    rest={o.name:(o.location.copy(),o.rotation_quaternion.copy()) for o in parts};clips={}
-    def key(o,time,loc=(0,0,0),rot=(0,0,0),scale=1):
-        o.location=rest[o.name][0]+xyz(loc);o.rotation_quaternion=rest[o.name][1]@quat(eq(tuple(math.radians(a) for a in rot)));o.scale=(scale,)*3
-        for prop in ('location','rotation_quaternion','scale'):o.keyframe_insert(prop,frame=time*FPS,group=o.name)
-    def pose(side,time,pos=None,q=None,p=None,holding_only=False,index_only=False):
-        data=ref['sides'][side];cs=hand_controls[side];f=time*FPS
-        pos=pos if pos is not None else ref['grips'][side]['pos']
-        q=q if q is not None else turn(data);p=p if p is not None else data['grip']
-        if not holding_only and not index_only:
-            wrist=cs['wrist'];wrist.location=xyz(pos);wrist.rotation_quaternion=quat(q)
-            wrist.keyframe_insert('location',frame=f);wrist.keyframe_insert('rotation_quaternion',frame=f)
-        for i in range(4):
-            if (holding_only and i==0) or (index_only and i!=0):continue
-            o=cs[f'finger_{i}_root'];o.rotation_quaternion=quat(eq((0,p['fingerSpread'][i],0)));o.keyframe_insert('rotation_quaternion',frame=f)
-            for j in range(3):
-                o=cs[f'finger_{i}_{j}'];o.rotation_quaternion=quat(eq((-p['fingers'][i][j],0,0)));o.keyframe_insert('rotation_quaternion',frame=f)
-        if index_only:return
-        o=cs['thumb_base'];o.rotation_quaternion=quat(eq(p['thumbBase']));o.rotation_quaternion.make_compatible(quat(eq(data['grip']['thumbBase'])));o.keyframe_insert('rotation_quaternion',frame=f)
-        for j in range(2):
-            o=cs[f'thumb_{j}'];o.rotation_quaternion=quat(eq((-p['thumb'][j],0,0)));o.keyframe_insert('rotation_quaternion',frame=f)
-    def begin(name,duration):
-        right_ranges.clear()
-        clips[name]={'frames':[0,duration*FPS],'duration':duration,'events':[]}
-        for o in all_parts:
-            o.animation_data_create();o.animation_data.action=None
-            for t in o.animation_data.nla_tracks:t.mute=True
-            o.animation_data.action=bpy.data.actions.new(name+' | '+o.name)
-        for o in parts:
-            scale=0 if o in (spare,) else 1
-            key(o,0,scale=scale);key(o,duration,scale=scale)
-        for side in ('left','right'):pose(side,0);pose(side,duration)
-    def finish(name,contact_ranges=()):
-        for o in all_parts:
-            ad=o.animation_data;a=ad.action
-            for layer in a.layers:
-                for strip in layer.strips:
-                    for bag in strip.channelbags:
-                        for curve in bag.fcurves:
-                            for point in curve.keyframe_points:
-                                # Dense skin-fitted contact spans are samples,
-                                # not free Bezier tangents: easing their channels
-                                # independently can overshoot the clearance solve.
-                                fitted=((o.name=='hand_L' or o.name.startswith('L_')) and any(lo*FPS<=point.co.x<hi*FPS-.00001 for lo,hi in contact_ranges)) or ((o.name=='hand_R' or o.name.startswith('R_')) and any(lo*FPS<=point.co.x<hi*FPS-.00001 for lo,hi in right_ranges))
-                                holding=o.name.startswith(('R_finger_1_','R_finger_2_','R_finger_3_'))
-                                point.interpolation='CONSTANT' if curve.data_path=='scale' else ('LINEAR' if fitted or holding else 'BEZIER')
-                                point.handle_left_type='AUTO_CLAMPED';point.handle_right_type='AUTO_CLAMPED'
-            t=ad.nla_tracks.new();t.name=name;st=t.strips.new(name,0,a);st.action_frame_start=0;st.action_frame_end=math.ceil(clips[name]['frames'][1]);st.extrapolation='HOLD';st.blend_type='REPLACE';ad.action=None;t.mute=True
     def release_right(first,last,closing=False):
         right_ranges.append((first,last))
         for row in ref['rightRelease']:
             t=1-row['t'] if closing else row['t']
-            pose('right',first+(last-first)*t,p=row['pose'],index_only=True)
+            pose('right',first+(last-first)*t,p=row['pose'],digits=('finger_0',))
     def grasp_right(first,last,closing=False):
         right_ranges.append((first,last))
         for row in ref['rightUnwrap']:
             t=1-row['t'] if closing else row['t']
-            pose('right',first+(last-first)*t,p=row['pose'],holding_only=True)
+            pose('right',first+(last-first)*t,p=row['pose'],digits=('finger_1','finger_2','finger_3','thumb'))
     begin('Idle',0);finish('Idle')  # single rest pose
     firing=copy.deepcopy(ref['sides']['right']['grip']);firing['fingers'][0]=[a+.002 for a in firing['fingers'][0]]
     for name in ('Fire','Last_Shot'):
@@ -207,6 +159,5 @@ def author_actions(root,asset,rig,parts,mag,spare,bolt,trigger):
         release_right(.25*d,.78*d,True) if drawing else release_right(.20*d,.75*d)
         clips[name]['events']=[{'time':.995*d,'event':'end'}];finish(name)
 
-    # Shared review skins are baked from these controls, never exported.
-    author_review_hands(root,rig,hand_controls,all_parts,clips,basis=C,label='AX338')
-    return clips,controls
+    kit.review(root,'AX338')
+    return clips,kit.controls

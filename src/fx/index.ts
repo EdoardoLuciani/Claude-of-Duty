@@ -514,7 +514,7 @@ export class FxSystem {
     // a heavier burst of mist than a body shot, plus spatter on the ground
     for (let i = 0; i < Math.round(8 * this.pScale) + 3; i++) {
       cone(V, rng, 0, 1, 0, 1.4, 0.7);
-      const s = resetSpawn();
+      const s = resetSpawn(rng.float());
       setSpawnPosition(s, e.point.x, e.point.y, e.point.z);
       s.vx = V.x * rng.range(0.6, 2.4);
       s.vy = V.y * rng.range(0.4, 1.6);
@@ -531,7 +531,6 @@ export class FxSystem {
       s.alpha = rng.range(0.4, 0.75);
       s.alphaCurve = 1.5;
       s.soft = 0.2;
-      s.seed = rng.float();
       this.emitLit(s);
     }
     const gy = this.physics.groundHeight(e.point.x, e.point.z, e.point.y + 1);
@@ -563,7 +562,7 @@ export class FxSystem {
     for (let i = 0; i < Math.round(7 * this.pScale * strength) + 2; i++) {
       const a = rng.float() * 6.283;
       const sp = rng.range(0.7, 2.4) * strength;
-      const s = resetSpawn();
+      const s = resetSpawn(rng.float());
       setSpawnPosition(s, x + Math.cos(a) * 0.22, y + 0.03, z + Math.sin(a) * 0.22);
       setSpawnVelocity(s, Math.cos(a) * sp, rng.range(0.1, 0.6), Math.sin(a) * sp);
       s.tile = P.DUST;
@@ -581,7 +580,6 @@ export class FxSystem {
       s.soft = 0.3;
       s.turb = 0.05;
       s.turbFreq = 2;
-      s.seed = rng.float();
       this.emitLit(s);
     }
   }
@@ -591,7 +589,7 @@ export class FxSystem {
     if (this.rng.float() > 0.55) return;
     this.now = this.ctx.time.elapsed;
     const rng = this.rng;
-    const s = resetSpawn();
+    const s = resetSpawn(rng.float());
     s.x = e.position.x + rng.signed() * 0.08;
     s.y = e.position.y + 0.02;
     s.z = e.position.z + rng.signed() * 0.08;
@@ -610,7 +608,6 @@ export class FxSystem {
     s.alpha = rng.range(0.1, 0.22);
     s.alphaCurve = 1.7;
     s.soft = 0.25;
-    s.seed = rng.float();
     this.emitLit(s);
   }
 

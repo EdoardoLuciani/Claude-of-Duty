@@ -55,6 +55,8 @@ export class CameraRig {
   breathPhase: number = 0;
   fovMove: number = 1;
   fovAds: number = 1;
+  /** The held weapon's own ADS zoom, if it has one. Published by `weapons`. */
+  adsFovScale: number | undefined;
   // ---- slide -----------------------------------------------------------
   slideBlend: number = 0;
   slideSide: number = 1;
@@ -338,7 +340,7 @@ export class CameraRig {
     else if (m.sprinting) moveTarget = F.sprint;
     else if (!m.grounded && m.velocity.y < -6) moveTarget = F.air;
     this.fovMove = approach(this.fovMove, moveTarget, F.moveTau, dt);
-    const adsFov = this.ctx.get('player').adsFovScale ?? cfg.adsFovScale;
+    const adsFov = this.adsFovScale ?? cfg.adsFovScale;
     this.fovAds = approach(this.fovAds, lerp(1, adsFov, ads), F.adsTau, dt);
     this.baseFov = cfg.fov;
     this.fov = this.baseFov * this.fovMove * this.fovAds;
@@ -378,15 +380,14 @@ export class CameraRig {
     camera: THREE.PerspectiveCamera,
     viewCamera: THREE.Camera | null,
     anchor: THREE.Object3D | null,
-    ads = 0,
-    adsFovScale?: number
+    ads = 0
   ): void {
     const F = CAMERA.fireVibe;
     const intensity = clamp01(this.ctx.config.firingShake);
     const e = this.fireVibe;
     if (e <= 1e-4 || intensity <= 1e-4) return;
     let atten = lerp(1, F.adsScale, ads);
-    const fovScale = adsFovScale ?? this.ctx.config.adsFovScale;
+    const fovScale = this.adsFovScale ?? this.ctx.config.adsFovScale;
     if (ads > 0 && fovScale < 0.5) {
       atten *= lerp(1, F.opticScale, ads * clamp01((0.62 - fovScale) / 0.37));
     }

@@ -6,86 +6,35 @@ import copy
 import json
 import math
 import bpy
-from mathutils import Vector, Quaternion, Matrix
-from review_hands import author_review_hands, eq
+from mathutils import Vector, Matrix
+from review_hands import turn
+from weapon_kit.actions import C, Actions
 
-C=Matrix(((1,0,0),(0,0,-1),(0,1,0)))
 CI=C.inverted()
 
-def xyz(v):return C@Vector(v)
-def quat(q):return (C@q.to_matrix()@CI).to_quaternion()
+class FrameActions(Actions):
+    """Times are 60 Hz frames. Part offsets are Blender-space metres and Euler degrees."""
+    fps=1
+    def rest_pose(self,part):return part.location.copy(),Vector(part.rotation_euler)
+    def key(self,o,time,loc=(0,0,0),rot=(0,0,0),scale=1):
+        location,rotation=self.rest[o.name]
+        o.location=location+Vector(loc);o.rotation_euler=rotation+Vector([math.radians(v) for v in rot]);o.scale=(scale,)*3
+        for prop in ('location','rotation_euler','scale'):o.keyframe_insert(prop,frame=time,group=o.name)
+    def begin(self,name,duration):
+        super().begin(name,duration);self.clips[name]['duration']=duration/60
+
 
 def author_actions(root,asset,rig,parts,mag,spare,slide,barrel,trigger,catch,round_live):
     scene=bpy.context.scene
     ref=json.loads((root/'src/weapons/authored/p320-full-size/hand-reference.json').read_text())
-    controls=[];hand_controls={}
-    def control(name):
-        o=bpy.data.objects.new(name,None);asset.objects.link(o);o.parent=rig
-        o.rotation_mode='QUATERNION';o.empty_display_size=.004
-        controls.append(o);return o
-    for side,prefix in [('left','L'),('right','R')]:
-        values={'wrist':control('hand_'+prefix)}
-        for i in range(4):
-            values[f'finger_{i}_root']=control(f'{prefix}_finger_{i}_root')
-            for j in range(3):values[f'finger_{i}_{j}']=control(f'{prefix}_finger_{i}_{j}')
-        for name in ('thumb_base','thumb_0','thumb_1'):values[name]=control(prefix+'_'+name)
-        hand_controls[side]=values
-    all_parts=parts+controls
+    kit=FrameActions(asset,rig,parts,ref,hidden=(spare,));key,pose,clips=kit.key,kit.pose,kit.clips
+    begin,finish,relaxed=kit.begin,kit.finish,kit.relaxed
     bpy.context.view_layer.update()
-    rest={o.name:(o.location.copy(),o.rotation_euler.copy(),o.scale.copy()) for o in parts}
-    clips={}
-    def key(o,f,loc=(0,0,0),rot=(0,0,0),scale=1):
-        base=rest[o.name];o.location=base[0]+Vector(loc)
-        o.rotation_euler=Vector(base[1])+Vector(tuple(math.radians(v) for v in rot));o.scale=(scale,)*3
-        for p in ('location','rotation_euler','scale'):o.keyframe_insert(p,frame=f,group=o.name)
-    def pose(side,f,pos=None,q=None,p=None):
-        data=ref['sides'][side];cs=hand_controls[side]
-        pos=pos if pos is not None else ref['grips'][side]['pos']
-        q=q if q is not None else Quaternion((data['quaternion'][3],*data['quaternion'][:3]))
-        p=p if p is not None else data['grip']
-        wrist=cs['wrist'];wrist.location=xyz(pos);wrist.rotation_quaternion=quat(q)
-        wrist.keyframe_insert('location',frame=f);wrist.keyframe_insert('rotation_quaternion',frame=f)
-        for i in range(4):
-            o=cs[f'finger_{i}_root'];o.rotation_quaternion=quat(eq((0,p['fingerSpread'][i],0)));o.keyframe_insert('rotation_quaternion',frame=f)
-            for j in range(3):
-                o=cs[f'finger_{i}_{j}'];o.rotation_quaternion=quat(eq((-p['fingers'][i][j],0,0)));o.keyframe_insert('rotation_quaternion',frame=f)
-        o=cs['thumb_base'];o.rotation_quaternion=quat(eq(p['thumbBase']))
-        o.keyframe_insert('rotation_quaternion',frame=f)
-        for j in range(2):
-            o=cs[f'thumb_{j}'];o.rotation_quaternion=quat(eq((-p['thumb'][j],0,0)));o.keyframe_insert('rotation_quaternion',frame=f)
-    def begin(name,end):
-        clips[name]={'frames':[0,end],'duration':end/60,'events':[]}
-        for o in all_parts:
-            o.animation_data_create();o.animation_data.action=None
-            for t in o.animation_data.nla_tracks:t.mute=True
-            o.animation_data.action=bpy.data.actions.new(name+' | '+o.name)
-        for o in parts:
-            key(o,0,scale=0 if o==spare else 1);key(o,end,scale=0 if o==spare else 1)
-        for side in ('left','right'):pose(side,0);pose(side,end)
-    def finish(name,end):
-        for o in all_parts:
-            ad=o.animation_data;action=ad.action
-            for layer in action.layers:
-                for strip in layer.strips:
-                    for bag in strip.channelbags:
-                        for curve in bag.fcurves:
-                            for point in curve.keyframe_points:
-                                point.interpolation='CONSTANT' if curve.data_path=='scale' else 'BEZIER'
-                                point.handle_left_type='AUTO_CLAMPED';point.handle_right_type='AUTO_CLAMPED'
-            track=ad.nla_tracks.new();track.name=name
-            strip=track.strips.new(name,0,action);strip.action_frame_start=0;strip.action_frame_end=end
-            strip.extrapolation='HOLD';strip.blend_type='REPLACE'
-            ad.action=None;track.mute=True
-    def relaxed(side):
-        p=copy.deepcopy(ref['sides'][side]['grip'])
-        p['fingers']=[[.15,.25,.18],[.20,.30,.20],[.25,.32,.24],[.32,.36,.27]]
-        p['thumb']=[.12,.20]
-        return p
     # Trigger finger is visibly indexed during handling rather than welded to blade.
     indexed,curled=ref['sides']['right']['indexed'],ref['sides']['right']['curled']
     def near_grip(*offset):return Vector(ref['grips']['left']['pos'])+Vector(offset)
     begin('Idle',0)  # single rest pose; procedural sway owns idle motion
-    finish('Idle',0)
+    finish('Idle')
     for name,locked in [('Fire',False),('Last_Shot',True)]:
         begin(name,12)
         if locked:
@@ -97,7 +46,7 @@ def author_actions(root,asset,rig,parts,mag,spare,slide,barrel,trigger,catch,rou
         p=copy.deepcopy(ref['sides']['right']['grip']);p['fingers'][0]=[a+.045 for a in p['fingers'][0]]
         pose('right',1,p=p);pose('right',4,p=p);pose('right',8)
         clips[name]['events']=[{'time':0,'event':'shot'},{'time':2/60,'event':'casing_eject'}]
-        finish(name,12)
+        finish(name)
     # Hand paths, magazines and finger changes are synchronized in the DCC.
     # At the below-frame handoff both magazines remain discrete objects.
     for name,end,empty_reload in [('Reload_Tactical',144,False),('Reload_Empty',162,True)]:
@@ -121,7 +70,7 @@ def author_actions(root,asset,rig,parts,mag,spare,slide,barrel,trigger,catch,rou
         # around its body instead of an open hand following a floating magazine.
         magpose=copy.deepcopy(ref['magazine']['pose'])
         # Wrist rotations are genuine keyframed quaternions, not runtime offsets.
-        mq=Quaternion((ref['magazine']['quaternion'][3],*ref['magazine']['quaternion'][:3]))
+        mq=turn(ref['magazine'])
         # Peel away outboard before opening the fingers beside the compact laser seat.
         sequence=[(4,near_grip(-.030,-.015,0),None,ref['sides']['left']['grip']),
                   (10,near_grip(-.044,-.056,0),None,relaxed('left')),
@@ -161,7 +110,7 @@ def author_actions(root,asset,rig,parts,mag,spare,slide,barrel,trigger,catch,rou
                 pose('left',f,pos,q,magpose)
         clips[name]['events']=[{'time':28/60,'event':'magazine_out'},{'time':103/60,'event':'magazine_in'}]
         if empty_reload:clips[name]['events'].append({'time':129/60,'event':'bolt_forward'})
-        finish(name,end)
+        finish(name)
     begin('Inspect',372)
     for f,loc,rot in [
         (6,(0,-.010,-.010),(-4,0,2)),
@@ -183,7 +132,7 @@ def author_actions(root,asset,rig,parts,mag,spare,slide,barrel,trigger,catch,rou
     # Leave the grip outboard before the turn. While detached, key the wrist in
     # ready space so it drops below view instead of orbiting with the slide.
     left=ref['sides']['left']
-    lq=Quaternion((left['quaternion'][3],*left['quaternion'][:3]))
+    lq=turn(left)
     C4,CI4=C.to_4x4(),CI.to_4x4()
     loose=relaxed('left')
     pose('left',5,near_grip(-.023,-.009,.007))
@@ -199,7 +148,7 @@ def author_actions(root,asset,rig,parts,mag,spare,slide,barrel,trigger,catch,rou
         pose('left',f,unrotate@Vector(pos),unrotate.to_quaternion()@lq,p)
     pose('left',351,near_grip(-.028,-.015,.011))
     pose('left',365)
-    finish('Inspect',372)
+    finish('Inspect')
     for name,end,drawing in [('Draw',30,True),('Holster',24,False)]:
         begin(name,end)
         for f,k in ([(0,1),(8,.76),(21,.04),(30,0)] if drawing else [(0,0),(7,.08),(18,.80),(24,1)]):
@@ -208,8 +157,6 @@ def author_actions(root,asset,rig,parts,mag,spare,slide,barrel,trigger,catch,rou
             pose('left',f,pos,p=relaxed('left') if k>.2 else None)
             pose('right',f,p=indexed if k>.2 else None)
         pose('right',15 if drawing else 12,p=curled)
-        finish(name,end)
+        finish(name)
 
-    # Shared review skins are baked from these controls, never exported.
-    hands=author_review_hands(root,rig,hand_controls,all_parts,clips,basis=C,label='P320')
-    return clips,controls,hands
+    return clips,kit.controls,kit.review(root,'P320')

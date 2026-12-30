@@ -109,7 +109,8 @@ export const SP = {
   flags: 0,
 };
 
-export function resetSpawn(): typeof SP {
+/** Shared scratch at its defaults. `seed`, in [0, 1), varies the particle's noise. */
+export function resetSpawn(seed: number): typeof SP {
   const s = SP;
   s.x = s.y = s.z = 0;
   s.vx = s.vy = s.vz = 0;
@@ -133,7 +134,7 @@ export function resetSpawn(): typeof SP {
   s.alphaCurve = 1;
   s.turb = 0;
   s.turbFreq = 1;
-  s.seed = 0;
+  s.seed = seed;
   s.flags = 0;
   return s;
 }

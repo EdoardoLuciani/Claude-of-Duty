@@ -4,7 +4,15 @@
 import { writeFileSync } from 'node:fs';
 
 import { Arm } from '../../../src/weapons/hands.ts';
-import { basis, type GripFrame, type HandPose, handPose, type Side } from '../hand-reference.ts';
+import {
+  basis,
+  fitGrip,
+  fitToCylinder,
+  type GripFrame,
+  type HandPose,
+  handPose,
+  type Side,
+} from '../hand-reference.ts';
 
 const grips: Record<Side, GripFrame> = {
   right: {
@@ -73,15 +81,8 @@ const magGrip: GripFrame = {
 support.hand.position.fromArray(magGrip.pos);
 support.hand.quaternion.copy(basis(magGrip.finger, magGrip.back));
 support.setPose('wrap');
-support.fitToCylinder(
-  support.hand.position,
-  support.hand.quaternion,
-  [0, -0.04, 0.014],
-  [0, 1, -0.22],
-  0.016,
-  { clearance: 0.0015, poseName: 'magazine' }
-);
-support.fitGrip('magazine', { thumb: [0.012, -0.065, 0.025], thumbPole: [0, 0, 1] });
+fitToCylinder(support, 'magazine', [0, -0.04, 0.014], [0, 1, -0.22], 0.016, 0.0015);
+fitGrip(support, 'magazine', { thumb: [0.012, -0.065, 0.025], thumbPole: [0, 0, 1] });
 const magazine = {
   pos: magGrip.pos,
   quaternion: support.hand.quaternion.toArray(),

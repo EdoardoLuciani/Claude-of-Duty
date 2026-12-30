@@ -193,10 +193,7 @@ export class WeaponSystem {
   };
 
   async init(ctx: EngineContext): Promise<void> {
-    this.ctx = ctx;
-    this.rng = ctx.rng.fork();
-    this.physics = ctx.get('physics');
-    this._sim = new ProjectileSim(ctx);
+    this._connect(ctx);
     this._viewmodel = new Viewmodel(ctx, this.mats);
     const renderer = ctx.get('render').renderer;
     // Arms parse first in the shared queue; weapons mount once their skins are bound.
@@ -253,10 +250,29 @@ export class WeaponSystem {
     this.viewmodel.setActive(this.activeId);
     this.viewmodel.play('draw');
 
+    this._listen();
+
+    console.info(
+      `[weapons] ${spawn.length} spawn · ${rest.length} deferred · ${(tris / 1000).toFixed(1)}k tris viewmodel · ` +
+        `loaded in ${(performance.now() - t0).toFixed(0)}ms`
+    );
+  }
+
+  /** The other systems and the projectiles. Needs no models. */
+  _connect(ctx: EngineContext): void {
+    this.ctx = ctx;
+    this.rng = ctx.rng.fork();
+    this.physics = ctx.get('physics');
     this.player = ctx.get('player');
     this.audio = ctx.get('audio');
     this.ui = ctx.get('ui');
     this.radioSys = ctx.get('radio');
+    this._sim = new ProjectileSim(ctx);
+  }
+
+  /** Follow the player and the run. The arms must have loaded. */
+  _listen(): void {
+    const { ctx } = this;
     const armBlood = this.viewmodel.armAsset.blood;
     armBlood.setHealthFraction(this.player.health.fraction);
     // Health snapshots already account for armour absorption and actual healing.
@@ -289,11 +305,6 @@ export class WeaponSystem {
       ctx.events.on('market:open', (): void => {
         this.trigger.emitPending(this.viewmodel);
       })
-    );
-
-    console.info(
-      `[weapons] ${spawn.length} spawn · ${rest.length} deferred · ${(tris / 1000).toFixed(1)}k tris viewmodel · ` +
-        `loaded in ${(performance.now() - t0).toFixed(0)}ms`
     );
   }
 
@@ -951,16 +962,10 @@ export class WeaponSystem {
     // frame must break the pull instead of leaving the next press dead
     // behind a latch that no edge can clear.
     if (!live) this.trigger.latched = false;
-    if (
-      this.healing &&
-      live &&
-      (input.ads || player.adsRequested || input.fire || input.firePressed)
-    ) {
-      this._interruptHeal(input.ads || player.adsRequested ? 'ads' : 'fire');
+    if (this.healing && live && (input.ads || input.fire || input.firePressed)) {
+      this._interruptHeal(input.ads ? 'ads' : 'fire');
     }
-    st.ads = live
-      ? (input.ads || player.adsRequested) && this._hands.state === 'weapon'
-      : this.debugMode === 'ads';
+    st.ads = live ? input.ads && this._hands.state === 'weapon' : this.debugMode === 'ads';
     st.sprint = live ? player.sprinting && this.trigger.sinceShot > 0.3 : false;
     st.speed = player.horizontalSpeed;
     st.airborne = player.airborne;
@@ -1011,9 +1016,8 @@ export class WeaponSystem {
 
     // Push the ADS curve to the player so camera FOV / move speed follow it.
     player.setAdsProgress(this.disabled ? 0 : this.viewmodel.adsT);
-    const cfg = this.ctx.config;
-    player.adsFovScale = def.adsFovScale ?? cfg.adsFovScale;
-    player.adsSensScale = def.adsSensScale ?? cfg.adsSensScale;
+    player.rig.adsFovScale = def.adsFovScale;
+    player.adsSensScale = def.adsSensScale;
     this.grenade.update(dt, input, live);
     this.radio.update(input, live);
     this._pickups?.update(dt);

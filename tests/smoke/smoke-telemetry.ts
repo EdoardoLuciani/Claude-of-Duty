@@ -20,16 +20,13 @@ import { ModelSystem } from '../../src/core/models.ts';
 import { TelemetrySystem } from '../../src/dev/telemetry.ts';
 import { GameSystem } from '../../src/game/index.ts';
 import { MarketSystem } from '../../src/market/index.ts';
-import { HealController } from '../../src/player/heal.ts';
-import { Health } from '../../src/player/health.ts';
 import { PlayerSystem } from '../../src/player/index.ts';
-import { Movement } from '../../src/player/movement.ts';
 import type { RenderSystem } from '../../src/render/index-webgpu.ts';
 import { WeaponSystem } from '../../src/weapons/index.ts';
 import { createTestContext, createTestInput } from '../lib/context.ts';
 import { addLifecycle, createCoreFixture } from '../lib/core-fixture.ts';
 import { fixture } from '../lib/fixture.ts';
-import { presentationViewmodel } from '../lib/player-fixture.ts';
+import { initializePlayer, presentationViewmodel } from '../lib/player-fixture.ts';
 
 function telemetryMeta(revision: string): NonNullable<TelemetrySystem['meta']> {
   return { startedAt: '', provenance: { revision, world: 'unknown' } };
@@ -89,12 +86,8 @@ function telemetryMeta(revision: string): NonNullable<TelemetrySystem['meta']> {
   });
   input.action = (name): boolean => name === 'heal';
   const ctx = createTestContext({ input });
-  const player = new PlayerSystem();
-  player.ctx = ctx;
-  player.movement = new Movement(ctx);
-  player.health = new Health(ctx, null);
+  const player = initializePlayer(ctx);
   player.health.value = 40;
-  player.healCtrl = new HealController(player);
   player.healCtrl.bandages = 2;
   player.healCtrl.active = true;
   player.healCtrl.progress = 0.5;

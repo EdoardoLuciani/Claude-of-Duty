@@ -61,7 +61,7 @@ interface LedgeCharacter {
 }
 
 export class LedgeProbe {
-  physics: LedgePhysics | null;
+  physics: LedgePhysics;
   // Preallocated query scratch — nothing here allocates per probe.
   _p0: THREE.Vector3 = new THREE.Vector3();
   _p1: THREE.Vector3 = new THREE.Vector3();
@@ -81,7 +81,7 @@ export class LedgeProbe {
     surface: 'concrete',
   };
 
-  constructor(physics: LedgePhysics | null) {
+  constructor(physics: LedgePhysics) {
     this.physics = physics;
   }
 
@@ -97,7 +97,6 @@ export class LedgeProbe {
     const m = MOVE.mantle;
     const r = this.result;
     r.kind = LEDGE_NONE;
-    if (!phys) return LEDGE_NONE;
 
     const feetY = c.position.y;
     const radius = c.radius;

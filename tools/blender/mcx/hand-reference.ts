@@ -6,6 +6,8 @@ import { HAND_POSES } from '../../../src/weapons/hand-poses.ts';
 import { Arm } from '../../../src/weapons/hands.ts';
 import {
   basis,
+  fitGrip,
+  fitToCylinder,
   type GripFrame,
   type GripOptions,
   handPose,
@@ -26,17 +28,14 @@ for (const side of ['right', 'left'] as const) {
   arm.hand.quaternion.copy(basis(grip.finger, grip.back));
   arm.setPose(side === 'right' ? 'gripRifle' : 'clamp');
   if (side === 'left') {
-    arm.fitToCylinder(arm.hand.position, arm.hand.quaternion, [0, 0.078, 0], [0, 0, 1], 0.026, {
-      clearance: 0.001,
-      poseName: 'clamp',
-    });
+    fitToCylinder(arm, 'clamp', [0, 0.078, 0], [0, 0, 1], 0.026, 0.001);
   }
   // Thumb centres sit one glove radius off the surface; the trigger contact is the palmar pad.
   const options: GripOptions =
     side === 'right'
       ? { thumb: [-0.024, 0.04, 0.022], index: [0, 0.019, -0.066], spread: [0, 0.6, 0.62, 0.64] }
       : { thumb: [-0.022, 0.104, -0.302], thumbPole: [-0.5, 0.42, -0.76] };
-  arm.fitGrip('mcx', options);
+  fitGrip(arm, 'mcx', options);
   sides[side] = {
     quaternion: arm.hand.quaternion.toArray(),
     grip: structuredClone(handPose(arm, 'mcx')),

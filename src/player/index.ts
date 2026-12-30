@@ -12,13 +12,12 @@ import { clamp, clamp01, DEG, lerp } from '../core/math.ts';
 import type { Rng } from '../core/rng.ts';
 import type { PhysicsSystem } from '../physics/index.ts';
 import { CameraRig } from './camera.ts';
-import { HealController } from './heal.ts';
+import { HealController, type HealHudState } from './heal.ts';
 import { Health } from './health.ts';
 import { LowHealthPass } from './lowhealth.ts';
 import { Movement } from './movement.ts';
 import type { PlayerMoveState } from './movement.ts';
-import { approach } from './springs.ts';
-import { CAMERA, FOOTSTEP, HEALING, HEALTH, JUMP_SPEED, MOVE, STANCE } from './tuning.ts';
+import { CAMERA, FOOTSTEP, HEALTH, JUMP_SPEED, MOVE, STANCE } from './tuning.ts';
 
 /** Presentation adds leaning without inventing a locomotion transition. */
 export type PlayerState = PlayerMoveState | 'lean';
@@ -28,19 +27,12 @@ type PlayerHitbox = ReturnType<PhysicsSystem['addCollider']>;
 type PlayerPhysics = PhysicsSystem;
 type PlayerContext = EngineContext;
 type PlayerEventsMap = EngineEventMap;
-interface PlayerHudState {
+interface PlayerHudState extends HealHudState {
   health: number;
   maxHealth: number;
-  dead: boolean;
   armour: number;
-  maxArmour: number;
-  bandages: number;
-  healing: boolean;
-  healProgress: number;
   hurt: number;
   pulse: number;
-  suppression: number;
-  position: THREE.Vector3 | null;
 }
 
 export class PlayerSystem {
@@ -56,8 +48,7 @@ export class PlayerSystem {
   declare physics: PlayerPhysics;
   declare rng: Rng;
   declare _unregisterPass: () => void;
-  /** Per-weapon ADS overrides, published by `weapons` once a gun is held. */
-  declare adsFovScale: number | undefined;
+  /** The held weapon's own ADS look sensitivity, if it has one. Published by `weapons`. */
   declare adsSensScale: number | undefined;
 
   static readonly id = 'player';
@@ -70,10 +61,6 @@ export class PlayerSystem {
   _nearMissShots: Float64Array = new Float64Array(64);
   _nearMissCursor: number = 0;
   controlEnabled: boolean = true;
-  adsAmount: number = 0;
-  _adsExternal: boolean = false;
-  _adsExternalAge: number = 0;
-  adsRequested: boolean = false;
   _lookFrame: number = -1;
   // Death camera. The local body is not rendered in first person, so death
   // hands a corpse to `ai` and then cranes the world camera above it. All
@@ -133,21 +120,6 @@ export class PlayerSystem {
   };
   _mantlePayload: PlayerEventsMap['player:mantle'] = { kind: 'none', height: 0 };
   _jumpPayload: PlayerEventsMap['player:jump'] = { position: new THREE.Vector3() };
-  // Preallocated HUD snapshot polled by `ui` (see getHudState).
-  _hudState: PlayerHudState = {
-    health: HEALTH.max,
-    maxHealth: HEALTH.max,
-    dead: false,
-    armour: 0,
-    maxArmour: HEALTH.maxArmour,
-    bandages: HEALING.startCount,
-    healing: false,
-    healProgress: 0,
-    hurt: 0,
-    pulse: 0,
-    suppression: 0,
-    position: null,
-  };
   _tmp: THREE.Vector3 = new THREE.Vector3();
   /** Last emitted discrete state, compared field-wise so no string is built. */
   _prev: { state: PlayerState | null; stance: Movement['stance'] | null } & Pick<
@@ -164,7 +136,7 @@ export class PlayerSystem {
   };
   _offEvents: Array<() => void> = [];
 
-  async init(ctx: PlayerContext): Promise<void> {
+  init(ctx: PlayerContext): void {
     this.ctx = ctx;
     this.physics = ctx.get('physics');
     this.rng = ctx.rng.fork();
@@ -248,7 +220,7 @@ export class PlayerSystem {
     const input = this.ctx.input;
     const cfg = this.ctx.config;
     const adsSens = this.adsSensScale ?? cfg.adsSensScale;
-    const sens = lerp(1, adsSens, clamp01(this.adsAmount));
+    const sens = lerp(1, adsSens, this.movement.adsAmount);
 
     let dYaw = -input.look.x * sens;
     let dPitch = -input.look.y * sens;
@@ -279,7 +251,6 @@ export class PlayerSystem {
     this._consumeLook(ctx.time.dt > 1e-5 ? ctx.time.dt : h);
     this.movement.latchInput(ctx.time.frame);
     if (!this.controlEnabled) return;
-    this.movement.adsAmount = this.adsAmount;
     this.movement.step(h);
     if (this.movement.position.y < this.recoveryFloor) {
       // Recover a fall beyond the authored floor without firing respawn events or resetting gear.
@@ -294,7 +265,6 @@ export class PlayerSystem {
     this._consumeLook(dt);
     this.movement.latchInput(ctx.time.frame);
 
-    this._updateAds(dt);
     this._drainMovementEvents();
     this.health.update(dt);
     this.healCtrl.update(dt);
@@ -320,7 +290,6 @@ export class PlayerSystem {
     d.elapsed = 0;
 
     this.setControlEnabled(false);
-    this.adsRequested = false;
 
     // Focus the torso of the body spawned at the capsule's feet. Copy the
     // interpolated position now: the gameplay capsule is frozen from here on.
@@ -423,28 +392,6 @@ export class PlayerSystem {
     this.hitbox.enabled = !this.health.dead;
   }
 
-  _updateAds(dt: number): void {
-    const input = this.ctx.input;
-    const m = this.movement;
-    this.adsRequested =
-      this.controlEnabled &&
-      input.ads &&
-      !m.mantleMotion.active &&
-      !m.climbMotion.active &&
-      !m.sliding &&
-      !this.health.dead;
-
-    if (this._adsExternal) {
-      // `weapons` is driving the blend; stop trusting it if it goes quiet.
-      this._adsExternalAge += dt;
-      if (this._adsExternalAge > 0.6) this._adsExternal = false;
-    }
-    if (!this._adsExternal) {
-      this.adsAmount = approach(this.adsAmount, this.adsRequested ? 1 : 0, 0.075, dt);
-    }
-    m.adsAmount = this.adsAmount;
-  }
-
   /** Turn the movement machine's one-shot flags into events + camera impulses. */
   _drainMovementEvents(): void {
     const m = this.movement;
@@ -489,7 +436,6 @@ export class PlayerSystem {
       m.slideStarted = false;
       this.rig.onSlideStart(m._slideSide);
     }
-    if (m.slideEnded) m.slideEnded = false;
 
     if (m.mantleEvent.pending) {
       m.mantleEvent.pending = false;
@@ -509,8 +455,8 @@ export class PlayerSystem {
     s.stance = m.stance;
     s.sprinting = m.sprinting;
     s.sliding = m.sliding;
-    s.ads = this.adsAmount > 0.5;
-    s.adsProgress = this.adsAmount;
+    s.ads = m.adsAmount > 0.5;
+    s.adsProgress = m.adsAmount;
     s.grounded = m.grounded;
     s.airborne = !m.grounded;
     s.mantling = m.mantleMotion.active || m.climbMotion.active;
@@ -590,24 +536,15 @@ export class PlayerSystem {
     this.health.addSuppression(HEALTH.suppression.perNearMiss * (1 - distance / radius));
   }
 
-  /**
-   * HUD adapter polled by `ui` every lateUpdate. Shape is fixed by the contract
-   * documented at the top of src/ui/index.ts. Preallocated and mutated in place.
-   */
-  getHudState(): PlayerHudState {
-    const h = this._hudState;
+  /** Write the player's part of the HUD state. Polled by `ui` every lateUpdate. */
+  fillHud(h: PlayerHudState): void {
     const hp = this.health;
     h.health = hp.value;
     h.maxHealth = hp.max;
     h.armour = hp.armour;
-    h.maxArmour = hp.maxArmour;
-    h.dead = hp.dead;
     h.hurt = hp.effect;
     h.pulse = hp.pulse;
     this.healCtrl.fillHud(h);
-    h.suppression = hp.suppression;
-    h.position = this.position;
-    return h;
   }
 
   get position(): THREE.Vector3 {
@@ -631,14 +568,8 @@ export class PlayerSystem {
   get pitch(): number {
     return this.movement.pitch;
   }
-  get speed(): number {
-    return this.movement.speed;
-  }
   get horizontalSpeed(): number {
     return this.movement.horizontalSpeed;
-  }
-  get character(): import('../physics/character.ts').CharacterController | null {
-    return this.movement.character;
   }
   get state(): PlayerState {
     return this._statePayload.state;
@@ -661,33 +592,20 @@ export class PlayerSystem {
   get mantling(): boolean {
     return this.movement.mantleMotion.active || this.movement.climbMotion.active;
   }
-  /** Used by the browser combat-profile fixture (tools/lib/profile-combat.ts). */
-  get eyeHeight(): number {
-    return this.rig.eye;
-  }
   get height(): number {
     return STANCE[this.movement.stance].height;
   }
   get dead(): boolean {
     return this.health.dead;
   }
-  get suppression(): number {
-    return this.health.suppression;
-  }
 
   /** `weapons` owns the ADS curve; hand it over and everything else follows. */
   setAdsProgress(v: number): void {
-    this.adsAmount = clamp01(v);
-    this._adsExternal = true;
-    this._adsExternalAge = 0;
-    this.movement.adsAmount = this.adsAmount;
+    this.movement.adsAmount = clamp01(v);
   }
 
   addPunch(punch: number): void {
     this.rig.addKick(0, 0, 0, punch);
-  }
-  addKick(pitch: number, yaw: number, roll: number): void {
-    this.rig.addKick(pitch, yaw, roll);
   }
   addTrauma(a: number): void {
     this.rig.addTrauma(a);
@@ -697,13 +615,7 @@ export class PlayerSystem {
   }
   applyFireVibe(anchor: THREE.Object3D): void {
     if (!this.controlEnabled) return;
-    this.rig.applyFireVibe(
-      this.ctx.camera,
-      this.ctx.viewCamera,
-      anchor,
-      this.adsAmount,
-      this.adsFovScale
-    );
+    this.rig.applyFireVibe(this.ctx.camera, this.ctx.viewCamera, anchor, this.movement.adsAmount);
   }
   clearFireVibe(): void {
     this.rig.clearFireVibe();
@@ -714,9 +626,6 @@ export class PlayerSystem {
     if (dealt > 0) this.healCtrl.cancel('damage');
     return dealt;
   }
-  heal(a: number): number {
-    return this.health.heal(a);
-  }
   addBandages(n: number): number {
     return this.healCtrl.add(n);
   }
@@ -725,9 +634,6 @@ export class PlayerSystem {
   }
   get bandages(): number {
     return this.healCtrl.bandages;
-  }
-  addSuppression(a: number): void {
-    this.health.addSuppression(a);
   }
 
   setControlEnabled(on: boolean): void {
@@ -741,8 +647,7 @@ export class PlayerSystem {
       this.movement.sliding = false;
       this.movement.cancelMantle();
       this.movement.cancelClimb();
-      this.adsAmount = 0;
-      this._adsExternal = false;
+      this.movement.adsAmount = 0;
       this.rig.clearFireVibe();
     } else {
       this.movement._cmdFrame = -1;
@@ -770,6 +675,7 @@ export class PlayerSystem {
     this.rig.fov = this.ctx.config.fov;
     this._lookFrame = this.ctx.time.frame;
     this._prev.state = null;
+    this._syncHitbox();
   }
 
   respawn(): void {

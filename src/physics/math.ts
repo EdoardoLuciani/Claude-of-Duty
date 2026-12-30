@@ -79,7 +79,7 @@ export function rayTriangle(
   cx: number,
   cy: number,
   cz: number,
-  out?: Pick<HitRecord, 'frontFace'>
+  out: Pick<HitRecord, 'frontFace'> | null
 ): number {
   const e1x = bx - ax,
     e1y = by - ay,

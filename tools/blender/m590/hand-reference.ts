@@ -8,7 +8,10 @@ import * as THREE from 'three';
 import { Arm } from '../../../src/weapons/hands.ts';
 import {
   basis,
+  fingerRadii,
   fitFinger,
+  fitGrip,
+  fitToCylinder,
   type GripFrame,
   handPose,
   type HandSideReference,
@@ -37,7 +40,7 @@ function measure(arm: Arm): {
 } {
   arm.root.updateMatrixWorld(true);
   const pads = arm.fingers.map((f, i): THREE.Vector3Tuple =>
-    new THREE.Vector3(0, -arm._segRadius[i][3] * 1.05, -arm._segLength[i][2] * 0.5)
+    new THREE.Vector3(0, -fingerRadii(arm, i)[3] * 1.05, -arm._segLength[i][2] * 0.5)
       .applyMatrix4(f.joints[2].matrixWorld)
       .toArray()
   );
@@ -86,10 +89,7 @@ for (const side of ['right', 'left'] as const) {
     continue;
   }
   arm.setPose('clamp');
-  arm.fitToCylinder(arm.hand.position, arm.hand.quaternion, [0, 0.0348, 0], [0, 0, 1], 0.0225, {
-    clearance: 0.001,
-    poseName: 'm590',
-  });
+  fitToCylinder(arm, 'm590', [0, 0.0348, 0], [0, 0, 1], 0.0225, 0.001);
   arm.setPose('m590');
   for (const [i, p] of measure(arm).pads.entries()) {
     if (i === 0) {
@@ -115,7 +115,7 @@ for (const side of ['right', 'left'] as const) {
   const goal = new THREE.Vector3(-0.0223, 0.0378, -0.385);
   const centre = goal.clone().add(new THREE.Vector3(-0.006, 0.006, 0));
   for (let pass = 0; pass < 18; pass++) {
-    arm.fitGrip('m590', {
+    fitGrip(arm, 'm590', {
       thumb: centre.toArray(),
       thumbPole: [-1, 0, 0],
     });
@@ -139,14 +139,11 @@ const g: GripFrame = { pos: [-0.035, -0.137, -0.05], finger: [0, 1, 0], back: [-
 arm.hand.position.fromArray(g.pos);
 arm.hand.quaternion.copy(basis(g.finger, g.back));
 arm.setPose('clamp');
-arm.fitToCylinder(arm.hand.position, arm.hand.quaternion, [0, -0.0281, 0], [0, 0, 1], 0.00906, {
-  clearance: 0.001,
-  poseName: 'shell',
-});
+fitToCylinder(arm, 'shell', [0, -0.0281, 0], [0, 0, 1], 0.00906, 0.001);
 for (const [i, z] of [-0.025, -0.042, -0.058, -0.073].entries())
   fitFinger(arm, i, [0.0096, -0.0281, z], 'M590');
 Object.assign(handPose(arm, 'shell'), snapshotFingers(arm));
-arm.fitGrip('shell', { thumb: [-0.0064, -0.034, -0.04], thumbPole: [-1, 0, 0] });
+fitGrip(arm, 'shell', { thumb: [-0.0064, -0.034, -0.04], thumbPole: [-1, 0, 0] });
 arm.setPose('shell');
 const shell = {
   pos: g.pos,
@@ -178,7 +175,7 @@ arm.setPose('insertion');
 const rimPad = new THREE.Vector3(0, -0.0386, -0.01475),
   centre = rimPad.clone().add(new THREE.Vector3(0, -0.007, 0.006));
 for (let pass = 0; pass < 18; pass++) {
-  arm.fitGrip('insertion', { thumb: centre.toArray(), thumbPole: [0, 0, 1] });
+  fitGrip(arm, 'insertion', { thumb: centre.toArray(), thumbPole: [0, 0, 1] });
   const pad = new THREE.Vector3(...measure(arm).thumbPad);
   centre.add(rimPad.clone().sub(pad));
   if (pad.distanceTo(rimPad) < 0.0001) break;

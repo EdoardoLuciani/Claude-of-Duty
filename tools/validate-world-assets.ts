@@ -8,7 +8,7 @@ import { gunzipSync } from 'node:zlib';
 
 import { init } from '@recast-navigation/core';
 
-import { isRecord } from '../src/core/guards.ts';
+import { errorMessage, isRecord } from '../src/core/guards.ts';
 import type { WorldManifest } from '../src/core/model-metadata.ts';
 import {
   DEFAULT_PLAYABLE_MAP,
@@ -58,9 +58,6 @@ function array(value: unknown): unknown[] | undefined {
 }
 function indexed(value: unknown, index: unknown): JsonObject | undefined {
   return typeof index === 'number' ? object(array(value)?.[index]) : undefined;
-}
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }
 function describe(value: unknown): string {
   return isRecord(value) || Array.isArray(value)
@@ -164,145 +161,97 @@ function primitiveTriangles(gltf: JsonObject, value: unknown, label: string): nu
   return count / 3;
 }
 
-function inspectVisual(asset: GlbAsset | null): VisualStats | null {
-  if (!asset) return null;
-  const gltf = asset.json;
-  let drawCalls = 0;
-  let staticTris = 0;
-  let instTris = 0;
-  let instances = 0;
+interface MeshNode {
+  label: string;
+  extras: JsonObject | undefined;
+  primitives: unknown[];
+  triangles: number;
+  /** Accessor indices by attribute name; absent when the node is not instanced. */
+  instanced: JsonObject | undefined;
+  instances: number;
+}
 
-  for (let nodeIndex = 0; nodeIndex < (array(gltf.nodes)?.length ?? 0); nodeIndex++) {
-    const node = indexed(gltf.nodes, nodeIndex);
+function meshNodes(gltf: JsonObject, kind: string): MeshNode[] {
+  const nodes: MeshNode[] = [];
+  for (const [nodeIndex, value] of (array(gltf.nodes) ?? []).entries()) {
+    const node = object(value);
     if (!node) {
       fail(`invalid glTF node ${nodeIndex}`);
       continue;
     }
-    const extras = object(node.extras);
     if (node.mesh === undefined) continue;
-    drawCalls++;
-    const label = `visual node ${describe(node.name ?? nodeIndex)}`;
-    const palette = extras?.palette;
-    if (!paletteKeys.has(palette))
-      fail(`${label} has unknown or missing palette "${String(palette)}"`);
-    if (extras?.collision !== false) fail(`${label} must carry extras.collision=false`);
-    if (extras?.owLodDist !== undefined && (!finite(extras!.owLodDist) || extras!.owLodDist <= 0)) {
-      fail(`${label} has an invalid owLodDist`);
-    }
-
+    const label = `${kind} node ${describe(node.name ?? nodeIndex)}`;
     const mesh = indexed(gltf.meshes, node.mesh);
-    if (!mesh) {
-      fail(`${label} references missing mesh ${describe(node.mesh)}`);
-      continue;
-    }
-    const primitives = array(mesh.primitives);
-    if (!primitives) {
-      fail(`${label} primitives must be an array`);
-      continue;
-    }
+    const primitives = array(mesh?.primitives) ?? [];
+    if (!mesh) fail(`${label} references missing mesh ${describe(node.mesh)}`);
+    else if (!array(mesh.primitives)) fail(`${label} primitives must be an array`);
     let triangles = 0;
-    for (let i = 0; i < primitives.length; i++) {
-      const primitive = primitives[i];
-      const attributes = object(object(primitive)?.attributes);
-      if (attributes && '_BATCHTINT' in attributes)
-        fail(`${label} primitive ${i} must not carry a folded instance tint`);
+    for (const [i, primitive] of primitives.entries())
       triangles += primitiveTriangles(gltf, primitive, `${label} primitive ${i}`);
-    }
 
-    const attrs = object(object(node.extensions)?.EXT_mesh_gpu_instancing)?.attributes;
-    if (attrs) {
-      if (!isRecord(attrs)) {
-        fail(`${label} has invalid GPU instance attributes`);
-        continue;
-      }
-      if ('_COLOR_0' in attrs) fail(`${label} must not carry an instance tint`);
-      const counts = Object.entries(attrs).map(([name, index]): number =>
+    const attributes = object(object(node.extensions)?.EXT_mesh_gpu_instancing)?.attributes;
+    const instanced = object(attributes);
+    let instances = 1;
+    if (instanced) {
+      const counts = Object.entries(instanced).map(([name, index]): number =>
         accessorCount(gltf, index, `${label} instance ${name}`)
       );
-      const count = counts[0] ?? 0;
-      if (!count || counts.some((value): boolean => value !== count)) {
+      instances = counts[0] ?? 0;
+      if (!instances || counts.some((count): boolean => count !== instances))
         fail(`${label} has inconsistent GPU instance accessor counts`);
-      }
-      instances += count;
-      instTris += triangles * count;
-    } else {
-      staticTris += triangles;
-    }
+    } else if (attributes) fail(`${label} has invalid GPU instance attributes`);
+    nodes.push({ label, extras: object(node.extras), primitives, triangles, instanced, instances });
   }
+  if (!nodes.length) fail(`${kind} GLB contains no mesh nodes`);
+  return nodes;
+}
 
-  if (!drawCalls) fail('visual GLB contains no mesh nodes');
-  return { drawCalls, staticTris, instTris, instances };
+function inspectVisual(asset: GlbAsset | null): VisualStats | null {
+  if (!asset) return null;
+  const nodes = meshNodes(asset.json, 'visual');
+  const stats = { drawCalls: nodes.length, staticTris: 0, instTris: 0, instances: 0 };
+  for (const { label, extras, primitives, triangles, instanced, instances } of nodes) {
+    if (!paletteKeys.has(extras?.palette))
+      fail(`${label} has unknown or missing palette "${String(extras?.palette)}"`);
+    if (extras?.collision !== false) fail(`${label} must carry extras.collision=false`);
+    const lodDistance = extras?.owLodDist;
+    if (lodDistance !== undefined && (!finite(lodDistance) || lodDistance <= 0))
+      fail(`${label} has an invalid owLodDist`);
+    for (const [i, primitive] of primitives.entries()) {
+      if ('_BATCHTINT' in (object(object(primitive)?.attributes) ?? {}))
+        fail(`${label} primitive ${i} must not carry a folded instance tint`);
+    }
+    if (instanced) {
+      if ('_COLOR_0' in instanced) fail(`${label} must not carry an instance tint`);
+      stats.instances += instances;
+      stats.instTris += triangles * instances;
+    } else stats.staticTris += triangles;
+  }
+  return stats;
 }
 
 function inspectCollision(asset: GlbAsset | null): CollisionStats | null {
   if (!asset) return null;
   const gltf = asset.json;
-  let meshes = 0;
+  const nodes = meshNodes(gltf, 'collision');
   let collideTris = 0;
-
-  for (let nodeIndex = 0; nodeIndex < (array(gltf.nodes)?.length ?? 0); nodeIndex++) {
-    const node = indexed(gltf.nodes, nodeIndex);
-    if (!node) {
-      fail(`invalid glTF node ${nodeIndex}`);
-      continue;
-    }
-    const extras = object(node.extras);
-    if (node.mesh === undefined) continue;
-    meshes++;
-    const label = `collision node ${describe(node.name ?? nodeIndex)}`;
-    const surface = extras?.surface;
-    if (!surfaces.has(surface))
-      fail(`${label} has unknown or missing surface "${String(surface)}"`);
+  for (const { label, extras, primitives, triangles, instances } of nodes) {
+    if (!surfaces.has(extras?.surface))
+      fail(`${label} has unknown or missing surface "${String(extras?.surface)}"`);
     if (!surfaces.has(extras?.ballisticSurface))
       fail(`${label} has missing or invalid ballisticSurface`);
-    if (!finite(extras?.sheetThickness) || extras!.sheetThickness < 0) {
+    if (!finite(extras?.sheetThickness) || extras!.sheetThickness < 0)
       fail(`${label} must declare a non-negative sheetThickness`);
-    }
-    const mesh = indexed(gltf.meshes, node.mesh);
-    if (!mesh) {
-      fail(`${label} references missing mesh ${describe(node.mesh)}`);
-      continue;
-    }
-    const primitives = array(mesh.primitives);
-    if (!primitives) {
-      fail(`${label} primitives must be an array`);
-      continue;
-    }
-    let triangles = 0;
-    for (let i = 0; i < primitives.length; i++) {
-      const primitive = indexed(primitives, i);
-      if (!primitive) {
-        fail(`${label} primitive ${i} is invalid`);
-        continue;
-      }
-      triangles += primitiveTriangles(gltf, primitive, `${label} primitive ${i}`);
-      const solid = indexed(gltf.accessors, object(primitive.attributes)?._SOLID);
-      const position = indexed(gltf.accessors, object(primitive.attributes)?.POSITION);
-      if (!solid || solid.type !== 'SCALAR' || solid.count !== position?.count) {
+    for (const [i, primitive] of primitives.entries()) {
+      const attributes = object(object(primitive)?.attributes);
+      const solid = indexed(gltf.accessors, attributes?._SOLID);
+      const position = indexed(gltf.accessors, attributes?.POSITION);
+      if (!solid || solid.type !== 'SCALAR' || solid.count !== position?.count)
         fail(`${label} primitive ${i} must preserve per-vertex solid IDs`);
-      }
     }
-    const attrs = object(object(node.extensions)?.EXT_mesh_gpu_instancing)?.attributes;
-    if (attrs) {
-      if (!isRecord(attrs)) {
-        fail(`${label} has invalid GPU instance attributes`);
-        continue;
-      }
-      const counts = Object.entries(attrs).map(([name, index]): number =>
-        accessorCount(gltf, index, `${label} instance ${name}`)
-      );
-      const count = counts[0] ?? 0;
-      if (!count || counts.some((value): boolean => value !== count)) {
-        fail(`${label} has inconsistent GPU instance accessor counts`);
-      }
-      collideTris += triangles * count;
-    } else {
-      collideTris += triangles;
-    }
+    collideTris += triangles * instances;
   }
-
-  if (!meshes) fail('collision GLB contains no mesh nodes');
-  return { meshes, collideTris };
+  return { meshes: nodes.length, collideTris };
 }
 
 function compareStat(stats: unknown, actual: AssetStats | null, key: keyof AssetStats): void {
