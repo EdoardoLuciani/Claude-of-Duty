@@ -65,10 +65,9 @@ audio._build('whizz', 4, 1, { miss: 3, level: 0.5 });
 assert.equal(fixtureBuffer(at(sources, -1).buffer).key, 'whizz');
 assert(Math.abs(at(gains, -1).gain.value - 0.3) < 1e-12);
 for (const [surface, key] of fixtureEntries(CASING_BANK)) {
-  const result = audio._build('shell', 4, 1, { surface: surfaceName(surface), flight: 0.4 });
+  const result = audio._build('shell', 4, 1, { surface: surfaceName(surface) });
   assert.equal(fixtureBuffer(at(sources, -1).buffer).key, key);
-  assert.equal(at(sources, -1).when, 4.4, 'casing flight precedes first recorded impact');
-  assert.equal(result.end, 4.4 + fixtureBuffer(at(sources, -1).buffer).duration + 0.02);
+  assert.equal(result.end, 4 + fixtureBuffer(at(sources, -1).buffer).duration + 0.02);
   assert.equal(result.send, COMBAT_MIX.casingSend);
 }
 for (const [weapon, expected] of [

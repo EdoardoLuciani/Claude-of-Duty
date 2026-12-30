@@ -69,7 +69,6 @@ interface AudioOptions {
   gait?: Gait | undefined;
   level?: number | undefined;
   gear?: number | undefined;
-  flight?: number | undefined;
   phase?: ReloadPhase | undefined;
   reloadWeapon?: string | undefined;
   dryWeapon?: string | undefined;
@@ -91,7 +90,6 @@ interface AudioBudget {
   impact: number;
   step: number;
   aiStep: number;
-  shell: number;
   whizz: number;
 }
 /** Cues played by name that leave the default bus: foley for play(), ui for ui(). */
@@ -143,7 +141,7 @@ export class AudioSystem {
   _intelOperating: boolean = false;
   _intelAlarm: ReturnType<typeof intelSiren> | null = null;
   /* per-frame rate limits */
-  _budget: AudioBudget = { impact: 0, step: 0, aiStep: 0, shell: 0, whizz: 0 };
+  _budget: AudioBudget = { impact: 0, step: 0, aiStep: 0, whizz: 0 };
   _lastBarkTime: number = -99;
   _lastReactionEnd: number = -99;
   _callouts: CalloutPlayer | null = null;
@@ -311,7 +309,6 @@ export class AudioSystem {
     b.impact = 0;
     b.step = 0;
     b.aiStep = 0;
-    b.shell = 0;
     b.whizz = 0;
   }
 
@@ -431,7 +428,6 @@ export class AudioSystem {
           {
             when,
             level: o.level,
-            delay: o.flight ?? COMBAT_MIX.casingFlight,
             send: COMBAT_MIX.casingSend,
           }
         );
@@ -501,7 +497,7 @@ export class AudioSystem {
       // The sample selector and correction share the same perspective rule.
       atten:
         kind === 'shot'
-          ? reportDistanceGain(dist, o.profile ?? WEAPON_PROFILES.rifle, o.firstPerson)
+          ? reportDistanceGain(dist, o.profile ?? WEAPON_PROFILES.rifle)
           : kind === 'grenade' || kind === 'bomb'
             ? explosionDistanceGain(dist, kind)
             : undefined,
@@ -567,14 +563,9 @@ export class AudioSystem {
     return this._playDry(kind, { level }, BUS_FOR[kind] ?? 'ui', 0);
   }
 
-  playShell(position: Vector3Like, gain: number): boolean {
-    return this._playAt(
-      'shell',
-      position,
-      { level: gain, surface: 'concrete', flight: 0.02 },
-      'foley',
-      0.25
-    );
+  /** A casing landing: each recording holds the whole tumble, so play one per case. */
+  playShell(position: Vector3Like, gain: number, surface: SurfaceName): boolean {
+    return this._playAt('shell', position, { level: gain, surface, maxDist: 22 }, 'foley', 0.25);
   }
 
   /** Intent-correct nearby speech. Never invent a cue. */
@@ -633,7 +624,6 @@ export class AudioSystem {
     const ev = ctx.events;
     ev.on('weapon:fire', (p): void => this._onFire(p));
     ev.on('weapon:reload', (p): void => this._onReload(p));
-    ev.on('weapon:shell', (p): void => this._onShell(p));
     ev.on('bullet:impact', (p): void => this._onImpact(p));
     ev.on('bullet:segment', (p): void => this._onBulletSegment(p));
     ev.on('explosion', (p): void => this._onExplosion(p));
@@ -702,14 +692,13 @@ export class AudioSystem {
     if (!profile) return;
 
     const dist = field.distanceTo(p.origin);
-    const firstPerson = dist < 2.6;
 
-    if (firstPerson) {
+    if (isPlayerActor(p.actor)) {
       // The complete recording owns its action and decay; no additional body or reverb.
       this._playDry('shot', { profile, firstPerson: true }, 'weapons', 0);
       mixer.duck(0.55, 0.1, 'weapons');
     } else {
-      this._playAt('shot', p.origin, { profile, firstPerson: false }, 'weapons', 0.95);
+      this._playAt('shot', p.origin, { profile }, 'weapons', 0.95);
       mixer.duck(clamp(0.5 - dist * 0.004, 0.12, 0.5), 0.08, 'weapons');
     }
   }
@@ -726,31 +715,6 @@ export class AudioSystem {
     } else {
       this._playDry('reload', options, 'foley', 0.22);
     }
-  }
-
-  _onShell(p: EngineEventMap['weapon:shell']): void {
-    if (!this.running) return;
-    const field = this.field!;
-    if (this._budget.shell++ > 2) return;
-    const { x, y, z } = p.position;
-    const dist = field.distanceTo(p.position);
-    if (dist > 22) return;
-    // Find what it will land on, so brass on sand does not ring like concrete.
-    let surface: SurfaceName = 'concrete';
-    const phys = this.ctx.get('physics');
-    const h = phys.raycastCoords(x, y + 0.2, z, 0, -1, 0, 6, phys.MASK.WORLD);
-    if (h.hit) surface = h.surface;
-    this._playAt(
-      'shell',
-      { x, y: y - 0.6, z },
-      {
-        surface,
-        level: clamp(1 - dist * 0.02, 0.3, 1),
-        flight: 0.25 + this.rng.range(0, 0.3),
-      },
-      'foley',
-      0.25
-    );
   }
 
   _onImpact(p: EngineEventMap['bullet:impact']): void {

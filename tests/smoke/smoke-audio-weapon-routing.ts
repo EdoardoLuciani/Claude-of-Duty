@@ -91,7 +91,8 @@ for (const [id, key] of fixtureEntries(expected)) {
   const def = WEAPON_DEFS[id],
     original = JSON.stringify(def);
   const weapon: typeof def & { muzzleGas: MuzzleGas } = { ...def, muzzleGas: 'open' };
-  for (const distance of [0, 20, 45, 70, 140, 300]) {
+  // The player's own gun, then an enemy's from arm's length outwards.
+  for (const distance of [0, 1, 20, 45, 70, 140, 300]) {
     for (const suppressed of [false, true, false]) {
       weapon.muzzleGas = suppressed ? 'trapped' : 'open';
       const expectedProfile = resolveProfile(key, suppressed);
@@ -102,7 +103,7 @@ for (const [id, key] of fixtureEntries(expected)) {
       audio._onFire({
         weapon,
         origin: new Vector3(distance, 0, 0),
-        actor: null,
+        actor: distance ? null : { isPlayer: true },
         dir: new Vector3(),
       });
       assert.deepEqual(

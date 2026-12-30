@@ -5,6 +5,7 @@ import type { EngineContext, EngineSystems, SystemId } from '../core/context.ts'
 import type { EngineEventMap } from '../core/events.ts';
 import { clamp, TAU } from '../core/math.ts';
 import type { Rng } from '../core/rng.ts';
+import type { SurfaceName } from '../physics/surfaces.ts';
 import { SCENE_LUX } from '../sky/atmosphere.ts';
 import { Ambience } from './ambience.ts';
 import { D, loadFxAtlases, P } from './atlas.ts';
@@ -330,9 +331,9 @@ export class FxSystem {
     this.hazeSys.emit(this.now, x, y, z, radius, grow, life, strength, tile, this.rng.float());
   }
 
-  audioPing(x: number, y: number, z: number, gain: number): void {
+  audioPing(x: number, y: number, z: number, gain: number, surface: SurfaceName): void {
     this._tmpA.set(x, y, z);
-    this._audio.playShell(this._tmpA, gain);
+    this._audio.playShell(this._tmpA, gain, surface);
   }
 
   onActorDeath(e: EngineEventMap['actor:death']): void {

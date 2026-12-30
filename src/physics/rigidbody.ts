@@ -7,7 +7,7 @@ import * as THREE from 'three';
 
 import type { StaticWorld } from './bvh.ts';
 import { makeHitRecord } from './math.ts';
-import { MASK, SURFACE_PROPS, surfaceIndex } from './surfaces.ts';
+import { MASK, SURFACE_PROPS, surfaceIndex, surfaceName } from './surfaces.ts';
 import type { SurfaceName } from './surfaces.ts';
 
 export interface RigidBodyOptions {
@@ -29,7 +29,8 @@ export interface RigidBodyOptions {
         nx: number,
         ny: number,
         nz: number,
-        speed: number
+        speed: number,
+        surface: SurfaceName
       ) => void)
     | null;
   position?: THREE.Vector3Like;
@@ -213,7 +214,8 @@ export class RigidBodyWorld {
     const { tri, px, py, pz, nx, ny, nz } = this._hit;
     const { linearVelocity: v, angularVelocity: w, radius: r } = b;
     const vn = v.x * nx + v.y * ny + v.z * nz;
-    const sp = SURFACE_PROPS[this.world.surface[tri]];
+    const surface = this.world.surface[tri];
+    const sp = SURFACE_PROPS[surface];
     const bounce = -vn > REST_THRESHOLD ? -vn * Math.sqrt(b.restitution * sp.restitution) : 0;
     const jn = bounce - vn;
     // Slip of the contact point, whose arm is the radius along -n.
@@ -234,7 +236,7 @@ export class RigidBodyWorld {
 
     w.setLength(Math.max(0, w.length() - turn * b.rollingResistance * jn));
 
-    b.onImpact?.(b, px, py, pz, nx, ny, nz, -vn);
+    b.onImpact?.(b, px, py, pz, nx, ny, nz, -vn, surfaceName(surface));
   }
 }
 

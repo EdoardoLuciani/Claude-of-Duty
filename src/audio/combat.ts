@@ -21,7 +21,6 @@ export type CombatKind = keyof typeof COMBAT_URLS;
 export const COMBAT_MIX = {
   whizzSend: 0.12,
   casingSend: 0.3,
-  casingFlight: 0.35,
   drySend: 0.1,
   handlingSend: 0.05,
 } as const;

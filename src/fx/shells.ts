@@ -5,6 +5,7 @@ import { MeshStandardNodeMaterial } from 'three/webgpu';
 import type { EventWeapon } from '../core/events.ts';
 import { samplePackedSurface } from '../core/packed-surface.ts';
 import type { RigidBody } from '../physics/rigidbody.ts';
+import type { SurfaceName } from '../physics/surfaces.ts';
 import { buildBrassTextures, P } from './atlas.ts';
 import type { FxSystem } from './index.ts';
 import { resetSpawn, setSpawnColorRamp, setSpawnPosition, setSpawnVelocity } from './particles.ts';
@@ -35,6 +36,8 @@ interface ShellSlot {
   radiusScale: number;
   shotgun: boolean;
   age: number;
+  /** Heard: its one recording covers every later bounce. */
+  landed: boolean;
   /** Null while the slot is free. */
   body: RigidBody | null;
   /** Physics interpolates the body's render transform into this proxy. */
@@ -142,6 +145,7 @@ export class ShellSystem {
       this.slots.push({
         shotgun: false,
         age: 0,
+        landed: false,
         body: null,
         proxy,
         lengthScale: 1,
@@ -167,6 +171,7 @@ export class ShellSystem {
     const weaponClass = typeof opts.weapon === 'string' ? opts.weapon : opts.weapon?.class;
     slot.shotgun = weaponClass === 'shotgun';
     slot.age = 0;
+    slot.landed = false;
     // The lathe is a 5.56x45 case. `weapons` publishes the real case dimensions
     // on `weapon:shell`, so a 9x19 pistol case comes out at 42% of the length
     // instead of wearing rifle brass, and a 7.62x51 case comes out longer AND
@@ -216,7 +221,8 @@ export class ShellSystem {
     nx: number,
     ny: number,
     nz: number,
-    speed: number
+    speed: number,
+    surface: SurfaceName
   ): void => {
     this._normal.set(nx, ny, nz);
     if (ny > 0.5 && body.linearVelocity.dot(this._normal) < LAST_BOUNCE) this._layFlat(body);
@@ -226,7 +232,9 @@ export class ShellSystem {
     if (speed < 0.7) return;
     const rng = fx.rng;
     const gain = Math.min(1, speed / 3.5);
-    fx.audioPing(px, py, pz, gain);
+    const slot = this.slots.find((s): boolean => s.body === body)!;
+    if (!slot.landed) fx.audioPing(px, py, pz, gain, surface);
+    slot.landed = true;
     // a tick of dust and a metallic glint where it struck
     const s = resetSpawn(rng.float());
     setSpawnPosition(s, px, py + 0.005, pz);
