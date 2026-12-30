@@ -1,4 +1,4 @@
-import { test } from 'bun:test';
+import { test, vi } from 'bun:test';
 import assert from 'node:assert/strict';
 import type { ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
@@ -11,7 +11,6 @@ import { ensureDevServer, stopDevServer } from '../../tools/lib/browser-harness.
 
 test('browser startup respects deadlines, reuses a server and cleans up', async (): Promise<void> => {
   const directory = mkdtempSync(join(tmpdir(), 'cod-browser-startup-'));
-  const previousTimeout = process.env.OW_STARTUP_TIMEOUT_MS;
   let server: ChildProcess | null = null;
   const wait = (ms: number): Promise<void> =>
     new Promise((resolve): void => {
@@ -45,7 +44,7 @@ setTimeout(() => net.createServer(socket => socket.end()).listen(port, '127.0.0.
       );
     };
     const port = await unusedPort();
-    process.env.OW_STARTUP_TIMEOUT_MS = '3000';
+    vi.stubEnv('OW_STARTUP_TIMEOUT_MS', '3000');
     delayedServer(150);
     server = await ensureDevServer({ port, root: directory, stdio: 'ignore' });
     assert(server, 'slow preparation is allowed within the configured deadline');
@@ -59,7 +58,7 @@ setTimeout(() => net.createServer(socket => socket.end()).listen(port, '127.0.0.
     await exited;
     server = null;
 
-    process.env.OW_STARTUP_TIMEOUT_MS = '80';
+    vi.stubEnv('OW_STARTUP_TIMEOUT_MS', '80');
     delayedServer(500);
     await assert.rejects(
       ensureDevServer({ port, root: directory, stdio: 'ignore' }),
@@ -68,7 +67,7 @@ setTimeout(() => net.createServer(socket => socket.end()).listen(port, '127.0.0.
     await wait(600);
     // The next startup must launch the fixture and report its exit, not reuse a leaked listener.
 
-    process.env.OW_STARTUP_TIMEOUT_MS = '3000';
+    vi.stubEnv('OW_STARTUP_TIMEOUT_MS', '3000');
     for (const code of [0, 7]) {
       writeFileSync(entry, `process.exit(${code});\n`);
       await assert.rejects(
@@ -82,8 +81,6 @@ setTimeout(() => net.createServer(socket => socket.end()).listen(port, '127.0.0.
       stopDevServer(server);
       await exited;
     }
-    if (previousTimeout === undefined) delete process.env.OW_STARTUP_TIMEOUT_MS;
-    else process.env.OW_STARTUP_TIMEOUT_MS = previousTimeout;
     rmSync(directory, { recursive: true, force: true });
   }
 });

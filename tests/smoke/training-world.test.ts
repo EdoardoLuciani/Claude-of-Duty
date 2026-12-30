@@ -1,4 +1,4 @@
-import { test } from 'bun:test';
+import { test, vi } from 'bun:test';
 import assert from 'node:assert/strict';
 
 import { Box3, Vector3 } from 'three';
@@ -21,17 +21,14 @@ test('Training Grounds loads alone with a supported spawn and practice targets',
   const root = new URL('../../public/', import.meta.url);
   const requests: string[] = [];
   const releaseMinimap = Promise.withResolvers<void>();
-  globalThis.fetch = Object.assign(
-    async (request: Parameters<typeof fetch>[0]): Promise<Response> => {
-      const path = typeof request === 'string' ? request : '';
-      if (!path.startsWith('models/world/')) return new Response(null, { status: 404 });
-      requests.push(path);
-      if (path.endsWith('.png')) await releaseMinimap.promise;
-      const file = Bun.file(new URL(path, root));
-      return (await file.exists()) ? new Response(file) : new Response(null, { status: 404 });
-    },
-    { preconnect: globalThis.fetch.preconnect }
-  );
+  vi.stubGlobal('fetch', async (request: Parameters<typeof fetch>[0]): Promise<Response> => {
+    const path = typeof request === 'string' ? request : '';
+    if (!path.startsWith('models/world/')) return new Response(null, { status: 404 });
+    requests.push(path);
+    if (path.endsWith('.png')) await releaseMinimap.promise;
+    const file = Bun.file(new URL(path, root));
+    return (await file.exists()) ? new Response(file) : new Response(null, { status: 404 });
+  });
 
   const map = PLAYABLE_MAPS.find((entry): boolean => entry.id === 'training-grounds');
   assert(map);

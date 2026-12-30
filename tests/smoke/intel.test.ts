@@ -827,41 +827,37 @@ test('intel sites spawn, are claimed, pay out and clean up', async (): Promise<v
   );
   const storage = memoryStorage();
   const saved = storage.items;
-  try {
-    const worldMarkers = exported.map((m): { id: string; x: number; y: number; z: number } => ({
-      id: m.id,
-      x: m.position[0],
-      y: m.position[1],
-      z: m.position[2],
-    }));
-    const starts: string[] = [];
-    // Identical seed/player position on six fresh boots still yields fresh eligible sites.
-    for (let i = 0; i < 6; i++) {
-      const game = await harness(false, worldMarkers);
-      game.ctx.events.emit('wave:complete', { wave: 1, nextWave: 0, delay: 20 });
-      starts.push(game.intel._alive[0].id);
-      assert.equal(new Set(starts).size, starts.length);
-    }
-    const savedSites: unknown = JSON.parse(saved.get('ow:intel-sites:v1') ?? 'null');
-    assert(Array.isArray(savedSites));
-    assert.equal(savedSites.length, INTEL.recentSites);
-    storage.blocked = true;
-    const blocked = await harness();
-    blocked.intel.rng.float = (): number => 0.99;
-    blocked.ctx.events.emit('wave:complete', { wave: 1, nextWave: 0, delay: 20 });
-    const previous = blocked.intel._alive[0].id;
-    blocked.intel.reset();
-    blocked.ctx.events.emit('wave:complete', { wave: 1, nextWave: 0, delay: 20 });
-    assert.notEqual(
-      blocked.intel._alive[0].id,
-      previous,
-      'in-session history works with blocked storage'
-    );
-    const capture = await harness(true);
-    assert.equal(capture.intel._recent.length, 0, 'capture does not read player history');
-  } finally {
-    storage.restore();
+  const worldMarkers = exported.map((m): { id: string; x: number; y: number; z: number } => ({
+    id: m.id,
+    x: m.position[0],
+    y: m.position[1],
+    z: m.position[2],
+  }));
+  const starts: string[] = [];
+  // Identical seed/player position on six fresh boots still yields fresh eligible sites.
+  for (let i = 0; i < 6; i++) {
+    const game = await harness(false, worldMarkers);
+    game.ctx.events.emit('wave:complete', { wave: 1, nextWave: 0, delay: 20 });
+    starts.push(game.intel._alive[0].id);
+    assert.equal(new Set(starts).size, starts.length);
   }
+  const savedSites: unknown = JSON.parse(saved.get('ow:intel-sites:v1') ?? 'null');
+  assert(Array.isArray(savedSites));
+  assert.equal(savedSites.length, INTEL.recentSites);
+  storage.blocked = true;
+  const blocked = await harness();
+  blocked.intel.rng.float = (): number => 0.99;
+  blocked.ctx.events.emit('wave:complete', { wave: 1, nextWave: 0, delay: 20 });
+  const previous = blocked.intel._alive[0].id;
+  blocked.intel.reset();
+  blocked.ctx.events.emit('wave:complete', { wave: 1, nextWave: 0, delay: 20 });
+  assert.notEqual(
+    blocked.intel._alive[0].id,
+    previous,
+    'in-session history works with blocked storage'
+  );
+  const capture = await harness(true);
+  assert.equal(capture.intel._recent.length, 0, 'capture does not read player history');
   // Real audio event wiring stops a voice synchronously on every interruption path.
   const audioSystem = new AudioSystem();
   const audioCtx = createTestContext();

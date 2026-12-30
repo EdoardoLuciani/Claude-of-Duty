@@ -330,7 +330,7 @@ test('Space is swallowed only during gameplay', (): void => {
         n++;
       },
     });
-  const restoreDocument = installUiDocument();
+  installUiDocument();
   n = 0;
   input._preventBrowserShortcut(ev('Space'));
   check('unlocked Space is not swallowed', n === 0);
@@ -338,7 +338,6 @@ test('Space is swallowed only during gameplay', (): void => {
   n = 0;
   input._preventBrowserShortcut(ev('Space'));
   check('gameplay Space is swallowed', n === 1);
-  restoreDocument();
 });
 
 // Prompt ownership across heal release, completion, and grenade handoff.

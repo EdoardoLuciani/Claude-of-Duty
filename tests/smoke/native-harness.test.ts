@@ -1,13 +1,14 @@
-import { test } from 'bun:test';
+import { test, vi } from 'bun:test';
 import assert from 'node:assert/strict';
 import { runInThisContext } from 'node:vm';
 
 import { advanceClipTo, captureNative, waitForGame } from '../../tools/lib/native-render.ts';
 
 test('the native harness picks a device and explains readiness failures', async (): Promise<void> => {
-  let dialog: { textContent?: string; remove?(): void } | null = null;
+  type Dialog = { textContent?: string; remove?(): void } | null;
+  let dialog: Dialog = null;
   const documentStub = {
-    getElementById: (): typeof dialog => dialog,
+    getElementById: (): Dialog => dialog,
     createElement: (): { style: object; getContext(): { putImageData(): void } } => ({
       style: {},
       getContext: (): { putImageData(): void } => ({ putImageData(): void {} }),
@@ -19,8 +20,8 @@ test('the native harness picks a device and explains readiness failures', async 
     __PUMP__?: (frames?: number) => Promise<number>;
     __ENGINE__?: { ctx: { get(): object } };
   } = { __READY__: false };
-  Object.defineProperty(globalThis, 'document', { configurable: true, value: documentStub });
-  Object.defineProperty(globalThis, 'window', { configurable: true, value: nativeWindow });
+  vi.stubGlobal('document', documentStub);
+  vi.stubGlobal('window', nativeWindow);
   const page = {
     async waitForFunction(predicate: () => boolean): Promise<void> {
       assert(predicate(), 'readiness must observe the boot failure immediately');
@@ -35,161 +36,148 @@ test('the native harness picks a device and explains readiness failures', async 
     },
   };
   let shotError = false;
-  try {
-    dialog = { textContent: 'BOOT FAILURE: Unable to create WebGPU adapter' };
-    await assert.rejects(waitForGame(page), /Unable to create WebGPU adapter/);
-    nativeWindow.__READY__ = true; // A late error must not be mistaken for readiness.
-    await assert.rejects(waitForGame(page), /BOOT FAILURE/);
-    dialog = null;
-    nativeWindow.__ENGINE__ = {
-      ctx: {
-        get: (): object => ({
-          renderer: {
-            backend: { isWebGPUBackend: false },
-          },
-        }),
-      },
-    };
-    await assert.rejects(waitForGame(page), /native WebGPU required/);
-    const renderer = {
-      backend: {
-        isWebGPUBackend: true,
-        device: {
-          adapterInfo: { vendor: 'amd', architecture: 'rdna-4', isFallbackAdapter: false },
+  dialog = { textContent: 'BOOT FAILURE: Unable to create WebGPU adapter' };
+  await assert.rejects(waitForGame(page), /Unable to create WebGPU adapter/);
+  nativeWindow.__READY__ = true; // A late error must not be mistaken for readiness.
+  await assert.rejects(waitForGame(page), /BOOT FAILURE/);
+  dialog = null;
+  nativeWindow.__ENGINE__ = {
+    ctx: {
+      get: (): object => ({
+        renderer: {
+          backend: { isWebGPUBackend: false },
         },
+      }),
+    },
+  };
+  await assert.rejects(waitForGame(page), /native WebGPU required/);
+  const renderer = {
+    backend: {
+      isWebGPUBackend: true,
+      device: {
+        adapterInfo: { vendor: 'amd', architecture: 'rdna-4', isFallbackAdapter: false },
       },
-    };
-    nativeWindow.__ENGINE__!.ctx.get = (): object => ({ renderer });
-    const adapter = renderer.backend.device.adapterInfo;
-    const selected = process.env.MESA_VK_DEVICE_SELECT;
-    try {
-      delete process.env.MESA_VK_DEVICE_SELECT;
-      adapter.vendor = 'nvidia';
-      assert.equal((await waitForGame(page)).vendor, 'nvidia');
-      process.env.MESA_VK_DEVICE_SELECT = '1002:7550!';
-      await assert.rejects(waitForGame(page), /explicitly selected AMD/);
-      adapter.vendor = 'amd';
-      adapter.isFallbackAdapter = true;
-      await assert.rejects(waitForGame(page), /hardware WebGPU/);
-      adapter.isFallbackAdapter = false;
-      assert.equal((await waitForGame(page)).architecture, 'rdna-4');
-    } finally {
-      if (selected === undefined) delete process.env.MESA_VK_DEVICE_SELECT;
-      else process.env.MESA_VK_DEVICE_SELECT = selected;
+    },
+  };
+  nativeWindow.__ENGINE__!.ctx.get = (): object => ({ renderer });
+  const adapter = renderer.backend.device.adapterInfo;
+  vi.stubEnv('MESA_VK_DEVICE_SELECT', undefined);
+  adapter.vendor = 'nvidia';
+  assert.equal((await waitForGame(page)).vendor, 'nvidia');
+  vi.stubEnv('MESA_VK_DEVICE_SELECT', '1002:7550!');
+  await assert.rejects(waitForGame(page), /explicitly selected AMD/);
+  adapter.vendor = 'amd';
+  adapter.isFallbackAdapter = true;
+  await assert.rejects(waitForGame(page), /hardware WebGPU/);
+  adapter.isFallbackAdapter = false;
+  assert.equal((await waitForGame(page)).architecture, 'rdna-4');
+  vi.unstubAllEnvs();
+  // The serialized capture works without dev module URLs. Check restoration
+  // and the blank guard, including rejected readback and screenshot.
+  let target: object | null = {},
+    face = 2,
+    mip = 3,
+    disposed = 0,
+    removed = 0;
+  let pixels = new Uint8Array(9 * 5 * 4).fill(80);
+  const saved = target;
+  class Target {
+    dispose(): void {
+      disposed++;
     }
-    // The serialized capture works without dev module URLs. Check restoration
-    // and the blank guard, including rejected readback and screenshot.
-    let target: object | null = {},
-      face = 2,
-      mip = 3,
-      disposed = 0,
-      removed = 0;
-    let pixels = new Uint8Array(9 * 5 * 4).fill(80);
-    const saved = target;
-    class Target {
-      dispose(): void {
-        disposed++;
-      }
-    }
-    const captureRenderer = {
-      ...renderer,
-      getRenderTarget: (): object | null => target,
-      getActiveCubeFace: (): number => face,
-      getActiveMipmapLevel: (): number => mip,
-      setRenderTarget(t: object | null, f = 0, m = 0): void {
-        target = t;
-        face = f;
-        mip = m;
-      },
-      async readRenderTargetPixelsAsync(): Promise<Uint8Array> {
-        return pixels;
-      },
-    };
-    nativeWindow.__ENGINE__!.ctx.get = (): object => ({
-      renderer: captureRenderer,
-      screenSize: { width: 9, height: 5 },
-      viewRt: new Target(),
-      _graph: { render(): void {} },
-    });
-    Object.defineProperty(globalThis, 'ImageData', {
-      configurable: true,
-      value: class {
-        constructor(data: Uint8ClampedArray) {
-          assert.deepEqual(Array.from(data), Array.from(pixels));
-        }
-      },
-    });
-    documentStub.getElementById = (): typeof dialog => ({
-      remove(): void {
-        removed++;
-      },
-    });
-    await captureNative(page, '/tmp/unused.png');
-    shotError = true;
-    await assert.rejects(captureNative(page, '/tmp/unused.png'), /shot failure/);
-    shotError = false;
-    pixels = new Uint8Array(9 * 5 * 4);
-    await assert.rejects(captureNative(page, '/tmp/unused.png'), /blank native capture/);
-    assert.equal(target, saved);
-    assert.equal(face, 2);
-    assert.equal(mip, 3);
-    assert.equal(disposed, 3);
-    assert.equal(removed, 2, 'overlay removed on successful/failed screenshot');
-
-    // Serialize the actual browser helper: varying frame deltas must not turn
-    // render-frame counts into guessed simulation seconds or capture Idle at t=0.
-    let frames = 0;
-    let ended = false;
-    const vm = {
-      holdingAccessory: false,
-      clip: null as { name: string; duration: number } | null,
-      clipName: null as string | null,
-      clipT: 0,
-      play(name: string): number {
-        this.clip = { name, duration: 3.3 };
-        this.clipName = name;
-        this.clipT = 0;
-        frames = 0;
-        return this.clip.duration;
-      },
-    };
-    nativeWindow.__ENGINE__!.ctx.get = (): object => ({ activeId: 'mcx', viewmodel: vm });
-    const deltas = [1 / 30, 1 / 90, 1 / 45];
-    nativeWindow.__PUMP__ = async (count = 1): Promise<number> => {
-      assert.equal(count, 1, 'clip clock is observed after each engine frame');
-      vm.clipT += deltas[frames % deltas.length]!;
-      frames++;
-      if (ended) {
-        vm.clip = null;
-        vm.clipName = null;
-      }
-      return frames;
-    };
-    const advance = (at: number): Promise<unknown> =>
-      page.evaluate(
-        `(${advanceClipTo.toString()})(${JSON.stringify({ name: 'reloadEmpty', at })})`
-      );
-    const at = 0.105;
-    const pose = await advance(at);
-    assert.deepEqual(pose, {
-      weapon: 'mcx',
-      clip: 'reloadEmpty',
-      duration: 3.3,
-      requestedTime: at,
-      actualTime: vm.clipT,
-      frames: 5,
-    });
-    assert(vm.clipT >= at && vm.clipT < at + Math.max(...deltas));
-    await advance(0);
-    assert.equal(frames, 1, 'zero requests the first stepped clip pose, not the adapter reset');
-    vm.holdingAccessory = true;
-    await assert.rejects(advance(0.1), /accessory pose/);
-    vm.holdingAccessory = false;
-    ended = true;
-    await assert.rejects(advance(0.1), /ended or changed before capture/);
-  } finally {
-    Reflect.deleteProperty(globalThis, 'document');
-    Reflect.deleteProperty(globalThis, 'window');
-    Reflect.deleteProperty(globalThis, 'ImageData');
   }
+  const captureRenderer = {
+    ...renderer,
+    getRenderTarget: (): object | null => target,
+    getActiveCubeFace: (): number => face,
+    getActiveMipmapLevel: (): number => mip,
+    setRenderTarget(t: object | null, f = 0, m = 0): void {
+      target = t;
+      face = f;
+      mip = m;
+    },
+    async readRenderTargetPixelsAsync(): Promise<Uint8Array> {
+      return pixels;
+    },
+  };
+  nativeWindow.__ENGINE__!.ctx.get = (): object => ({
+    renderer: captureRenderer,
+    screenSize: { width: 9, height: 5 },
+    viewRt: new Target(),
+    _graph: { render(): void {} },
+  });
+  vi.stubGlobal(
+    'ImageData',
+    class {
+      constructor(data: Uint8ClampedArray) {
+        assert.deepEqual(Array.from(data), Array.from(pixels));
+      }
+    }
+  );
+  documentStub.getElementById = (): Dialog => ({
+    remove(): void {
+      removed++;
+    },
+  });
+  await captureNative(page, '/tmp/unused.png');
+  shotError = true;
+  await assert.rejects(captureNative(page, '/tmp/unused.png'), /shot failure/);
+  shotError = false;
+  pixels = new Uint8Array(9 * 5 * 4);
+  await assert.rejects(captureNative(page, '/tmp/unused.png'), /blank native capture/);
+  assert.equal(target, saved);
+  assert.equal(face, 2);
+  assert.equal(mip, 3);
+  assert.equal(disposed, 3);
+  assert.equal(removed, 2, 'overlay removed on successful/failed screenshot');
+
+  // Serialize the actual browser helper: varying frame deltas must not turn
+  // render-frame counts into guessed simulation seconds or capture Idle at t=0.
+  let frames = 0;
+  let ended = false;
+  const vm = {
+    holdingAccessory: false,
+    clip: null as { name: string; duration: number } | null,
+    clipName: null as string | null,
+    clipT: 0,
+    play(name: string): number {
+      this.clip = { name, duration: 3.3 };
+      this.clipName = name;
+      this.clipT = 0;
+      frames = 0;
+      return this.clip.duration;
+    },
+  };
+  nativeWindow.__ENGINE__!.ctx.get = (): object => ({ activeId: 'mcx', viewmodel: vm });
+  const deltas = [1 / 30, 1 / 90, 1 / 45];
+  nativeWindow.__PUMP__ = async (count = 1): Promise<number> => {
+    assert.equal(count, 1, 'clip clock is observed after each engine frame');
+    vm.clipT += deltas[frames % deltas.length]!;
+    frames++;
+    if (ended) {
+      vm.clip = null;
+      vm.clipName = null;
+    }
+    return frames;
+  };
+  const advance = (at: number): Promise<unknown> =>
+    page.evaluate(`(${advanceClipTo.toString()})(${JSON.stringify({ name: 'reloadEmpty', at })})`);
+  const at = 0.105;
+  const pose = await advance(at);
+  assert.deepEqual(pose, {
+    weapon: 'mcx',
+    clip: 'reloadEmpty',
+    duration: 3.3,
+    requestedTime: at,
+    actualTime: vm.clipT,
+    frames: 5,
+  });
+  assert(vm.clipT >= at && vm.clipT < at + Math.max(...deltas));
+  await advance(0);
+  assert.equal(frames, 1, 'zero requests the first stepped clip pose, not the adapter reset');
+  vm.holdingAccessory = true;
+  await assert.rejects(advance(0.1), /accessory pose/);
+  vm.holdingAccessory = false;
+  ended = true;
+  await assert.rejects(advance(0.1), /ended or changed before capture/);
 });

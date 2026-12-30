@@ -1,4 +1,4 @@
-import { test } from 'bun:test';
+import { test, vi } from 'bun:test';
 import assert from 'node:assert/strict';
 
 import { DEFAULT_BINDINGS } from '../../src/core/bindings.ts';
@@ -174,15 +174,18 @@ test('clearing input discards held, edge, pending, look, wheel and stick state',
   let lockElement: Element | null = input.canvas;
   const documentElement = fixture<HTMLElement>({});
   let fullscreenElement: Element | null = documentElement;
-  globalThis.document = fixture<Document>({
-    get pointerLockElement(): Element | null {
-      return lockElement;
-    },
-    documentElement,
-    get fullscreenElement(): Element | null {
-      return fullscreenElement;
-    },
-  });
+  vi.stubGlobal(
+    'document',
+    fixture<Document>({
+      get pointerLockElement(): Element | null {
+        return lockElement;
+      },
+      documentElement,
+      get fullscreenElement(): Element | null {
+        return fullscreenElement;
+      },
+    })
+  );
   input._onLockChange();
   lockElement = null;
   input._onLockChange();

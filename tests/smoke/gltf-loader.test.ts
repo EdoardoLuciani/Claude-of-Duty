@@ -1,4 +1,4 @@
-import { test } from 'bun:test';
+import { spyOn, test, vi } from 'bun:test';
 import assert from 'node:assert/strict';
 
 import { CompressedTexture, Group } from 'three';
@@ -8,17 +8,8 @@ import { WorkerPool } from 'three/examples/jsm/utils/WorkerPool.js';
 
 import { disposeGLTFLoader, loadGLTF } from '../../src/core/gltf-loader.ts';
 import { fixture } from '../lib/fixture.ts';
-import { captureMethod } from '../lib/render-fixture.ts';
 
 test('model loading downloads in parallel, bounds parsing and isolates errors', async (): Promise<void> => {
-  const saved = {
-    fetch: globalThis.fetch,
-    parseGLTF: captureMethod(GLTFLoader.prototype, 'parseAsync'),
-    parseTexture: captureMethod(KTX2Loader.prototype, 'parse'),
-    init: captureMethod(KTX2Loader.prototype, 'init'),
-    dispose: captureMethod(KTX2Loader.prototype, 'dispose'),
-    postMessage: captureMethod(WorkerPool.prototype, 'postMessage'),
-  };
   const tick = (): Promise<void> =>
     new Promise((resolve): void => {
       setImmediate(resolve);
@@ -51,16 +42,15 @@ test('model loading downloads in parallel, bounds parsing and isolates errors', 
   let lateScope: KTX2Loader | undefined;
   const buffer = (id: number): ArrayBuffer => new Uint8Array([id]).buffer;
   try {
-    globalThis.fetch = Object.assign(
-      (url: Parameters<typeof fetch>[0]): Promise<Response> => {
-        const request = Promise.withResolvers<Response>();
-        assert(typeof url === 'string');
-        downloads.set(url, request);
-        return request.promise;
-      },
-      { preconnect: saved.fetch.preconnect }
-    );
-    KTX2Loader.prototype.init = function (): Promise<void> {
+    vi.stubGlobal('fetch', (url: Parameters<typeof fetch>[0]): Promise<Response> => {
+      const request = Promise.withResolvers<Response>();
+      assert(typeof url === 'string');
+      downloads.set(url, request);
+      return request.promise;
+    });
+    spyOn(KTX2Loader.prototype, 'init').mockImplementation(function (
+      this: KTX2Loader
+    ): Promise<void> {
       if (!this.transcoderPending) {
         initializations++;
         decoders.add(this);
@@ -71,8 +61,11 @@ test('model loading downloads in parallel, bounds parsing and isolates errors', 
           : Promise.resolve();
       }
       return this.transcoderPending;
-    };
-    WorkerPool.prototype.postMessage = function (message: unknown): Promise<MessageEvent<unknown>> {
+    });
+    spyOn(WorkerPool.prototype, 'postMessage').mockImplementation(function (
+      this: WorkerPool,
+      message: unknown
+    ): Promise<MessageEvent<unknown>> {
       assert(
         message &&
           typeof message === 'object' &&
@@ -82,8 +75,13 @@ test('model loading downloads in parallel, bounds parsing and isolates errors', 
       const job = Promise.withResolvers<MessageEvent<unknown>>();
       jobs.push({ id: new Uint8Array(message.buffer)[0], ...job });
       return job.promise;
-    };
-    KTX2Loader.prototype.parse = function (data, onLoad, onError): void {
+    });
+    spyOn(KTX2Loader.prototype, 'parse').mockImplementation(function (
+      this: KTX2Loader,
+      data,
+      onLoad,
+      onError
+    ): void {
       void this.init()
         .then((): Promise<MessageEvent<unknown>> => this.workerPool.postMessage({ buffer: data }))
         .then((event: MessageEvent<unknown>): void => {
@@ -101,11 +99,15 @@ test('model loading downloads in parallel, bounds parsing and isolates errors', 
           onLoad?.(texture);
         })
         .catch(onError);
-    };
-    KTX2Loader.prototype.dispose = function (): void {
+    });
+    spyOn(KTX2Loader.prototype, 'dispose').mockImplementation(function (this: KTX2Loader): void {
       disposals++;
-    };
-    GLTFLoader.prototype.parseAsync = async function (data, path): Promise<GLTF> {
+    });
+    spyOn(GLTFLoader.prototype, 'parseAsync').mockImplementation(async function (
+      this: GLTFLoader,
+      data,
+      path
+    ): Promise<GLTF> {
       assert(data instanceof ArrayBuffer);
       const id = new Uint8Array(data)[0];
       assert.equal(path, '/models/');
@@ -126,7 +128,7 @@ test('model loading downloads in parallel, bounds parsing and isolates errors', 
       }
       const texture = await image; // GLTFLoader swallows image errors into null.
       return gltf(id, texture);
-    };
+    });
     const respond = (id: number, ok = true): void => {
       const download = downloads.get(`/models/${id}.glb`);
       assert(download);
@@ -233,11 +235,5 @@ test('model loading downloads in parallel, bounds parsing and isolates errors', 
     assert.equal(disposals, 2, 'uninitialized diagnostic facade does not decrement active loaders');
   } finally {
     await disposeGLTFLoader(renderer);
-    globalThis.fetch = saved.fetch;
-    GLTFLoader.prototype.parseAsync = saved.parseGLTF;
-    KTX2Loader.prototype.parse = saved.parseTexture;
-    KTX2Loader.prototype.init = saved.init;
-    KTX2Loader.prototype.dispose = saved.dispose;
-    WorkerPool.prototype.postMessage = saved.postMessage;
   }
 });

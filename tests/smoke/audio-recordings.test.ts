@@ -1,4 +1,4 @@
-import { test } from 'bun:test';
+import { test, vi } from 'bun:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
@@ -54,55 +54,46 @@ test('every local recording loads once in take order, or fails the boot', async 
       );
     });
   const bank = new WeaponSampleBank(actx);
-  const fetch = globalThis.fetch;
-  try {
-    globalThis.fetch = Object.assign(
-      async (input: Parameters<typeof fetch>[0]): Promise<Response> => {
-        const url =
-          typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
-        fetched.push(relative(url));
-        const name = relative(url);
-        return new Response(new TextEncoder().encode(name), {
-          status: name === missing ? 404 : 200,
-        });
-      },
-      { preconnect: fetch.preconnect }
-    );
-    const loading = bank.load();
-    await new Promise((resolve): NodeJS.Immediate => setImmediate(resolve));
-    assert.equal(pending.length, fetched.length);
-    // Completing decodes backwards must not reorder the takes.
-    for (const finish of pending.reverse()) finish();
-    await loading;
+  vi.stubGlobal('fetch', async (input: Parameters<typeof fetch>[0]): Promise<Response> => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    fetched.push(relative(url));
+    const name = relative(url);
+    return new Response(new TextEncoder().encode(name), {
+      status: name === missing ? 404 : 200,
+    });
+  });
+  const loading = bank.load();
+  await new Promise((resolve): NodeJS.Immediate => setImmediate(resolve));
+  assert.equal(pending.length, fetched.length);
+  // Completing decodes backwards must not reorder the takes.
+  for (const finish of pending.reverse()) finish();
+  await loading;
 
-    let decodes = 0;
-    actx.decodeAudioData = async (): Promise<AudioBuffer> => {
-      decodes++;
-      if (missing === 'decode') throw Error('invalid recording');
-      return new FixtureAudioBuffer();
-    };
-    const shared = new WeaponSampleBank(actx);
-    await shared.load(false);
-    assert.equal(decodes, pending.length - Object.values(CALLOUT_URLS).flat().length);
-    for (const key of Object.keys(CALLOUT_URLS)) assert(!Object.hasOwn(shared.hitBuffers, key));
-    // One bad recording fails the boot, once every other job has settled.
-    const banks = AUDIO_BANKS.map((bank): string => relative(Object.values(bank)[0][0]));
-    for (missing of [
-      'mpx-1.opus',
-      'rifle-suppressed-1.opus',
-      'mcx-distant-1.opus',
-      ...banks,
-      'decode',
-    ]) {
-      decodes = 0;
-      await assert.rejects(
-        new WeaponSampleBank(actx).load(),
-        missing === 'decode' ? /invalid recording/ : /HTTP 404/
-      );
-      assert.equal(decodes, pending.length - Number(missing !== 'decode'), missing);
-    }
-  } finally {
-    globalThis.fetch = fetch;
+  let decodes = 0;
+  actx.decodeAudioData = async (): Promise<AudioBuffer> => {
+    decodes++;
+    if (missing === 'decode') throw Error('invalid recording');
+    return new FixtureAudioBuffer();
+  };
+  const shared = new WeaponSampleBank(actx);
+  await shared.load(false);
+  assert.equal(decodes, pending.length - Object.values(CALLOUT_URLS).flat().length);
+  for (const key of Object.keys(CALLOUT_URLS)) assert(!Object.hasOwn(shared.hitBuffers, key));
+  // One bad recording fails the boot, once every other job has settled.
+  const banks = AUDIO_BANKS.map((bank): string => relative(Object.values(bank)[0][0]));
+  for (missing of [
+    'mpx-1.opus',
+    'rifle-suppressed-1.opus',
+    'mcx-distant-1.opus',
+    ...banks,
+    'decode',
+  ]) {
+    decodes = 0;
+    await assert.rejects(
+      new WeaponSampleBank(actx).load(),
+      missing === 'decode' ? /invalid recording/ : /HTTP 404/
+    );
+    assert.equal(decodes, pending.length - Number(missing !== 'decode'), missing);
   }
   const localFiles = readdirSync(root, { recursive: true, encoding: 'utf8' }).filter(
     (name): boolean => name.endsWith('.opus')

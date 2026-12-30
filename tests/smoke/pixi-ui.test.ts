@@ -1,4 +1,4 @@
-import { test } from 'bun:test';
+import { spyOn, test, vi } from 'bun:test';
 import assert from 'node:assert/strict';
 
 import { Container, Text, ViewSystem, WebGPURenderer } from 'pixi.js';
@@ -18,11 +18,10 @@ import type { MinimapState } from '../../src/ui/pixi-minimap.ts';
 import { setHudTextResolution } from '../../src/ui/pixi-type.ts';
 import { Banner, Prompt } from '../../src/ui/prompts.ts';
 import { fixture } from '../lib/fixture.ts';
-import { captureMethod } from '../lib/render-fixture.ts';
-import { createRetainedHud, deleteGlobal, installUiDocument } from '../lib/ui-fixture.ts';
+import { createRetainedHud, installUiDocument } from '../lib/ui-fixture.ts';
 
 test('the HUD shares the device and lays out at any density', async (): Promise<void> => {
-  const restoreDocument = installUiDocument();
+  installUiDocument();
 
   await assert.rejects(
     initPixiRenderer(
@@ -36,56 +35,42 @@ test('the HUD shares the device and lays out at any density', async (): Promise<
   );
 
   // The HUD borrows the game's device instead of requesting its own.
-  const descriptors = Object.fromEntries(
-    ['navigator', 'GPUDevice', 'devicePixelRatio'].map(
-      (k): [string, PropertyDescriptor | undefined] => [
-        k,
-        Object.getOwnPropertyDescriptor(globalThis, k),
-      ]
-    )
-  );
-  const init = captureMethod(WebGPURenderer.prototype, 'init');
-  try {
-    const device = fixture<GPUDevice>({ adapterInfo: fixture<GPUAdapterInfo>({ vendor: 'test' }) });
-    class Device {
-      static [Symbol.hasInstance](candidate: unknown): boolean {
-        return candidate === device;
-      }
+  const device = fixture<GPUDevice>({ adapterInfo: fixture<GPUAdapterInfo>({ vendor: 'test' }) });
+  class Device {
+    static [Symbol.hasInstance](candidate: unknown): boolean {
+      return candidate === device;
     }
-    class InitializedBackend extends THREE.WebGPUBackend {
-      override device = device;
-    }
-    const canvas = document.createElement('canvas');
-    for (const [key, value] of Object.entries({
-      GPUDevice: Device,
-      devicePixelRatio: 1,
-      navigator: {
-        gpu: {
-          requestAdapter: async (): Promise<{ info: { vendor: string } }> => ({
-            info: { vendor: 'test' },
-          }),
-        },
-      },
-    }))
-      Object.defineProperty(globalThis, key, { value, configurable: true });
-    let borrowed: unknown;
-    WebGPURenderer.prototype.init = async function (options): Promise<void> {
-      borrowed = options?.gpu?.device;
-    };
-    await initPixiRenderer(
-      new WebGPURenderer(),
-      new THREE.Renderer(new InitializedBackend({ canvas })),
-      canvas,
-      1,
-      1
-    );
-    assert.equal(borrowed, device);
-  } finally {
-    WebGPURenderer.prototype.init = init;
-    for (const [key, descriptor] of Object.entries(descriptors))
-      if (descriptor) Object.defineProperty(globalThis, key, descriptor);
-      else deleteGlobal(key);
   }
+  class InitializedBackend extends THREE.WebGPUBackend {
+    override device = device;
+  }
+  const canvas = document.createElement('canvas');
+  for (const [key, value] of Object.entries({
+    GPUDevice: Device,
+    devicePixelRatio: 1,
+    navigator: {
+      gpu: {
+        requestAdapter: async (): Promise<{ info: { vendor: string } }> => ({
+          info: { vendor: 'test' },
+        }),
+      },
+    },
+  }))
+    vi.stubGlobal(key, value);
+  let borrowed: unknown;
+  spyOn(WebGPURenderer.prototype, 'init').mockImplementation(
+    async function (options): Promise<void> {
+      borrowed = options?.gpu?.device;
+    }
+  );
+  await initPixiRenderer(
+    new WebGPURenderer(),
+    new THREE.Renderer(new InitializedBackend({ canvas })),
+    canvas,
+    1,
+    1
+  );
+  assert.equal(borrowed, device);
 
   const dprHud = createRetainedHud();
   const dprCanvas = dprHud.canvas;
@@ -121,10 +106,10 @@ test('the HUD shares the device and lays out at any density', async (): Promise<
       fixture<Parameters<PixiHud['update']>[4]>({})
     );
   try {
-    Object.defineProperty(globalThis, 'devicePixelRatio', { value: 1, configurable: true });
+    vi.stubGlobal('devicePixelRatio', 1);
     dprHud.resize(1918, 1078, 1);
     for (const dpr of [1.25, 2, 1]) {
-      Object.defineProperty(globalThis, 'devicePixelRatio', { value: dpr, configurable: true });
+      vi.stubGlobal('devicePixelRatio', dpr);
       hiddenFrame();
       hiddenFrame();
       assert.deepEqual(
@@ -137,9 +122,6 @@ test('the HUD shares the device and lays out at any density', async (): Promise<
     assert.deepEqual([dprCanvas.width, dprCanvas.height], [1918, 1078]);
     assert.deepEqual([dprCanvas.style.width, dprCanvas.style.height], ['1918px', '1078px']);
   } finally {
-    if (descriptors.devicePixelRatio)
-      Object.defineProperty(globalThis, 'devicePixelRatio', descriptors.devicePixelRatio);
-    else deleteGlobal('devicePixelRatio');
     dprView.destroy();
     dprHud.stage.destroy();
   }
@@ -152,20 +134,15 @@ test('the HUD shares the device and lays out at any density', async (): Promise<
   assert.equal(textProbe.resolution, 8 / 3, 'enlarged HUD text uses matching raster density');
   assert.equal(textProbe.style.fontSize, 32);
   assert.equal(textProbe.scale.x, 1, 'density changes do not change layout scale');
-  let textUpdates = 0;
-  const viewUpdate = captureMethod(textProbe, 'onViewUpdate');
-  textProbe.onViewUpdate = (): void => {
-    textUpdates++;
-    viewUpdate.call(textProbe);
-  };
+  const viewUpdate = spyOn(textProbe, 'onViewUpdate');
   setHudTextResolution(textStage, mapView.textResolution);
-  assert.equal(textUpdates, 0, 'unchanged density does not invalidate text');
+  assert.equal(viewUpdate.mock.calls.length, 0, 'unchanged density does not invalidate text');
   const mapState = { ...new UiSystem()._mmState, pulses: [{ x: 0, y: 5, z: 0, radius: 12 }] };
   mapView.update(mapState);
   assert.equal(mapView['pulses'][0].text.resolution, 8 / 3, 'late labels inherit HUD density');
   mapView.textResolution = 2;
   setHudTextResolution(textStage, 2);
-  assert.equal(textUpdates, 1);
+  assert.equal(viewUpdate.mock.calls.length, 1);
   assert.equal(
     mapView['pulses'][0].text.resolution,
     2,
@@ -248,6 +225,4 @@ test('the HUD shares the device and lays out at any density', async (): Promise<
   assert.equal(count.value, String(MARKET_DELAY / 5));
   assert.equal(count.fraction, 0.2);
   assert(count.shown > 0);
-
-  restoreDocument();
 });

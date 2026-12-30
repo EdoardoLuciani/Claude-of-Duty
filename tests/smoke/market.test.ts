@@ -1,4 +1,4 @@
-import { test } from 'bun:test';
+import { spyOn, test } from 'bun:test';
 import assert from 'node:assert/strict';
 
 import * as THREE from 'three';
@@ -36,7 +36,6 @@ import type { WeaponId } from '../../src/weapons/defs.ts';
 import { WeaponSystem } from '../../src/weapons/index.ts';
 import { createTestContext } from '../lib/context.ts';
 import type { TestProviders } from '../lib/context.ts';
-import { captureMethod } from '../lib/render-fixture.ts';
 
 test('market purchases, credits, grace period and armour', async (): Promise<void> => {
   const check = (name: string, cond: unknown): void => assert(cond, name);
@@ -248,12 +247,11 @@ test('market purchases, credits, grace period and armour', async (): Promise<voi
   check('cannot buy MCX twice', !buyGun('mcx'));
   check('M4 can replace MCX', buyGun('rifle') && weapons.owns('rifle') && !weapons.owns('mcx'));
   {
-    const real = captureMethod(weapons, 'applyBuild');
-    weapons.applyBuild = (): false => false;
+    const applyBuild = spyOn(weapons, 'applyBuild').mockReturnValue(false);
     const credits = market.credits;
     check('failed gun buy does not charge', !buyGun('lmg') && market.credits === credits);
     check('failed gun buy leaves ownership', weapons.owns('rifle') && !weapons.owns('lmg'));
-    weapons.applyBuild = real;
+    applyBuild.mockRestore();
   }
 
   // ---- secondary weapon purchases replace the equipped secondary -----------

@@ -1,4 +1,4 @@
-import { test } from 'bun:test';
+import { test, vi } from 'bun:test';
 import assert from 'node:assert/strict';
 
 import { AudioSystem } from '../../src/audio/index.ts';
@@ -16,7 +16,7 @@ import { fixtureKeys } from '../lib/audio-fixture.ts';
 import { createTestContext, createTestInput } from '../lib/context.ts';
 import type { TestProviders } from '../lib/context.ts';
 import { initializePlayer } from '../lib/player-fixture.ts';
-import { deleteGlobal, installUiDocument, memoryStorage } from '../lib/ui-fixture.ts';
+import { installUiDocument, memoryStorage } from '../lib/ui-fixture.ts';
 
 test('menus show canonical labels and contextual prompts', async (): Promise<void> => {
   installUiDocument();
@@ -60,56 +60,48 @@ test('menus show canonical labels and contextual prompts', async (): Promise<voi
   const storage = memoryStorage();
   const stored = storage.items;
   let reloads = 0;
-  Object.defineProperty(globalThis, 'window', {
-    configurable: true,
-    value: {
-      location: {
-        reload: (): number => (reloads += 1),
-      },
+  vi.stubGlobal('window', {
+    location: {
+      reload: (): number => (reloads += 1),
     },
   });
-  try {
-    stored.set(PREFS_KEY, 'not json');
-    assert.deepEqual(loadPreferences(), {}, 'corrupt storage');
-    stored.set(PREFS_KEY, JSON.stringify({ quality: 'cinematic', fov: 95 }));
-    assert.deepEqual(loadPreferences(), { fov: 95 }, 'a retired preset is dropped');
-    // Only what the player changes is saved: not defaults, nor the unsaved world scale above.
-    stored.clear();
-    ctx.config.fov = 101;
-    menu.save('fov');
-    assert.deepEqual(loadPreferences(), { fov: 101 });
-    savePreference('invertY', true);
-    assert.deepEqual(loadPreferences(), { fov: 101, invertY: true }, 'saves merge');
-    menu.resetToDefaults(['fov', 'invertY']);
-    assert.deepEqual(loadPreferences(), {}, 'a reset forgets saved values');
-    assert.equal(ctx.config.fov, createConfig().fov, 'and applies the defaults');
+  stored.set(PREFS_KEY, 'not json');
+  assert.deepEqual(loadPreferences(), {}, 'corrupt storage');
+  stored.set(PREFS_KEY, JSON.stringify({ quality: 'cinematic', fov: 95 }));
+  assert.deepEqual(loadPreferences(), { fov: 95 }, 'a retired preset is dropped');
+  // Only what the player changes is saved: not defaults, nor the unsaved world scale above.
+  stored.clear();
+  ctx.config.fov = 101;
+  menu.save('fov');
+  assert.deepEqual(loadPreferences(), { fov: 101 });
+  savePreference('invertY', true);
+  assert.deepEqual(loadPreferences(), { fov: 101, invertY: true }, 'saves merge');
+  menu.resetToDefaults(['fov', 'invertY']);
+  assert.deepEqual(loadPreferences(), {}, 'a reset forgets saved values');
+  assert.equal(ctx.config.fov, createConfig().fov, 'and applies the defaults');
 
-    // A GPU suggestion fills only an unset preset, and never one chosen while it was pending.
-    stored.clear();
-    await rememberSuggestedQuality(async (): Promise<'low'> => 'low');
-    assert.deepEqual(loadPreferences(), { quality: 'low' }, 'no other defaults are frozen');
-    await rememberSuggestedQuality(async (): Promise<'medium'> => 'medium');
-    assert.equal(loadPreferences().quality, 'low');
-    stored.clear();
-    await rememberSuggestedQuality(async (): Promise<'low'> => {
-      savePreference('quality', 'ultra');
-      return 'low';
-    });
-    assert.equal(loadPreferences().quality, 'ultra');
-    stored.clear();
-    await rememberSuggestedQuality(async (): Promise<null> => null);
-    assert.deepEqual(loadPreferences(), {}, 'no adapter, nothing saved');
+  // A GPU suggestion fills only an unset preset, and never one chosen while it was pending.
+  stored.clear();
+  await rememberSuggestedQuality(async (): Promise<'low'> => 'low');
+  assert.deepEqual(loadPreferences(), { quality: 'low' }, 'no other defaults are frozen');
+  await rememberSuggestedQuality(async (): Promise<'medium'> => 'medium');
+  assert.equal(loadPreferences().quality, 'low');
+  stored.clear();
+  await rememberSuggestedQuality(async (): Promise<'low'> => {
+    savePreference('quality', 'ultra');
+    return 'low';
+  });
+  assert.equal(loadPreferences().quality, 'ultra');
+  stored.clear();
+  await rememberSuggestedQuality(async (): Promise<null> => null);
+  assert.deepEqual(loadPreferences(), {}, 'no adapter, nothing saved');
 
-    menu.setQuality(ctx.config.quality === 'ultra' ? 'low' : 'ultra');
-    assert.equal(loadPreferences().quality, ctx.config.quality === 'ultra' ? 'low' : 'ultra');
-    assert.equal(reloads, 1, 'a preset change reloads with the saved choice');
-    storage.blocked = true;
-    assert.deepEqual(loadPreferences(), {});
-    savePreference('fov', 80);
-  } finally {
-    storage.restore();
-    deleteGlobal('window');
-  }
+  menu.setQuality(ctx.config.quality === 'ultra' ? 'low' : 'ultra');
+  assert.equal(loadPreferences().quality, ctx.config.quality === 'ultra' ? 'low' : 'ultra');
+  assert.equal(reloads, 1, 'a preset change reloads with the saved choice');
+  storage.blocked = true;
+  assert.deepEqual(loadPreferences(), {});
+  savePreference('fov', 80);
   const flatten = (node: Element): Element[] => [
     node,
     ...Array.from(node.children).flatMap(flatten),

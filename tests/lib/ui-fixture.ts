@@ -1,3 +1,4 @@
+import { vi } from 'bun:test';
 import assert from 'node:assert/strict';
 
 import { PixiHud } from '../../src/ui/pixi-hud.ts';
@@ -95,8 +96,7 @@ function uiElement(tag: string, ownerDocument: Document): HTMLElement {
   return fixture<HTMLElement & UiElementState>(members, optional);
 }
 
-export function installUiDocument(): () => void {
-  const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'document');
+export function installUiDocument(): void {
   // Preserve Document's tag-specific API while checking each supported specialization above.
   function createElement<K extends keyof HTMLElementTagNameMap>(tag: K): HTMLElementTagNameMap[K];
   function createElement<K extends keyof HTMLElementDeprecatedTagNameMap>(
@@ -116,33 +116,17 @@ export function installUiDocument(): () => void {
     addEventListener(): void {},
     removeEventListener(): void {},
   });
-  Object.defineProperty(globalThis, 'document', {
-    configurable: true,
-    writable: true,
-    value: documentFixture,
-  });
-  return (): void => {
-    if (descriptor) Object.defineProperty(globalThis, 'document', descriptor);
-    else deleteGlobal('document');
-  };
+  vi.stubGlobal('document', documentFixture);
 }
 
-export function deleteGlobal(key: string): void {
-  // Deleting an absent browser global is distinct from assigning undefined.
-  assert(Reflect.deleteProperty(globalThis, key));
-}
-
-/** In-memory localStorage until `restore()`; `blocked` makes access throw like a sandboxed page. */
-export function memoryStorage(): { items: Map<string, string>; blocked: boolean; restore(): void } {
-  const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+/** In-memory localStorage for the rest of the test; `blocked` makes access throw like a sandboxed page. */
+export function memoryStorage(): { items: Map<string, string>; blocked: boolean } {
   const storage = {
     items: new Map<string, string>(),
     blocked: false,
-    restore(): void {
-      if (descriptor) Object.defineProperty(globalThis, 'localStorage', descriptor);
-      else deleteGlobal('localStorage');
-    },
   };
+  // stubGlobal only takes a value; it still removes the throwing getter put over it.
+  vi.stubGlobal('localStorage', null);
   Object.defineProperty(globalThis, 'localStorage', {
     configurable: true,
     get(): Pick<Storage, 'getItem' | 'setItem'> {

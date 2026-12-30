@@ -1,6 +1,5 @@
-import { test } from 'bun:test';
+import { spyOn, test, vi } from 'bun:test';
 import assert from 'node:assert/strict';
-import { mock } from 'node:test';
 
 import * as THREE from 'three';
 
@@ -335,8 +334,7 @@ test('the attachment worker claims, cancels, reports errors and tears down', asy
     const realSet = globalThis.setTimeout,
       realClear = globalThis.clearTimeout;
     const deadlines = new Map<unknown, () => void>();
-    const timeoutMock = mock.method(
-      globalThis,
+    vi.stubGlobal(
       'setTimeout',
       (
         fn: (...args: unknown[]) => void,
@@ -351,25 +349,21 @@ test('the attachment worker claims, cancels, reports errors and tears down', asy
         return token;
       }
     );
-    globalThis.clearTimeout = (timer): void => {
+    vi.stubGlobal('clearTimeout', (timer: Parameters<typeof clearTimeout>[0]): void => {
       if (!deadlines.delete(timer))
         realClear(typeof timer === 'object' && timer !== null ? Number(timer) : timer);
-    };
-    try {
-      const timedOut = new AttachmentQueries(nav, {
-        workerFactory: (): MovementWorker => new MovementWorker({ silent: true }),
-      });
-      const started = timedOut.start();
-      await until((): boolean => deadlines.size > 0);
-      [...deadlines.values()][0]();
-      await assert.rejects(started, /deadline/);
-      assert(timedOut.error);
-      assert.equal(deadlines.size, 0);
-      timedOut.dispose();
-    } finally {
-      timeoutMock.mock.restore();
-      globalThis.clearTimeout = realClear;
-    }
+    });
+    const timedOut = new AttachmentQueries(nav, {
+      workerFactory: (): MovementWorker => new MovementWorker({ silent: true }),
+    });
+    const started = timedOut.start();
+    await until((): boolean => deadlines.size > 0);
+    [...deadlines.values()][0]();
+    await assert.rejects(started, /deadline/);
+    assert(timedOut.error);
+    assert.equal(deadlines.size, 0);
+    timedOut.dispose();
+    vi.unstubAllGlobals();
 
     const snapWorld = new StaticWorld();
     addTriangles(snapWorld, FLOOR, 'concrete');
@@ -396,14 +390,10 @@ test('the attachment worker claims, cancels, reports errors and tears down', asy
       );
     }
     let clock = 0;
-    const clockMock = mock.method(performance, 'now', (): number => (clock += 3));
-    try {
-      let current = true;
-      const pending = querySnapshot(snapWorld, (): boolean => current);
-      current = false;
-      assert.equal(await pending, null, 'cancel during copy aborts');
-    } finally {
-      clockMock.mock.restore();
-    }
+    spyOn(performance, 'now').mockImplementation((): number => (clock += 3));
+    let current = true;
+    const pending = querySnapshot(snapWorld, (): boolean => current);
+    current = false;
+    assert.equal(await pending, null, 'cancel during copy aborts');
   }
 });

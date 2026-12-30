@@ -1,4 +1,4 @@
-import { test } from 'bun:test';
+import { test, vi } from 'bun:test';
 import assert from 'node:assert/strict';
 
 import { BitmapText, Container } from 'pixi.js';
@@ -13,14 +13,13 @@ import { Killfeed } from '../../src/ui/killfeed.ts';
 import { MarketCountdown } from '../../src/ui/market.ts';
 import type { PixiHud } from '../../src/ui/pixi-hud.ts';
 import { Banner, Prompt } from '../../src/ui/prompts.ts';
-import { createRetainedHud, deleteGlobal, installUiDocument } from '../lib/ui-fixture.ts';
+import { createRetainedHud, installUiDocument } from '../lib/ui-fixture.ts';
 
 test('the HUD redraws only when something changed', (): void => {
-  const restoreDocument = installUiDocument();
-  const dprDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'devicePixelRatio');
+  installUiDocument();
   let hud: PixiHud | undefined;
   try {
-    Object.defineProperty(globalThis, 'devicePixelRatio', { value: 1, configurable: true });
+    vi.stubGlobal('devicePixelRatio', 1);
     const activeHud = createRetainedHud();
     hud = activeHud;
     // Real retained presenters, with only GPU rendering/glyph measurement stubbed.
@@ -222,8 +221,5 @@ test('the HUD redraws only when something changed', (): void => {
   } finally {
     // No GPU was initialized in this fixture.
     hud?.stage.destroy({ children: true });
-    restoreDocument();
-    if (dprDescriptor) Object.defineProperty(globalThis, 'devicePixelRatio', dprDescriptor);
-    else deleteGlobal('devicePixelRatio');
   }
 });

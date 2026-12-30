@@ -3,13 +3,12 @@
  *
  *   bun test ./tests/smoke/telemetry.test.ts
  */
-import { test } from 'bun:test';
+import { spyOn, test, vi } from 'bun:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { mock } from 'node:test';
 
 import Info from 'three/src/renderers/common/Info.js';
 import type { Renderer } from 'three/webgpu';
@@ -52,25 +51,17 @@ test('provenance is the loaded world', async (): Promise<void> => {
   models.worldPrefetch = promise;
   recorder.ctx = createTestContext({ providers: { models } });
   const first = (recorder.meta = telemetryMeta('code-A'));
-  const fetch = globalThis.fetch;
-  globalThis.fetch = Object.assign(
-    (): never => {
-      throw new Error('must not request deployment B');
-    },
-    { preconnect: fetch.preconnect }
-  );
-  try {
-    recorder._fillWorldProvenance();
-    recorder.meta = telemetryMeta('next-session');
-    resolve(fixture<WorldPrefetch & { then?: undefined }>({ meta }, ['then']));
-    await recorder._provenanceReady;
-    assert(typeof first.provenance.world === 'object');
-    assert.equal(first.provenance.world.sourceHash, 'loaded-A');
-    assert.equal(first.provenance.world.nav, 'nav-A');
-    assert.equal(recorder.meta.provenance.world, 'unknown');
-  } finally {
-    globalThis.fetch = fetch;
-  }
+  vi.stubGlobal('fetch', (): never => {
+    throw new Error('must not request deployment B');
+  });
+  recorder._fillWorldProvenance();
+  recorder.meta = telemetryMeta('next-session');
+  resolve(fixture<WorldPrefetch & { then?: undefined }>({ meta }, ['then']));
+  await recorder._provenanceReady;
+  assert(typeof first.provenance.world === 'object');
+  assert.equal(first.provenance.world.sourceHash, 'loaded-A');
+  assert.equal(first.provenance.world.nav, 'nav-A');
+  assert.equal(recorder.meta.provenance.world, 'unknown');
 });
 
 // Canonical healing events and live inventory/progress survive recording.
@@ -145,11 +136,11 @@ test('a crash stops samples but not pending pictures', (): void => {
   recorder.ctx = engine.ctx;
   recorder.recording = true;
   recorder._wrapRender();
-  const grab = mock.method(recorder, '_grab', (): void => {});
+  const grab = spyOn(recorder, '_grab').mockImplementation((): void => {});
   recorder._grabQueue.push({ label: 'manual', note: '', screenshot: null });
   engine.error = { system: 'ai', method: 'update', message: 'crash' };
   engine.step(16);
-  assert.equal(grab.mock.callCount(), 1);
+  assert.equal(grab.mock.calls.length, 1);
 });
 
 // Leaving the shop with a note open hands input back; closing the note must not take it away.
@@ -188,21 +179,12 @@ test('the archive opens with the system tar', async (): Promise<void> => {
     recorder.markers.push(mark);
     recorder._shots.set(mark, Promise.resolve(new Blob([jpeg])));
     const anchor = { href: '', click(): void {} };
-    const original = Object.getOwnPropertyDescriptor(globalThis, 'document');
-    try {
-      Object.defineProperty(globalThis, 'document', {
-        configurable: true,
-        value: { createElement: (): typeof anchor => anchor },
-      });
-      const result = await recorder.download();
-      assert(result);
-      const tgz = await (await fetch(anchor.href)).arrayBuffer();
-      assert.equal(tgz.byteLength, result.bytes);
-      writeFileSync(archive, Buffer.from(tgz));
-    } finally {
-      if (original) Object.defineProperty(globalThis, 'document', original);
-      else Reflect.deleteProperty(globalThis, 'document');
-    }
+    vi.stubGlobal('document', { createElement: (): typeof anchor => anchor });
+    const result = await recorder.download();
+    assert(result);
+    const tgz = await (await fetch(anchor.href)).arrayBuffer();
+    assert.equal(tgz.byteLength, result.bytes);
+    writeFileSync(archive, Buffer.from(tgz));
     const extract = (name: string): Buffer => {
       const result = spawnSync('tar', ['-xzOf', archive, name]);
       assert.equal(

@@ -1,4 +1,4 @@
-import { test } from 'bun:test';
+import { spyOn, test } from 'bun:test';
 import assert from 'node:assert/strict';
 
 import { FIXED_DT } from '../../src/core/config.ts';
@@ -136,48 +136,43 @@ test('suspension stops gameplay but keeps UI, input and rendering alive', (): vo
 
   // Suspension is not a weaker replacement for the terminal-error latch. A UI
   // or render failure while waiting still requires reload and cannot be resumed.
-  const log = console.error;
-  console.error = (): void => {};
-  try {
-    for (const phase of ['lateUpdate', 'render']) {
-      const { engine: failed, registry: failedRegistry } = createCoreFixture();
-      failed.setGameplaySuspended(true);
-      let uiCalls = 0;
-      let drawCalls = 0;
-      let firstRender = 0;
-      failed.onFirstRender = (): number => firstRender++;
-      addLifecycle(failedRegistry, 'ui', {
-        lateUpdate(): void {
-          uiCalls++;
-          if (phase === 'lateUpdate') throw new Error('waiting UI failed');
-        },
-      });
-      addLifecycle(failedRegistry, 'render', {
-        render(): void {
-          drawCalls++;
-          if (phase === 'render') throw new Error('waiting render failed');
-        },
-      });
-      failed._running = true;
-      failed.step(20);
-      const error = failed.error;
-      assert(error);
-      assert.equal(error.method, phase);
-      assert.equal(firstRender, 0);
-      if (phase === 'render') assert.equal(failed._running, false);
-      failed.setGameplaySuspended(false);
-      failed.time.scale = 1;
-      failed.step(40);
-      assert.equal(failed.gameplaySuspended, true);
-      assert.equal(failed.error, error);
-      assert.equal(failed.time.elapsed, 0);
-      assert.equal(failed.time.dt, 0);
-      assert.equal(failed.input.enabled, false);
-      assert.equal(failed.input.frozen, true);
-      assert.equal(uiCalls, 1, 'terminal errors skip even UI frame hooks');
-      assert.equal(drawCalls, 2, 'existing presentation/failure handling is preserved');
-    }
-  } finally {
-    console.error = log;
+  spyOn(console, 'error').mockImplementation((): void => {});
+  for (const phase of ['lateUpdate', 'render']) {
+    const { engine: failed, registry: failedRegistry } = createCoreFixture();
+    failed.setGameplaySuspended(true);
+    let uiCalls = 0;
+    let drawCalls = 0;
+    let firstRender = 0;
+    failed.onFirstRender = (): number => firstRender++;
+    addLifecycle(failedRegistry, 'ui', {
+      lateUpdate(): void {
+        uiCalls++;
+        if (phase === 'lateUpdate') throw new Error('waiting UI failed');
+      },
+    });
+    addLifecycle(failedRegistry, 'render', {
+      render(): void {
+        drawCalls++;
+        if (phase === 'render') throw new Error('waiting render failed');
+      },
+    });
+    failed._running = true;
+    failed.step(20);
+    const error = failed.error;
+    assert(error);
+    assert.equal(error.method, phase);
+    assert.equal(firstRender, 0);
+    if (phase === 'render') assert.equal(failed._running, false);
+    failed.setGameplaySuspended(false);
+    failed.time.scale = 1;
+    failed.step(40);
+    assert.equal(failed.gameplaySuspended, true);
+    assert.equal(failed.error, error);
+    assert.equal(failed.time.elapsed, 0);
+    assert.equal(failed.time.dt, 0);
+    assert.equal(failed.input.enabled, false);
+    assert.equal(failed.input.frozen, true);
+    assert.equal(uiCalls, 1, 'terminal errors skip even UI frame hooks');
+    assert.equal(drawCalls, 2, 'existing presentation/failure handling is preserved');
   }
 });

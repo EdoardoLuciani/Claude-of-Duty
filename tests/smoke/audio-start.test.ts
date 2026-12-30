@@ -1,4 +1,4 @@
-import { test } from 'bun:test';
+import { spyOn, test, vi } from 'bun:test';
 import assert from 'node:assert/strict';
 import { statSync } from 'node:fs';
 
@@ -18,125 +18,101 @@ test('the baked market soundtrack exists', (): void => {
 test('the test runtime has no Web Audio API', (): void => {
   assert.equal(globalThis.AudioContext, undefined);
 });
-const warn = console.warn;
-const origFetch = globalThis.fetch;
-test('a transient load failure allows a retry', async (): Promise<void> => {
-  try {
-    console.warn = (): void => {};
-    const audio = new AudioSystem();
-    await audio.start();
-    assert.equal(audio.running, false);
-    assert.equal(audio.actx, null);
-    audio.dispose();
 
-    // Transient load failure must neither access the mixer nor permanently mute the session.
-    let attempts = 0;
-    globalThis.fetch = Object.assign(
-      async (): Promise<Response> => {
-        attempts++;
-        const ok = attempts >= 3;
-        return new Response(ok ? new ArrayBuffer(16) : null, {
-          status: ok ? 200 : 404,
-        });
-      },
-      { preconnect: origFetch.preconnect }
-    );
-    const mixer = fixture<Mixer>({
-      bus(): never {
-        throw Error('unavailable radio must not access the mixer');
-      },
+test('a transient load failure allows a retry', async (): Promise<void> => {
+  spyOn(console, 'warn').mockImplementation((): void => {});
+  const audio = new AudioSystem();
+  await audio.start();
+  assert.equal(audio.running, false);
+  assert.equal(audio.actx, null);
+  audio.dispose();
+
+  // Transient load failure must neither access the mixer nor permanently mute the session.
+  let attempts = 0;
+  vi.stubGlobal('fetch', async (): Promise<Response> => {
+    attempts++;
+    const ok = attempts >= 3;
+    return new Response(ok ? new ArrayBuffer(16) : null, {
+      status: ok ? 200 : 404,
     });
-    const retryCtx = createAudioContext();
-    retryCtx.decodeAudioData = async (): Promise<AudioBuffer> =>
-      new FixtureAudioBuffer({ duration: 0.2 });
-    const radio = new TentRadio(retryCtx, mixer);
-    assert.equal(await radio.warm(), null);
-    await radio.start();
-    assert.equal(radio._voice, null);
-    // Second attempt succeeds after transient 404.
-    assert.notEqual(await radio.warm(), null, 'transient failure allows retry');
-    radio.dispose();
-  } finally {
-    console.warn = warn;
-    globalThis.fetch = origFetch;
-  }
+  });
+  const mixer = fixture<Mixer>({
+    bus(): never {
+      throw Error('unavailable radio must not access the mixer');
+    },
+  });
+  const retryCtx = createAudioContext();
+  retryCtx.decodeAudioData = async (): Promise<AudioBuffer> =>
+    new FixtureAudioBuffer({ duration: 0.2 });
+  const radio = new TentRadio(retryCtx, mixer);
+  assert.equal(await radio.warm(), null);
+  await radio.start();
+  assert.equal(radio._voice, null);
+  // Second attempt succeeds after transient 404.
+  assert.notEqual(await radio.warm(), null, 'transient failure allows retry');
+  radio.dispose();
 });
 
 // Leaving a session while the worklet loads must not build a late audio graph.
 test('leaving while the worklet loads builds no audio graph', async (): Promise<void> => {
-  try {
-    const worklet = Promise.withResolvers<void>();
-    const ctx = createAudioContext();
-    Object.defineProperty(ctx, 'audioWorklet', {
-      value: { addModule: (): Promise<void> => worklet.promise },
-    });
-    Object.defineProperty(globalThis, 'AudioContext', {
-      configurable: true,
-      value: class {
-        constructor() {
-          return ctx;
-        }
-      },
-    });
-    const audio = new AudioSystem();
-    const starting = audio.start();
-    audio.dispose();
-    assert.equal(ctx.state, 'closed');
-    worklet.resolve();
-    await starting;
-    assert.equal(audio.running, false);
-    assert.equal(audio.samples, null);
-  } finally {
-    Reflect.deleteProperty(globalThis, 'AudioContext');
-  }
+  const worklet = Promise.withResolvers<void>();
+  const ctx = createAudioContext();
+  Object.defineProperty(ctx, 'audioWorklet', {
+    value: { addModule: (): Promise<void> => worklet.promise },
+  });
+  vi.stubGlobal(
+    'AudioContext',
+    class {
+      constructor() {
+        return ctx;
+      }
+    }
+  );
+  const audio = new AudioSystem();
+  const starting = audio.start();
+  audio.dispose();
+  assert.equal(ctx.state, 'closed');
+  worklet.resolve();
+  await starting;
+  assert.equal(audio.running, false);
+  assert.equal(audio.samples, null);
 });
 
 // Shop close/disposal can precede the baked market soundtrack decode's completion;
 // ordinary stop anchors gain, disconnects via onended, and allows a later start.
 test('closing the shop cleans up a pending soundtrack', async (): Promise<void> => {
-  try {
-    globalThis.fetch = Object.assign(
-      async (input: Parameters<typeof fetch>[0]): Promise<Response> => {
-        const url =
-          typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
-        assert.equal(url, MARKET_MUSIC.url);
-        return new Response(new ArrayBuffer(16), { status: 200 });
-      },
-      { preconnect: origFetch.preconnect }
-    );
-    for (const action of ['stop', 'dispose'] as const) {
-      const decoded = Promise.withResolvers<AudioBuffer>();
-      const actx = createAudioContext();
-      actx.decodeAudioData = (): Promise<AudioBuffer> => decoded.promise;
-      const radio = new TentRadio(
-        actx,
-        fixture<Mixer>({ bus: (): AudioNode => actx.createGain() })
+  vi.stubGlobal('fetch', async (input: Parameters<typeof fetch>[0]): Promise<Response> => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    assert.equal(url, MARKET_MUSIC.url);
+    return new Response(new ArrayBuffer(16), { status: 200 });
+  });
+  for (const action of ['stop', 'dispose'] as const) {
+    const decoded = Promise.withResolvers<AudioBuffer>();
+    const actx = createAudioContext();
+    actx.decodeAudioData = (): Promise<AudioBuffer> => decoded.promise;
+    const radio = new TentRadio(actx, fixture<Mixer>({ bus: (): AudioNode => actx.createGain() }));
+    const starting = radio.start();
+    radio[action]();
+    decoded.resolve(new FixtureAudioBuffer({ duration: 82.56 }));
+    await starting;
+    assert.equal(actx.sources.length, 0, action + ' cancels the pending loop');
+    assert.equal(radio._voice, null);
+    if (action === 'stop') {
+      await radio.start();
+      assert.equal(actx.sources.length, 1, 'ordinary stop allows a later start');
+      assert.equal(actx.sources[0].loop, true);
+      assert.equal(actx.sources[0].loopStart, MARKET_MUSIC.loopStartSec);
+      assert.equal(actx.sources[0].loopEnd, MARKET_MUSIC.loopEndSec);
+      assert.equal(actx.sources[0].offset, MARKET_MUSIC.loopStartSec);
+      const gainNode = actx.gains[0];
+      radio.stop();
+      // Gain is anchored before fading out and source disconnects via onended.
+      assert(
+        gainNode.gain.events.some((ev): boolean => ev[0] === 'set'),
+        'stop anchors current gain before fade-out'
       );
-      const starting = radio.start();
-      radio[action]();
-      decoded.resolve(new FixtureAudioBuffer({ duration: 82.56 }));
-      await starting;
-      assert.equal(actx.sources.length, 0, action + ' cancels the pending loop');
-      assert.equal(radio._voice, null);
-      if (action === 'stop') {
-        await radio.start();
-        assert.equal(actx.sources.length, 1, 'ordinary stop allows a later start');
-        assert.equal(actx.sources[0].loop, true);
-        assert.equal(actx.sources[0].loopStart, MARKET_MUSIC.loopStartSec);
-        assert.equal(actx.sources[0].loopEnd, MARKET_MUSIC.loopEndSec);
-        assert.equal(actx.sources[0].offset, MARKET_MUSIC.loopStartSec);
-        const gainNode = actx.gains[0];
-        radio.stop();
-        // Gain is anchored before fading out and source disconnects via onended.
-        assert(
-          gainNode.gain.events.some((ev): boolean => ev[0] === 'set'),
-          'stop anchors current gain before fade-out'
-        );
-        assert.equal(actx.sources[0].disconnected, true, 'source disconnects on stop completion');
-        assert.equal(gainNode.disconnected, true, 'gain disconnects on stop completion');
-      }
+      assert.equal(actx.sources[0].disconnected, true, 'source disconnects on stop completion');
+      assert.equal(gainNode.disconnected, true, 'gain disconnects on stop completion');
     }
-  } finally {
-    globalThis.fetch = origFetch;
   }
 });

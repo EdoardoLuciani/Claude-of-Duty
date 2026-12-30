@@ -3,7 +3,7 @@
  *
  *   bun test ./tests/smoke/prefetch-reject.test.ts
  */
-import { test } from 'bun:test';
+import { test, vi } from 'bun:test';
 import assert from 'node:assert/strict';
 
 import { SoldierSystem } from '../../src/ai/soldier.ts';
@@ -18,17 +18,14 @@ test('eager prefetch failures are not unhandled rejections', async (): Promise<v
       setTimeout(resolve, ms);
     });
 
-  globalThis.fetch = Object.assign(
-    async (url: Parameters<typeof fetch>[0]): Promise<Response> => {
-      const href = typeof url === 'string' ? url : url instanceof URL ? url.href : url.url;
-      if (href.includes('soldiers/breacher.glb')) {
-        await delay(20);
-        return new Response(null, { status: 503 });
-      }
-      return new Response(null, { status: 404 });
-    },
-    { preconnect: globalThis.fetch.preconnect }
-  );
+  vi.stubGlobal('fetch', async (url: Parameters<typeof fetch>[0]): Promise<Response> => {
+    const href = typeof url === 'string' ? url : url instanceof URL ? url.href : url.url;
+    if (href.includes('soldiers/breacher.glb')) {
+      await delay(20);
+      return new Response(null, { status: 503 });
+    }
+    return new Response(null, { status: 404 });
+  });
 
   const unhandled: unknown[] = [];
   const onUnhandled = (reason: unknown): number => unhandled.push(reason);

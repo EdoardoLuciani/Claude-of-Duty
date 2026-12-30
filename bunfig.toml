@@ -2,6 +2,12 @@
 [serve.static]
 plugins = ["./build/bun-plugin.ts"]
 
+[test]
+# Undo spyOn(), vi.stubGlobal() and vi.stubEnv() before the next test.
+restoreMocks = true
+unstubGlobals = true
+unstubEnvs = true
+
 [fmt]
 printWidth = 100
 singleQuote = true

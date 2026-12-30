@@ -1,4 +1,4 @@
-import { test } from 'bun:test';
+import { spyOn, test, vi } from 'bun:test';
 import assert from 'node:assert/strict';
 
 import { type GLTF, GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -10,7 +10,6 @@ import { soldierLevel, SoldierSystem, VARIANT_NAMES } from '../../src/ai/soldier
 import type { RenderSystem } from '../../src/render/index-webgpu.ts';
 import { createTestContext } from '../lib/context.ts';
 import { fixture } from '../lib/fixture.ts';
-import { captureMethod } from '../lib/render-fixture.ts';
 
 /** One variant as the exporter writes it: joints in its own order, sockets as empties. */
 test('soldier loading, prewarm staging, ownership and level selection', async (): Promise<void> => {
@@ -42,8 +41,6 @@ test('soldier loading, prewarm staging, ownership and level selection', async ()
     return scene;
   }
 
-  const parse = captureMethod(GLTFLoader.prototype, 'parseAsync');
-  const savedFetch = globalThis.fetch;
   const scene = new THREE.Scene(),
     existing = new THREE.Object3D();
   scene.add(existing);
@@ -53,21 +50,12 @@ test('soldier loading, prewarm staging, ownership and level selection', async ()
     patchMaterials(): void {},
   });
   const ctx = createTestContext({ scene, providers: { render, soldiers } });
-  try {
-    globalThis.fetch = Object.assign(
-      async (): Promise<Response> => new Response(new Uint8Array(1)),
-      {
-        preconnect: savedFetch.preconnect,
-      }
-    );
-    GLTFLoader.prototype.parseAsync = async (): Promise<GLTF> =>
-      fixture<GLTF & { then?: undefined }>({ scene: soldierScene() }, ['then']);
-    soldiers.init(ctx);
-    await Promise.all(soldiers.models.values());
-  } finally {
-    globalThis.fetch = savedFetch;
-    GLTFLoader.prototype.parseAsync = parse;
-  }
+  vi.stubGlobal('fetch', async (): Promise<Response> => new Response(new Uint8Array(1)));
+  spyOn(GLTFLoader.prototype, 'parseAsync').mockImplementation(async (): Promise<GLTF> =>
+    fixture<GLTF & { then?: undefined }>({ scene: soldierScene() }, ['then'])
+  );
+  soldiers.init(ctx);
+  await Promise.all(soldiers.models.values());
 
   const ai = new AiSystem();
   ai.ctx = ctx;

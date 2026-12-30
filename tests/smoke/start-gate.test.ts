@@ -1,4 +1,4 @@
-import { test } from 'bun:test';
+import { test, vi } from 'bun:test';
 import assert from 'node:assert/strict';
 
 import { DEFAULT_PLAYABLE_MAP, PLAYABLE_MAPS } from '../../src/core/playable-maps.ts';
@@ -14,13 +14,13 @@ test('the start gate requires intent and a pointer lock, and tears down', async 
   const listeners = new Map<string, EventListener>();
   const frames = new Map<number, FrameRequestCallback>();
   let nextFrame = 0;
-  globalThis.requestAnimationFrame = (fn): number => {
+  vi.stubGlobal('requestAnimationFrame', (fn: FrameRequestCallback): number => {
     frames.set(++nextFrame, fn);
     return nextFrame;
-  };
-  globalThis.cancelAnimationFrame = (id): void => {
+  });
+  vi.stubGlobal('cancelAnimationFrame', (id: number): void => {
     frames.delete(id);
-  };
+  });
   const flush = (): void => {
     const pending = [...frames.values()];
     frames.clear();
