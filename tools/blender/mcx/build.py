@@ -60,6 +60,7 @@ def build(out):
     bake_export_actions(parts, clips)
     restore_rest(parts, rest)
     export_asset(asset, parts, out)
+    glb.check_clips(*glb.read(out / 'mcx-virtus.glb'), clips)
     manifest = {'runtime_origin': RUNTIME_ORIGIN, 'clips': clips, 'measured': glb.measure(out / 'mcx-virtus.glb')}
     (out / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')
     print('MCX_EXPORT_COMPLETE')

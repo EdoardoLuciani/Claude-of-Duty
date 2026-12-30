@@ -6,7 +6,7 @@ import type { FxSystem } from './index.ts';
 import { resetSpawn, setSpawnColorRamp, setSpawnVelocity } from './particles.ts';
 import { cone, V } from './util.ts';
 
-/** Dust motes follow the camera; explosions and wrecks share a bounded smoke column pool. */
+/** Dust motes follow the camera; grenade blasts share a bounded smoke column pool. */
 
 const MAX_EMITTERS = 24;
 
@@ -17,19 +17,11 @@ class Emitter {
   declare x: number;
   declare y: number;
   declare z: number;
-  declare o: ColumnOptions;
+  declare radius: number;
 }
 
-interface ColumnOptions {
-  duration: number;
-  /** Puffs per second. */
-  rate: number;
-  radius: number;
-  rise: number;
-  dark: number;
-  life: number;
-  growth: number;
-}
+/** The smoke column a grenade leaves; `rate` is puffs per second. */
+const COLUMN = { duration: 1.5, rate: 9, rise: 1.6, dark: 0.12, life: 3.4, growth: 3.2 } as const;
 
 /** Side of the cube of air kept full of motes, metres. */
 const MOTE_BOX = 22;
@@ -50,13 +42,13 @@ export class Ambience {
     let oldest = this.emitters[0];
     for (const e of this.emitters) {
       if (!e.active) return e;
-      if (e.age / e.o.duration > oldest.age / oldest.o.duration) oldest = e;
+      if (e.age > oldest.age) oldest = e;
     }
     return oldest;
   }
 
-  /** Finite-duration smoke column (explosions, burning wreck). */
-  addColumn(x: number, y: number, z: number, o: ColumnOptions): void {
+  /** Brief smoke column over a blast. */
+  addColumn(x: number, y: number, z: number, radius: number): void {
     const e = this._acquire();
     e.active = true;
     e.age = 0;
@@ -64,13 +56,14 @@ export class Ambience {
     e.x = x;
     e.y = y;
     e.z = z;
-    e.o = o;
+    e.radius = radius;
   }
 
   _puff(e: Emitter, dt: number): void {
     const fx = this.fx;
     const rng = fx.rng;
-    const { radius: r, rise, dark: d } = e.o;
+    const r = e.radius;
+    const { rise, dark: d, life, growth } = COLUMN;
     cone(V, rng, 0, 1, 0, 0.6, 0.7);
     const s = resetSpawn(rng.float());
     s.x = e.x + rng.signed() * r * 0.6;
@@ -81,9 +74,9 @@ export class Ambience {
     s.vz = V.z * rise * 0.5 + rng.signed() * 0.25;
     s.tile = rng.float() < 0.5 ? P.SMOKE_A : P.SMOKE_B;
     s.size0 = r * rng.range(0.7, 1.2);
-    s.size1 = r * e.o.growth * rng.range(0.8, 1.25);
+    s.size1 = r * growth * rng.range(0.8, 1.25);
     s.sizeCurve = 0.7;
-    s.life = e.o.life * rng.range(0.75, 1.25);
+    s.life = life * rng.range(0.75, 1.25);
     s.delay = -rng.float() * dt;
     s.drag = 0.75;
     s.gravity = 0.42; // buoyant, keeps accelerating upward
@@ -153,11 +146,11 @@ export class Ambience {
     for (const e of this.emitters) {
       if (!e.active) continue;
       e.age += dt;
-      if (e.age > e.o.duration) {
+      if (e.age > COLUMN.duration) {
         e.active = false;
         continue;
       }
-      e.acc += e.o.rate * dt;
+      e.acc += COLUMN.rate * dt;
       let guard = 8;
       while (e.acc >= 1 && guard-- > 0) {
         e.acc -= 1;

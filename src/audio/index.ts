@@ -763,7 +763,8 @@ export class AudioSystem {
     const pos = p.position;
     const dist = field.distanceTo(pos);
     this._playAt(p.kind, pos, { gain: EXPLOSION_MIX.gain }, 'explosions', 1);
-    mixer.duck(0.85, 0.35, 'explosions');
+    // Only as deep as the blast is loud here, so a distant one leaves the mix alone.
+    mixer.duck(0.85 * explosionDistanceGain(dist, p.kind), 0.35, 'explosions');
     // Let the pressure crack arrive before hearing damage muffles the world.
     // Starting both together buried the explosion while the tinnitus bypassed it.
     const near = clamp(1 - dist / EXPLOSION_MIX.concussion[p.kind], 0, 1);

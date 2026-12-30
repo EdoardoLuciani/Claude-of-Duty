@@ -160,6 +160,20 @@ for (const kind of ['grenade', 'bomb'] as const) {
   assert.equal(played[2]?.gain, EXPLOSION_MIX.gain, 'both ordnance identities receive the boost');
   assert.equal(played[3], 'explosions');
 }
+// A blast dips the rest of the mix only as far as it is loud at the listener.
+for (const [distance, least, most] of [
+  [5, 0.8, 0.9],
+  [60, 0.05, 0.3],
+  [250, 0, 0.06],
+] as const) {
+  audio.field = fixture<SpatialField>({ distanceTo: (): number => distance });
+  for (const kind of ['grenade', 'bomb'] as const) {
+    const mixer = (audio.mixer = fixtureMixer(actx));
+    audio._onExplosion({ kind, position: new Vector3(0, 0, -distance), radius: 10, damage: 0 });
+    const dip = mixer.buses.ambience.duckAmount;
+    assert(dip >= least && dip <= most, `${kind} at ${distance} m dips the mix by ${dip}`);
+  }
+}
 
 console.log(
   'Recorded explosions: identities, all distances, continuous blends, no repeat/pitch/synthesis, full tails and routing'

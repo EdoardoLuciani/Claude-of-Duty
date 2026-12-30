@@ -216,7 +216,7 @@ export class FxSystem {
     muzzleFlash(this, e);
   }
 
-  /** Full explosion: fireball, shockwave, debris, smoke column, light, scorch. */
+  /** Full explosion: fireball, shockwave, debris, light, scorch, and grenade smoke or strike dust. */
   explosion(e: EngineEventMap['explosion']): void {
     this.now = this.ctx.time.elapsed;
     explode(this, e);
