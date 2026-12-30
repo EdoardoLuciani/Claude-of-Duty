@@ -97,6 +97,8 @@ export const MOVE = {
     reach: 0.62,
     /** How far past the lip we must find standable ground. */
     landDepth: 0.46,
+    /** Farthest landing past the lip of a vault, clear of a wall and the sills on both faces. */
+    vaultDepth: 1.1,
     vaultTime: 0.34,
     mantleTime: 0.62,
     highMantleTime: 0.82,
