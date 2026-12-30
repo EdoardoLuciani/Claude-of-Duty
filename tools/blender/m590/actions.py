@@ -4,67 +4,17 @@ Game recoil stays in its existing reactive layer, not a duplicate baked kick.
 import copy
 import json
 import math
-import bpy
-from mathutils import Vector, Quaternion, Matrix
-from review_hands import author_review_hands, eq
+from mathutils import Vector, Quaternion
+from review_hands import eq
+from weapon_kit.actions import Actions
 
-C=Matrix(((1,0,0),(0,0,-1),(0,1,0)));CI=C.inverted();FPS=120
-def xyz(v):return C@Vector(v)
-def quat(q):return (C@q.to_matrix()@CI).to_quaternion()
+FPS=Actions.fps
 
 def author_actions(root,asset,rig,parts,forend,bolt,trigger,shell):
     ref=json.loads((root/'src/weapons/authored/m590/hand-reference.json').read_text())
+    kit=Actions(asset,rig,parts,ref,hidden=(shell,));key,pose,clips=kit.key,kit.pose,kit.clips;begin=kit.begin
+    def finish(name):kit.finish(name,lambda o,frame:'LINEAR')
     stroke=ref['pump']['stroke'][2]
-    controls=[];hand_controls={}
-    def control(name):
-        o=bpy.data.objects.new(name,None);asset.objects.link(o);o.parent=rig;o.rotation_mode='QUATERNION';o.empty_display_size=.004;controls.append(o);return o
-    for side,prefix in [('left','L'),('right','R')]:
-        values={'wrist':control('hand_'+prefix)}
-        for i in range(4):
-            values[f'finger_{i}_root']=control(f'{prefix}_finger_{i}_root')
-            for j in range(3):values[f'finger_{i}_{j}']=control(f'{prefix}_finger_{i}_{j}')
-        for name in ('thumb_base','thumb_0','thumb_1'):values[name]=control(prefix+'_'+name)
-        hand_controls[side]=values
-    all_parts=parts+controls
-    for o in parts:o.rotation_mode='QUATERNION'
-    rest={o.name:(o.location.copy(),o.rotation_quaternion.copy()) for o in all_parts};clips={}
-    def key(o,time,loc=(0,0,0),rot=(0,0,0),scale=1):
-        o.location=rest[o.name][0]+xyz(loc);o.rotation_quaternion=rest[o.name][1]@quat(eq(tuple(math.radians(a) for a in rot)));o.scale=(scale,)*3
-        for prop in ('location','rotation_quaternion','scale'):o.keyframe_insert(prop,frame=time*FPS,group=o.name)
-    def pose(side,time,pos=None,q=None,p=None):
-        data=ref['sides'][side];cs=hand_controls[side];f=time*FPS
-        pos=pos if pos is not None else ref['grips'][side]['pos']
-        q=q if q is not None else Quaternion((data['quaternion'][3],*data['quaternion'][:3]));p=p if p is not None else data['grip']
-        wrist=cs['wrist'];wrist.location=xyz(pos);wrist.rotation_quaternion=quat(q)
-        wrist.keyframe_insert('location',frame=f);wrist.keyframe_insert('rotation_quaternion',frame=f)
-        for i in range(4):
-            o=cs[f'finger_{i}_root'];o.rotation_quaternion=quat(eq((0,p['fingerSpread'][i],0)));o.keyframe_insert('rotation_quaternion',frame=f)
-            for j in range(3):
-                o=cs[f'finger_{i}_{j}'];o.rotation_quaternion=quat(eq((-p['fingers'][i][j],0,0)));o.keyframe_insert('rotation_quaternion',frame=f)
-        o=cs['thumb_base'];o.rotation_quaternion=quat(eq(p['thumbBase']));o.rotation_quaternion.make_compatible(quat(eq(data['grip']['thumbBase'])));o.keyframe_insert('rotation_quaternion',frame=f)
-        for j in range(2):
-            o=cs[f'thumb_{j}'];o.rotation_quaternion=quat(eq((-p['thumb'][j],0,0)));o.keyframe_insert('rotation_quaternion',frame=f)
-    def begin(name,duration):
-        clips[name]={'frames':[0,duration*FPS],'duration':duration,'events':[]}
-        for o in all_parts:
-            o.animation_data_create();o.animation_data.action=None
-            for t in o.animation_data.nla_tracks:t.mute=True
-            o.animation_data.action=bpy.data.actions.new(name+' | '+o.name)
-        for o in all_parts:
-            scale=0 if o==shell else 1
-            key(o,0,scale=scale);key(o,duration,scale=scale)
-        for side in ('left','right'):pose(side,0);pose(side,duration)
-    def finish(name):
-        for o in all_parts:
-            ad=o.animation_data;a=ad.action
-            for layer in a.layers:
-                for strip in layer.strips:
-                    for bag in strip.channelbags:
-                        for curve in bag.fcurves:
-                            for point in curve.keyframe_points:
-                                point.interpolation='CONSTANT' if curve.data_path=='scale' else 'LINEAR'
-                                point.handle_left_type='AUTO_CLAMPED';point.handle_right_type='AUTO_CLAMPED'
-            t=ad.nla_tracks.new();t.name=name;st=t.strips.new(name,0,a);st.action_frame_start=0;st.action_frame_end=math.ceil(clips[name]['frames'][1]);st.extrapolation='HOLD';st.blend_type='REPLACE';ad.action=None;t.mute=True
     def smooth(a):return a*a*(3-2*a)
     def path(t,keys):
         if t<=keys[0][0]:return keys[0][1]
@@ -177,6 +127,5 @@ def author_actions(root,asset,rig,parts,forend,bolt,trigger,shell):
         for k,amount in ([(0,1),(.25,.78),(.78,.04),(.93,0),(1,0)] if drawing else [(0,0),(.2,.08),(.75,.8),(1,1)]):
             key(rig,k*d,(.025*amount,-.13*amount,.24*amount),(-22*amount,20*amount,12*amount))
         events(name,d,[(.995,'end')]);finish(name)
-    # Shared review skins are baked from these controls, never exported.
-    author_review_hands(root,rig,hand_controls,all_parts,clips,basis=C,label='M590')
-    return clips,controls
+    kit.review(root,'M590')
+    return clips,kit.controls

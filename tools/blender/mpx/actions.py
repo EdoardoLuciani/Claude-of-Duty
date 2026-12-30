@@ -7,58 +7,22 @@ import json
 import math
 import bpy
 from mathutils import Vector, Quaternion, Matrix
-from review_hands import author_review_hands
+from review_hands import eq
+from weapon_kit.actions import Actions, xyz
 
 C = Matrix(((0, 0, -1), (-1, 0, 0), (0, 1, 0)))
 CI = C.inverted()
-FPS = 120
+FPS = Actions.fps
 
-def xyz(v): return C @ Vector(v)
-def quat(q): return (C @ q.to_matrix() @ CI).to_quaternion()
-def eq(e): return Quaternion((1, 0, 0), e[0]) @ Quaternion((0, 1, 0), e[1]) @ Quaternion((0, 0, 1), e[2])
 
 def author_actions(root, asset, rig, parts, mag, spare, bolt, trigger, release, mag_catch, rounds):
     scene = bpy.context.scene
     ref = json.loads((root / 'src/weapons/authored/sig-mpx/hand-reference.json').read_text())
+    kit = Actions(asset, rig, parts, ref, hidden=(spare,), basis=C)
+    key, pose, begin, finish = kit.key, kit.pose, kit.begin, kit.finish
+    relaxed, clips, rest = kit.relaxed, kit.clips, kit.rest
     indexed = ref['sides']['right']['indexed']
     support = Vector(ref['grips']['left']['pos'])
-    controls = []; hands = {}; clips = {}
-    def control(name):
-        o = bpy.data.objects.new(name, None); asset.objects.link(o); o.parent = rig
-        o.rotation_mode = 'QUATERNION'; o.empty_display_size = .004; controls.append(o)
-        return o
-    for side, prefix in [('left', 'L'), ('right', 'R')]:
-        cs = {'wrist': control('hand_' + prefix)}
-        for i in range(4):
-            cs[f'finger_{i}_root'] = control(f'{prefix}_finger_{i}_root')
-            for j in range(3): cs[f'finger_{i}_{j}'] = control(f'{prefix}_finger_{i}_{j}')
-        for name in ('thumb_base', 'thumb_0', 'thumb_1'): cs[name] = control(prefix + '_' + name)
-        hands[side] = cs
-    for o in parts: o.rotation_mode = 'QUATERNION'
-    rest = {o: (o.location.copy(), o.rotation_quaternion.copy(), o.scale.copy()) for o in parts}
-    all_parts = parts + controls
-    def key(o, time, loc=(0, 0, 0), rot=(0, 0, 0), scale=1):
-        o.location = rest[o][0] + xyz(loc)
-        o.rotation_quaternion = rest[o][1] @ quat(eq(tuple(math.radians(a) for a in rot)))
-        o.scale = (scale,) * 3
-        for prop in ('location', 'rotation_quaternion', 'scale'): o.keyframe_insert(prop, frame=time * FPS, group=o.name)
-    def pose(side, time, pos=None, q=None, p=None):
-        data = ref['sides'][side]; cs = hands[side]; f = time * FPS
-        wrist = cs['wrist']; wrist.location = xyz(pos if pos is not None else ref['grips'][side]['pos'])
-        wrist.rotation_quaternion = quat(q if q is not None else Quaternion((data['quaternion'][3], *data['quaternion'][:3])))
-        for prop in ('location', 'rotation_quaternion'): wrist.keyframe_insert(prop, frame=f)
-        p = p if p is not None else data['grip']
-        for i in range(4):
-            o = cs[f'finger_{i}_root']; o.rotation_quaternion = quat(eq((0, p['fingerSpread'][i], 0))); o.keyframe_insert('rotation_quaternion', frame=f)
-            for j in range(3):
-                o = cs[f'finger_{i}_{j}']; o.rotation_quaternion = quat(eq((-p['fingers'][i][j], 0, 0))); o.keyframe_insert('rotation_quaternion', frame=f)
-        o = cs['thumb_base']; o.rotation_quaternion = quat(p.get('thumbQuaternion', eq(p['thumbBase'])))
-        o.rotation_quaternion.make_compatible(quat(eq(data['grip']['thumbBase']))); o.keyframe_insert('rotation_quaternion', frame=f)
-        for j in range(2):
-            o = cs[f'thumb_{j}']; o.rotation_quaternion = quat(eq((-p['thumb'][j], 0, 0))); o.keyframe_insert('rotation_quaternion', frame=f)
-    def relaxed(side):
-        p = copy.deepcopy(ref['sides'][side]['grip']); p['fingers'] = [[.15, .25, .18], [.20, .30, .20], [.25, .32, .24], [.32, .36, .27]]; p['thumb'] = [.12, .20]
-        return p
     def contact(name, time, pos=None):
         data = ref[name]; pose('left', time, pos if pos is not None else data['pos'], Quaternion((data['quaternion'][3], *data['quaternion'][:3])), data['pose'])
     def magazine_pose(k, out):
@@ -85,28 +49,6 @@ def author_actions(root, asset, rig, parts, mag, spare, bolt, trigger, release, 
             p['thumbQuaternion'] = eq(a[3]['thumbBase']).slerp(eq(b[3]['thumbBase']),u)
             p['fingerSpread'] = [(1-u)*x+u*y for x,y in zip(a[3]['fingerSpread'],b[3]['fingerSpread'])]
             pose('left',t,gm.inverted() @ pos,gm.to_quaternion().inverted() @ q,p)
-    def begin(name, duration):
-        clips[name] = {'frames': [0, duration * FPS], 'duration': duration, 'events': []}
-        for o in all_parts:
-            o.animation_data_create(); o.animation_data.action = None
-            for t in o.animation_data.nla_tracks: t.mute = True
-            o.animation_data.action = bpy.data.actions.new(name + ' | ' + o.name)
-        for o in parts:
-            key(o, 0, scale=0 if o == spare else 1); key(o, duration, scale=0 if o == spare else 1)
-        for side in hands: pose(side, 0); pose(side, duration)
-    def finish(name):
-        for o in all_parts:
-            ad = o.animation_data; action = ad.action
-            for layer in action.layers:
-                for strip in layer.strips:
-                    for bag in strip.channelbags:
-                        for curve in bag.fcurves:
-                            for point in curve.keyframe_points:
-                                point.interpolation = 'CONSTANT' if curve.data_path == 'scale' else 'BEZIER'
-                                point.handle_left_type = 'AUTO_CLAMPED'; point.handle_right_type = 'AUTO_CLAMPED'
-            track = ad.nla_tracks.new(); track.name = name; strip = track.strips.new(name, 0, action)
-            strip.action_frame_start = 0; strip.action_frame_end = math.ceil(clips[name]['frames'][1]); strip.extrapolation = 'HOLD'; strip.blend_type = 'REPLACE'
-            ad.action = None; track.mute = True
     begin('Idle', 0); finish('Idle')  # single rest pose
     duration = 60 / 950
     for name, locked in [('Fire', False), ('Last_Shot', True)]:
@@ -151,8 +93,8 @@ def author_actions(root, asset, rig, parts, mag, spare, bolt, trigger, release, 
             for k, z in [(0, .038), (.835, .038), (.865, 0), (1, 0)]: key(bolt, k*d, (0, 0, z))
             for k, angle in [(0, 0), (.80, 0), (.84, -9), (.875, 0), (1, 0)]: key(release, k*d, rot=(0, 0, angle))
             pose('left', .79*d, [-.09, -.12, .006], p=relaxed('left'))
-            rm = Matrix.LocRotScale(rest[release][0],rest[release][1],Vector((1,1,1)))
-            pad = xyz(ref['boltRelease']['thumb'])
+            rm = Matrix.LocRotScale(*rest[release.name],Vector((1,1,1)))
+            pad = xyz(ref['boltRelease']['thumb'], C)
             for f in range(math.ceil(.815*d*FPS),math.floor(.865*d*FPS)+1):
                 scene.frame_set(f)
                 delta = release.matrix_local @ rm.inverted()
@@ -193,8 +135,8 @@ def author_actions(root, asset, rig, parts, mag, spare, bolt, trigger, release, 
         'thumb': [.042, 1.144],
     }
     for phase in (.067, .933): pose('right', phase*d, pos, q, fitted)
-    right_wrist = hands['right']['wrist']
-    right_wrist.location = xyz((.059, -.105, .159))
+    right_wrist = kit.hands['right']['wrist']
+    right_wrist.location = xyz((.059, -.105, .159), C)
     for phase in (.017, .05, .95, .983):
         right_wrist.keyframe_insert('location', frame=phase*d*FPS)
     clips['Inspect']['events'] = [{'time': d-.0001, 'event': 'end'}]; finish('Inspect')
@@ -220,8 +162,8 @@ def author_actions(root, asset, rig, parts, mag, spare, bolt, trigger, release, 
                     (.60*d,approach,gq,r['pose']),(.95*d,r['pos'],rq,r['pose']),(d,r['pos'],rq,r['pose'])]
         free_left_path(keys)
         clips[name]['events'] = [{'time': d-.0001, 'event': 'end'}]; finish(name)
-    author_review_hands(root, rig, hands, all_parts, clips, basis=C, label='MPX')
+    kit.review(root, 'MPX')
     # Restore an invertible canonical pose before exporting static children.
-    for o, (pos, q, scale) in rest.items():
-        o.location = pos; o.rotation_quaternion = q; o.scale = scale
+    for o in parts:
+        o.location, o.rotation_quaternion = rest[o.name]; o.scale = (1, 1, 1)
     return clips

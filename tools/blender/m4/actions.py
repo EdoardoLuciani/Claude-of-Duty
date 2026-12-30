@@ -5,73 +5,16 @@ import json
 import math
 import bpy
 from mathutils import Vector, Matrix
-from review_hands import author_review_hands, eq, turn
+from review_hands import turn
+from weapon_kit.actions import C, Actions
 
-C=Matrix(((1,0,0),(0,0,-1),(0,1,0)));CI=C.inverted();FPS=120
-def xyz(v, basis=C):return basis@Vector(v)
-def quat(q, basis=C):return (basis@q.to_matrix()@(CI if basis is C else basis.inverted())).to_quaternion()
-
-
-def set_hand_pose(controls, position, rotation, pose, *, basis=C):
-    controls['wrist'].location = xyz(position, basis)
-    controls['wrist'].rotation_quaternion = quat(rotation, basis)
-    for i in range(4):
-        controls[f'finger_{i}_root'].rotation_quaternion = quat(eq((0, pose['fingerSpread'][i], 0)), basis)
-        for j in range(3):
-            controls[f'finger_{i}_{j}'].rotation_quaternion = quat(eq((-pose['fingers'][i][j], 0, 0)), basis)
-    controls['thumb_base'].rotation_quaternion = quat(eq(pose['thumbBase']), basis)
-    for j in range(2):
-        controls[f'thumb_{j}'].rotation_quaternion = quat(eq((-pose['thumb'][j], 0, 0)), basis)
+CI=C.inverted();FPS=Actions.fps
 
 
 def author_actions(root,asset,rig,parts,mag,spare,bolt,head,handle,trigger,cover,release,case):
     scene=bpy.context.scene
     ref=json.loads((root/'src/weapons/authored/m4a1-block-ii/hand-reference.json').read_text())
-    controls=[];hand_controls={}
-    def control(name):
-        o=bpy.data.objects.new(name,None);asset.objects.link(o);o.parent=rig;o.rotation_mode='QUATERNION';o.empty_display_size=.004;controls.append(o);return o
-    for side,prefix in [('left','L'),('right','R')]:
-        values={'wrist':control('hand_'+prefix)}
-        for i in range(4):
-            values[f'finger_{i}_root']=control(f'{prefix}_finger_{i}_root')
-            for j in range(3):values[f'finger_{i}_{j}']=control(f'{prefix}_finger_{i}_{j}')
-        for name in ('thumb_base','thumb_0','thumb_1'):values[name]=control(prefix+'_'+name)
-        hand_controls[side]=values
-    all_parts=parts+controls
-    for o in parts:o.rotation_mode='QUATERNION'
-    rest={o.name:(o.location.copy(),o.rotation_quaternion.copy()) for o in parts};clips={}
-    def key(o,time,loc=(0,0,0),rot=(0,0,0),scale=1):
-        o.location=rest[o.name][0]+xyz(loc);o.rotation_quaternion=rest[o.name][1]@quat(eq(tuple(math.radians(a) for a in rot)));o.scale=(scale,)*3
-        for prop in ('location','rotation_quaternion','scale'):o.keyframe_insert(prop,frame=time*FPS,group=o.name)
-    def pose(side,time,pos=None,q=None,p=None):
-        data=ref['sides'][side];cs=hand_controls[side];f=time*FPS
-        pos=pos if pos is not None else ref['grips'][side]['pos']
-        q=q if q is not None else turn(data);p=p if p is not None else data['grip']
-        set_hand_pose(cs,pos,q,p)
-        cs['thumb_base'].rotation_quaternion.make_compatible(quat(eq(data['grip']['thumbBase'])))
-        cs['wrist'].keyframe_insert('location',frame=f)
-        for o in cs.values():o.keyframe_insert('rotation_quaternion',frame=f)
-    def begin(name,duration):
-        clips[name]={'frames':[0,duration*FPS],'duration':duration,'events':[]}
-        for o in all_parts:
-            o.animation_data_create();o.animation_data.action=None
-            for t in o.animation_data.nla_tracks:t.mute=True
-            o.animation_data.action=bpy.data.actions.new(name+' | '+o.name)
-        for o in parts:
-            scale=0 if o in (spare,case) else 1
-            key(o,0,scale=scale);key(o,duration,scale=scale)
-        for side in ('left','right'):pose(side,0);pose(side,duration)
-    def finish(name):
-        for o in all_parts:
-            ad=o.animation_data;a=ad.action
-            for layer in a.layers:
-                for strip in layer.strips:
-                    for bag in strip.channelbags:
-                        for curve in bag.fcurves:
-                            for point in curve.keyframe_points:
-                                point.interpolation='CONSTANT' if curve.data_path=='scale' else 'BEZIER'
-                                point.handle_left_type='AUTO_CLAMPED';point.handle_right_type='AUTO_CLAMPED'
-            t=ad.nla_tracks.new();t.name=name;st=t.strips.new(name,0,a);st.action_frame_start=0;st.action_frame_end=math.ceil(clips[name]['frames'][1]);st.extrapolation='HOLD';st.blend_type='REPLACE';ad.action=None;t.mute=True
+    kit=Actions(asset,rig,parts,ref,hidden=(spare,case));key,pose,clips=kit.key,kit.pose,kit.clips;begin,finish=kit.begin,kit.finish
     firing=ref['sides']['right']
     pulled,indexed=({**firing['grip'],'fingers':[firing[index],*firing['grip']['fingers'][1:]]} for index in ('pull','indexed'))
     def held(name):
@@ -200,6 +143,4 @@ def author_actions(root,asset,rig,parts,mag,spare,bolt,head,handle,trigger,cover
             pose('right',k*d,p=indexed if amount>.2 else None)
         clips[name]['events']=[{'time':.995*d,'event':'end'}];finish(name)
 
-    # Shared review skins are baked from these controls, never exported.
-    hands=author_review_hands(root,rig,hand_controls,all_parts,clips,basis=C,label='M4')
-    return clips,controls,hands
+    return clips,kit.controls,kit.review(root,'M4')

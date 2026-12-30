@@ -6,47 +6,16 @@ import json
 import math
 import bpy
 from mathutils import Vector, Quaternion, Matrix
-from common import ease, fcurves
-from review_hands import author_review_hands
+from common import ease
+from weapon_kit.actions import C, Actions, xyz
 
-C=Matrix(((1,0,0),(0,0,-1),(0,1,0)));CI=C.inverted();FPS=120
+CI=C.inverted();FPS=Actions.fps
 
-def xyz(v):return C@Vector(v)
-def quat(q):return (C@q.to_matrix()@CI).to_quaternion()
-def eq(e):return Quaternion((1,0,0),e[0])@Quaternion((0,1,0),e[1])@Quaternion((0,0,1),e[2])
 
 def author_actions(root,asset,rig,parts,belt,belt_pos):
     scene=bpy.context.scene
     ref=json.loads((root/'src/weapons/authored/fn-evolys-762/hand-reference.json').read_text())
-    controls=[];hand_controls={};clips={}
-    def control(name):
-        o=bpy.data.objects.new(name,None);asset.objects.link(o);o.parent=rig;o.rotation_mode='QUATERNION';o.empty_display_size=.004;controls.append(o);return o
-    for side,prefix in [('left','L'),('right','R')]:
-        values={'wrist':control('hand_'+prefix)}
-        for i in range(4):
-            values[f'finger_{i}_root']=control(f'{prefix}_finger_{i}_root')
-            for j in range(3):values[f'finger_{i}_{j}']=control(f'{prefix}_finger_{i}_{j}')
-        for name in ('thumb_base','thumb_0','thumb_1'):values[name]=control(prefix+'_'+name)
-        hand_controls[side]=values
     by_name={o.name:o for o in parts};cover=by_name['feed_cover'];charging=by_name['charging_handle'];bolt=by_name['bolt'];trigger=by_name['trigger'];pouch=by_name['pouch'];spare=by_name['pouch_spare']
-    all_parts=parts+controls+[belt]
-    for o in parts:o.rotation_mode='QUATERNION'
-    rest={o.name:(o.location.copy(),o.rotation_quaternion.copy()) for o in parts}
-    def key(o,time,loc=(0,0,0),rot=(0,0,0),scale=1):
-        o.location=rest[o.name][0]+xyz(loc);o.rotation_quaternion=rest[o.name][1]@quat(eq(tuple(math.radians(a) for a in rot)));o.scale=(scale,)*3
-        for prop in ('location','rotation_quaternion','scale'):o.keyframe_insert(prop,frame=time*FPS,group=o.name)
-    def pose(side,time,pos=None,q=None,p=None):
-        data=ref['sides'][side];cs=hand_controls[side];f=time*FPS
-        pos=pos if pos is not None else ref['grips'][side]['pos'];q=q if q is not None else Quaternion((data['quaternion'][3],*data['quaternion'][:3]));p=p if p is not None else data['grip']
-        wrist=cs['wrist'];wrist.location=xyz(pos);wrist.rotation_quaternion=quat(q)
-        wrist.keyframe_insert('location',frame=f);wrist.keyframe_insert('rotation_quaternion',frame=f)
-        for i in range(4):
-            o=cs[f'finger_{i}_root'];o.rotation_quaternion=quat(eq((0,p['fingerSpread'][i],0)));o.keyframe_insert('rotation_quaternion',frame=f)
-            for j in range(3):
-                o=cs[f'finger_{i}_{j}'];o.rotation_quaternion=quat(eq((-p['fingers'][i][j],0,0)));o.keyframe_insert('rotation_quaternion',frame=f)
-        o=cs['thumb_base'];o.rotation_quaternion=quat(eq(p['thumbBase']));o.rotation_quaternion.make_compatible(quat(eq(data['grip']['thumbBase'])));o.keyframe_insert('rotation_quaternion',frame=f)
-        for j in range(2):
-            o=cs[f'thumb_{j}'];o.rotation_quaternion=quat(eq((-p['thumb'][j],0,0)));o.keyframe_insert('rotation_quaternion',frame=f)
     def bone_pose(time,phase=0,load=1,carry=Matrix()):
         for i,pb in enumerate(belt.pose.bones):
             delta=xyz(carry@Vector(belt_pos(i-phase))-Vector(belt_pos(i)))
@@ -57,37 +26,10 @@ def author_actions(root,asset,rig,parts,belt,belt_pos):
             pb.rotation_quaternion=(basis.inverted()@C@carry.to_3x3()@Matrix.Rotation(angle,3,'Z')@CI@basis).to_quaternion()
             pb.scale=(load,)*3
             for prop in ('location','rotation_quaternion','scale'):pb.keyframe_insert(prop,frame=time*FPS,group=pb.name)
+    kit=Actions(asset,rig,parts,ref,hidden=(spare,),extra=(belt,));key,pose,clips=kit.key,kit.pose,kit.clips
+    finish,relaxed,rest=kit.finish,kit.relaxed,kit.rest
     def begin(name,duration):
-        clips[name]={'frames':[0,duration*FPS],'duration':duration,'events':[]}
-        for o in all_parts:
-            o.animation_data_create();o.animation_data.action=None
-            for t in o.animation_data.nla_tracks:t.mute=True
-            o.animation_data.action=bpy.data.actions.new(name+' | '+o.name)
-        for o in parts:
-            key(o,0,scale=0 if o==spare else 1);key(o,duration,scale=0 if o==spare else 1)
-        for side in ('left','right'):pose(side,0);pose(side,duration)
-        bone_pose(0);bone_pose(duration)
-    def finish(name):
-        # Keys blend by component: opposite signs would turn a wrist the long way round.
-        for side in hand_controls.values():
-            turn=[c for c in fcurves(side['wrist'].animation_data.action) if c.data_path=='rotation_quaternion']
-            keys=list(zip(*(c.keyframe_points for c in turn)))
-            for before,after in zip(keys,keys[1:]):
-                if sum(a.co.y*b.co.y for a,b in zip(before,after))<0:
-                    for point in after:point.co.y*=-1
-            for c in turn:c.update()
-        for o in all_parts:
-            ad=o.animation_data;a=ad.action
-            for layer in a.layers:
-                for strip in layer.strips:
-                    for bag in strip.channelbags:
-                        for curve in bag.fcurves:
-                            for point in curve.keyframe_points:
-                                point.interpolation='CONSTANT' if curve.data_path.endswith('scale') else 'BEZIER'
-                                point.handle_left_type='AUTO_CLAMPED';point.handle_right_type='AUTO_CLAMPED'
-            t=ad.nla_tracks.new();t.name=name;st=t.strips.new(name,0,a);st.action_frame_start=0;st.action_frame_end=math.ceil(clips[name]['frames'][1]);st.extrapolation='HOLD';st.blend_type='REPLACE';ad.action=None;t.mute=True
-    def relaxed(side):
-        p=copy.deepcopy(ref['sides'][side]['grip']);p['fingers']=[[.15,.25,.18],[.20,.30,.20],[.25,.32,.24],[.32,.36,.27]];p['thumb']=[.12,.20];return p
+        kit.begin(name,duration);bone_pose(0);bone_pose(duration)
     def index_pose(angles,spread):
         p=copy.deepcopy(ref['sides']['right']['grip']);p['fingers'][0]=angles;p['fingerSpread'][0]=spread;return p
     indexed=index_pose((.235,.03,.12),.03)
@@ -219,6 +161,5 @@ def author_actions(root,asset,rig,parts,belt,belt_pos):
             pose('left',k*d,pos,p=relaxed('left') if a>.2 else None);pose('right',k*d,p=indexed if a>.2 else None)
         pose('right',(.515 if drawing else .475)*d,p=clear_guard)
         key(bolt,0,(0,0,.050));key(bolt,d,(0,0,.050));clips[name]['events']=[{'time':.995*d,'event':'end'}];finish(name)
-    # Shared review skins are baked from these controls, never exported.
-    author_review_hands(root,rig,hand_controls,all_parts,clips,basis=C,label='EVOLYS')
+    kit.review(root,'EVOLYS')
     return clips

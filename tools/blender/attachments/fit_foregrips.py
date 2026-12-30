@@ -17,7 +17,7 @@ import attachment_source
 import picatinny
 from attachment_source import FOREGRIP_ADAPTER_SURFACES, bounds, geometry, tree
 from common import ease
-from m4.actions import C, set_hand_pose
+from weapon_kit.actions import C, set_hand_pose
 from m4.animations import select_clip
 from mcx.hands import C as MCX_BASIS
 from mpx.actions import C as MPX_BASIS
