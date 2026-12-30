@@ -1,4 +1,9 @@
-import { Detour, exportNavMesh, type OffMeshConnectionParams } from '@recast-navigation/core';
+import {
+  Detour,
+  exportNavMesh,
+  type NavMesh,
+  type OffMeshConnectionParams,
+} from '@recast-navigation/core';
 import { generateTiledNavMesh } from '@recast-navigation/generators';
 import * as THREE from 'three';
 
@@ -17,6 +22,10 @@ import {
   packNav,
   validateNativeNav,
 } from '../lib/nav-format.ts';
+import { buildTiledNavMesh } from './nav-tiles.ts';
+
+// Starting the workers costs more than building a small mesh, such as a test fixture.
+const WORKER_TRIANGLES = 10_000;
 
 interface NavBakeResult {
   buffer: Uint8Array;
@@ -117,6 +126,16 @@ function bakeCover(nav: SurfaceNav, phys: PhysicsSystem): BakedCoverPoint[] {
   return points;
 }
 
+function buildSerialNavMesh(
+  positions: Float32Array,
+  offMeshConnections: OffMeshConnectionParams[]
+): NavMesh {
+  const indices = Uint32Array.from({ length: positions.length / 3 }, (_, i): number => i);
+  const generated = generateTiledNavMesh(positions, indices, { ...NAV_CONFIG, offMeshConnections });
+  if (!generated.success) throw new Error(`[nav bake] ${generated.error}`);
+  return generated.navMesh;
+}
+
 // Bake from the cooked collision BVH; controller-backed smoke fixtures use the same profile.
 export async function bakePhysicsNav(
   phys: PhysicsSystem,
@@ -124,28 +143,26 @@ export async function bakePhysicsNav(
   provenance: { sourceHash?: string; collisionAsset?: string } = {},
   volumes: WorldLadder[] = []
 ): Promise<NavBakeResult> {
-  await SurfaceNav.prefetch();
   const positions = phys.staticWorld.pos.subarray(0, phys.triangleCount * 9);
-  const indices = Uint32Array.from({ length: positions.length / 3 }, (_, i): number => i);
   const ladders = checkedLadderDescriptors(volumes);
-  const generated = generateTiledNavMesh(positions, indices, {
-    ...NAV_CONFIG,
-    offMeshConnections: ladders.map((d): OffMeshConnectionParams => ({
-      startPosition: d.points[0],
-      endPosition: d.points[3],
-      radius: NAV_LINK_RADIUS,
-      bidirectional: true,
-      flags: NAV_LADDER_FLAG,
-      userId: d.id,
-    })),
-  });
-  if (!generated.success) throw new Error(`[nav bake] ${generated.error}`);
-  const { componentRecords, walkingComponents } = navigationComponents(generated.navMesh);
-  const nav = new SurfaceNav(phys, generated.navMesh, componentRecords, walkingComponents, {
+  const offMeshConnections = ladders.map((d): OffMeshConnectionParams => ({
+    startPosition: d.points[0],
+    endPosition: d.points[3],
+    radius: NAV_LINK_RADIUS,
+    bidirectional: true,
+    flags: NAV_LADDER_FLAG,
+    userId: d.id,
+  }));
+  const navMesh =
+    phys.triangleCount < WORKER_TRIANGLES
+      ? buildSerialNavMesh(positions, offMeshConnections)
+      : await buildTiledNavMesh(positions, offMeshConnections);
+  const { componentRecords, walkingComponents } = navigationComponents(navMesh);
+  const nav = new SurfaceNav(phys, navMesh, componentRecords, walkingComponents, {
     ladders,
   });
   try {
-    validateNativeNav(generated.navMesh, walkingComponents, ladders);
+    validateNativeNav(navMesh, walkingComponents, ladders);
     // Fail the bake, not individual links, if the real motor or either final
     // Detour walking attachment cannot execute. No shaft-top endpoint guesses.
     for (const [ref, { descriptor: d, lowerRef }] of nav.ladderLinks) {
@@ -162,7 +179,7 @@ export async function bakePhysicsNav(
         if (motor.status !== 'complete')
           throw new Error(`[nav bake] ladder ${d.id}/${direction}: ${motor.failure}`);
       }
-      const native = generated.navMesh.getOffMeshConnectionPolyEndPoints(lowerRef, ref);
+      const native = navMesh.getOffMeshConnectionPolyEndPoints(lowerRef, ref);
       if (!native.success) throw new Error('[nav bake] missing final ladder endpoints');
       for (const [i, p] of [native.start, native.end].entries()) {
         const a = new THREE.Vector3().copy(p),
@@ -185,7 +202,7 @@ export async function bakePhysicsNav(
       bounds: { min: bounds.min.toArray(), max: bounds.max.toArray() },
       config: NAV_CONFIG,
     };
-    const buffer = packNav(metadata, exportNavMesh(generated.navMesh), componentRecords, points);
+    const buffer = packNav(metadata, exportNavMesh(navMesh), componentRecords, points);
     return {
       buffer,
       polygons: nav.components.size,
