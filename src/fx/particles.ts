@@ -466,14 +466,13 @@ export class ParticleLayer {
    * Write one particle. `s` is the shared {@link SP} descriptor — pass it after
    * resetSpawn() so nothing leaks between call sites.
    */
-  emit(s: typeof SP, now: number, minLife = 0.016): number {
+  emit(s: typeof SP, now: number): number {
     const i = this.cursor;
     this.cursor = (i + 1) % this.capacity;
     if (i >= this.geometry.instanceCount) this.geometry.instanceCount = i + 1;
 
     const a = this.array;
     const b = i * STRIDE;
-    const life = Math.max(minLife, s.life);
     const birth = now + s.delay;
 
     a[b + O_PS] = s.x;
@@ -487,7 +486,7 @@ export class ParticleLayer {
     a[b + O_VS + 3] = s.size1;
 
     a[b + O_LF] = birth;
-    a[b + O_LF + 1] = 1 / life;
+    a[b + O_LF + 1] = 1 / s.life;
     a[b + O_LF + 2] = s.drag;
     a[b + O_LF + 3] = s.gravity;
 
@@ -518,7 +517,7 @@ export class ParticleLayer {
 
     if (i < this._dirtyLo) this._dirtyLo = i;
     if (i > this._dirtyHi) this._dirtyHi = i;
-    const end = birth + life;
+    const end = birth + s.life;
     if (end > this.expireAt) this.expireAt = end;
     return i;
   }

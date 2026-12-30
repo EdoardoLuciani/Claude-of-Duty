@@ -73,9 +73,6 @@ export interface EngineEventMap {
     weapon: EventWeapon;
     origin: Vector3;
     dir: Vector3;
-    intensity?: number;
-    light?: number;
-    flashScale?: number;
   };
   'weapon:reload': {
     weapon: EventWeapon;
