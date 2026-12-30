@@ -24,8 +24,9 @@ This directory is the world source. Dev, build and tests regenerate stale
   needs Blender for the next export.
 - Surface appearance: [`src/world/palette.ts`](../../src/world/palette.ts).
 
-Records use level-space metres and degrees; `placement.ts` owns their transforms. The bake places every row as written, so keep doorways and stairs clear.
-Placements carry no color; author finishes in the palette or the prop recipe.
+Records use level-space metres and degrees; `placement.ts` owns their transforms. The bake
+places every row as written, so keep doorways and stairs clear. Placements carry no color;
+author finishes in the palette or the prop recipe.
 
 **Determinism.** Procedural detail draws only from `keyedRng(...)` streams named after the
 owning element (building, facade, room, set piece), so an edit re-rolls only that element.

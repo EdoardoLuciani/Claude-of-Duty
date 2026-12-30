@@ -1,15 +1,12 @@
 """Armature and skin weights. Joint positions are the runtime contact solver's."""
 import bpy
 import numpy as np
-from mathutils import Matrix, Vector
+from mathutils import Vector
 
 from common import active
 from skeleton import (ELBOW_Z, LENGTHS, SHOULDER_Z, THUMB_AXIS, THUMB_LENGTHS, THUMB_NAIL, THUMB_ROOT, finger_axis,
                       finger_root)
 from sculpt import smoothstep
-
-# Game axes to Blender axes, for rotations.
-TO_BLENDER = Matrix(((1, 0, 0), (0, 0, -1), (0, 1, 0)))
 
 
 def xyz(p):
