@@ -181,7 +181,8 @@ export function classifier(scene: Scene, { wanted, reach }: Lattice): (site: num
     for (let face = 0; face < FACES; face++) {
       const a = 3 * (face >> 1),
         s = face & 1 ? 1 : -1;
-      if (intersect(p.x, p.y, p.z, s * axes[a], s * axes[a + 1], s * axes[a + 2], hit, 1))
+      // Slightly past the next probe, so as not to miss a wall which lies exactly on it.
+      if (intersect(p.x, p.y, p.z, s * axes[a], s * axes[a + 1], s * axes[a + 2], hit, 1.01))
         word |= (REACH_MAX - Math.round((REACH_MAX - 1) * hit.distance)) << (REACH_BITS * face);
     }
     reach[site] = word;
@@ -305,7 +306,10 @@ export function probeLookup(
 }
 
 /** Gather the light arriving at a probe. A hit reflects the sun on its patch, plus whatever the
- * previous pass measured at a probe beside it: each pass adds one bounce. */
+ * previous pass measured at a probe beside it: each pass adds one bounce.
+ *
+ * A face with a wall within reach behind it mostly lights that wall, so it gathers where that wall
+ * looks up its light: across an alley, the light at the probe can be nothing like it. */
 export function gatherer(scene: Scene, job: Gather): (probe: number) => void {
   const { size, normals, reflectance, sun, lit } = scene,
     { sites, index, reach, previous, next, access, last } = job,
@@ -317,14 +321,17 @@ export function gatherer(scene: Scene, job: Gather): (probe: number) => void {
     at = sitePosition(scene),
     cell = cellOf(scene),
     axes = siteAxes(scene),
-    coarse = sphere(COARSE_RAYS),
-    fine = sphere(FINE_RAYS),
-    room = sphere(ROOM_RAYS),
+    // For the faces which share their rays, and for each which has its own.
+    [coarse, fine, room] = [COARSE_RAYS, FINE_RAYS, ROOM_RAYS].map((rays): Float64Array[] => [
+      sphere(rays),
+      sphere(rays / 2),
+    ]),
     p = new Vector3(),
     q = new Vector3(),
     hit = { triangle: 0, distance: 0, back: false },
     radiance = new Float64Array(TERMS),
-    cos = new Float64Array(FACES),
+    // Per face, how much one ray counts: its solid angle times the cosine.
+    gain = new Float64Array(FACES),
     sum = new Float64Array(FACES * TERMS),
     seen = new Float64Array(FACES),
     above = new Float64Array(FACES);
@@ -337,35 +344,32 @@ export function gatherer(scene: Scene, job: Gather): (probe: number) => void {
     for (let k = 0; k < count; k++) if ((left -= weights[k]) <= 0) return probes[k];
     return -1;
   };
-  return (probe): void => {
-    at(sites[probe], p);
-    const dirs = !last
-        ? coarse
-        : Math.max(...access.subarray(probe * FACES, (probe + 1) * FACES)) < ROOM_SKY
-          ? room
-          : fine,
-      rays = dirs.length / 3;
-    sum.fill(0);
-    seen.fill(0);
-    above.fill(0);
+  /** Add the light arriving at `p` to the faces in a bit mask. */
+  const trace = (probe: number, dirs: Float64Array, faces: number): void => {
+    const area = (12 * Math.PI) / dirs.length;
     for (let j = 0; j < dirs.length; j += 3) {
       const dx = dirs[j],
         dy = dirs[j + 1],
         dz = dirs[j + 2];
+      let facing = 0;
       for (let a = 0; a < 3; a++) {
-        const c = dx * axes[3 * a] + dy * axes[3 * a + 1] + dz * axes[3 * a + 2];
-        cos[2 * a] = -c;
-        cos[2 * a + 1] = c;
-        if (dy > 0) above[2 * a + Number(c > 0)]++;
+        const c = dx * axes[3 * a] + dy * axes[3 * a + 1] + dz * axes[3 * a + 2],
+          face = 2 * a + Number(c > 0);
+        gain[2 * a] = gain[2 * a + 1] = 0;
+        if (!((faces >> face) & 1)) continue;
+        gain[face] = area * Math.abs(c);
+        facing++;
+        if (dy > 0) above[face]++;
       }
+      if (!facing) continue;
       if (!intersect(p.x, p.y, p.z, dx, dy, dz, hit)) {
         if (dy <= 0) continue;
         const az = Math.floor((Math.atan2(dz, dx) / (2 * Math.PI) + 0.5) * SKY_AZ) % SKY_AZ,
           row = SKY_ROWS.findIndex((top): boolean => dy <= top) - 1,
           sector = row * SKY_AZ + az;
         for (let face = 0; face < FACES; face++)
-          if (cos[face] > 0) {
-            sum[face * TERMS + sector] += cos[face];
+          if (gain[face] > 0) {
+            sum[face * TERMS + sector] += gain[face];
             seen[face]++;
           }
         continue;
@@ -399,13 +403,37 @@ export function gatherer(scene: Scene, job: Gather): (probe: number) => void {
             for (let k = 0; k < TERMS; k++) radiance[k] += weight * previous[from + k];
         }
       for (let face = 0; face < FACES; face++) {
-        const c = cos[face];
+        const c = gain[face];
         if (c > 0) for (let k = 0, o = face * TERMS; k < TERMS; k++) sum[o + k] += c * radiance[k];
       }
     }
-    const o = probe * FACES * TERMS,
-      area = (4 * Math.PI) / rays;
-    for (let k = 0; k < sum.length; k++) next[o + k] = area * sum[k];
+  };
+  return (probe): void => {
+    const [shared, single] = !last
+      ? coarse
+      : Math.max(...access.subarray(probe * FACES, (probe + 1) * FACES)) < ROOM_SKY
+        ? room
+        : fine;
+    sum.fill(0);
+    seen.fill(0);
+    above.fill(0);
+    let free = 0;
+    for (let face = 0; face < FACES; face++) {
+      const bits = (reach[probe] >>> (REACH_BITS * (face ^ 1))) & REACH_MAX;
+      if (!bits) {
+        free |= 1 << face;
+        continue;
+      }
+      const a = 3 * (face >> 1),
+        back =
+          Math.max(0, (REACH_MAX - bits) / (REACH_MAX - 1) - LOOKUP_BIAS) * (face & 1 ? -1 : 1);
+      at(sites[probe], p);
+      p.set(p.x + back * axes[a], p.y + back * axes[a + 1], p.z + back * axes[a + 2]);
+      trace(probe, single, 1 << face);
+    }
+    at(sites[probe], p);
+    trace(probe, shared, free);
+    next.set(sum, probe * FACES * TERMS);
     for (let face = 0; face < FACES; face++)
       access[probe * FACES + face] = above[face] ? seen[face] / above[face] : 0;
   };

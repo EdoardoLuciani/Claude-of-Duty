@@ -155,6 +155,8 @@ with a small compute pass when either changes. It does not model specular or tra
 
 - Only probes in free space that something visible from the map's playable bounds would
   read are stored. Open air higher up reads the nearest probes below it.
+- A probe face with a wall within a metre behind it gathers its light just in front of that wall,
+  which is what mostly reads it. Gaps much narrower than the lattice still blur.
 - Probes also store how far they see along each axis. A receiver ignores the probes behind a
   wall, at any strip width, so geometry needs no lightmap charts and no alignment. Light can
   still leak at the edge of a room from a probe diagonally outside it.

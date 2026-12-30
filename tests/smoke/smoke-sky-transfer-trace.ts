@@ -24,6 +24,9 @@ scene.add(boxMesh(0, 1.5, 3.05, 6.4, 3.1, 0.3));
 scene.add(boxMesh(0, 3.1, 0, 6.4, 0.2, 6.4));
 scene.add(boxMesh(0, 0.1, 3.22, 6.4, 0.4, 0.05));
 scene.add(boxMesh(0.3, 1.2, 3.25, 1.4, 0.08, 0.1));
+// An alley 1.5 m wide. Probes lie on the face of its left wall, so none of them are kept there.
+scene.add(boxMesh(-8.65, 1.5, -6.5, 0.3, 3.1, 8));
+scene.add(boxMesh(-6.85, 1.5, -6.5, 0.3, 3.1, 8));
 const world = physicsFor(scene).staticWorld;
 
 const nearest = firstHit(makeRayTree(world)),
@@ -91,6 +94,14 @@ for (let x = -2.9; x < 3; x += 0.1) {
 for (let x = -0.35; x < 1; x += 0.05) {
   const ledge = light([x, 1.24, 3.25], [0, 1, 0]);
   assert(ledge.sky > 0.7 * wall.sky, `ledge ${x}: ${ledge.sky}`);
+}
+for (let y = 0.6; y < 2.5; y += 0.2) {
+  const left = light([-8.5, y, -6.5], [1, 0, 0]),
+    right = light([-7, y, -6.5], [-1, 0, 0]);
+  assert(
+    left.sky > 0.75 * right.sky && left.sky < 1.33 * right.sky,
+    `alley walls at ${y}: ${left.sky} vs ${right.sky}`
+  );
 }
 // Clear of the room's own edges, where a probe diagonally outside is not told apart.
 for (let x = -2; x < 2.1; x += 0.2)

@@ -40,6 +40,10 @@ const courtyard: Ray[] = [
   ['wall by a downpipe', 0.245, 1.723, -45.046, -0.314, -0.232, -0.921],
   ['window surround', -36.244, 1.75, 22.233, 0.118, -0.311, -0.943],
   ['plinth', -7.069, 1.727, 22.583, -0.088, -0.504, -0.859],
+  // Alleys little wider than the lattice, once lit by what faces the opposite wall.
+  ['half-metre gap', -8.962, 1.724, -49.891, 0.1, -0.613, -0.784],
+  ['high alley wall', 21.883, 1.726, -44.23, -0.277, 0.562, 0.779],
+  ['low alley wall', 1.985, 1.705, -50.044, -0.334, 0.089, -0.938],
 ];
 // Where the weapon and a soldier stand in the `skylight*` shots, and things in the air: a position
 // and a normal.
