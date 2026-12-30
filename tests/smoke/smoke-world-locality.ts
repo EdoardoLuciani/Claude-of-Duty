@@ -27,7 +27,11 @@ const seatProbes = [
 
 /** Every merged piece and surviving instance as `key min max` -> { n, x, z }. */
 type Piece = { n: number; x: number; z: number };
-function emitted(): { pieces: Map<string, Piece>; w2Openings: BuildingInfo['facadeOpenings'] } {
+function emitted(): {
+  pieces: Map<string, Piece>;
+  w2Openings: BuildingInfo['facadeOpenings'];
+  protos: Assembler['_protos'];
+} {
   const out = new Map<string, Piece>();
   const record = (key: string, geo: THREE.BufferGeometry, matrix?: THREE.Matrix4 | null): void => {
     if (!geo.boundingBox) geo.computeBoundingBox();
@@ -83,13 +87,17 @@ function emitted(): { pieces: Map<string, Piece>; w2Openings: BuildingInfo['faca
   for (const [id, proto] of A._protos) {
     for (const m of proto.matrices) record(id, proto.geo, m);
   }
-  return { pieces: out, w2Openings: w2.facadeOpenings.filter((opening): boolean => opening.f < 2) };
+  return {
+    pieces: out,
+    protos: A._protos,
+    w2Openings: w2.facadeOpenings.filter((opening): boolean => opening.f < 2),
+  };
 }
 
 // W2 has facades, an interior stair, furnished rooms, a ladder and roof dressing.
 const spec = BUILDINGS.find((building): boolean => building.id === 'W2');
 assert(spec);
-const { pieces: before, w2Openings: beforeOpenings } = emitted();
+const { pieces: before, w2Openings: beforeOpenings, protos } = emitted();
 const { secondarySide = 0 } = spec;
 spec.secondarySide = 2; // changes the finish and the draw count of W2's side facades
 const { pieces: after, w2Openings: afterOpenings } = emitted();
@@ -209,8 +217,6 @@ material.dispose();
   // Bags, debris and leaves lie in heaps; aerials, wheels and covers are set into their mounts.
   const interlocking =
     /sandbag|shard|rebar|plank|brick|rubble|weeds|shrub|frond|aerial|wheel|blanket|cover|grate/;
-  const assembler = new Assembler();
-  buildWorld(assembler);
   const world = new StaticWorld();
   const mesh = new THREE.Mesh();
   mesh.matrixWorldAutoUpdate = false;
@@ -221,7 +227,7 @@ material.dispose();
     box: OBB;
     edges: Float32Array;
   }[] = [];
-  for (const [id, { geo, visualOnly, matrices }] of assembler._protos) {
+  for (const [id, { geo, visualOnly, matrices }] of protos) {
     if (visualOnly || interlocking.test(id)) continue;
     geo.computeBoundingBox();
     mesh.geometry = geo;

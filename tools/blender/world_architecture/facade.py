@@ -145,9 +145,9 @@ def casement_frame(m):
 
 
 @module(ARCH)
-def arch_frame(m, b=.06, d=.085):
+def arch_frame(m):
     """A casement frame whose head follows the arch."""
-    w, h = ARCH
+    (w, h), b, d = ARCH, .06, .085
     for side in (-1, 1):
         m.box('frame', (side * (w - b) / 2, 0, (SPRING - h / 2) / 2), (b, d, SPRING + h / 2), .006, solid=True, hide='Z')
         steps = 6

@@ -131,7 +131,7 @@ function shopCounter(A: Assembler, r: RoomSpec, [x, z, length]: CounterFootprint
       1,
       1
     );
-  return r.y + 0.921;
+  return r.y + 0.93;
 }
 
 function setProp(
@@ -238,7 +238,7 @@ export function furnishRoom(A: Assembler, id: string, r: RoomSpec): void {
         const [, goods] = f;
         if (inDoorway(r, cx, cz, 1.6)) throw new Error(`[world] ${id} workbench blocks a doorway`);
         A.put('workbench', cx, y, cz, Math.PI / 2);
-        const top = y + 0.85;
+        const top = y + 0.865;
         for (const good of goods) setProp(A, good, cx, top, cz);
         break;
       }

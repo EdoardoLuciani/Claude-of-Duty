@@ -77,8 +77,7 @@ export const BUILDINGS: BuildingSpec[] = [
     ],
     ladders: [{ floor: 1, wall: 'east', along: 0.18 }],
     stairHoles: {
-      // Meet the last tread (z=30.347); the old 30.50 edge left a 15 cm gap.
-      1: { x0: -18.2, x1: -17.04, z0: 25.59, z1: 30.32, rails: ['east'], railKey: 'metal_rust' },
+      1: { x0: -18.2, x1: -17.04, z0: 25.59, rails: ['east'], railKey: 'metal_rust' },
       2: {
         x0: -9.9,
         x1: -9.04,
@@ -189,8 +188,7 @@ export const BUILDINGS: BuildingSpec[] = [
     ],
     ladders: [{ floor: 1, along: 0.72, key: 'wood_dark' }],
     stairHoles: {
-      // Meet the last tread (z=-1.3834), rather than relying on capsule bridging.
-      1: { x0: -21.16, x1: -19.9, z0: -7.6, z1: -1.415, rails: ['east'] },
+      1: { x0: -21.16, x1: -19.9, z0: -7.6, rails: ['east'] },
       2: { x0: -21.16, x1: -20.3, z0: 0.81, z1: 1.61, rails: ['north', 'south'] },
     },
     rooms: [
@@ -301,7 +299,7 @@ export const BUILDINGS: BuildingSpec[] = [
     ],
     ladders: [{ floor: 1, wall: 'east', along: 0.5, key: 'wood_dark' }],
     stairHoles: {
-      1: { x0: -21.79, x1: -20.53, z0: -38.29, z1: -33.54, rails: ['east'] },
+      1: { x0: -21.79, x1: -20.53, z0: -38.29, rails: ['east'] },
       2: { x0: -10.5, x1: -9.64, z0: -33.65, z1: -32.85, rails: ['north', 'south'] },
     },
     rooms: [
@@ -351,7 +349,7 @@ export const BUILDINGS: BuildingSpec[] = [
     ],
     ladders: [{ floor: 1, wall: 'east', along: 0.18 }],
     stairHoles: {
-      1: { x0: 7.2, x1: 8.51, z0: 27.59, z1: 32.35, rails: ['east'] },
+      1: { x0: 7.2, x1: 8.51, z0: 27.59, rails: ['east'] },
       2: {
         x0: 17.3,
         x1: 18.16,
@@ -401,12 +399,11 @@ export const BUILDINGS: BuildingSpec[] = [
       { floor: 2, x: 0.72, z: 0.12, w: 1.2, railing: 'both' },
     ],
     stairHoles: {
-      // Overlap both the next flight's first nosing (10.1544) and last tread.
+      // Overlap the next flight's first nosing (10.1544).
       1: {
         x0: 16.5,
         x1: 17.8,
         z0: 10.18,
-        z1: 14.815,
         rails: ['east', 'west'],
         railKey: 'metal_rust',
       },
@@ -414,7 +411,6 @@ export const BUILDINGS: BuildingSpec[] = [
         x0: 16.5,
         x1: 17.8,
         z0: 10.18,
-        z1: 14.54,
         rails: ['east', 'west'],
         railKey: 'metal_rust',
       },
@@ -422,7 +418,6 @@ export const BUILDINGS: BuildingSpec[] = [
         x0: 16.5,
         x1: 17.8,
         z0: 10.18,
-        z1: 14.54,
         rails: ['east', 'west'],
         railKey: 'metal_rust',
       },
@@ -541,7 +536,6 @@ export const BUILDINGS: BuildingSpec[] = [
         x0: 13.41,
         x1: 14.71,
         z0: -24.68,
-        z1: -19.965,
         rails: ['east', 'west', 'south'],
         railKey: 'metal_rust',
       },
@@ -615,8 +609,8 @@ export const BUILDINGS: BuildingSpec[] = [
     ladders: [{ floor: 2, along: 0.18 }],
     stairHoles: {
       // Meet the next flight's first nosing (-44.352), not the empty gap behind it.
-      1: { x0: 18.36, x1: 19.82, z0: -44.32, z1: -39.7, rails: ['west'] },
-      2: { x0: 18.36, x1: 19.82, z0: -44.32, z1: -39.97, rails: ['west'] },
+      1: { x0: 18.36, x1: 19.82, z0: -44.32, rails: ['west'] },
+      2: { x0: 18.36, x1: 19.82, z0: -44.32, rails: ['west'] },
       3: {
         x0: 6.84,
         x1: 7.7,

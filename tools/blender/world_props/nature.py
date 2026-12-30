@@ -4,9 +4,8 @@ from random import Random
 
 from mathutils import Quaternion, Vector, noise
 
-from kit import Mesh, Prop, surface_high
+from kit import Prop, surface_high
 import mats as m
-import numpy as np
 
 UP = Vector((0, 0, 1))
 

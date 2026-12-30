@@ -94,7 +94,8 @@ export interface BuildingSpec {
   collapseDebris?: [x: number, z: number];
   /** Balcony doors without a slab, e.g. onto a terrace; floor and bay are zero-based. */
   terraceDoors?: [side: number, floor: number, bay: number][];
-  stairHoles?: Record<number, StairHole>;
+  /** By the floor they open. Over an interior flight `z1` is left out: it is the last tread's edge. */
+  stairHoles?: Record<number, Omit<StairHole, 'z1'> & { z1?: number }>;
   /** Up to the roof from an upper floor, on the west wall unless `wall` says east. */
   ladders?: { floor: number; along: number; wall?: 'east'; key?: string }[];
   /** By floor; the last one repeats upwards. */
@@ -330,7 +331,7 @@ export function buildBuilding(A: Assembler, spec: BuildingSpec): BuildingInfo {
       buildFacade(A, keyedRng('facade', spec.id, f, side), spec, info, side, f);
     // ---- floor / ceiling slab of the NEXT level ----
     if (f < floors - 1) {
-      interiorSlab(A, spec, floorBounds(spec, f + 1), floorY[f + 1], f + 1);
+      interiorSlab(A, spec, floorBounds(spec, f + 1), floorY[f + 1], f + 1, stairHole(info, f + 1));
       if (setback && f === 0) terrace(A, spec, setback, floorY[1]);
     }
   }
@@ -339,7 +340,7 @@ export function buildBuilding(A: Assembler, spec: BuildingSpec): BuildingInfo {
   plinth(A, spec, info);
 
   // ------------------------------------------------------------------ roof --
-  interiorSlab(A, spec, top, y, floors, true);
+  interiorSlab(A, spec, top, y, floors, stairHole(info, floors), true);
   const gaps = roofGapsFromStairs(spec, info);
   parapet(A, spec.wallKey, top.x, top.z, top.w + 0.1, top.d + 0.1, y, rng, gaps);
 
@@ -475,9 +476,8 @@ function buildFacade(
   for (let b = 0; b < bays; b++) {
     const bx = -len / 2 + (b + 0.5) * bw;
     const reserved = reservedBays.has(b);
-    // A reserved bay still runs its facade element, but the adds land in a
-    // sink; its opening is left out of the cut and the damage passes.
-    // A reserved or cut bay keeps its opening but builds no kit geometry.
+    // A reserved or cut bay still draws its random numbers, but its kit geometry lands in a
+    // sink. A reserved bay's opening is also left out of the cut.
     const suppressed = reserved || (!!cut && Math.abs(bx - cut.x) < bw * 0.5);
     const kitA = suppressed ? SINK : A;
     const passage = (kind: 'door' | 'shop', w: number): void => {
@@ -738,12 +738,12 @@ function interiorSlab(
   bounds: FloorBounds,
   y: number,
   level: number,
+  hole: StairHole | undefined,
   roof = false
 ): void {
   const iw = bounds.w - WALL * 2;
   const id = bounds.d - WALL * 2;
   const key = roof ? 'roof_screed' : 'floor_concrete';
-  const hole = spec.stairHoles?.[level];
   const thick = roof ? 0.26 : 0.2;
   // [inset, top, thickness]: a roof runs on over the wall tops, which are thicker than the parapet
   const layers = roof
@@ -806,6 +806,38 @@ function interiorSlab(
       }
     }
   }
+}
+
+function interiorFlight(
+  { spec, floorY, roofY }: BuildingInfo,
+  fl: StairFlight
+): { x: number; y: number; z: number; steps: number; rise: number; run: number; z1: number } {
+  const bounds = floorBounds(spec, fl.floor);
+  const [w, d] = [bounds.w - WALL * 2, bounds.d - WALL * 2];
+  const y = floorY[fl.floor] + (fl.floor === 0 ? GROUND_FLOOR_Y : 0);
+  const climb = (floorY[fl.floor + 1] ?? roofY) - y;
+  const steps = Math.max(6, Math.round(climb / 0.19));
+  const run = 0.275;
+  const z = bounds.z - d / 2 + fl.z * d;
+  return {
+    x: bounds.x - w / 2 + fl.x * w,
+    y,
+    z,
+    steps,
+    rise: climb / steps,
+    run,
+    z1: z + steps * run,
+  };
+}
+
+/** The hole in a floor, or in the roof, up to the last tread of the flight that climbs through. */
+export function stairHole(info: BuildingInfo, level: number): StairHole | undefined {
+  const hole = info.spec.stairHoles?.[level];
+  if (!hole) return undefined;
+  const flight = info.spec.stairFlights?.find((fl): boolean => fl.floor === level - 1);
+  const z1 = hole.z1 ?? (flight && interiorFlight(info, flight).z1);
+  if (z1 === undefined) throw new Error(`[world] ${info.spec.id} floor ${level} hole needs a z1`);
+  return { ...hole, z1 };
 }
 
 function exteriorFlight(info: BuildingInfo, fl: ExteriorStair): FlightInfo {
@@ -934,6 +966,9 @@ function buildInterior(A: Assembler, spec: BuildingSpec, info: BuildingInfo): vo
 
   const rooms = spec.rooms!;
   const accessibleFloors = occupiedFloorCount(spec);
+  const floorHoles = Object.keys(spec.stairHoles ?? {}).map((level): StairHole =>
+    stairHole(info, Number(level))!
+  );
   for (let f = 0; f < accessibleFloors; f++) {
     // Room plans are normalised, so they follow a setback automatically.
     const fs = floorBounds(spec, f);
@@ -995,14 +1030,12 @@ function buildInterior(A: Assembler, spec: BuildingSpec, info: BuildingInfo): vo
     // ---- stairs rising out of this floor ----
     for (const fl of spec.stairFlights ?? []) {
       if (fl.floor !== f) continue;
-      const climb = (info.floorY[f + 1] ?? info.roofY) - fy;
-      const steps = Math.max(6, Math.round(climb / 0.19));
-      // A hair low, so the last tread runs on under the floor it reaches.
-      const pm = trs(new THREE.Matrix4(), x0 + fl.x * iw, fy - 0.003, z0 + fl.z * id, 0);
-      stairRun(A, pm, 'concrete_dark', fl.w, steps, climb / steps, 0.275, fl);
+      const { x, y, z, steps, rise, run } = interiorFlight(info, fl);
+      const pm = trs(new THREE.Matrix4(), x, y, z, 0);
+      stairRun(A, pm, 'concrete_dark', fl.w, steps, rise, run, fl);
     }
 
-    const hole = spec.stairHoles?.[f];
+    const hole = stairHole(info, f);
     if (hole) fenceHole(A, hole, fy);
 
     // furnishing
@@ -1022,14 +1055,14 @@ function buildInterior(A: Assembler, spec: BuildingSpec, info: BuildingInfo): vo
         facadeOpenings: info.facadeOpenings.filter((opening): boolean => opening.f === f),
         partitions,
         doors,
-        voids: Object.values(spec.stairHoles ?? {}),
+        voids: floorHoles,
       });
     }
   }
 
   buildLadders(A, spec, info);
 
-  const roofHole = spec.stairHoles?.[spec.floors];
+  const roofHole = stairHole(info, spec.floors);
   if (roofHole) fenceHole(A, roofHole, info.roofY);
 
   // roof access: a stair penthouse box with an open doorway

@@ -613,13 +613,12 @@ export function wallPanel(
   openings: WallOpening[],
   rng: Rng
 ): THREE.ExtrudeGeometry {
-  const bevel = WALL_BEVEL;
   const curveSegments = 7;
   const shape = new THREE.Shape();
   const x0 = -w / 2;
   const x1 = w / 2;
   shape.moveTo(x0, 0);
-  // As a hole, a doorway would keep a lip of bevel across its threshold.
+  // As a hole, a doorway would keep a lip of WALL_BEVEL across its threshold.
   for (const o of openings.toSorted((a, b): number => a.x - b.x)) {
     const path = holePath(o, rng);
     if (o.ragged || o.y - o.h / 2 > 0.001) shape.holes.push(path);
@@ -633,15 +632,15 @@ export function wallPanel(
   shape.lineTo(x0, 0);
 
   const geo = new THREE.ExtrudeGeometry(shape, {
-    depth: Math.max(0.02, t - bevel * 2),
-    bevelThickness: bevel,
-    bevelSize: bevel,
+    depth: Math.max(0.02, t - WALL_BEVEL * 2),
+    bevelThickness: WALL_BEVEL,
+    bevelSize: WALL_BEVEL,
     bevelOffset: 0,
     bevelSegments: 1,
     curveSegments,
     steps: 1,
   });
-  geo.translate(0, 0, bevel);
+  geo.translate(0, 0, WALL_BEVEL);
   stitchWallCaps(geo);
   geo.computeVertexNormals();
 

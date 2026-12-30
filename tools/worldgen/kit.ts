@@ -281,7 +281,7 @@ export function windowState(
 export function windowUnit(
   A: GeometrySink,
   pm: THREE.Matrix4,
-  { x, y, w, h }: WallOpening,
+  { x, y, w, h, arch }: WallOpening,
   rng: Rng,
   opts: WindowOptions
 ): void {
@@ -291,7 +291,7 @@ export function windowUnit(
   const open = state === 'open' || state === 'ajar';
   const lit = state === 'lit';
   const box = BOX_THIN;
-  const joinery = opts.surround === 'window_arch' ? 'arch' : 'casement';
+  const joinery = arch ? 'arch' : 'casement';
 
   // ---- the dark room behind the opening -----------------------------------
   // Set back from the glass so the reveal shadows onto it and the two planes

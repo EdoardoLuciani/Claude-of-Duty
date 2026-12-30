@@ -6,13 +6,13 @@ import type { Camera, Light, Node } from 'three/webgpu';
 /** Texel row and channel where Three keeps a spot's cone cosine, and -1 for a point light. */
 const SPOT_ROW = 2;
 const CONE = 3;
-/** Above the whole world, yet precise enough to subtract one from in a 32-bit float. */
+/** Above the whole world. */
 const OPEN_SKY = 1e4;
 
 /**
  * Clustered point lights that can stop at a ceiling. They cast no shadows, so a bulb would
  * otherwise light the roof and the rooms above it. A light opts in with the world height
- * `userData.ceiling`, which must be positive.
+ * `userData.ceiling`, at least one metre up: any cone cosine of -1 or below lights all round.
  */
 class RoomLightsNode extends ClusteredLightsNode {
   override _updateLightsTexture(camera: Camera): void {
@@ -21,15 +21,16 @@ class RoomLightsNode extends ClusteredLightsNode {
     this._lightSortOrder.forEach((index, i): void => {
       const light = this.clusteredLights[index];
       if ('isPointLight' in light)
-        data[(width * SPOT_ROW + i) * 4 + CONE] = -1 - (light.userData.ceiling ?? OPEN_SKY);
+        data[(width * SPOT_ROW + i) * 4 + CONE] = -(light.userData.ceiling ?? OPEN_SKY);
     });
   }
 
   override _getLightData(index: Node<'int'>): ReturnType<ClusteredLightsNode['_getLightData']> {
     const light = super._getLightData(index);
-    const ceiling = light.spotOffset.negate().sub(1);
-    const below = select(light.spotOffset.lessThan(0), step(positionWorld.y, ceiling), 1);
-    return { ...light, color: light.color.mul(below) };
+    const { spotOffset } = light;
+    // Zero shuts a point light, which lets the light loop skip shading above its ceiling.
+    const capped = step(positionWorld.y, spotOffset.negate()).negate();
+    return { ...light, spotOffset: select(spotOffset.lessThan(0), capped, spotOffset) };
   }
 }
 

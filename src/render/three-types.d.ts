@@ -64,7 +64,7 @@ declare module 'three/examples/jsm/tsl/lighting/ClusteredLightsNode.js' {
     _lightsTexture: { image: { data: Float32Array; width: number } };
     _lightSortOrder: number[];
     _updateLightsTexture(camera: import('three').Camera): void;
-    _getLightData(index: Node<'int'>): { color: Node<'vec3'>; spotOffset: Node<'float'> };
+    _getLightData(index: Node<'int'>): { spotOffset: Node<'float'> };
   }
 }
 

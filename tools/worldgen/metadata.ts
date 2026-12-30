@@ -64,7 +64,7 @@ export function worldMetadata(A: Assembler, buildings: BuildingInfo[]): BuildMet
       range: 13,
       dayCd: 64,
       nightCd: 64,
-      ceiling: worldOf(matrix, x, ceiling, z)[1],
+      ceiling,
     })),
     ...placed('lamp_glass').map(({ elements: e }): WorldManifest['lights'][number] => ({
       kind: 'street',
