@@ -6,10 +6,20 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { PLAYABLE_MAPS, SESSION_MODE_POLICY } from '../../src/core/playable-maps.ts';
+import { readWorldManifest } from '../../tools/lib/model-metadata-parse.ts';
+import { worldSourceHash } from '../../tools/worldgen/source-hash.ts';
 
 test('every playable bundle is validated and reused', (): void => {
   const root = fileURLToPath(new URL('../../', import.meta.url));
   const directory = join(root, 'public/models/world');
+  // The exporter below would rebuild a stale world in place, under the tests reading it.
+  const sourceHash = worldSourceHash(root);
+  for (const { bundleDirectory } of PLAYABLE_MAPS)
+    assert.equal(
+      readWorldManifest(join(directory, bundleDirectory, 'level.json')).sourceHash,
+      sourceHash,
+      'the world is out of date; run bun tools/export-world.ts'
+    );
   const files = PLAYABLE_MAPS.flatMap(({ bundleDirectory, mode }): string[] => {
     const bundle = join(directory, bundleDirectory);
     const names = readdirSync(bundle).filter(
