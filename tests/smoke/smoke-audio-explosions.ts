@@ -166,8 +166,8 @@ for (const [distance, least, most] of [
   [60, 0.05, 0.3],
   [250, 0, 0.06],
 ] as const) {
+  audio.field = fixture<SpatialField>({ distanceTo: (): number => distance });
   for (const kind of ['grenade', 'bomb'] as const) {
-    audio.field = fixture<SpatialField>({ distanceTo: (): number => distance });
     const mixer = (audio.mixer = fixtureMixer(actx));
     audio._onExplosion({ kind, position: new Vector3(0, 0, -distance), radius: 10, damage: 0 });
     const dip = mixer.buses.ambience.duckAmount;

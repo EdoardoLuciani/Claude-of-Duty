@@ -103,16 +103,14 @@ const CATALOG = [
   },
   {
     id: 'pistol',
-    label: 'P320 Full-Size',
     cost: 350,
     step: 1,
     max: 1,
     blurb: 'Semi-auto · 9×19',
   },
-  { id: 'smg', label: 'SIG MPX', cost: 850, step: 1, max: 1, blurb: 'SMG · 9×19' },
+  { id: 'smg', cost: 850, step: 1, max: 1, blurb: 'SMG · 9×19' },
   {
     id: 'shotgun',
-    label: 'M-590',
     cost: 550,
     step: 1,
     max: 1,
@@ -120,7 +118,6 @@ const CATALOG = [
   },
   {
     id: 'rifle',
-    label: 'M4A1',
     cost: 1150,
     step: 1,
     max: 1,
@@ -128,7 +125,6 @@ const CATALOG = [
   },
   {
     id: 'mcx',
-    label: 'MCX VIRTUS',
     cost: 650,
     step: 1,
     max: 1,
@@ -136,7 +132,6 @@ const CATALOG = [
   },
   {
     id: 'lmg',
-    label: 'EVOLYS-7.62',
     cost: 2400,
     step: 1,
     max: 1,
@@ -144,7 +139,6 @@ const CATALOG = [
   },
   {
     id: 'sniper',
-    label: 'AX-338',
     cost: 1550,
     step: 1,
     max: 1,
@@ -194,7 +188,7 @@ export class MarketSystem {
     })),
     items: CATALOG.map((c): HudItem => ({
       id: c.id,
-      label: c.label,
+      label: 'label' in c ? c.label : WEAPON_DEFS[c.id].label,
       cost: c.cost,
       max: c.max,
       step: c.step,

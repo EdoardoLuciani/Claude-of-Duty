@@ -1,3 +1,5 @@
+import type { Vector3Like } from 'three';
+
 import type { EngineEventMap } from '../core/events.ts';
 import { TAU } from '../core/math.ts';
 import { SCENE_LUX } from '../sky/atmosphere.ts';
@@ -29,8 +31,7 @@ const FIREBALL_DISPLAY_LIMIT = 6;
  *   0-0.3 s  shockwave: a refraction ring that outruns the fireball
  *   0-0.6 s  debris cone and a ground dust ring thrown radially
  *   0.1-2 s  smoke column that keeps rising and dissipating long after the fire
- *            has gone out, which is what makes the aftermath read. A missile
- *            leaves pale dust instead (`strikeDebris`), never dark smoke
+ *            has gone out, which is what makes the aftermath read (grenades only)
  */
 
 export function explode(fx: FxSystem, o: EngineEventMap['explosion']): void {
@@ -41,7 +42,6 @@ export function explode(fx: FxSystem, o: EngineEventMap['explosion']): void {
   const px = p.x;
   const py = p.y;
   const pz = p.z;
-  const heavy = o.kind === 'bomb';
   // The additive recipe is authored for the dark; daylight needs the fire's real luminance.
   const fire = Math.max(
     1,
@@ -92,7 +92,7 @@ export function explode(fx: FxSystem, o: EngineEventMap['explosion']): void {
     s.g1 = 0.22;
     s.b1 = 0.04;
     s.i1 = 0.3;
-    // Let the dark smoke take over before the cooling flame turns pink on a bright sky.
+    // Fade out before the cooling flame turns pink on a bright sky.
     s.alphaCurve = fire > 1 ? 1.6 : 0.55;
     s.soft = 0.6;
     s.turb = R * 0.05;
@@ -100,32 +100,8 @@ export function explode(fx: FxSystem, o: EngineEventMap['explosion']): void {
     fx.emitAdd(s);
   }
 
-  // dark hot smoke boiling off the fireball immediately
-  const nBoil = heavy ? 0 : Math.round(9 * q) + 4;
-  for (let i = 0; i < nBoil; i++) {
-    cone(V, rng, 0, 1, 0, 1.4, 0.7);
-    const sp = rng.range(1.2, 4) * (R / 4);
-    s = resetSpawn(rng.float());
-    setSpawnPosition(s, px + V.x * R * 0.12, py + R * 0.08, pz + V.z * R * 0.12);
-    setSpawnVelocity(s, V.x * sp, V.y * sp + 1.0, V.z * sp);
-    s.tile = i % 2 ? P.SMOKE_A : P.SMOKE_B;
-    s.size0 = R * rng.range(0.2, 0.34);
-    s.size1 = R * rng.range(0.8, 1.35);
-    s.sizeCurve = 0.5;
-    s.life = rng.range(1.1, 2.2);
-    s.delay = rng.range(0.03, 0.16);
-    s.drag = 1.9;
-    s.gravity = 0.9;
-    s.rot = rng.float() * TAU;
-    s.spin = rng.signed() * 0.9;
-    setSpawnColorRamp(s, 0.1, 0.095, 0.09, 0.19, 0.185, 0.18);
-    s.alpha = rng.range(0.55, 0.85);
-    s.alphaCurve = 1.5;
-    s.soft = 0.7;
-    s.turb = R * 0.06;
-    s.turbFreq = 1.1;
-    fx.emitLit(s);
-  }
+  // A missile leaves pale dust instead (`strikeDebris`).
+  if (o.kind === 'grenade') darkSmoke(fx, p, R);
 
   // ---- shockwave ----------------------------------------------------------
   fx.haze(px, py, pz, R * 0.25, 9.0, 0.34, 2.2, P.RING);
@@ -216,21 +192,40 @@ export function explode(fx: FxSystem, o: EngineEventMap['explosion']): void {
     fx.emitAdd(s);
   }
 
-  // ---- lingering smoke column --------------------------------------------
-  if (!heavy)
-    fx.ambience.addColumn(px, py + R * 0.1, pz, {
-      radius: R * 0.35,
-      duration: 1.5,
-      rate: 9,
-      rise: 1.6,
-      dark: 0.12,
-      life: 3.4,
-      growth: 3.2,
-    });
-
   // ---- light + ground scorch ---------------------------------------------
   // A soot-veiled fireball: low end of a physical estimate, so night streets light without whiting out.
   const flashCd = (100_000 * R) / 4;
   fx.lights.flash(px, py + R * 0.15, pz, 1, 0.72, 0.4, flashCd / SCENE_LUX, 0.45, 8, R * 8, 4);
   fx.scorch(px, py, pz, R);
+}
+
+/** Dark smoke boiling off the fireball at once, then a column that lingers after it. */
+function darkSmoke(fx: FxSystem, p: Vector3Like, R: number): void {
+  const { rng } = fx;
+  const nBoil = Math.round(9 * fx.pScale) + 4;
+  for (let i = 0; i < nBoil; i++) {
+    cone(V, rng, 0, 1, 0, 1.4, 0.7);
+    const sp = rng.range(1.2, 4) * (R / 4);
+    const s = resetSpawn(rng.float());
+    setSpawnPosition(s, p.x + V.x * R * 0.12, p.y + R * 0.08, p.z + V.z * R * 0.12);
+    setSpawnVelocity(s, V.x * sp, V.y * sp + 1.0, V.z * sp);
+    s.tile = i % 2 ? P.SMOKE_A : P.SMOKE_B;
+    s.size0 = R * rng.range(0.2, 0.34);
+    s.size1 = R * rng.range(0.8, 1.35);
+    s.sizeCurve = 0.5;
+    s.life = rng.range(1.1, 2.2);
+    s.delay = rng.range(0.03, 0.16);
+    s.drag = 1.9;
+    s.gravity = 0.9;
+    s.rot = rng.float() * TAU;
+    s.spin = rng.signed() * 0.9;
+    setSpawnColorRamp(s, 0.1, 0.095, 0.09, 0.19, 0.185, 0.18);
+    s.alpha = rng.range(0.55, 0.85);
+    s.alphaCurve = 1.5;
+    s.soft = 0.7;
+    s.turb = R * 0.06;
+    s.turbFreq = 1.1;
+    fx.emitLit(s);
+  }
+  fx.ambience.addColumn(p.x, p.y + R * 0.1, p.z, R * 0.35);
 }
