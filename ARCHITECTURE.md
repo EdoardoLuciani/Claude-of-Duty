@@ -154,7 +154,7 @@ linear response to sectors of the sky and to the sun through the day, so the run
 with a small compute pass when either changes. It does not model specular or transmission.
 
 - Only probes in free space that something visible from the map's playable bounds would
-  read are stored.
+  read are stored. Open air higher up reads the nearest probes below it.
 - Probes also store how far they see along each axis. A receiver ignores the probes behind a
   wall, at any strip width, so geometry needs no lightmap charts and no alignment. Light can
   still leak at the edge of a room from a probe diagonally outside it.

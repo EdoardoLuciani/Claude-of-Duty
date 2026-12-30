@@ -41,8 +41,9 @@ const courtyard: Ray[] = [
   ['window surround', -36.244, 1.75, 22.233, 0.118, -0.311, -0.943],
   ['plinth', -7.069, 1.727, 22.583, -0.088, -0.504, -0.859],
 ];
-// Where the weapon and a soldier stand in the `skylight*` shots: a position and a normal.
-const characters: Ray[] = [
+// Where the weapon and a soldier stand in the `skylight*` shots, and things in the air: a position
+// and a normal.
+const receivers: Ray[] = [
   ['weapon in a room', -12.252, 1.65, 30.493, 0, 1, 0],
   ['knees in a room', -9.456, 0.656, 30.515, 0, 1, 0],
   ['head in a room', -9.414, 1.697, 30.499, 0, 1, 0],
@@ -50,6 +51,9 @@ const characters: Ray[] = [
   ['weapon in a doorway', -6.027, 1.65, 28.416, 0, 1, 0],
   ['knees in a doorway', -8.821, 0.656, 28.334, 1, 0, 0],
   ['head in a doorway', -8.867, 1.698, 28.349, 1, 0, 0],
+  // Above the highest probes over open ground, where a grenade or a jump from a roof goes.
+  ['side in open air', 0, 6, 17, 1, 0, 0],
+  ['underside in open air', 0, 6, 17, 0, -1, 0],
 ];
 const training: Ray[] = [['canopy underside', 1, 2, 9, 0, 1, 0]];
 const port = Number(process.env.PORT ?? 5173),
@@ -68,7 +72,7 @@ try {
   const page = await browser.newPage({ viewport: { width: 960, height: 540 } });
   collectBrowserErrors(page, errors);
   for (const [map, rays, points] of [
-    ['courtyard', courtyard, characters],
+    ['courtyard', courtyard, receivers],
     ['training-grounds', training, []],
   ] as const) {
     const dir = new URL(

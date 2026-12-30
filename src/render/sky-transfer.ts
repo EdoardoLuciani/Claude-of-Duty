@@ -140,7 +140,8 @@ const volumeLight =
   let q=p+${LOOKUP_BIAS}*n-.5;
   let c=clamp(q,vec3f(0),vec3f(size-1u));
   let outside=smoothstep(0,1,length(c-q));
-  let cell=vec3u(c);let f=c-vec3f(cell);
+  if(outside>=1){return vec4f(ambient,1);}
+  var cell=vec3u(c);var f=c-vec3f(cell);
   let guard=textureLoad(reach,cell,0).x;
   let faces=vec3u(0,2,4)+vec3u(n>vec3f(0));
   // Most surfaces face along one axis: skip the faces that would add nothing.
@@ -156,24 +157,29 @@ const volumeLight =
     return mix(sum,vec4f(ambient,1),outside);
   }
   var mass=0.;
-  for(var k=0u;k<8u;k++){
-    let corner=vec3u(k&1u,(k>>1u)&1u,k>>2u);
-    let site=cell+corner;
-    let b=select(1-f,f,corner==vec3u(1));
-    let word=textureLoad(reach,site,0).x;
-    var w=b.x*b.y*b.z;
-    if(w<=0||(word&${PRESENT}u)==0u){continue;}
-    if((word&${BORROWED}u)==${BORROWED}u){w*=1e-20;}
-    else{
-      let bits=(vec3u(word)>>(${REACH_BITS}u*(vec3u(1,3,5)-corner)))&vec3u(${REACH_MAX}u);
-      let past=abs(f-vec3f(corner))*${REACH_MAX - 1}/max(vec3f(${REACH_MAX}u-bits),vec3f(${REACH_LEAST}));
-      w*=exp2(-clamp(${PAST_FALLOFF}*(max(past.x,max(past.y,past.z))-1),0,${PAST_LIMIT}));
+  // Open air far above a floor stores nothing: it reads the highest probes below.
+  loop{
+    for(var k=0u;k<8u;k++){
+      let corner=vec3u(k&1u,(k>>1u)&1u,k>>2u);
+      let site=cell+corner;
+      let b=select(1-f,f,corner==vec3u(1));
+      let word=textureLoad(reach,site,0).x;
+      var w=b.x*b.y*b.z;
+      if(w<=0||(word&${PRESENT}u)==0u){continue;}
+      if((word&${BORROWED}u)==${BORROWED}u){w*=1e-20;}
+      else{
+        let bits=(vec3u(word)>>(${REACH_BITS}u*(vec3u(1,3,5)-corner)))&vec3u(${REACH_MAX}u);
+        let past=abs(f-vec3f(corner))*${REACH_MAX - 1}/max(vec3f(${REACH_MAX}u-bits),vec3f(${REACH_LEAST}));
+        w*=exp2(-clamp(${PAST_FALLOFF}*(max(past.x,max(past.y,past.z))-1),0,${PAST_LIMIT}));
+      }
+      for(var a=0;a<3;a++){
+        if(lobes[a]<.001){continue;}
+        sum+=w*lobes[a]*textureLoad(light,site+vec3u(0,faces[a]*size.y,0),0);
+      }
+      mass+=w;
     }
-    for(var a=0;a<3;a++){
-      if(lobes[a]<.001){continue;}
-      sum+=w*lobes[a]*textureLoad(light,site+vec3u(0,faces[a]*size.y,0),0);
-    }
-    mass+=w;
+    if(mass>0||cell.y==0u){break;}
+    cell.y--;f.y=0;
   }
   if(mass<=0){return vec4f(ambient,1);}
   return mix(sum/mass,vec4f(ambient,1),outside);
