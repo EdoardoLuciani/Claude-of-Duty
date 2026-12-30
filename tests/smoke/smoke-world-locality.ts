@@ -8,7 +8,7 @@ import { Assembler } from '#worldgen/builder';
 import type { BuildingInfo } from '#worldgen/buildings';
 import { facadeWall } from '#worldgen/kit';
 import { BUILDINGS } from '#worldgen/level/layout';
-import { paintMasks } from '#worldgen/util';
+import { keyedRng, paintMasks } from '#worldgen/util';
 
 import { mergeProps } from '../../src/world/prop-merge.ts';
 
@@ -40,15 +40,13 @@ function emitted(): { pieces: Map<string, Piece>; w2Openings: BuildingInfo['faca
     const piece = out.getOrInsertComputed(k, (): Piece => ({ n: 0, x: box.min.x, z: box.min.z }));
     piece.n++;
   };
-  const A = new Assembler({
-    materials: { get: (name): THREE.Material => Object.assign(new THREE.Material(), { name }) },
-  });
+  const A = new Assembler();
   // Record merged pieces without merging them: nothing reads the batches here.
   const unsupported = new Set(
     seatProbes.map((origin): THREE.Raycaster => new THREE.Raycaster(origin, down, 0, 0.06))
   );
   const seat = new THREE.Mesh(undefined, new THREE.MeshBasicMaterial());
-  A.add = (key, geo, matrix): Assembler => {
+  A.add = (key, geo, matrix): void => {
     record(key, geo, matrix);
     seat.geometry = geo;
     seat.matrixWorld.copy(matrix ?? identity);
@@ -60,7 +58,6 @@ function emitted(): { pieces: Map<string, Piece>; w2Openings: BuildingInfo['faca
       )
         unsupported.delete(probe);
     }
-    return A;
   };
   const w2 = buildWorld(A).find((info): boolean => info.spec.id === 'W2');
   assert(w2);
@@ -80,7 +77,6 @@ function emitted(): { pieces: Map<string, Piece>; w2Openings: BuildingInfo['faca
   seat.material.dispose();
   // Instances after clutter clearance, so culling differences count too.
   for (const [id, proto] of A._protos) {
-    assert(proto.geo, 'unfinalized prototypes retain their geometry');
     for (const m of proto.matrices) record(id, proto.geo, m);
   }
   return { pieces: out, w2Openings: w2.facadeOpenings.filter((opening): boolean => opening.f < 2) };
@@ -91,7 +87,7 @@ const spec = BUILDINGS.find((building): boolean => building.id === 'W2');
 assert(spec);
 const { pieces: before, w2Openings: beforeOpenings } = emitted();
 const damage = spec.damage;
-spec.damage = (damage ?? 0.2) + 0.25; // changes the draw count of every W2 facade
+spec.damage = damage + 0.25; // changes the draw count of every W2 facade
 const { pieces: after, w2Openings: afterOpenings } = emitted();
 spec.damage = damage;
 assert.deepEqual(afterOpenings, beforeOpenings, 'weathering cannot change playable bays');
@@ -119,8 +115,7 @@ facadeWall(
     cache(): never {
       throw Error('the facade must own its geometry');
     },
-    add(): void {},
-    addOnce(_key, geo): void {
+    add(_key, geo): void {
       const pos = geo.getAttribute('position');
       const edgeUse = new Map<string, number>();
       const vertex = (i: number): string => `${pos.getX(i)},${pos.getY(i)},${pos.getZ(i)}`;
@@ -136,7 +131,6 @@ facadeWall(
         [...edgeUse.values()].every((n): boolean => n === 2),
         'warped facade has a crack'
       );
-      geo.dispose();
     },
   },
   identity,
@@ -149,6 +143,8 @@ facadeWall(
       { x: -5.6, y: 1.86, w: 1.074, h: 1.62 },
       { x: 2.8, y: 1.86, w: 1.169, h: 1.62 },
     ],
+    rng: keyedRng('facade'),
+    warp: 0.02,
   }
 );
 
@@ -187,10 +183,7 @@ material.dispose();
 
 // Decorative pieces and prototypes with visualOnly stay out of the collision bake.
 {
-  const materials = {
-    get: (name: string): THREE.Material => new THREE.MeshBasicMaterial({ name }),
-  };
-  const assembler = new Assembler({ materials });
+  const assembler = new Assembler();
   const unit = new THREE.BoxGeometry();
   const offset = new THREE.Matrix4().makeTranslation(3, 0, 0);
   assembler.add('plaster_sand', unit);
@@ -207,6 +200,4 @@ material.dispose();
     assert(ray.intersectObject(visible).length, 'every piece renders');
     assert.equal(ray.intersectObject(physical).length > 0, x === 0, 'only the wall collides');
   }
-  unit.dispose();
-  assembler.dispose();
 }

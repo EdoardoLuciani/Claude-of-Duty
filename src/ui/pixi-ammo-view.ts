@@ -2,13 +2,10 @@ import { type BitmapText, Container, Graphics } from 'pixi.js';
 
 import { clamp, clamp01 } from '../core/math.ts';
 import type { AmmoState } from './ammo.ts';
-import { HUD_ACCENT, HUD_TYPE, hudText, writeHudText } from './pixi-type.ts';
+import { HUD_ACCENT, HUD_INK, HUD_MUTED, HUD_TYPE, hudText, writeHudText } from './pixi-type.ts';
 
 export const AMMO_WIDTH = 248;
 export const AMMO_HEIGHT = 110;
-const WIDTH = AMMO_WIDTH;
-const INK = 0xe7f2ef,
-  MUTED = 0xa9bac5;
 
 function fillLevel(rounds: number, capacity: number): number {
   if (!rounds) return 0;
@@ -30,7 +27,7 @@ export class PixiAmmoView {
     .rect(0, 0, 216, 3)
     .fill(0x263943)
     .stroke({ color: 0x080c10, width: 1 });
-  private fill = new Graphics().rect(0, 0, 216, 3).fill(INK);
+  private fill = new Graphics().rect(0, 0, 216, 3).fill(HUD_INK);
   dirty = true;
   private lastSpareCount = -1;
   private lastLoadedLevel = -1;
@@ -40,25 +37,25 @@ export class PixiAmmoView {
   constructor() {
     this.stage.eventMode = 'none';
     this.stage.interactiveChildren = false;
-    this.mode = this.text('AUTO', 14, 40, HUD_TYPE.label, MUTED);
-    this.name = this.text('M4A1', WIDTH - 14, 40, HUD_TYPE.label);
+    this.mode = this.text('AUTO', 14, 40, HUD_TYPE.label, HUD_MUTED);
+    this.name = this.text('M4A1', AMMO_WIDTH - 14, 40, HUD_TYPE.label);
     this.name.anchor.x = 1;
     this.text('LOADED', 16, 55, HUD_TYPE.label);
-    this.spareCount = this.text('', 90, 55, HUD_TYPE.label, MUTED);
+    this.spareCount = this.text('', 90, 55, HUD_TYPE.label, HUD_MUTED);
     this.icons.position.set(23, 73);
     this.stage.addChild(this.icons);
     // Warnings/reload feedback live above the readout, not below the bottom bar.
-    this.prompt = this.text('', WIDTH / 2, 4, HUD_TYPE.label, HUD_ACCENT);
+    this.prompt = this.text('', AMMO_WIDTH / 2, 4, HUD_TYPE.label, HUD_ACCENT);
     this.prompt.anchor.x = 0.5;
-    this.flashlight = this.text('', 16, 101, HUD_TYPE.label, MUTED);
-    this.laser = this.text('', WIDTH - 16, 101, HUD_TYPE.label, MUTED);
+    this.flashlight = this.text('', 16, 101, HUD_TYPE.label, HUD_MUTED);
+    this.laser = this.text('', AMMO_WIDTH - 16, 101, HUD_TYPE.label, HUD_MUTED);
     this.laser.anchor.x = 1;
     this.bar.position.set(16, 22);
     this.fill.position.copyFrom(this.bar.position);
     this.stage.addChild(this.bar, this.fill);
   }
 
-  private text(value: string, x: number, y: number, fontSize: number, fill = INK): BitmapText {
+  private text(value: string, x: number, y: number, fontSize: number, fill = HUD_INK): BitmapText {
     const text = hudText(value, x, y, fontSize, fill);
     this.stage.addChild(text);
     return text;
@@ -95,19 +92,19 @@ export class PixiAmmoView {
     }
     if (!changed) return;
     this.icons.clear();
-    this.drawMagazine(0, loadedLevel, INK);
+    this.drawMagazine(0, loadedLevel, HUD_INK);
     const start = 67;
     for (let i = 0; i < count; i++) {
       const x = start + i * 27;
-      this.drawMagazine(x, levels[i], i === next ? HUD_ACCENT : MUTED);
+      this.drawMagazine(x, levels[i], i === next ? HUD_ACCENT : HUD_MUTED);
       if (i === next) this.icons.rect(x + 5, 26, 12, 1.5).fill(HUD_ACCENT);
     }
     if (!count) {
-      this.drawMagazine(start, 0, MUTED);
+      this.drawMagazine(start, 0, HUD_MUTED);
       this.icons
         .moveTo(start + 2, 22)
         .lineTo(start + 14, 2)
-        .stroke({ color: MUTED, width: 1.5 });
+        .stroke({ color: HUD_MUTED, width: 1.5 });
     }
     this.dirty = true;
   }
@@ -125,12 +122,12 @@ export class PixiAmmoView {
       if (top < 9) g.lineTo(x + 12, 9);
       g.lineTo(x + 17, 24).lineTo(x + 5, 24);
       if (top < 9) g.lineTo(x, 9);
-      g.closePath().fill(INK);
+      g.closePath().fill(HUD_INK);
     }
     g.poly(outline).stroke({ color: outlineColor, width: 1.2 });
   }
 
-  update(_dt: number, s: AmmoState): void {
+  update(s: AmmoState): void {
     const mode = s.fireMode;
     const spares = s.spares;
     const empty = s.loadedRounds === 0;

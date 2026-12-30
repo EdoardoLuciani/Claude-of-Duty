@@ -4,11 +4,12 @@ import { type AuthoredWeapon, type AuthoredWeaponSpec } from './authored-weapon.
 import handReference from './authored/mcx-virtus/hand-reference.json' with { type: 'json' };
 import manifest from './authored/mcx-virtus/manifest.json' with { type: 'json' };
 import { buildMagazineClips } from './clips.ts';
-import type { WeaponDef } from './defs.ts';
 import type { WeaponAnimation } from './runtime-types.ts';
 
 const SHOT_START = 2 / 60;
 const EJECT_DELAY = 4 / 60 - SHOT_START;
+/** Finish the carrier's return before the next 75 ms shot. */
+const FIRE_SPEED = 2.5;
 export const MCX: AuthoredWeaponSpec<'mcx'> = {
   id: 'mcx',
   url: 'models/weapons/mcx-virtus.runtime.glb',
@@ -23,21 +24,19 @@ export const MCX: AuthoredWeaponSpec<'mcx'> = {
 };
 
 /** Native Blender wrists/fingers and mechanisms under shared movement/ADS/arm IK. */
-export function createMCXAnimation(model: AuthoredWeapon<'mcx'>, def: WeaponDef): WeaponAnimation {
+export function createMCXAnimation(model: AuthoredWeapon<'mcx'>): WeaponAnimation {
   const rig = createAuthoredRig(model, {
     scaled: ['magazine', 'magazine_spare'],
   });
   const bolt = rig.node('bolt');
   const boltBone = rig.node('MECH_bolt');
-  const speed = def.fireAnimationSpeed;
-  if (speed === undefined) throw new Error('MCX: missing authored fire animation speed');
   // Runtime FX owns independent casings; the source showcase casing stays hidden.
   rig.node('spent_case').visible = false;
   const animation = {
     ...rig,
-    // Fire is sampled at `speed`, so the authored ejection beat arrives sooner.
-    ejectDelay: EJECT_DELAY / speed,
-    fireSpeed: speed,
+    // Fire is sampled at FIRE_SPEED, so the authored ejection beat arrives sooner.
+    ejectDelay: EJECT_DELAY / FIRE_SPEED,
+    fireSpeed: FIRE_SPEED,
     _sample(name: string, time: number): void {
       rig._sample.call(this, name, Math.fround(time));
     },

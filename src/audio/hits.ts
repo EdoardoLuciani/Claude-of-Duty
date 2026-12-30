@@ -1,16 +1,15 @@
 import { recordingUrls } from './recordings.ts';
+import type { CueOptions } from './types.ts';
 /** Authored physical contacts. Master edits/provenance: samples/hits/provenance.json. */
 export const HIT_URLS = {
   flesh: recordingUrls('hits/flesh', 4),
   armour: recordingUrls('hits/armour', 3),
   break: recordingUrls('hits/break', 3),
 } as const;
-export interface DamageSoundOptions {
-  when?: number | undefined;
+export interface DamageSoundOptions extends CueOptions {
   amount: number;
   armourAbsorbed: number;
   plateBreak: boolean;
-  level?: number | undefined;
 }
 
 // Incoming contacts are subjective, headlocked feedback on the existing UI bus.

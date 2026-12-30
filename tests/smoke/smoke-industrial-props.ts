@@ -10,7 +10,7 @@ import { registerProps } from '../../tools/worldgen/props.ts';
 import { physicsFor } from '../lib/nav240/fixtures.ts';
 
 const material = new THREE.MeshBasicMaterial();
-const assembly = new Assembler({ materials: { get: (): THREE.Material => material } });
+const assembly = new Assembler();
 registerProps(assembly);
 assembly.put('industrial_barrier', 0, 0, 0);
 assembly.put('industrial_barrier', 5, 0, 0, Math.PI / 2);
@@ -54,7 +54,7 @@ for (const [actual, expected] of [
 ])
   close(actual, expected, 'barrier base-centred dimensions');
 
-const { scene } = await buildCollision(source);
+const { scene } = buildCollision(source);
 const floor = new THREE.Mesh(new THREE.BoxGeometry(30, 1, 10), material);
 floor.position.y = -0.5;
 floor.userData.surface = 'concrete';

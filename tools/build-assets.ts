@@ -6,8 +6,8 @@
  * runs Blender only for a changed prop recipe.
  *
  * One bounded pool runs player arms, then the independent standalone builds (attachments, props,
- * soldiers, surfaces), then the weapons, which load player-arms.blend and so wait for the arms.
- * The Bun stages (procedural textures, world generation) keep their own caches.
+ * soldiers, surfaces, FX textures), then the weapons, which load player-arms.blend and so wait
+ * for the arms. World generation runs alongside and keeps its own cache.
  *
  * Input hashes live in .cache/assets/, outside node_modules so `bun ci` keeps them.
  * Usage: bun tools/build-assets.ts [--force]   Env: BLENDER, GLTFPACK tool paths.
@@ -38,6 +38,7 @@ import {
 } from '../build/models.ts';
 import { blenderInputFiles, hashAssetInputs } from './lib/asset-inputs.ts';
 import { BLENDER, BLENDER_VERSION } from './lib/blender.ts';
+import { sourceClosure } from './lib/source-hash.ts';
 
 interface AssetStep {
   id: string;
@@ -92,13 +93,18 @@ const ARMS: AssetStep = {
   ],
 };
 
-/** MODEL_COOKS entries cooked by their own step, not by cookStep. */
-const OWN_STEPS: Partial<Record<ModelId, AssetStep>> = { arms: ARMS };
+/** The FX atlases, painted in Bun. */
+const PROC: AssetStep = {
+  id: 'proc',
+  inputs: sourceClosure(ROOT, ['tools/export-proc-textures.ts']),
+  outputs: ['public/models/proc'],
+  commands: [bun('tools/export-proc-textures.ts')],
+};
 
-/** A standalone Blender build: `tools` starts with the build script or its directory, plus
+/** A Blender build: `tools` starts with the build script or its directory, plus
  * any data it reads; imported `tools/blender` modules are found by `inputFiles`. `args`
  * follow `--` on the Blender command line. */
-interface StandaloneBuild {
+interface BlenderBuild {
   tools: string[];
   args?: readonly string[];
   /** Script that writes the runtime calibration the build reads into the model's directory. */
@@ -106,16 +112,14 @@ interface StandaloneBuild {
   /** False when the build script saves no editable .blend. */
   blend?: false;
 }
-const soldier = (name: string): StandaloneBuild => ({
+const soldier = (name: string): BlenderBuild => ({
   tools: ['tools/blender/soldiers', 'src/ai/rig.ts'],
   args: ['--', name],
   reference: 'tools/blender/soldiers/reference.ts',
   blend: false,
 });
-const attachment = (id: string): StandaloneBuild => ({
-  tools: [`tools/blender/attachments/${id}.py`],
-});
-const STANDALONE_BUILDS: Partial<Record<ModelId, StandaloneBuild>> = {
+/** Builds that differ from `blenderBuild`'s defaults. */
+const SPECIAL_BUILDS: Partial<Record<ModelId, BlenderBuild>> = {
   vanguard: soldier('vanguard'),
   irregular: soldier('irregular'),
   breacher: soldier('breacher'),
@@ -125,34 +129,28 @@ const STANDALONE_BUILDS: Partial<Record<ModelId, StandaloneBuild>> = {
   world_surfaces: { tools: ['tools/blender/world_surfaces'], blend: false },
   m67: { tools: ['tools/blender/m67'] },
   agm114r: { tools: ['tools/blender/agm114r'] },
-  suppressor12g: attachment('suppressor12g'),
-  suppressor9mm: attachment('suppressor9mm'),
-  suppressor338: attachment('suppressor338'),
-  srd762ti: attachment('srd762ti'),
-  m4_72: attachment('m4_72'),
-  acog: attachment('acog'),
-  scope: attachment('scope'),
-  railway: attachment('railway'),
-  exps3: attachment('exps3'),
-  laser: attachment('laser'),
-  tlr_rm1: attachment('tlr_rm1'),
-  dd_vertical: attachment('dd_vertical'),
-  afg2: attachment('afg2'),
   field_radio: { tools: ['tools/blender/field_radio/build.py'] },
 };
+
+/** Entries with an authored directory are weapons; the rest default to attachments. */
+function blenderBuild(id: ModelId): BlenderBuild {
+  const authored = authoredDirectory(id);
+  if (authored)
+    return {
+      // Weapons also depend on the hand calibration helper and its committed calibration.
+      tools: [
+        `tools/blender/${id}`,
+        'tools/blender/hand-reference.ts',
+        `${authored}/hand-reference.json`,
+      ],
+    };
+  return SPECIAL_BUILDS[id] ?? { tools: [`tools/blender/attachments/${id}.py`] };
+}
 
 /** One Blender build plus its gltfpack cook for a MODEL_COOKS entry. */
 function cookStep(id: ModelId, salt: string[]): AssetStep {
   const { directory, source, output } = MODEL_COOKS[id];
-  const authored = authoredDirectory(id);
-  const build = STANDALONE_BUILDS[id];
-  const args = build?.args ?? [];
-  // Weapons also depend on the hand calibration helper and its committed calibration.
-  const tools = build?.tools ?? [
-    `tools/blender/${id}`,
-    'tools/blender/hand-reference.ts',
-    ...(authored ? [`${authored}/hand-reference.json`] : []),
-  ];
+  const { tools, args = [], reference, blend } = blenderBuild(id);
   return {
     id,
     inputs: tools,
@@ -161,10 +159,10 @@ function cookStep(id: ModelId, salt: string[]): AssetStep {
       `${directory}/${source}`,
       output,
       // The editable .blend is used by authoring and attachment-fit checks.
-      ...(build?.blend === false ? [] : [`${directory}/${source.replace(/\.glb$/, '.blend')}`]),
+      ...(blend === false ? [] : [`${directory}/${source.replace(/\.glb$/, '.blend')}`]),
     ],
     commands: [
-      ...(build?.reference ? [bun(build.reference, directory)] : []),
+      ...(reference ? [bun(reference, directory)] : []),
       blender(tools[0].endsWith('.py') ? tools[0] : `${tools[0]}/build.py`, ...args),
       bun('build/models.ts', id),
     ],
@@ -267,29 +265,22 @@ async function pool(steps: AssetStep[]): Promise<void> {
   );
 }
 
-const stage = (file: string, ...args: string[]): Promise<number> =>
-  run(bun(join(ROOT, 'tools', file), ...args), 'inherit');
-// Importing recipes must not launch asset builds or exit the caller.
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const force = FORCE ? ['--force'] : [];
-  // The Bun world build is independent of Blender assets; run it alongside.
-  const stages = [stage('export-world.ts', ...force)];
-  if (!process.env.OW_SKIP_ASSETS) {
-    mkdirSync(CACHE, { recursive: true });
-    // Weapons load the arms blend, so they wait for it and hash its inputs.
-    const armsHash = inputHash(ARMS);
-    const weapons = Object.keys(MODEL_COOKS)
-      .filter(isModelId)
-      .filter(
-        (id): boolean => !Object.hasOwn(OWN_STEPS, id) && !Object.hasOwn(STANDALONE_BUILDS, id)
-      )
-      .map((id): AssetStep => ({ ...cookStep(id, [armsHash]), after: ARMS }));
-    const standalone = Object.keys(STANDALONE_BUILDS)
-      .filter(isModelId)
-      .map((id): AssetStep => cookStep(id, []));
-    await pool([ARMS, ...standalone, ...weapons]);
-    if (!failed) stages.push(stage('export-proc-textures.ts', ...force));
-  }
-  const codes = await Promise.all(stages);
-  process.exit(failed ? 1 : (codes.find(Boolean) ?? 0));
+// The Bun world build is independent of Blender assets; run it alongside.
+const world = run(bun('tools/export-world.ts', ...(FORCE ? ['--force'] : [])), 'inherit');
+if (!process.env.OW_SKIP_ASSETS) {
+  mkdirSync(CACHE, { recursive: true });
+  // Weapons load the arms blend, so they wait for it and hash its inputs.
+  const armsHash = inputHash(ARMS);
+  const cooks = Object.keys(MODEL_COOKS)
+    .filter(isModelId)
+    .filter((id): boolean => id !== 'arms');
+  const standalone = cooks
+    .filter((id): boolean => !authoredDirectory(id))
+    .map((id): AssetStep => cookStep(id, []));
+  const weapons = cooks
+    .filter((id): boolean => !!authoredDirectory(id))
+    .map((id): AssetStep => ({ ...cookStep(id, [armsHash]), after: ARMS }));
+  await pool([ARMS, ...standalone, PROC, ...weapons]);
 }
+const worldCode = await world;
+process.exit(failed ? 1 : worldCode);

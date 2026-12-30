@@ -1,11 +1,10 @@
 """Build the MCX visual asset from Python, never from a previous .blend/GLB.
 
 blender -b --python-exit-code 1 --python tools/blender/mcx/build.py
-Optional: -- --output /absolute/directory --render --quick
+Optional: -- --output /absolute/directory --quick
 
 See tools/blender/mcx/README.md for the editing/build process.
 """
-import argparse
 import json
 from pathlib import Path
 import sys
@@ -15,12 +14,13 @@ import bpy
 # Blender does not add the --python script's directory to Python's import path.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import glb
-from mcx.animations import FPS, build_animations, restore_rest, select_clip
+from common import select_clip
+from mcx.animations import FPS, build_animations, restore_rest
 from mcx.export import export_asset
 from mcx.geometry import build_geometry
 from mcx.materials import build_materials
 from mcx.hands import RUNTIME_ORIGIN, author_hands, bake_export_actions
-from mcx.studio import build_studio
+from prop_kit.bake import output
 from weapon_kit.bake import Workshop
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -31,48 +31,35 @@ TEXELS = {'Rear sight': 2.2, 'VIRTUS upper': 1.3, 'Ambidextrous lower': 1.25, 'A
           'Stock upper spine': 1.8, 'Ejected': .7}
 
 
-def build(output, render=False, quick=False):
-    output.mkdir(parents=True, exist_ok=True)
-    (output / 'textures').mkdir(exist_ok=True)
-    if render:
-        (output / 'renders').mkdir(exist_ok=True)
-
+def build(out):
     # Ignore startup-file objects, animation state and previous datablock names.
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
     scene.unit_settings.system = 'METRIC'
     scene.render.fps = FPS
-    scene.world = bpy.data.worlds.new('World')
 
-    shop = Workshop('MCX', output / 'textures', apart=('magazine', 'magazine_spare', 'bolt', 'charging_handle', 'dust_cover',
+    shop = Workshop('MCX', out / 'textures', apart=('magazine', 'magazine_spare', 'bolt', 'charging_handle', 'dust_cover',
                     'spent_case', 'IRON_sights', 'IRON_sights_removed', 'MUZZLE_device'), density=TEXELS)
     asset, parts = build_geometry(shop, build_materials(shop))
     shop.run(asset)
     rest, clips = build_animations(parts)
-    select_clip(parts, clips, 'Idle')
+    select_clip('Idle')
     controls = author_hands(ROOT,asset,parts,clips)
     parts += controls
-    select_clip(parts, clips, 'Idle')
+    select_clip('Idle')
     for obj in controls:
         rest[obj.name] = (obj.location.copy(),obj.rotation_quaternion.copy(),obj.scale.copy())
-    cameras = [(name,camera.name) for name,camera in build_studio(quick)]
 
     scene['clips'] = json.dumps(clips)
     scene['README'] = (
         'Generated MCX preview. Edit tools/blender/mcx/, not this file. '
         'Select matching NLA track names on all rigid parts to preview a clip.'
     )
-    for name, info in clips.items():
-        for event in info['events']:
-            scene.timeline_markers.new(
-                name + ' / ' + event['event'], frame=round(event['time'] * FPS)
-            )
-    select_clip(parts, clips, 'Idle')
-    bpy.ops.wm.save_as_mainfile(filepath=str(output / 'mcx-virtus.blend'))
+    bpy.ops.wm.save_as_mainfile(filepath=str(out / 'mcx-virtus.blend'))
 
     bake_export_actions(parts, clips)
     restore_rest(parts, rest)
-    stats = export_asset(asset, parts, output)
+    stats = export_asset(asset, parts, out)
     manifest = {
         'asset': 'MCX VIRTUS .300 BLK',
         'optic': 'removable iron sights',
@@ -84,7 +71,7 @@ def build(output, render=False, quick=False):
         'runtime_origin': RUNTIME_ORIGIN,
         'clips': clips,
         'stats': stats,
-        'measured': glb.measure(output / 'mcx-virtus.glb'),
+        'measured': glb.measure(out / 'mcx-virtus.glb'),
         'textures': {
             'resolution': shop.size[0],
             'packed_in_blend': True,
@@ -99,25 +86,9 @@ def build(output, render=False, quick=False):
             'One opaque material: colour, normal and packed occlusion/roughness/metalness baked per texel. No integrated glass or suppressor.',
         ],
     }
-    (output / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')
-    if render:
-        scene = bpy.context.scene
-        for name,camera in cameras:
-            scene.camera = bpy.data.objects[camera]
-            scene.render.filepath = str(output/'renders'/(name+'.png'))
-            bpy.ops.render.render(write_still=True)
+    (out / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')
     print('MCX_EXPORT_COMPLETE', json.dumps(stats))
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--output', type=Path, default=ROOT / '.cache/blender/weapons/mcx-virtus')
-    parser.add_argument('--render', action='store_true')
-    parser.add_argument('--quick', action='store_true', help='Lower optional preview resolution/samples only')
-    argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
-    args = parser.parse_args(argv)
-    build(args.output.resolve(), args.render, args.quick)
-
-
 if __name__ == '__main__':
-    main()
+    build(output(ROOT / '.cache/blender/weapons/mcx-virtus'))

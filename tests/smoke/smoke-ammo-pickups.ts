@@ -3,32 +3,31 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 
 import type { EngineEventMap } from '../../src/core/events.ts';
+import type { Input } from '../../src/core/input.ts';
 import { Rng } from '../../src/core/rng.ts';
 import { isInstancedMesh } from '../../src/core/three-guards.ts';
 import { IntelSystem } from '../../src/intel/index.ts';
+import type { PlayerSystem } from '../../src/player/index.ts';
 import { UiSystem } from '../../src/ui/index.ts';
 import type { AmmoPickups } from '../../src/weapons/ammo-pickups.ts';
 import { WeaponSystem } from '../../src/weapons/index.ts';
 import { ammoPickupFixture } from '../lib/ammo-pickup-fixture.ts';
-import { createTestContext } from '../lib/context.ts';
+import { createTestContext, createTestInput } from '../lib/context.ts';
 import type { TestProviders } from '../lib/context.ts';
 import { fixture } from '../lib/fixture.ts';
-import { UiInput, UiPlayer } from '../lib/ui-fixture.ts';
+import { initializePlayer } from '../lib/player-fixture.ts';
 
 type PromptData = Parameters<UiSystem['setPrompt']>[0];
 interface AmmoHarness {
   pickups: AmmoPickups;
-  owner: ConstructorParameters<typeof AmmoPickups>[0] & {
-    state: ReturnType<WeaponSystem['_makeState']>;
-    current: NonNullable<WeaponSystem['current']>;
-  };
+  owner: WeaponSystem;
   ctx: import('../../src/core/context.ts').EngineContext;
-  input: UiInput;
-  player: UiPlayer;
-  intel: { blocked: boolean };
+  input: Input;
+  player: PlayerSystem;
+  intel: IntelSystem;
   prompts: (PromptData & { owner: unknown })[];
   cleared: unknown[];
-  events: { name: 'ammo:pickup'; payload: EngineEventMap['ammo:pickup'] }[];
+  events: EngineEventMap['ammo:pickup'][];
 }
 function rngState(rng: Rng): {
   s0: number;
@@ -42,11 +41,11 @@ function rngState(rng: Rng): {
 function harness(): AmmoHarness {
   const prompts: (PromptData & { owner: unknown })[] = [],
     cleared: unknown[] = [];
-  const events: { name: 'ammo:pickup'; payload: EngineEventMap['ammo:pickup'] }[] = [];
-  const input = new UiInput();
+  const events: EngineEventMap['ammo:pickup'][] = [];
+  const input = createTestInput();
   const providers: TestProviders = {};
   const ctx = createTestContext({ input, providers });
-  const player = new UiPlayer(ctx);
+  const player = initializePlayer(ctx);
   const ui = new UiSystem();
   ui.setPrompt = (p: PromptData, owner: unknown): void => {
     prompts.push({ ...p, owner });
@@ -55,48 +54,25 @@ function harness(): AmmoHarness {
     cleared.push(owner);
   };
   const intel = new IntelSystem();
-  let blocked = false;
-  intel.blocksUse = (): boolean => blocked;
-  const intelControl = {
-    get blocked(): boolean {
-      return blocked;
-    },
-    set blocked(value: boolean) {
-      blocked = value;
-    },
-  };
+  intel.blocksUse = (): boolean => false;
   providers.player = player;
   providers.ui = ui;
   providers.intel = intel;
   ctx.events.on('ammo:pickup', (payload): void => {
-    events.push({ name: 'ammo:pickup', payload });
+    events.push(payload);
   });
-  const weapons = new WeaponSystem();
-  const state = weapons._makeState('pistol');
-  state.spares.length = 0;
-  weapons.states.set('pistol', state);
-  const owner = {
-    ctx,
-    rng: new Rng(123),
-    player,
-    ammo: { mag: 0, inMag: 0, chambered: false, reserve: 0, total: 0, magSize: 15, empty: true },
-    state,
-    current: state.def,
-    disabled: false,
-    grenadeEquipped: false,
-    radioEquipped: false,
-    get ammoBoxGain(): number {
-      return weapons.ammoBoxGain;
-    },
-    collectAmmoBox: weapons.collectAmmoBox.bind(weapons),
-  };
+  const owner = new WeaponSystem();
+  owner.ctx = ctx;
+  owner.rng = new Rng(123);
+  owner.player = player;
+  owner.state.spares.length = 0;
   return {
     pickups: ammoPickupFixture(owner),
     owner,
     ctx,
     input,
     player,
-    intel: intelControl,
+    intel,
     prompts,
     cleared,
     events,
@@ -255,34 +231,40 @@ function matricesMatch(pickups: AmmoPickups): void {
     { pickups, ctx, input, owner, intel, prompts, cleared, events } = h;
   const first = pickups.spawn({ x: 1, y: 0, z: 0 });
   const nearest = pickups.spawn({ x: 0.2, y: 0, z: 0 });
-  input.use = true;
+  input.down.add('KeyT');
   pickups.update(0.2);
   assert.equal(pickups._nearest, nearest);
   assert.equal(prompts.at(-1)?.owner, 'ammo');
-  input.use = false;
+  input.down.clear();
   pickups.update(0.04);
   assert.equal(pickups._hold, 0.1);
-  input.use = true;
+  input.down.add('KeyT');
   pickups._remove(nearest);
   assert.equal(pickups._hold, 0);
   assert.equal(cleared.at(-1), 'ammo');
   pickups.update(0.2);
   assert.equal(pickups._nearest, first);
-  const block = <T, K extends keyof T>(target: T, key: K, value: T[K]): void => {
-    const previous = target[key];
-    target[key] = value;
+  const assertBlocked = (): void => {
     pickups.update(0.5);
     assert.equal(pickups._nearest, null);
     assert.equal(owner.state.reserve, 0);
+  };
+  const block = <T, K extends keyof T>(target: T, key: K, value: T[K]): void => {
+    const previous = target[key];
+    target[key] = value;
+    assertBlocked();
     target[key] = previous;
   };
-  block(intel, 'blocked', true);
+  block(intel, 'blocksUse', (): boolean => true);
   block(owner, 'disabled', true);
-  block(owner, 'grenadeEquipped', true);
-  block(owner, 'radioEquipped', true);
+  for (const item of ['grenade', 'radio'] as const) {
+    assert(owner._hands.hold(item));
+    assertBlocked();
+    owner._hands.reset();
+  }
   block(input, 'frozen', true);
   block(input, 'enabled', false);
-  block(h.player, 'dead', true);
+  block(h.player.health, 'dead', true);
   block(h.player, 'controlEnabled', false);
   block(ctx.time, 'scale', 0);
   block(h.player.healCtrl, 'active', true);
@@ -290,13 +272,12 @@ function matricesMatch(pickups: AmmoPickups): void {
   assert.deepEqual(owner.state.spares, [owner.current.magSize]);
   assert.equal(prompts.at(-1)?.sub, '+1 full magazine · hold');
   assert.equal(pickups.items.length, 0);
-  assert.equal(events[0].name, 'ammo:pickup');
-  assert.equal(events[0].payload.amount, owner.current.magSize);
-  assert.equal(events[0].payload.pack, 'magazine');
-  assert.equal(events[0].payload.replacedSpare, false);
-  assert.equal(events[0].payload.weapon, owner.current);
+  assert.equal(events[0].amount, owner.current.magSize);
+  assert.equal(events[0].pack, 'magazine');
+  assert.equal(events[0].replacedSpare, false);
+  assert.equal(events[0].weapon, owner.current);
   assert.equal(owner.current.id, 'pistol');
-  assert(events[0].payload.position.equals(first.group.position));
+  assert(events[0].position.equals(first.group.position));
   matricesMatch(pickups);
   pickups.spawn({ x: 0, y: 0, z: 0 });
   pickups.update(0.1);
@@ -313,12 +294,12 @@ function matricesMatch(pickups: AmmoPickups): void {
   const capacity = owner.current.magSize;
   owner.state.spares.push(capacity, capacity, capacity, 2);
   pickups.spawn({ x: 0, y: 0, z: 0 });
-  input.use = true;
+  input.down.add('KeyT');
   pickups.update(0.45);
   assert.equal(prompts.at(-1)?.sub, 'Replace lowest spare · hold');
   assert.deepEqual(owner.state.spares, Array<number>(4).fill(capacity));
-  assert.equal(events[0].payload.amount, capacity - 2);
-  assert.equal(events[0].payload.replacedSpare, true);
+  assert.equal(events[0].amount, capacity - 2);
+  assert.equal(events[0].replacedSpare, true);
   assert.equal(pickups.items.length, 0);
   pickups.dispose();
 }
@@ -378,29 +359,21 @@ function matricesMatch(pickups: AmmoPickups): void {
 {
   const { pickups, owner } = harness();
   const actor = { position: new THREE.Vector3(1, 2, 3) };
-  assert.equal(
-    pickups.onActorDeath({
-      actor: { ...actor, isPlayerCorpse: true },
-      point: actor.position,
-      impulse: new THREE.Vector3(),
-    }),
-    null
-  );
-  assert.equal(
-    pickups.onActorDeath({ actor: null, point: actor.position, impulse: new THREE.Vector3() }),
-    null
-  );
+  const die = (dead: unknown): void =>
+    pickups.onActorDeath({ actor: dead, point: actor.position, impulse: new THREE.Vector3() });
+  die({ ...actor, isPlayerCorpse: true });
+  die(null);
+  assert.equal(pickups.items.length, 0);
   const expected = new Rng(123);
-  const item = pickups.onActorDeath({ actor, point: actor.position, impulse: new THREE.Vector3() });
+  die(actor);
+  const item = pickups.items.at(0);
   assert(item);
   assert.equal(item.group.rotation.y, expected.range(0, Math.PI * 2));
   assert.equal(item.phase, expected.range(0, Math.PI * 2));
-  owner.ammo.total = 999;
+  owner.fillSpares(owner.state, 4);
   const shouldDrop = expected.float() < 0.38;
-  assert.equal(
-    !!pickups.onActorDeath({ actor, point: actor.position, impulse: new THREE.Vector3() }),
-    shouldDrop
-  );
+  die(actor);
+  assert.equal(pickups.items.length, shouldDrop ? 2 : 1);
   if (shouldDrop) {
     expected.range(0, Math.PI * 2);
     expected.range(0, Math.PI * 2);

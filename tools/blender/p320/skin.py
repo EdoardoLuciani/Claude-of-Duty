@@ -2,9 +2,8 @@
 import math
 import bpy
 from mathutils import Matrix, Vector
-from common import active
+from common import active, select_clip
 from weapon_kit.bake import join
-from .animations import select_clip
 
 
 def build_skin(asset, parts, clips):
@@ -12,9 +11,8 @@ def build_skin(asset, parts, clips):
     controls = [bpy.data.objects[name] for name in ('frame', 'slide', 'barrel',
         'trigger', 'slide_catch', 'magazine', 'magazine_spare',
         'magazine_round', 'magazine_spare_round')]
-    select_clip(parts, [], clips, 'Idle')
+    select_clip('Idle')
     for obj in parts:
-        obj.animation_data.action = None
         obj.animation_data.use_nla = False
         obj.scale = (1, 1, 1)
     bpy.context.view_layer.update()
@@ -81,7 +79,7 @@ def build_skin(asset, parts, clips):
         obj.animation_data.use_nla = True
     scene = bpy.context.scene
     for name, info in clips.items():
-        select_clip(parts, [], clips, name)
+        select_clip(name)
         arm.animation_data_create()
         action = bpy.data.actions.new(name + ' | mechanical skin')
         arm.animation_data.action = action

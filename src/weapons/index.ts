@@ -24,14 +24,13 @@ import {
 } from './attachments.ts';
 import { ProjectileSim } from './ballistics.ts';
 import { SWAY_MODS, WEAPON_DEFS, WEAPON_IDS } from './defs.ts';
-import type { WeaponId, WeaponMode } from './defs.ts';
+import type { WeaponId, WeaponMode, WeaponSlot } from './defs.ts';
 import { WeaponFlashlight } from './flashlight.ts';
 import { GrenadeHand, GRENADES_PER_LIFE } from './grenade-hand.ts';
 import { HandEquipment } from './hand-equipment.ts';
 import { createWeaponInspection } from './inspection.ts';
 import { WeaponLaser } from './laser.ts';
 import { loadWeapon, WEAPON_URLS } from './loaders.ts';
-import { ReticleMaterials } from './materials-tsl.ts';
 import { GRENADE_URL, loadProp, MISSILE_URL, type PropAsset } from './prop-mesh.ts';
 import { RADIO_URL } from './radio-mesh.ts';
 import { Reloader } from './reloader.ts';
@@ -40,29 +39,12 @@ import { ShellEjector } from './shell-ejector.ts';
 import { StrikeRadio, STRIKES_PER_LIFE } from './strike-radio.ts';
 import { Trigger } from './trigger.ts';
 import { Viewmodel } from './viewmodel.ts';
-import type { ViewModel } from './viewmodel.ts';
 
 /** Supplies the player holds or picks up as a model. */
 export type SupplyModelId = 'ammo' | 'grenade' | 'bandage' | 'strike';
-const SLOT_IDS = [
-  ...WEAPON_IDS.filter((id): boolean => WEAPON_DEFS[id].slot === 'primary'),
-  ...WEAPON_IDS.filter((id): boolean => WEAPON_DEFS[id].slot === 'secondary'),
-];
 const STARTING_SPARES = 2;
 const MAX_SPARES = 4;
 
-interface AmmoSnapshot {
-  /** Rounds available in the weapon, including its chamber. */
-  mag: number;
-  inMag: number;
-  chambered: boolean;
-  reserve: number;
-  magSize: number;
-  total: number;
-  empty: boolean;
-}
-
-type WeaponPoseState = Required<ViewState>;
 interface WeaponHudState {
   name: string;
   mode: WeaponMode;
@@ -102,35 +84,9 @@ export function prefetchWeaponAssets(): void {
 export class WeaponSystem {
   declare ctx: EngineContext;
   declare rng: Rng;
-  mats: ReticleMaterials = new ReticleMaterials();
-  _viewmodel: ViewModel | null = null;
-  private _sim: ProjectileSim | null = null;
-  private _pickups: AmmoPickups | null = null;
-  get viewmodel(): ViewModel {
-    if (!this._viewmodel) throw new Error('[weapons] viewmodel not initialized');
-    return this._viewmodel;
-  }
-  set viewmodel(value: ViewModel | null) {
-    this._viewmodel = value;
-  }
-  get sim(): ProjectileSim {
-    if (!this._sim) throw new Error('[weapons] projectiles not initialized');
-    return this._sim;
-  }
-  set sim(value: ProjectileSim | null) {
-    this._sim = value;
-  }
-  get pickups(): AmmoPickups {
-    if (!this._pickups) throw new Error('[weapons] pickups not initialized');
-    return this._pickups;
-  }
-  set pickups(value: AmmoPickups | null) {
-    this._pickups = value;
-  }
-  private get grenadeAsset(): PropAsset {
-    if (!this._grenadeAsset) throw new Error('[weapons] M67 asset not ready');
-    return this._grenadeAsset;
-  }
+  declare viewmodel: Viewmodel;
+  declare sim: ProjectileSim;
+  declare pickups: AmmoPickups;
   private _attachments: AttachmentAssets = {};
   private _laser: WeaponLaser | null = null;
   _flashlight: WeaponFlashlight | null = null;
@@ -153,17 +109,19 @@ export class WeaponSystem {
   static readonly id = 'weapons';
   static readonly deps: SystemId[] = ['materials', 'physics', 'models', 'player'];
 
-  states: Map<WeaponId, WeaponState> = new Map();
+  states: Map<WeaponId, WeaponState> = new Map(
+    WEAPON_IDS.map((id): [WeaponId, WeaponState] => [id, this._makeState(id)])
+  );
   /** One primary plus one secondary; the player starts with the pistol only. */
   owned: Set<WeaponId> = new Set(['pistol']);
   activeId: WeaponId = 'pistol';
   debugMode: string | null = null;
   disabled: boolean = false;
   _switchTo: WeaponId | null = null;
-  private _grenadeAsset: PropAsset | null = null;
-  private _missileAsset: PropAsset | null = null;
+  declare private grenadeAsset: PropAsset;
+  declare private missileAsset: PropAsset;
   readonly _hands = new HandEquipment();
-  _state: WeaponPoseState = {
+  _state: ViewState = {
     ads: false,
     sprint: false,
     lowReady: false,
@@ -194,7 +152,7 @@ export class WeaponSystem {
 
   async init(ctx: EngineContext): Promise<void> {
     this._connect(ctx);
-    this._viewmodel = new Viewmodel(ctx, this.mats);
+    this.viewmodel = new Viewmodel(ctx);
     const renderer = ctx.get('render').renderer;
     // Arms parse first in the shared queue; weapons mount once their skins are bound.
     const arms = this.viewmodel.loadArms(renderer);
@@ -202,10 +160,8 @@ export class WeaponSystem {
     this.viewmodel.onClipEvent = (name, clip): void => this._onClipEvent(name, clip);
 
     const t0 = performance.now();
-    for (const id of WEAPON_IDS) this.states.set(id, this._makeState(id));
     const spawn = [...this.owned];
     const rest = WEAPON_IDS.filter((id): boolean => !this.owned.has(id));
-    let tris = 0;
     const load = (id: WeaponId): Promise<WeaponModelRecord> => loadWeapon(id, renderer);
     // Attachments load alongside the spawn weapons. A failed asset only makes that
     // attachment unavailable; the base weapons and their irons remain usable.
@@ -216,7 +172,7 @@ export class WeaponSystem {
     });
     const grenade = loadProp(renderer, GRENADE_URL, 'MESH_grenade', 'MESH_pin').then(
       (asset): void => {
-        this._grenadeAsset = asset;
+        this.grenadeAsset = asset;
         const [pin] = asset.extras;
         const held = asset.instantiate();
         held.frustumCulled = false; // like the other first-person meshes
@@ -226,24 +182,15 @@ export class WeaponSystem {
       }
     );
     const missile = loadProp(renderer, MISSILE_URL, 'MESH_missile').then((asset): void => {
-      this._missileAsset = asset;
+      this.missileAsset = asset;
     });
     const radio = this.viewmodel.heldRadio.load(renderer);
     const mounts = Promise.all([Promise.all(spawn.map(load)), attachments, arms]).then(
-      ([records]): void => {
-        for (let i = 0; i < spawn.length; i++) {
-          tris += this.viewmodel.addWeapon(
-            records[i],
-            this._requireState(spawn[i]).def,
-            this._requireState(spawn[i]).attachments,
-            this._attachments
-          ).tris;
-        }
-      }
+      ([records]): void => this.mount(records)
     );
     // Queue pickup parsing after the spawn weapons, but fetch its bytes alongside theirs.
     const pickups = AmmoPickups.load(this, renderer).then((pool): void => {
-      this._pickups = pool;
+      this.pickups = pool;
     });
     await Promise.all([mounts, attachments, grenade, missile, radio, pickups]);
     this._restTask = this._mountRest(rest, load);
@@ -253,7 +200,7 @@ export class WeaponSystem {
     this._listen();
 
     console.info(
-      `[weapons] ${spawn.length} spawn · ${rest.length} deferred · ${(tris / 1000).toFixed(1)}k tris viewmodel · ` +
+      `[weapons] ${spawn.length} spawn · ${rest.length} deferred · ` +
         `loaded in ${(performance.now() - t0).toFixed(0)}ms`
     );
   }
@@ -267,7 +214,7 @@ export class WeaponSystem {
     this.audio = ctx.get('audio');
     this.ui = ctx.get('ui');
     this.radioSys = ctx.get('radio');
-    this._sim = new ProjectileSim(ctx);
+    this.sim = new ProjectileSim(ctx);
   }
 
   /** Follow the player and the run. The arms must have loaded. */
@@ -284,21 +231,7 @@ export class WeaponSystem {
     );
     this._off.push(ctx.events.on('player:jump', (): void => this.viewmodel.sway.jump()));
     this._off.push(ctx.events.on('player:death', (): void => this._onPlayerDeath()));
-    this._off.push(
-      ctx.events.on('player:respawn', (): void => {
-        this._resetHandEquipment();
-        this.viewmodel.recoil.reset();
-        this.radio.strikes = STRIKES_PER_LIFE;
-        this.grenade.count = GRENADES_PER_LIFE;
-        this.ui.clearPrompt();
-        this._setDeathDisabled(false);
-      })
-    );
-    this._off.push(
-      ctx.events.on('actor:death', (e): ReturnType<AmmoPickups['onActorDeath']> =>
-        this.pickups.onActorDeath(e)
-      )
-    );
+    this._off.push(ctx.events.on('actor:death', (e): void => this.pickups.onActorDeath(e)));
     this._off.push(ctx.events.on('game:restart', (): void => this.resetForNewGame()));
     // The shop suspends lateUpdate; shots already fired must not play with a later weapon.
     this._off.push(
@@ -324,7 +257,6 @@ export class WeaponSystem {
         return rounds;
       },
       mode: def.modes[0],
-      modeIndex: 0,
     };
   }
 
@@ -388,7 +320,7 @@ export class WeaponSystem {
    * the gun in its slot and refreshing ammo. A new gun is fitted before ownership changes,
    * so a rejected build never drops the old gun. */
   applyBuild(id: WeaponId, config: AttachmentConfig): boolean {
-    if (this.owns(id)) return this.setAttachments(id, config);
+    if (this.owns(id)) return this._configureAttachments(id, config);
     if (!this._configureAttachments(id, config)) return false;
     const state = this._requireState(id);
     const slot = WEAPON_DEFS[id].slot;
@@ -399,11 +331,6 @@ export class WeaponSystem {
     this.resetWeaponAmmo(state);
     this.setWeaponImmediate(id);
     return true;
-  }
-
-  /** Synchronous, outside the frame loop; reject changes to unowned/unloaded guns. */
-  setAttachments(id: WeaponId, config: AttachmentConfig): boolean {
-    return this.owned.has(id) && this._configureAttachments(id, config);
   }
 
   _configureAttachments(id: WeaponId, config: AttachmentConfig): boolean {
@@ -455,13 +382,13 @@ export class WeaponSystem {
     const records = await Promise.all(
       ids.map((id: WeaponId): Promise<WeaponModelRecord> => load(id))
     );
-    for (let i = 0; i < ids.length; i++) {
-      this.viewmodel.addWeapon(
-        records[i],
-        this._requireState(ids[i]).def,
-        this._requireState(ids[i]).attachments,
-        this._attachments
-      );
+    this.mount(records);
+  }
+
+  private mount(records: WeaponModelRecord[]): void {
+    for (const record of records) {
+      const { def, attachments } = this._requireState(record.id);
+      this.viewmodel.addWeapon(record, def, attachments, this._attachments);
     }
   }
 
@@ -506,12 +433,7 @@ export class WeaponSystem {
       render.patchMaterials(group);
     }
     // A held instance alone misses the world depth and lighting shader variants.
-    for (const object of [
-      this._pickups?._makeVisual(),
-      this.createGrenade(),
-      this.createMissile(),
-    ]) {
-      if (!object) continue;
+    for (const object of [this.pickups._makeVisual(), this.createGrenade(), this.createMissile()]) {
       staged.push(object);
       this.ctx.scene.add(object);
       render.patchMaterials(object);
@@ -528,16 +450,16 @@ export class WeaponSystem {
     return state;
   }
 
-  get state(): WeaponState | undefined {
-    return this.states.get(this.activeId);
+  get state(): WeaponState {
+    return this._requireState(this.activeId);
   }
 
-  get current(): WeaponState['def'] | null {
-    return this.state?.def ?? null;
+  get current(): WeaponState['def'] {
+    return this.state.def;
   }
 
-  get weaponIds(): WeaponId[] {
-    return SLOT_IDS.filter((id): boolean => this.owned.has(id));
+  private ownedIn(slot: WeaponSlot): WeaponId | undefined {
+    return WEAPON_IDS.find((id): boolean => WEAPON_DEFS[id].slot === slot && this.owned.has(id));
   }
 
   /** True when the player owns `id` — non-owned weapons can't be drawn. */
@@ -562,22 +484,6 @@ export class WeaponSystem {
     this.states.forEach((s, id): void => {
       if (this.owned.has(id)) this.fillSpares(s, MAX_SPARES);
     });
-  }
-
-  get ammo(): AmmoSnapshot {
-    const s = this._requireState(this.activeId);
-    const mag = s.mag;
-    const ch = s.chambered ? 1 : 0;
-    const reserve = s.reserve;
-    return {
-      mag: mag + ch,
-      inMag: mag,
-      chambered: s.chambered,
-      reserve,
-      magSize: s.def.magSize,
-      total: mag + ch + reserve,
-      empty: mag + ch === 0,
-    };
   }
 
   get adsProgress(): number {
@@ -649,7 +555,7 @@ export class WeaponSystem {
   _updateFlashlight(dt: number): void {
     const flashlight = this._flashlight;
     if (!flashlight || dt <= 0) return;
-    const emitter = this.state?.flashlightEnabled ? this.flashlightEmitter : null;
+    const emitter = this.state.flashlightEnabled ? this.flashlightEmitter : null;
     if (emitter) flashlight.update(this.ctx.camera, this.ctx.viewCamera, emitter, this.physics);
     else flashlight.suppress();
   }
@@ -657,10 +563,6 @@ export class WeaponSystem {
   _hideModuleEffects(): void {
     this._flashlight?.suppress();
     if (this._laser) this._laser.mesh.visible = false;
-  }
-
-  muzzleWorld(out: THREE.Vector3): THREE.Vector3 {
-    return this.viewmodel.muzzleWorld(out);
   }
 
   /**
@@ -671,7 +573,6 @@ export class WeaponSystem {
   getHudState(): WeaponHudState {
     const h = this._hudState;
     const s = this.state;
-    if (!s) return h;
     const vm = this.viewmodel;
     h.name = s.def.label;
     h.mode = s.mode;
@@ -699,7 +600,6 @@ export class WeaponSystem {
   /** Net reserve rounds from a box for the equipped weapon. Zero leaves the box alone. */
   get ammoBoxGain(): number {
     const s = this.state;
-    if (!s) return 0;
     const spares = s.spares;
     return s.def.magSize - (spares.length === MAX_SPARES ? spares[spares.length - 1] : 0);
   }
@@ -707,7 +607,7 @@ export class WeaponSystem {
   collectAmmoBox(): number {
     const s = this.state;
     const gain = this.ammoBoxGain;
-    if (!s || gain <= 0) return 0;
+    if (gain <= 0) return 0;
     const spares = s.spares;
     if (spares.length === MAX_SPARES) spares.pop();
     spares.unshift(s.def.magSize);
@@ -720,15 +620,14 @@ export class WeaponSystem {
     for (const [id, s] of this.states) {
       this._resetAttachments(id);
       this.resetWeaponAmmo(s);
-      s.modeIndex = 0;
       s.mode = s.def.modes[0];
     }
     this.disabled = false;
     this.trigger.reset();
     this._switchTo = null;
     this.reloader.tubeLoop = false;
-    this._sim?.clear();
-    this._pickups?.clear();
+    this.sim.clear();
+    this.pickups.clear();
     this._resetHandEquipment();
     this.grenade.count = GRENADES_PER_LIFE;
     this.radio.strikes = STRIKES_PER_LIFE;
@@ -769,37 +668,26 @@ export class WeaponSystem {
   }
 
   nextWeapon(): boolean {
-    const ids = this.weaponIds;
-    const i = ids.indexOf(this.activeId);
-    return this.setWeapon(ids[(i + 1) % ids.length]);
+    const other = WEAPON_DEFS[this.activeId].slot === 'primary' ? 'secondary' : 'primary';
+    return this.setWeapon(this.ownedIn(other) ?? this.activeId);
   }
 
-  cycleFireMode(): WeaponMode | undefined {
+  cycleFireMode(): void {
     const s = this.state;
-    if (this.disabled || !s || s.def.modes.length < 2) return s?.mode;
-    s.modeIndex = (s.modeIndex + 1) % s.def.modes.length;
-    s.mode = s.def.modes[s.modeIndex];
+    const { modes } = s.def;
+    if (this.disabled || modes.length < 2) return;
+    s.mode = modes[(modes.indexOf(s.mode) + 1) % modes.length];
     // A burst in flight dies with the old mode; the new mode needs a fresh
     // press, not an inherited held pull. Release or press clears the latch,
     // even if the release happened while paused/frozen.
     this.trigger.burstLeft = 0;
     this.trigger.latched = true;
     this.audio.play('fire_selector', null, { send: 0 });
-    return s.mode;
   }
 
   inspect(): boolean {
     this._interruptHeal('inspect');
-    if (
-      this.disabled ||
-      this.reloading ||
-      this.switching ||
-      this.inspecting ||
-      this.pumping ||
-      this.cycling
-    )
-      return false;
-    if (this._hands.state !== 'weapon') return false;
+    if (!this.canBeginHeal()) return false;
     this.viewmodel.play('inspect');
     return true;
   }
@@ -886,18 +774,6 @@ export class WeaponSystem {
     this._state.magazineLoaded = s.mag > 0;
   }
 
-  _setDeathDisabled(on: boolean): void {
-    this.disabled = on;
-    this.viewmodel.anchor.visible = !this.disabled;
-    if (this.disabled) {
-      this.trigger.burstLeft = 0;
-      this.trigger.latched = false;
-      this.trigger.pendingShots = 0;
-      this._state.ads = false;
-      this.viewmodel.stopClip();
-    }
-  }
-
   fixedUpdate(h: number): void {
     this.sim.fixedUpdate(h);
   }
@@ -906,7 +782,7 @@ export class WeaponSystem {
     return !this.switching && !this.cycling;
   }
 
-  /** Restart/respawn discard the hand state, including any pending release. */
+  /** Restart discards the hand state, including any pending release. */
   _resetHandEquipment(): void {
     this._hands.reset();
     this.viewmodel.heldGrenade.end();
@@ -920,8 +796,7 @@ export class WeaponSystem {
   }
 
   createMissile(): THREE.Mesh {
-    if (!this._missileAsset) throw new Error('[weapons] AGM-114R asset not ready');
-    return this._missileAsset.instantiate();
+    return this.missileAsset.instantiate();
   }
 
   /** Death: a cooking grenade drops and cooks; a committed throw (pin pulled,
@@ -935,12 +810,17 @@ export class WeaponSystem {
     this.grenade.dropCooked();
     this.grenade.stow(true);
     this.radio.stow();
-    this._setDeathDisabled(true);
+    this.disabled = true;
+    this.viewmodel.anchor.visible = false;
+    this.trigger.burstLeft = 0;
+    this.trigger.latched = false;
+    this.trigger.pendingShots = 0;
+    this._state.ads = false;
+    this.viewmodel.stopClip();
   }
 
   update(dt: number, ctx: EngineContext): void {
     const s = this.state;
-    if (!s) return;
     const def = s.def;
     const input = ctx.input;
     const player = this.player;
@@ -992,15 +872,11 @@ export class WeaponSystem {
       if (input.actionPressed('fireMode')) this.cycleFireMode();
       if (input.actionPressed('inspect')) this.inspect();
       if (input.actionPressed('slot1')) {
-        const primary = WEAPON_IDS.find(
-          (id): boolean => WEAPON_DEFS[id].slot === 'primary' && this.owned.has(id)
-        );
+        const primary = this.ownedIn('primary');
         if (primary) this.setWeapon(primary);
       }
       if (input.actionPressed('slot2')) {
-        const secondary = WEAPON_IDS.find(
-          (id): boolean => WEAPON_DEFS[id].slot === 'secondary' && this.owned.has(id)
-        );
+        const secondary = this.ownedIn('secondary');
         if (secondary) this.setWeapon(secondary);
       }
       if (input.wheel) this.nextWeapon();
@@ -1017,14 +893,13 @@ export class WeaponSystem {
     // Push the ADS curve to the player so camera FOV / move speed follow it.
     player.setAdsProgress(this.disabled ? 0 : this.viewmodel.adsT);
     player.rig.adsFovScale = def.adsFovScale;
-    player.adsSensScale = def.adsSensScale;
     this.grenade.update(dt, input, live);
     this.radio.update(input, live);
-    this._pickups?.update(dt);
+    this.pickups.update(dt);
   }
 
   /** How much moving, standing still or being airborne unsettles the gun. */
-  _motionSteadiness(st: WeaponPoseState): number {
+  _motionSteadiness(st: ViewState): number {
     let k = 1;
     if (st.speed < 0.4) k *= SWAY_MODS.still;
     else if (st.speed > 3.2) k *= SWAY_MODS.walking;
@@ -1036,7 +911,7 @@ export class WeaponSystem {
     const vm = this.viewmodel;
     // Input may fire after update gathered the pose state. Supply the belt's
     // post-shot count, including the final departing cartridge, this frame.
-    if (this.state?.def.id === 'lmg') this._syncAmmoState(this.state);
+    if (this.activeId === 'lmg') this._syncAmmoState(this.state);
     vm.update(dt, this._state);
 
     // ---- muzzle flash / audio, now that the pose is final ---------------
@@ -1049,8 +924,7 @@ export class WeaponSystem {
 
     const laser = this._laser;
     const emitter = this.heldRailEntry?.laserEmitter;
-    const def = this.current;
-    const showLaser = laser && emitter && def && this.state?.laserEnabled;
+    const showLaser = laser && emitter && this.state.laserEnabled;
     if (laser) laser.mesh.visible = false;
 
     if (laser && this.radio.markingTarget) this.radio.updateDesignator(laser, ctx);
@@ -1062,7 +936,7 @@ export class WeaponSystem {
         this.physics,
         this.player,
         ctx.get('render').screenSize.height,
-        def.maxRange
+        this.current.maxRange
       );
     }
   }
@@ -1088,10 +962,8 @@ export class WeaponSystem {
     this._debugFrame = 0;
 
     const s = this.state;
-    if (s) {
-      this.resetWeaponAmmo(s);
-      if (kind === 'fire') s.mag = 22;
-    }
+    this.resetWeaponAmmo(s);
+    if (kind === 'fire') s.mag = 22;
 
     if (kind === 'ads') {
       vm.adsT = 1;
@@ -1114,7 +986,6 @@ export class WeaponSystem {
 
   /** Swap without the draw animation: market purchases, harness and debug. */
   setWeaponImmediate(id: WeaponId): boolean {
-    if (!this.states.has(id)) return false;
     if (!this._hasMesh(id)) return false;
     // Finish a bolt cycle cut short by the swap; stopClip() below drops its chamber event.
     this.reloader.chamber(true);
@@ -1146,8 +1017,8 @@ export class WeaponSystem {
     if (!frames) return;
     // Checked here, not in debugPose(): the harness equips the requested weapon afterwards.
     // A pump or bolt cycle outlasts the staging shots and would block the capture-frame shot.
-    const def = this.state?.def;
-    const stage = def?.action !== 'pump' && def?.boltAction !== true;
+    const def = this.current;
+    const stage = def.action !== 'pump' && !def.boltAction;
     const grab = frames[frames.length - 1];
     for (const f of frames) {
       if (f === this._debugFrame && (stage || f === grab)) {
@@ -1159,15 +1030,14 @@ export class WeaponSystem {
 
   dispose(): void {
     for (const off of this._off) off();
-    this._sim?.clear();
+    this.sim.clear();
     this.grenade.clear();
-    this._pickups?.dispose();
-    this._viewmodel?.dispose();
-    this._grenadeAsset?.dispose();
-    this._missileAsset?.dispose();
+    this.pickups.dispose();
+    this.viewmodel.dispose();
+    this.grenadeAsset.dispose();
+    this.missileAsset.dispose();
     this._laser?.dispose();
     this._flashlight?.dispose();
     for (const asset of Object.values(this._attachments)) asset.dispose();
-    this.mats.dispose();
   }
 }

@@ -48,7 +48,7 @@ export function createAX338Animation(model: AuthoredWeapon<'sniper'>): WeaponAni
       clipName: string,
       clipTime: number,
       empty: boolean,
-      magazineLoaded = !empty
+      magazineLoaded: boolean
     ): void {
       sampleAuthoredFire(this, clips, dt, clipName, clipTime, empty);
       magazineRound.visible = magazineLoaded;

@@ -3,7 +3,6 @@ import * as THREE from 'three';
 import { STATE } from '../ai/agent-state.ts';
 import type { Agent } from '../ai/agent.ts';
 import type { AiSystem } from '../ai/index.ts';
-import type { SurfaceNav } from '../ai/nav.ts';
 import type { VariantName } from '../ai/soldier.ts';
 
 // Own scratch: staged agents run inside AiSystem.update, which uses its own.
@@ -17,8 +16,9 @@ interface StagePose {
   speed: number;
   fire: boolean;
   heading: THREE.Vector3;
-  reloadEvery?: number;
-  suppression?: number;
+  /** Seconds between reloads, or 0. */
+  reloadEvery: number;
+  suppression: number;
 }
 
 /**
@@ -38,7 +38,7 @@ function updateStagedAgent(ai: AiSystem, a: Agent, s: StagePose, dt: number): vo
   a.lastKnownAge = 0;
   a.crouch = s.crouch;
   a.aimWeight = 1;
-  a.suppression = s.suppression ?? 0;
+  a.suppression = s.suppression;
   a.desiredSpeed = s.speed;
   a.wantFire = s.fire;
   if (s.speed) {
@@ -68,7 +68,6 @@ function updateStagedAgent(ai: AiSystem, a: Agent, s: StagePose, dt: number): vo
  */
 function stageSlot(
   ai: AiSystem,
-  g: SurfaceNav,
   cam: THREE.PerspectiveCamera,
   ndcX: number,
   wantDepth: number,
@@ -95,7 +94,8 @@ function stageSlot(
     bestZ = 0;
   for (let dz = -span; dz <= span; dz++) {
     for (let dx = -span; dx <= span; dx++) {
-      if (!g.sampleGround(ideal.x + dx * spacing, ideal.z + dz * spacing, yRef, out)) continue;
+      if (!ai.grid.sampleGround(ideal.x + dx * spacing, ideal.z + dz * spacing, yRef, out))
+        continue;
       const x = out.x,
         fy = out.y,
         z = out.z;
@@ -159,8 +159,6 @@ function stageSlot(
  * moving between positions, one reloading further back.
  */
 export function stageFirefight(ai: AiSystem): void {
-  const grid = ai.grid;
-
   const cam = ai.ctx.camera;
   // A firefight the critic can actually see: drop the sun low enough to rake
   // down the street so the characters are lit, not silhouetted. This shot is
@@ -188,7 +186,7 @@ export function stageFirefight(ai: AiSystem): void {
 
   const placedPositions: THREE.Vector3[] = [];
   for (const [variant, ndcX, d, crouch, speed, fire, reload] of LAYOUT) {
-    const pos = stageSlot(ai, grid, cam, ndcX, d, placedPositions);
+    const pos = stageSlot(ai, cam, ndcX, d, placedPositions);
     const yaw = Math.atan2(cam.position.x - pos.x, cam.position.z - pos.z);
     const a = ai.spawn(variant, pos, yaw);
     squad.add(a);
@@ -201,7 +199,6 @@ export function stageFirefight(ai: AiSystem): void {
       suppression: crouch ? 0.15 : 0,
     };
     a.staged = {
-      noDamage: true,
       update: (agent, dt): void => updateStagedAgent(ai, agent, pose, dt),
     };
     // stagger the burst timers so the frame catches muzzle flashes
@@ -209,20 +206,20 @@ export function stageFirefight(ai: AiSystem): void {
     a.rifle.burstLeft = ai.rng.int(2, 6);
     a.peek.active = true;
     a.aimTarget.copy(ai.playerPosition(_player));
-    a.animator.update(0.016, 0);
+    a.animator.update(0.016);
     placedPositions.push(pos.clone());
   }
 
   // One man already down, handed to the ragdoll solver with the round's
   // impulse — it dresses the tableau and it exercises the death path.
-  const dPos = stageSlot(ai, grid, cam, -0.58, 9.4, placedPositions);
+  const dPos = stageSlot(ai, cam, -0.58, 9.4, placedPositions);
   const casualty = ai.spawn(
     'breacher',
     dPos,
     Math.atan2(cam.position.x - dPos.x, cam.position.z - dPos.z)
   );
   squad.add(casualty);
-  casualty.animator.update(0.016, 0);
+  casualty.animator.update(0.016);
   const hit = new THREE.Vector3(dPos.x, dPos.y + 1.35, dPos.z);
   const inc = new THREE.Vector3().subVectors(hit, cam.position).normalize();
   casualty.applyDamage(260, 'torso', hit, inc);

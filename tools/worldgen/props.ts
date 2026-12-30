@@ -50,7 +50,6 @@ const PROPS: Record<string, PropSpec> = {
   jersey: { ...CONCRETE, skirt: 0.69 },
   industrial_barrier: CONCRETE,
   block_big: { ...CONCRETE, skirt: 0.63 },
-  block_small: { ...CONCRETE, skirt: 0.31 },
   tyre: { ...RUBBER, skirt: 0.33 },
   tyre_small: RUBBER,
   pallet: { ...WOOD, skirt: 0.51 },

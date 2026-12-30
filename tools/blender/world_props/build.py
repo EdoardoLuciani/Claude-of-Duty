@@ -36,49 +36,6 @@ def chart_boxes(part):
     return boxes
 
 
-def pack(sizes):
-    """Skyline bottom-left packing; returns (x, y, rotated) per size, or None if it overflows."""
-    order = sorted(range(len(sizes)), key=lambda i: -max(sizes[i]))
-    sky = [(0, 0, WIDTH)]
-    out = [None] * len(sizes)
-    for i in order:
-        best = None
-        for turn in (False, True):
-            w, h = sizes[i][::-1] if turn else sizes[i]
-            for k, (x, _, _) in enumerate(sky):
-                if x + w > WIDTH:
-                    break
-                y, m, reach = 0, k, x + w
-                while m < len(sky) and sky[m][0] < reach:
-                    y = max(y, sky[m][1])
-                    m += 1
-                if y + h <= HEIGHT and (best is None or (y + h, x) < best[0]):
-                    best = ((y + h, x), x, y, w, h, turn)
-        if best is None:
-            return None
-        _, x, y, w, h, turn = best
-        out[i] = (x, y, turn)
-        fresh = []
-        for sx, sy, sw in sky:
-            if sx + sw <= x or sx >= x + w:
-                fresh.append((sx, sy, sw))
-                continue
-            if sx < x:
-                fresh.append((sx, sy, x - sx))
-            if sx + sw > x + w:
-                fresh.append((x + w, sy, sx + sw - x - w))
-        fresh.append((x, y + h, w))
-        fresh.sort()
-        sky = [fresh[0]]
-        for seg in fresh[1:]:
-            px, py, pw = sky[-1]
-            if seg[1] == py and px + pw == seg[0]:
-                sky[-1] = (px, py, pw + seg[2])
-            else:
-                sky.append(seg)
-    return out
-
-
 def undersides(part, floor):
     """Charts that only ever face the ground."""
     up = {}
@@ -109,7 +66,7 @@ def layout(library):
         scale = (lo + hi) / 2
         sizes = [(max(4, ceil(w * scale)) + 2 * GUTTER, max(4, ceil(h * scale)) + 2 * GUTTER)
                  for w, h in spans]
-        placed = pack(sizes) if sum(w * h for w, h in sizes) < WIDTH * HEIGHT else None
+        placed = kit.pack(sizes, WIDTH, HEIGHT) if sum(w * h for w, h in sizes) < WIDTH * HEIGHT else None
         if placed:
             lo, best = scale, dict(zip(keys, zip(placed, sizes)))
         else:
@@ -269,7 +226,6 @@ def bake_atlas(library, slots):
     cage = low_object(library, slots, offsets, 'cage', root, 1)
     cage.hide_render = True
     mat = bpy.data.materials.new('props')
-    mat.use_nodes = True
     low.data.materials.append(mat)
     target = mat.node_tree.nodes.new('ShaderNodeTexImage')
     mat.node_tree.nodes.active = target
@@ -311,7 +267,7 @@ def carrier(low, mat, images, path):
     mesh.uv_layers.new(name='UVMap').data.foreach_set('uv', (0, 0, 1, 0, 0, 1))
     low.data = mesh
     mesh.materials.append(mat)
-    bpy.ops.export_scene.gltf(filepath=str(path), export_format='GLB', export_yup=True)
+    bpy.ops.export_scene.gltf(filepath=str(path), export_format='GLB')
 
 
 def main():

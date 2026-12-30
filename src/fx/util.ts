@@ -6,6 +6,7 @@
 
 import { clamp } from '../core/math.ts';
 
+/** Mutable, unlike three's Vector3Like. */
 interface VectorTriple {
   x: number;
   y: number;

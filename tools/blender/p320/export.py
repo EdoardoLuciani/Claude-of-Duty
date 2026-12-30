@@ -2,6 +2,7 @@
 import bpy
 import glb
 from review_hands import without_review_hands
+from weapon_kit.export import export_glb
 
 
 def sample_controls(asset):
@@ -68,20 +69,9 @@ def sample_controls(asset):
 def export_asset(asset, clips, output):
     with without_review_hands():
         sample_controls(asset)
-        bpy.ops.object.select_all(action='DESELECT')
-        for obj in asset.objects:
-            obj.select_set(True)
-        bpy.ops.export_scene.gltf(
-            filepath=str(output / 'p320-full-size.glb'), export_format='GLB', use_selection=True,
-            export_animations=True, export_animation_mode='ACTIONS', export_merge_animation='NLA_TRACK',
-            export_anim_single_armature=False,
-            export_frame_range=False, export_force_sampling=False,
-            export_optimize_animation_keep_anim_object=True,
-            export_sampling_interpolation_fallback='LINEAR', export_tangents=True, export_extras=True, export_yup=True,
-            export_materials='EXPORT', export_cameras=False, export_lights=False,
-        )
-    # Read-only validation; never repair the GLB, textures or animation samplers.
     path = output / 'p320-full-size.glb'
+    export_glb(path, asset)
+    # Read-only validation; never repair the GLB, textures or animation samplers.
     doc, binary = glb.read(path)
     glb.check_clips(doc, binary, clips)
     nodes = {node['name']: index for index, node in enumerate(doc['nodes']) if 'name' in node}

@@ -25,19 +25,6 @@ import {
  * while aerosol velocities remain low.
  */
 
-type ImpactFx = Pick<
-  FxSystem,
-  | 'rng'
-  | 'pScale'
-  | 'emitAdd'
-  | 'emitLit'
-  | 'physics'
-  | 'addDecal'
-  | 'haze'
-  | 'sunWorld'
-  | 'bloodSpatterBehind'
-  | 'ctx'
->;
 interface SparkOptions {
   kelvin?: number;
   size?: number;
@@ -69,7 +56,7 @@ const RAY_D = { x: 0, y: 0, z: 0 };
  * Gravity/drag form the arc; 0-2 extra legs bounce at traced surfaces, delayed by flight time.
  */
 function spark(
-  fx: ImpactFx,
+  fx: FxSystem,
   x: number,
   y: number,
   z: number,
@@ -155,7 +142,7 @@ function spark(
 const INTEL_SPARK = { life: 0.22, size: 0.008, kelvin: 6000, intensity: 1.6, drag: 3, gravity: -6 };
 
 /** Tiny short-circuit spray; no bullet decal, dust cloud or extra point light. */
-export function spawnIntelSparks(fx: ImpactFx, point: Vec3Like): void {
+export function spawnIntelSparks(fx: FxSystem, point: Vec3Like): void {
   for (let i = 0; i < 4; i++) {
     const angle = fx.rng.range(0, TAU);
     spark(
@@ -175,7 +162,7 @@ export function spawnIntelSparks(fx: ImpactFx, point: Vec3Like): void {
 /** Separate the 4.5-7.5 cm bore/crater decal from its 18-30 cm, 8-15% dust/scorch halo.
  * Combining their scales makes holes oversized or suppresses the readable aftermath.
  */
-function bulletHole(fx: ImpactFx, p: Vec3Like, n: Vec3Like, o: BulletHoleOptions): void {
+function bulletHole(fx: FxSystem, p: Vec3Like, n: Vec3Like, o: BulletHoleOptions): void {
   const rng = fx.rng;
   const size = rng.range(o.min, o.max) * (0.9 + (o.e ?? 1) * 0.1);
   fx.addDecal(p, n, {
@@ -205,7 +192,7 @@ function bulletHole(fx: ImpactFx, p: Vec3Like, n: Vec3Like, o: BulletHoleOptions
 }
 
 /** Concrete / brick / stone: pale dust, spall chips, a wisp that hangs. */
-function concrete(fx: ImpactFx, p: Vec3Like, n: Vec3Like, inc: Vec3Like, e: number): void {
+function concrete(fx: FxSystem, p: Vec3Like, n: Vec3Like, inc: Vec3Like, e: number): void {
   const rng = fx.rng;
   const q = fx.pScale;
   reflect(V, inc.x, inc.y, inc.z, n.x, n.y, n.z);
@@ -266,7 +253,6 @@ function concrete(fx: ImpactFx, p: Vec3Like, n: Vec3Like, inc: Vec3Like, e: numb
     // is what sampled as the uniform rgb(163,156,145) grey-white blur.
     const lit = 0.68 + 0.72 * Math.max(0, V2.x * sun.x + V2.y * sun.y + V2.z * sun.z);
     setSpawnColorRamp(s, 0.56 * lit, 0.462 * lit, 0.33 * lit, 0.45 * lit, 0.365 * lit, 0.26 * lit);
-    s.i0 = 1;
     s.i1 = 1;
     s.alpha = rng.range(0.4, 0.72) * (band === 2 ? 0.7 : 1);
     s.alphaCurve = 1.5;
@@ -319,7 +305,6 @@ function concrete(fx: ImpactFx, p: Vec3Like, n: Vec3Like, inc: Vec3Like, e: numb
     s.rot = rng.float() * TAU;
     s.spin = rng.signed() * 22;
     setSpawnColorRamp(s, 0.5, 0.48, 0.45, 0.42, 0.4, 0.38);
-    s.i0 = 1;
     s.i1 = 1;
     s.alphaCurve = 0.25;
     s.soft = 0.06;
@@ -391,7 +376,7 @@ function concrete(fx: ImpactFx, p: Vec3Like, n: Vec3Like, inc: Vec3Like, e: numb
 }
 
 /** Plaster / drywall: white powder, crumbs, no sparks. */
-function plaster(fx: ImpactFx, p: Vec3Like, n: Vec3Like, inc: Vec3Like, e: number): void {
+function plaster(fx: FxSystem, p: Vec3Like, n: Vec3Like, inc: Vec3Like, e: number): void {
   const rng = fx.rng;
   const q = fx.pScale;
   reflect(V, inc.x, inc.y, inc.z, n.x, n.y, n.z);
@@ -481,7 +466,7 @@ function plaster(fx: ImpactFx, p: Vec3Like, n: Vec3Like, inc: Vec3Like, e: numbe
 }
 
 /** Steel: the sparks are the whole story. Bright, streaked, short-lived. */
-function metal(fx: ImpactFx, p: Vec3Like, n: Vec3Like, inc: Vec3Like, e: number): void {
+function metal(fx: FxSystem, p: Vec3Like, n: Vec3Like, inc: Vec3Like, e: number): void {
   const rng = fx.rng;
   const q = fx.pScale;
   reflect(V, inc.x, inc.y, inc.z, n.x, n.y, n.z);
@@ -508,7 +493,7 @@ function metal(fx: ImpactFx, p: Vec3Like, n: Vec3Like, inc: Vec3Like, e: number)
   s.sizeCurve = 0.38;
   s.life = 0.07;
   s.drag = 8;
-  s.rot = screenAngle(fx, false, rx, ry, rz) + rng.signed() * 0.2;
+  s.rot = screenAngle(fx, rx, ry, rz) + rng.signed() * 0.2;
   setSpawnColorRamp(s, 1, 0.6, 0.26, 1, 0.5, 0.16);
   s.i0 = 9 * e;
   s.i1 = 0;
@@ -639,7 +624,7 @@ function metal(fx: ImpactFx, p: Vec3Like, n: Vec3Like, inc: Vec3Like, e: number)
 }
 
 /** Wood: splinters and a brown, resinous puff. */
-function wood(fx: ImpactFx, p: Vec3Like, n: Vec3Like, inc: Vec3Like, e: number): void {
+function wood(fx: FxSystem, p: Vec3Like, n: Vec3Like, inc: Vec3Like, e: number): void {
   const rng = fx.rng;
   const q = fx.pScale;
   reflect(V, inc.x, inc.y, inc.z, n.x, n.y, n.z);
@@ -697,7 +682,7 @@ function wood(fx: ImpactFx, p: Vec3Like, n: Vec3Like, inc: Vec3Like, e: number):
 }
 
 /** Dirt / sand: a plume you can hide behind, plus heavy ejected clods. */
-function ground(fx: ImpactFx, p: Vec3Like, n: Vec3Like, e: number, sand: boolean): void {
+function ground(fx: FxSystem, p: Vec3Like, n: Vec3Like, e: number, sand: boolean): void {
   const rng = fx.rng;
   const q = fx.pScale;
   const cr = sand ? 0.66 : 0.3;
@@ -766,10 +751,9 @@ function ground(fx: ImpactFx, p: Vec3Like, n: Vec3Like, e: number, sand: boolean
 }
 
 /** Glass: glinting shards, fine aerosol, a crack web that stays. */
-function glass(fx: ImpactFx, p: Vec3Like, n: Vec3Like, inc: Vec3Like): void {
+function glass(fx: FxSystem, p: Vec3Like, n: Vec3Like, inc: Vec3Like): void {
   const rng = fx.rng;
   const q = fx.pScale;
-  reflect(V, inc.x, inc.y, inc.z, n.x, n.y, n.z);
   // Glass throws forward, on the far side of the pane
   const fx0 = inc.x * 0.8 - n.x * 0.2;
   const fy0 = inc.y * 0.8 - n.y * 0.2;
@@ -844,84 +828,8 @@ function glass(fx: ImpactFx, p: Vec3Like, n: Vec3Like, inc: Vec3Like): void {
   });
 }
 
-/** Water: a column that rises and collapses, droplets, an expanding ripple. */
-function water(fx: ImpactFx, p: Vec3Like, n: Vec3Like, _inc: Vec3Like, e: number): void {
-  const rng = fx.rng;
-  const q = fx.pScale;
-  let s;
-
-  const nCol = Math.round(4 * q) + 2;
-  for (let i = 0; i < nCol; i++) {
-    s = resetSpawn(rng.float());
-    discOn(V, rng, n.x, n.y, n.z, 0.05);
-    setSpawnPosition(s, p.x + V.x, p.y + 0.02, p.z + V.z);
-    setSpawnVelocity(s, V.x * 2.5, rng.range(2.4, 4.6) * e, V.z * 2.5);
-    s.tile = P.SPLASH;
-    s.size0 = rng.range(0.07, 0.13) * e;
-    s.size1 = rng.range(0.3, 0.55) * e;
-    s.sizeCurve = 0.55;
-    s.life = rng.range(0.4, 0.72);
-    s.drag = 1.1;
-    s.gravity = -13;
-    s.rot = rng.signed() * 0.25;
-    s.spin = rng.signed() * 0.6;
-    setSpawnColorRamp(s, 0.7, 0.76, 0.8, 0.6, 0.68, 0.72);
-    s.alpha = rng.range(0.6, 0.9);
-    s.alphaCurve = 1.5;
-    s.soft = 0.1;
-    fx.emitLit(s);
-  }
-  const nDrop = Math.round(18 * q) + 6;
-  for (let i = 0; i < nDrop; i++) {
-    cone(V2, rng, n.x, n.y, n.z, 0.85, 0.9);
-    const sp = rng.range(2.5, 7.5);
-    s = resetSpawn(rng.float());
-    setSpawnPosition(s, p.x, p.y + 0.02, p.z);
-    setSpawnVelocity(s, V2.x * sp, V2.y * sp, V2.z * sp);
-    s.tile = P.DROPLET;
-    s.size0 = rng.range(0.008, 0.026);
-    s.size1 = s.size0 * 0.9;
-    s.stretch = 0.5;
-    s.life = rng.range(0.4, 0.9);
-    s.drag = 0.7;
-    s.gravity = -19;
-    setSpawnColorRamp(s, 0.72, 0.78, 0.82, 0.66, 0.72, 0.76);
-    s.alpha = 0.8;
-    s.alphaCurve = 0.4;
-    s.soft = 0.05;
-    fx.emitLit(s);
-  }
-  // fine mist over the impact
-  for (let i = 0; i < Math.round(3 * q) + 1; i++) {
-    s = resetSpawn(rng.float());
-    setSpawnPosition(s, p.x, p.y + 0.05, p.z);
-    s.vy = 0.7;
-    s.tile = P.MIST;
-    s.size0 = 0.08;
-    s.size1 = rng.range(0.35, 0.6);
-    s.sizeCurve = 0.5;
-    s.life = rng.range(0.5, 0.9);
-    s.drag = 3.4;
-    s.gravity = -1.4;
-    s.rot = rng.float() * TAU;
-    setSpawnColorRamp(s, 0.78, 0.83, 0.86, 0.7, 0.75, 0.78);
-    s.alpha = 0.4;
-    s.alphaCurve = 1.7;
-    s.soft = 0.12;
-    fx.emitLit(s);
-  }
-  fx.addDecal(p, n, {
-    tile: D.RIPPLE,
-    size: rng.range(0.45, 0.7),
-    life: 2.6,
-    fade: 0.15,
-    opacity: 0.8,
-    maxAngle: 80,
-  });
-}
-
 /** Flesh: a dark aerosol cone, heavy droplets, and spatter on what is behind. */
-function flesh(fx: ImpactFx, p: Vec3Like, n: Vec3Like, inc: Vec3Like, e: number): void {
+function flesh(fx: FxSystem, p: Vec3Like, n: Vec3Like, inc: Vec3Like, e: number): void {
   const rng = fx.rng;
   const q = fx.pScale;
   // Blood sprays *with* the round, not against it
@@ -977,34 +885,8 @@ function flesh(fx: ImpactFx, p: Vec3Like, n: Vec3Like, inc: Vec3Like, e: number)
   fx.bloodSpatterBehind(p, inc);
 }
 
-/** Foliage: shredded leaf matter, no hole. */
-function foliage(fx: ImpactFx, p: Vec3Like, n: Vec3Like, inc: Vec3Like): void {
-  const rng = fx.rng;
-  const q = fx.pScale;
-  reflect(V, inc.x, inc.y, inc.z, n.x, n.y, n.z);
-  for (let i = 0; i < Math.round(10 * q) + 4; i++) {
-    cone(V2, rng, V.x, V.y, V.z, 1.3, 1);
-    const sp = rng.range(1.5, 5);
-    const s = resetSpawn(rng.float());
-    setSpawnPosition(s, p.x, p.y, p.z);
-    setSpawnVelocity(s, V2.x * sp, V2.y * sp, V2.z * sp);
-    s.tile = rng.float() < 0.5 ? P.CHIP : P.SPLINTER;
-    s.size0 = rng.range(0.012, 0.035);
-    s.size1 = s.size0;
-    s.life = rng.range(0.8, 1.6);
-    s.drag = 2.2;
-    s.gravity = -8;
-    s.rot = rng.float() * TAU;
-    s.spin = rng.signed() * 16;
-    setSpawnColorRamp(s, 0.14, 0.22, 0.08, 0.11, 0.17, 0.06);
-    s.alphaCurve = 0.4;
-    s.soft = 0.06;
-    fx.emitLit(s);
-  }
-}
-
 /** Fabric / rubber: dust, fibres and a tear. */
-function soft(fx: ImpactFx, p: Vec3Like, n: Vec3Like, inc: Vec3Like, rubber: boolean): void {
+function soft(fx: FxSystem, p: Vec3Like, n: Vec3Like, inc: Vec3Like, rubber: boolean): void {
   const rng = fx.rng;
   const q = fx.pScale;
   reflect(V, inc.x, inc.y, inc.z, n.x, n.y, n.z);
@@ -1076,35 +958,31 @@ function soft(fx: ImpactFx, p: Vec3Like, n: Vec3Like, inc: Vec3Like, rubber: boo
 }
 
 type ImpactRecipe = (
-  fx: ImpactFx,
+  fx: FxSystem,
   p: Vec3Like,
   n: Vec3Like,
   incident: Vec3Like,
   energy: number
 ) => void;
 
-/** One recipe per canonical surface; the checker enforces full coverage. */
-const IMPACTS = {
+/** Water and foliage are never hittable, so they have no recipe. */
+const IMPACTS: Partial<Record<SurfaceName, ImpactRecipe>> = {
   concrete,
   asphalt: concrete,
   plaster,
   metal,
   wood,
-  dirt: (fx: ImpactFx, p: Vec3Like, n: Vec3Like, _i: Vec3Like, e: number): void =>
-    ground(fx, p, n, e, false),
-  sand: (fx: ImpactFx, p: Vec3Like, n: Vec3Like, _i: Vec3Like, e: number): void =>
-    ground(fx, p, n, e, true),
+  dirt: (fx, p, n, _i, e): void => ground(fx, p, n, e, false),
+  sand: (fx, p, n, _i, e): void => ground(fx, p, n, e, true),
   glass,
-  water,
   flesh,
-  foliage,
-  fabric: (fx: ImpactFx, p: Vec3Like, n: Vec3Like, i: Vec3Like): void => soft(fx, p, n, i, false),
-  rubber: (fx: ImpactFx, p: Vec3Like, n: Vec3Like, i: Vec3Like): void => soft(fx, p, n, i, true),
-} satisfies Record<SurfaceName, ImpactRecipe>;
+  fabric: (fx, p, n, i): void => soft(fx, p, n, i, false),
+  rubber: (fx, p, n, i): void => soft(fx, p, n, i, true),
+};
 
 /** Exit spall travels out of the far face; it never paints an entry crater. */
 export function spawnExit(
-  fx: ImpactFx,
+  fx: FxSystem,
   point: Vec3Like,
   normal: Vec3Like,
   incident: Vec3Like,
@@ -1146,12 +1024,12 @@ export function spawnExit(
 
 /** Dispatch on surface name. */
 export function spawnImpact(
-  fx: ImpactFx,
+  fx: FxSystem,
   point: Vec3Like,
   normal: Vec3Like,
   incident: Vec3Like,
   surface: SurfaceName,
   energy: number
 ): void {
-  IMPACTS[surface](fx, point, normal, incident, energy);
+  (IMPACTS[surface] ?? concrete)(fx, point, normal, incident, energy);
 }

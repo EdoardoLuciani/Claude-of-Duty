@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
-import { clamp01, smootherstep } from '../core/math.ts';
-import { handBasis } from './hands.ts';
+import { clamp01, lerp, smootherstep } from '../core/math.ts';
+import { aimBone } from './hands.ts';
 import type { ViewPoseKey } from './runtime-types.ts';
 import type { Viewmodel } from './viewmodel.ts';
 
@@ -127,10 +127,16 @@ const GRENADE_THROW_SHORT_KEYS = [
   GRENADE_FOLLOW_THROUGH,
 ];
 
-const _handR = new THREE.Vector3();
+const _hand = new THREE.Vector3();
+const _finger = new THREE.Vector3();
+const _back = new THREE.Vector3();
 const _handQuatR = new THREE.Quaternion();
-const _handL = new THREE.Vector3();
 const _handQuatL = new THREE.Quaternion();
+
+/** Key vectors `a` to `b` by `w`, into `out`. */
+function blend(out: THREE.Vector3, a: number[], b: number[], w: number): THREE.Vector3 {
+  return out.set(lerp(a[0], b[0], w), lerp(a[1], b[1], w), lerp(a[2], b[2], w));
+}
 
 /** The grenade in hand: its idle hold, cook and throw animation. */
 export class HeldGrenade {
@@ -153,10 +159,6 @@ export class HeldGrenade {
   releaseAt: number = GRENADE_RELEASE_AT;
   private cookType: 'short' | 'long' | null = null;
   cookBlend: number = 0;
-  private fingerR: Float32Array = new Float32Array(3);
-  private backR: Float32Array = new Float32Array(3);
-  private fingerL: Float32Array = new Float32Array(3);
-  private backL: Float32Array = new Float32Array(3);
 
   constructor(private readonly vm: Viewmodel) {
     this.group.name = 'ow-grenade';
@@ -253,39 +255,13 @@ export class HeldGrenade {
   /** Pose both hands between two grenade keys. */
   private applyPose(a: ViewPoseKey, b: ViewPoseKey, w: number): void {
     const { vm } = this;
-    _handR.set(
-      a.hand[0] + (b.hand[0] - a.hand[0]) * w,
-      a.hand[1] + (b.hand[1] - a.hand[1]) * w,
-      a.hand[2] + (b.hand[2] - a.hand[2]) * w
-    );
-    const finger = this.fingerR;
-    finger[0] = a.finger[0] + (b.finger[0] - a.finger[0]) * w;
-    finger[1] = a.finger[1] + (b.finger[1] - a.finger[1]) * w;
-    finger[2] = a.finger[2] + (b.finger[2] - a.finger[2]) * w;
-    const back = this.backR;
-    back[0] = a.back[0] + (b.back[0] - a.back[0]) * w;
-    back[1] = a.back[1] + (b.back[1] - a.back[1]) * w;
-    back[2] = a.back[2] + (b.back[2] - a.back[2]) * w;
-    handBasis(_handQuatR, finger, back);
+    aimBone(_handQuatR, blend(_finger, a.finger, b.finger, w), blend(_back, a.back, b.back, w));
     const rpose = w < 0.45 ? (a.rpose ?? 'grenade') : (b.rpose ?? 'grenade');
     if (vm.armR.pose !== rpose) vm.armR.setPose(rpose, 0.1);
-    vm.armR.solve(_handR, _handQuatR);
-    _handL.set(
-      a.lhand[0] + (b.lhand[0] - a.lhand[0]) * w,
-      a.lhand[1] + (b.lhand[1] - a.lhand[1]) * w,
-      a.lhand[2] + (b.lhand[2] - a.lhand[2]) * w
-    );
-    const lfinger = this.fingerL;
-    lfinger[0] = a.lfinger[0] + (b.lfinger[0] - a.lfinger[0]) * w;
-    lfinger[1] = a.lfinger[1] + (b.lfinger[1] - a.lfinger[1]) * w;
-    lfinger[2] = a.lfinger[2] + (b.lfinger[2] - a.lfinger[2]) * w;
-    const lback = this.backL;
-    lback[0] = a.lback[0] + (b.lback[0] - a.lback[0]) * w;
-    lback[1] = a.lback[1] + (b.lback[1] - a.lback[1]) * w;
-    lback[2] = a.lback[2] + (b.lback[2] - a.lback[2]) * w;
-    handBasis(_handQuatL, lfinger, lback);
+    vm.armR.solve(blend(_hand, a.hand, b.hand, w), _handQuatR);
+    aimBone(_handQuatL, blend(_finger, a.lfinger, b.lfinger, w), blend(_back, a.lback, b.lback, w));
     if (vm.armL.pose !== 'pinHook') vm.armL.setPose('pinHook', 0.1);
-    vm.armL.solve(_handL, _handQuatL);
+    vm.armL.solve(blend(_hand, a.lhand, b.lhand, w), _handQuatL);
   }
 
   /** Advance the cook blend and the throw, releasing the grenade on its beat. */

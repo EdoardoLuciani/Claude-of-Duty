@@ -7,7 +7,7 @@ import { samplePackedSurface } from '../core/packed-surface.ts';
 import type { RigidBody } from '../physics/rigidbody.ts';
 import { buildBrassTextures, P } from './atlas.ts';
 import type { FxSystem } from './index.ts';
-import { resetSpawn, setSpawnPosition, setSpawnVelocity } from './particles.ts';
+import { resetSpawn, setSpawnColorRamp, setSpawnPosition, setSpawnVelocity } from './particles.ts';
 
 /** Bounded casing slots use rigid bodies and one brass InstancedMesh; shotgun hulls add one draw.
  * Bodies are spheres of the case's radius that keep their tumble until the last bounce lays
@@ -30,11 +30,9 @@ const CASE_LEN = 0.045;
  * enough between the NATO calibres). */
 const CASE_RIM = 0.00495;
 
-interface CaseScale {
+interface ShellSlot {
   lengthScale: number;
   radiusScale: number;
-}
-interface ShellSlot extends CaseScale {
   shotgun: boolean;
   alive: boolean;
   age: number;
@@ -43,19 +41,11 @@ interface ShellSlot extends CaseScale {
   proxy: THREE.Object3D;
   fade: number;
 }
-type ShellFx = Pick<FxSystem, 'rng' | 'physics' | 'audioPing' | 'emitLit'>;
 export interface ShellOptions {
   caseLen?: number;
   caseRadius?: number;
   spin?: number;
-  fxClass?: string;
   weapon?: EventWeapon;
-}
-
-function setCaseScale<T extends CaseScale>(out: T, caseLen?: number, caseRadius?: number): T {
-  out.lengthScale = (caseLen !== undefined && caseLen > 0 ? caseLen : CASE_LEN) / CASE_LEN;
-  out.radiusScale = (caseRadius !== undefined && caseRadius > 0 ? caseRadius : CASE_RIM) / CASE_RIM;
-  return out;
 }
 
 function caseProfile(): THREE.Vector2[] {
@@ -110,7 +100,7 @@ function shellMesh(
 }
 
 export class ShellSystem {
-  fx: ShellFx;
+  fx: FxSystem;
   textures: ReturnType<typeof buildBrassTextures>;
   material: MeshStandardNodeMaterial;
   mesh: THREE.InstancedMesh;
@@ -128,7 +118,7 @@ export class ShellSystem {
   _flat: THREE.Vector3 = new THREE.Vector3();
   _turn: THREE.Quaternion = new THREE.Quaternion();
 
-  constructor(fx: ShellFx) {
+  constructor(fx: FxSystem) {
     this.fx = fx;
     const tex = buildBrassTextures(fx.rng.fork(), 128);
     this.textures = tex;
@@ -184,18 +174,19 @@ export class ShellSystem {
     this.hullMesh.instanceMatrix.needsUpdate = true;
 
     const weaponClass = typeof opts.weapon === 'string' ? opts.weapon : opts.weapon?.class;
-    slot.shotgun = (opts.fxClass ?? weaponClass) === 'shotgun';
+    slot.shotgun = weaponClass === 'shotgun';
     slot.alive = true;
     slot.age = 0;
     // The lathe is a 5.56x45 case. `weapons` publishes the real case dimensions
     // on `weapon:shell`, so a 9x19 pistol case comes out at 42% of the length
     // instead of wearing rifle brass, and a 7.62x51 case comes out longer AND
     // fatter.
-    setCaseScale(slot, opts.caseLen, opts.caseRadius);
+    slot.lengthScale = (opts.caseLen ?? CASE_LEN) / CASE_LEN;
+    slot.radiusScale = (opts.caseRadius ?? CASE_RIM) / CASE_RIM;
     slot.fade = 1;
     // Real ejection is violent and always tumbling end over end. `weapons` may
     // publish the ejector-imparted spin rate; otherwise roll one.
-    const spin = opts.spin !== undefined && opts.spin > 0 ? opts.spin : 0;
+    const { spin } = opts;
     const angularVelocity = this._spin;
     if (spin) {
       angularVelocity.set(rng.signed() * spin, rng.signed() * spin * 0.7, rng.signed() * spin);
@@ -260,12 +251,7 @@ export class ShellSystem {
     s.drag = 5;
     s.gravity = -0.4;
     s.rot = rng.float() * 6.28;
-    s.r0 = 0.55;
-    s.g0 = 0.53;
-    s.b0 = 0.5;
-    s.r1 = 0.5;
-    s.g1 = 0.48;
-    s.b1 = 0.46;
+    setSpawnColorRamp(s, 0.55, 0.53, 0.5, 0.5, 0.48, 0.46);
     s.alpha = 0.3 * gain;
     s.alphaCurve = 1.6;
     s.soft = 0.1;

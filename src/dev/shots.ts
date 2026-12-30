@@ -3,9 +3,8 @@ import * as THREE from 'three';
 import type { Agent } from '../ai/agent.ts';
 import type { Engine } from '../core/engine.ts';
 import type { WeaponSystem } from '../weapons/index.ts';
-import type { ViewModel } from '../weapons/viewmodel.ts';
+import type { Viewmodel } from '../weapons/viewmodel.ts';
 import { stageFirefight } from './ai-stage.ts';
-import { field } from './diagnostic-values.ts';
 import { stageFxBurst, stopFxBurst } from './fx-stage.ts';
 import type { LuxSample } from './lux-meter.ts';
 import { rendererCounters } from './render-info.ts';
@@ -13,15 +12,6 @@ import { rendererCounters } from './render-info.ts';
 type ShotOptions = NonNullable<Parameters<WeaponSystem['debugPose']>[1]>;
 type ShotResult =
   { error: string; available: string[] } | { applied: string; pos: number[]; fov: number };
-
-// Browser automation supplies JSON, not a trusted WeaponSystem options object.
-function readShotOptions(value: unknown): ShotOptions {
-  const grabFrame = field(value, 'grabFrame');
-  if (grabFrame === undefined) return {};
-  if (typeof grabFrame !== 'number' || !Number.isFinite(grabFrame))
-    throw new TypeError('[shots] grabFrame must be a finite number');
-  return { grabFrame };
-}
 
 const streetCamera = { pos: [12, 1.75, 18], look: [-4, 2.2, -6], fov: 75 };
 const weaponCamera = { pos: [6, 1.7, 10], look: [-2, 1.8, -2], fov: 80 };
@@ -35,17 +25,7 @@ const bulbRoomCamera = { pos: [7.61, 1.65, 33.51], look: [10.61, 1.6, 31.51], fo
  * A shot is `{ pos:[x,y,z], look:[x,y,z], fov?, time?, apply?(engine) }`.
  * `time` is hour-of-day 0..24 handed to the sky system.
  */
-function grenadeShot(
-  doc: string,
-  pose: (viewmodel: ViewModel) => void
-): {
-  pos: number[];
-  look: number[];
-  fov: number;
-  time: number;
-  apply: (e: Engine) => void;
-  doc: string;
-} {
+function grenadeShot(pose: (viewmodel: Viewmodel) => void): ShotDefinition {
   return {
     ...weaponCamera,
     time: 16.5,
@@ -54,7 +34,6 @@ function grenadeShot(
       w.debugPose('idle');
       pose(w.viewmodel);
     },
-    doc,
   };
 }
 
@@ -64,7 +43,6 @@ interface ShotDefinition {
   fov?: number;
   time?: number;
   apply?: (engine: Engine, options?: ShotOptions) => void;
-  doc: string;
 }
 
 function shotGround(e: Engine, x: number, y: number, z: number): THREE.Vector3 {
@@ -88,7 +66,7 @@ function stageSkyActor(e: Engine): void {
     floor,
     Math.atan2(camera.position.x - p.x, camera.position.z - p.z)
   );
-  a.staged = { noDamage: true, update: (actor, dt): void => actor.drive(dt) };
+  a.staged = { update: (actor, dt): void => actor.drive(dt) };
   skyActor = a;
 }
 
@@ -99,29 +77,28 @@ const SHOTS: Record<string, ShotDefinition> = {
     look: [-12.8, 7.9, -21.9],
     fov: 72,
     time: 16.5,
-    doc: 'Shuttered practice facade and deep window reveal.',
   },
+  // Training pavilion: apron bounce on the underside.
   canopyNoon: {
     pos: [2.5, 1.65, 11.8],
     look: [0, 2.8, 6.5],
     fov: 77,
     time: 12,
-    doc: 'Training pavilion: apron bounce on the underside.',
   },
+  // Open-sky moon key on the sleeve.
   moon: {
     pos: [55, 1.8, -50],
     look: [60, 1.7, -50],
     fov: 80,
     time: 1.5,
-    doc: 'Open-sky moon key on the sleeve.',
   },
-  bulbRoom: { ...bulbRoomCamera, time: 1.5, doc: 'Night interior directly below a bulb.' },
-  roomDay: { ...bulbRoomCamera, time: 16.5, doc: 'Same interior in daylight.' },
+  bulbRoom: { ...bulbRoomCamera, time: 1.5 },
+  roomDay: { ...bulbRoomCamera, time: 16.5 },
+  // Dynamic receivers in an enclosed room, on the street and across the W5 threshold.
   skylightRoom: {
     ...bulbRoomCamera,
     time: 16.5,
     apply: stageSkyActor,
-    doc: 'Dynamic receivers in an enclosed room.',
   },
   skylightStreet: {
     pos: [12, 1.75, 18],
@@ -129,7 +106,6 @@ const SHOTS: Record<string, ShotDefinition> = {
     fov: 70,
     time: 16.5,
     apply: stageSkyActor,
-    doc: 'Dynamic receivers on the open street.',
   },
   skylightDoor: {
     pos: [11.64, 1.65, 28.33],
@@ -137,38 +113,32 @@ const SHOTS: Record<string, ShotDefinition> = {
     fov: 70,
     time: 16.5,
     apply: stageSkyActor,
-    doc: 'A rifle across the W5 threshold.',
   },
   hero: {
     ...streetCamera,
     time: 16.5,
-    doc: 'Wide establishing shot down the main street — reads overall art direction.',
   },
   interior: {
     pos: [-8.5, 1.7, 3.2],
     look: [2, 1.6, -2],
     fov: 70,
     time: 16.5,
-    doc: 'Interior with light shafts through windows — bounce, AO, volumetrics.',
   },
   detail: {
     pos: [3.2, 1.35, 5.0],
     look: [1.4, 1.1, 2.2],
     fov: 45,
     time: 16.5,
-    doc: 'Close-up on wall/prop materials — texel density, normal maps, grime.',
   },
   sunset: {
     pos: [16, 3.2, 22],
     look: [-10, 3.0, -14],
     fov: 65,
     time: 19.2,
-    doc: 'Low sun — atmospheric scattering, long shadows, god rays, bloom.',
   },
   night: {
     ...streetCamera,
     time: 1.5,
-    doc: 'Night — artificial lights, exposure adaptation, shadow quality in the dark.',
   },
 
   // ---- weapon / viewmodel ----
@@ -176,7 +146,6 @@ const SHOTS: Record<string, ShotDefinition> = {
     ...weaponCamera,
     time: 16.5,
     apply: (e): void => e.ctx.get('weapons').debugPose('idle'),
-    doc: 'Hip-fire viewmodel — weapon silhouette, materials, hand rig.',
   },
   ads: {
     ...weaponCamera,
@@ -186,31 +155,29 @@ const SHOTS: Record<string, ShotDefinition> = {
       weapons.debugPose('ads');
       // Capture freezes player FOV updates; frame the mounted optic's effective
       // ADS magnification.
-      e.camera.fov = e.config.fov * (weapons.current?.adsFovScale ?? e.config.adsFovScale);
+      e.camera.fov = e.config.fov * (weapons.current.adsFovScale ?? e.config.adsFovScale);
       e.camera.updateProjectionMatrix();
     },
-    doc: 'Aiming down sights — optic alignment, depth of field, reticle.',
   },
   muzzle: {
     ...weaponCamera,
     time: 16.5,
     apply: (e, o): void => e.ctx.get('weapons').debugPose('fire', o),
-    doc: 'Mid-recoil with muzzle flash — flash shape, light spill, shell eject.',
   },
-  grenade: grenadeShot('Grenade idle hold — frag seated in the right palm.', (vm): void => {
+  grenade: grenadeShot((vm): void => {
     vm.heldGrenade.hold();
   }),
-  grenadeCookLong: grenadeShot('Long-throw cook — right hand cocked by the ear.', (vm): void => {
+  grenadeCookLong: grenadeShot((vm): void => {
     vm.heldGrenade.hold();
     vm.heldGrenade.cook('long');
     vm.heldGrenade.cookBlend = 1;
   }),
-  grenadeCookShort: grenadeShot('Short-throw cook — compact chest cock.', (vm): void => {
+  grenadeCookShort: grenadeShot((vm): void => {
     vm.heldGrenade.hold();
     vm.heldGrenade.cook('short');
     vm.heldGrenade.cookBlend = 1;
   }),
-  grenadeThrowLong: grenadeShot('Long throw at the release beat — overhead heave.', (vm): void => {
+  grenadeThrowLong: grenadeShot((vm): void => {
     vm.heldGrenade.hold();
     vm.heldGrenade.cook('long');
     vm.heldGrenade.cookBlend = 1;
@@ -218,18 +185,15 @@ const SHOTS: Record<string, ShotDefinition> = {
     vm.heldGrenade.throwT = vm.heldGrenade.releaseAt;
     vm.onClipEvent = null;
   }),
-  grenadeThrowShort: grenadeShot(
-    'Short throw at the release beat — compact snap toss.',
-    (vm): void => {
-      vm.heldGrenade.hold();
-      vm.heldGrenade.cook('short');
-      vm.heldGrenade.cookBlend = 1;
-      vm.heldGrenade.throw('short');
-      vm.heldGrenade.throwT = vm.heldGrenade.releaseAt;
-      vm.onClipEvent = null;
-    }
-  ),
-  bandage: grenadeShot('Bandage mid-wrap — woven linen and roll end.', (vm): void => {
+  grenadeThrowShort: grenadeShot((vm): void => {
+    vm.heldGrenade.hold();
+    vm.heldGrenade.cook('short');
+    vm.heldGrenade.cookBlend = 1;
+    vm.heldGrenade.throw('short');
+    vm.heldGrenade.throwT = vm.heldGrenade.releaseAt;
+    vm.onClipEvent = null;
+  }),
+  bandage: grenadeShot((vm): void => {
     vm.heldBandage.hold();
     vm.heldBandage.setProgress(0.64);
   }),
@@ -243,7 +207,6 @@ const SHOTS: Record<string, ShotDefinition> = {
       e.ctx.get('intel')._spawn({ id: 'capture-pickups', x: intel.x, y: intel.y, z: intel.z });
       e.ctx.get('weapons').pickups.spawn(shotGround(e, 11.42, 1.35, 16.75));
     },
-    doc: 'Intel case and ammo pickup on the street.',
   },
   radio: {
     ...weaponCamera,
@@ -253,7 +216,6 @@ const SHOTS: Record<string, ShotDefinition> = {
       w.debugPose('idle');
       if (w.radio.equip()) w.viewmodel.heldRadio.setScreen(1, 0, false);
     },
-    doc: 'Field radio held — accessory screen, hand pose, charge readout.',
   },
   radioLaser: {
     ...weaponCamera,
@@ -265,7 +227,6 @@ const SHOTS: Record<string, ShotDefinition> = {
       w.radio.setMarking(true);
       w.viewmodel.heldRadio.setScreen(1, 0, true);
     },
-    doc: 'Radio marking a strike — beam, spot and lowered hold.',
   },
   strike: {
     pos: [6, 1.7, 10],
@@ -276,7 +237,6 @@ const SHOTS: Record<string, ShotDefinition> = {
       e.ctx.get('weapons').debugPose('idle');
       e.ctx.get('radio').callStrike(shotGround(e, -1, 2, 0).setY(0.1), e.camera.position);
     },
-    doc: 'Missile strike — incoming AGM-114R, then the blast.',
   },
 
   // ---- combat / fx ----
@@ -289,7 +249,6 @@ const SHOTS: Record<string, ShotDefinition> = {
       const ai = e.ctx.peek('ai');
       if (ai) stageFirefight(ai);
     },
-    doc: 'Enemies mid-firefight — character quality, animation, impact FX.',
   },
   impacts: {
     pos: [2.5, 1.6, 6],
@@ -302,7 +261,6 @@ const SHOTS: Record<string, ShotDefinition> = {
     apply: (e): void => {
       stageFxBurst(e.ctx.get('fx'));
     },
-    doc: 'Bullet impacts on a wall — decals, debris, dust puffs, sparks.',
   },
 };
 
@@ -323,7 +281,7 @@ declare global {
     __MEASURE_FIELD__?: (sample: LuxSample) => Promise<number[]>;
     __MEASURE_LUX__?: (sample: LuxSample) => Promise<number>;
     __SHOTS__?: typeof SHOTS;
-    __APPLY_SHOT__?: (name: string, options?: unknown) => ShotResult;
+    __APPLY_SHOT__?: (name: string, options?: ShotOptions) => ShotResult;
     __RENDER_INFO__?: Record<string, number> | null;
     __PUMP__?: (frames?: number) => Promise<number>;
     __PRESENT__?: (frames?: number) => Promise<number>;
@@ -335,16 +293,11 @@ export function installShotApi(engine: Engine): (frames?: number) => Promise<num
   window.__SHOTS__ = SHOTS;
 
   /**
-   * `opts.grabFrame` is how many frames the harness will pump before it presses
+   * `options.grabFrame` is how many frames the harness will pump before it presses
    * the shutter. Transient shots like muzzle flash use it to land the event on
    * the captured frame instead of guessing.
    */
-  window.__APPLY_SHOT__ = (
-    name: string,
-    options: unknown = {}
-  ):
-    | { error: string; available: string[]; applied?: undefined; pos?: undefined; fov?: undefined }
-    | { applied: string; pos: number[]; fov: number; error?: undefined; available?: undefined } => {
+  window.__APPLY_SHOT__ = (name, options): ShotResult => {
     // Untyped harness callers may name any shot.
     const shot = SHOTS[name] as (typeof SHOTS)[string] | undefined;
     if (!shot) return { error: `unknown shot "${name}"`, available: Object.keys(SHOTS) };
@@ -382,7 +335,7 @@ export function installShotApi(engine: Engine): (frames?: number) => Promise<num
     }
 
     if (shot.time !== undefined) engine.ctx.get('sky').setTimeOfDay(shot.time);
-    shot.apply?.(engine, readShotOptions(options));
+    shot.apply?.(engine, options);
 
     return { applied: name, pos: shot.pos, fov: cam.fov };
   };
@@ -404,30 +357,14 @@ export function installShotApi(engine: Engine): (frames?: number) => Promise<num
     })(engine.step.bind(engine));
 
   window.__RENDER_INFO__ = null;
-  engine.events.on('resize', (): void => {});
   const snapInfo = (): void => {
     window.__RENDER_INFO__ = shotRenderInfo(engine);
   };
 
   /**
-   * LOCKSTEP CAPTURE (`?capture=1`) — the determinism fix.
-   *
-   * The problem it solves: the engine's own rAF loop keeps stepping while the
-   * driver is doing round trips (waitForFunction on __READY__, the evaluate that
-   * applies the shot, the screenshot RPC itself). The number of frames that fit
-   * inside those round trips is wall-clock dependent, so `engine.time.frame` at
-   * the moment the shutter fires drifted 10-20 frames run to run. Everything
-   * phase-locked to the absolute frame index — TAA jitter (render/index.ts:1067),
-   * GTAO / contact-shadow noise rotation (`frame % 64`), exposure
-   * adaptation, and the cadence of every scripted transient — therefore resolved
-   * differently on every run. That, not any subsystem clock read, is what made
-   * two identical runs differ and what made pre-warm (which burns ~1.4 s of wall
-   * clock before the loop starts) look like a visual change.
-   *
-   * The fix: in a capture the engine NEVER schedules its own frames. Frames
-   * only happen inside __PUMP__(n), which advances exactly n of them. The frame
-   * index at the shutter is then a constant, and nothing at all advances while
-   * the screenshot is being taken.
+   * Lockstep capture: the engine never schedules its own frames, only __PUMP__(n) advances them.
+   * Everything keyed to the frame index (TAA jitter, noise rotation, exposure, scripted effects)
+   * is then the same on every run, and nothing moves while the screenshot is taken.
    */
   engine.start = function (): void {
     this._running = true;

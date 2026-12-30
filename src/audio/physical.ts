@@ -1,27 +1,28 @@
 import type { Gait } from '../core/events.ts';
 import type { SurfaceName } from '../physics/surfaces.ts';
 import type { FoleyKind } from './foley-urls.ts';
+import type { CueOptions } from './types.ts';
 
-/** Explicit related-material mappings; source/design limits are intentional related-material approximations. */
-export const IMPACT_BANK = {
+/** A take bank per surface. No map has a surface without one that can be hit or walked on. */
+export type SurfaceBank<T> = { concrete: T } & Partial<Record<SurfaceName, T>>;
+
+/** Explicit related-material mappings; approximations between them are intentional. */
+export const IMPACT_BANK: SurfaceBank<FoleyKind | 'flesh'> = {
   concrete: 'impact-concrete',
   asphalt: 'impact-concrete',
-  // Flesh impacts use the recorded body-hit path; direct generic requests keep the hard fallback.
-  flesh: null,
+  flesh: 'flesh',
   plaster: 'impact-concrete',
   metal: 'impact-metal',
   wood: 'impact-wood',
   dirt: 'impact-dirt',
   sand: 'impact-sand',
   glass: 'impact-glass',
-  water: 'impact-water',
-  foliage: 'impact-foliage',
   fabric: 'impact-fabric',
   rubber: 'impact-rubber',
-} satisfies Record<SurfaceName, FoleyKind | null>;
+};
 const concrete = { walk: 'step-concrete-walk', run: 'step-concrete-run' } as const;
 const fabric = { walk: 'step-fabric-walk', run: 'step-fabric-run' } as const;
-export const STEP_BANK: Record<SurfaceName, { walk: FoleyKind; run: FoleyKind }> = {
+export const STEP_BANK: SurfaceBank<{ walk: FoleyKind; run: FoleyKind }> = {
   concrete,
   asphalt: concrete,
   plaster: concrete,
@@ -29,14 +30,12 @@ export const STEP_BANK: Record<SurfaceName, { walk: FoleyKind; run: FoleyKind }>
   wood: { walk: 'step-wood-walk', run: 'step-wood-run' },
   dirt: { walk: 'step-dirt-walk', run: 'step-dirt-run' },
   sand: { walk: 'step-sand-walk', run: 'step-sand-run' },
-  foliage: { walk: 'step-grass-walk', run: 'step-grass-run' },
   glass: { walk: 'step-glass-walk', run: 'step-glass-run' },
   fabric,
   rubber: fabric,
   flesh: fabric,
-  water: fabric,
 };
-export const FALL_BANK: Record<SurfaceName, FoleyKind> = {
+export const FALL_BANK: SurfaceBank<FoleyKind> = {
   concrete: 'fall-hard',
   asphalt: 'fall-hard',
   plaster: 'fall-hard',
@@ -45,24 +44,19 @@ export const FALL_BANK: Record<SurfaceName, FoleyKind> = {
   wood: 'fall-wood',
   dirt: 'fall-earth',
   sand: 'fall-earth',
-  foliage: 'fall-grass',
   fabric: 'fall-soft',
   rubber: 'fall-soft',
   flesh: 'fall-soft',
-  water: 'fall-water',
 };
 const GAIT_LEVEL: Record<Gait, number> = {
   walk: 0.62,
   run: 1,
-  sprint: 1.25,
   crouch: 0.42,
   land: 1.3,
 };
-const GEAR_LEVEL: Record<Gait, number> = { walk: 0.25, run: 0.7, sprint: 1, crouch: 0.08, land: 1 };
+const GEAR_LEVEL: Record<Gait, number> = { walk: 0.25, run: 0.7, crouch: 0.08, land: 1 };
 export const FOLEY_MIX = {
-  impact: 1,
   impactLevel: { plaster: 0.8, sand: 2 } as Partial<Record<SurfaceName, number>>,
-  step: 1,
   // The player's own boots: quiet feedback, below the enemy steps worth hearing.
   ownStep: 0.36,
   gait: GAIT_LEVEL,
@@ -76,25 +70,19 @@ export const FOLEY_MIX = {
     'step-wood-run': 0.82,
     'step-dirt-walk': 0.97,
     'step-dirt-run': 0.75,
-    'step-grass-walk': 0.83,
-    'step-grass-run': 0.57,
     'step-sand-run': 0.98,
   } as Partial<Record<FoleyKind, number>>,
   gear: GEAR_LEVEL,
   gearLevel: 0.45,
-  splashLevel: 0.65,
   cloth: 0.85,
   fall: 1.25,
   supplyGear: 0.6,
-  impactSend: 0.25,
   stepSend: 0.3,
   clothSend: 0.2,
   fallSend: 0.4,
 } as const;
-export interface FoleyOptions {
-  when?: number | undefined;
+export interface FoleyOptions extends CueOptions {
   surface?: SurfaceName | undefined;
   gait?: Gait | undefined;
-  level?: number | undefined;
   gear?: number | undefined;
 }

@@ -59,7 +59,6 @@ let _nextId = 1;
 
 /** A capture-staged actor: excluded from combat bookkeeping and driven by `update`. */
 export interface StagedAgent {
-  noDamage?: boolean;
   update(agent: Agent, dt: number): void;
 }
 export interface AgentOptions {
@@ -67,8 +66,6 @@ export interface AgentOptions {
   position?: THREE.Vector3;
   yaw?: number;
   silentDeath?: boolean;
-  team?: number;
-  squad?: Squad | null;
   patrol?: THREE.Vector3[] | null;
 }
 
@@ -85,7 +82,6 @@ export class Agent {
   declare bones: ReturnType<typeof RIG.createSkeleton>['bones'];
   declare mesh: THREE.SkinnedMesh;
   group: THREE.Group = new THREE.Group();
-  declare mass: number;
   declare position: THREE.Vector3;
   declare yaw: number;
   declare targetYaw: number;
@@ -98,12 +94,10 @@ export class Agent {
   grounded: boolean = true;
   colliders: ReturnType<PhysicsSystem['addCollider']>[] = [];
   health: number = 100;
-  maxHealth: number = 100;
   alive: boolean = true;
   state: AiState = STATE.IDLE;
   stateTime: number = 0;
-  declare squad: Squad | null;
-  declare team: number;
+  squad: Squad | null = null;
   declare silentDeath: boolean;
   declare eyeHeight: number;
   viewRange: number = COMBAT.viewRange;
@@ -118,10 +112,10 @@ export class Agent {
   visualAge: number = Infinity; // independent of hearing, reports and HUD sightings
   lastSeen: number = -Infinity;
   lastFired: number = -Infinity;
-  declare lastSeenX: number;
-  declare lastSeenZ: number;
-  declare fireX: number;
-  declare fireZ: number;
+  lastSeenX: number = 0;
+  lastSeenZ: number = 0;
+  fireX: number = 0;
+  fireZ: number = 0;
   suppression: number = 0;
   /** Shots that already suppressed this actor: the 96 live projectile slots plus instantaneous AI rounds. */
   private suppressedShots: Float64Array = new Float64Array(128);
@@ -150,7 +144,6 @@ export class Agent {
     surface: 'concrete',
     gait: 'walk',
   };
-  clip: string = 'idle';
   declare navStart: NavCache;
   declare navGoal: NavCache;
   declare isPlayerCorpse?: boolean;
@@ -189,16 +182,12 @@ export class Agent {
     this.mesh.castShadow = true;
     this.mesh.receiveShadow = true;
     this.mesh.frustumCulled = true;
-    this.mesh.userData.agent = this;
     this.group.name = `enemy${this.id}`;
     this.group.add(root);
     this.group.add(this.mesh);
     this.mesh.bind(skeleton);
     this.group.scale.setScalar(this.scale);
     ai.root.add(this.group);
-
-    /** Physics looks for these when it adopts the skeleton on death. */
-    this.mass = 82 * this.scale;
 
     this.position = new THREE.Vector3().copy(opts.position ?? new THREE.Vector3());
     this.yaw = opts.yaw ?? 0;
@@ -250,17 +239,11 @@ export class Agent {
       this.colliders.push(c);
     }
 
-    this.squad = opts.squad ?? null;
-    this.team = opts.team ?? 1;
     // Player death creates a visual-only corpse through this same ragdoll path;
     // it must not masquerade as an enemy kill in the killfeed/wave director.
     this.silentDeath = opts.silentDeath === true;
 
     this.eyeHeight = RIG.eyeHeight * this.scale;
-    this.lastSeenX = this.position.x;
-    this.lastSeenZ = this.position.z;
-    this.fireX = this.position.x;
-    this.fireZ = this.position.z;
 
     this.travel = new Travel(this);
     this.locomotion = new Locomotion(this);
@@ -571,7 +554,6 @@ export class Agent {
         break;
 
       case STATE.SUPPRESSED: {
-        this.wantFire = false;
         const height = INFANTRY.crouchHeight * this.scale;
         if (!this.cover || !this.ai.cover.protects(this.coverPos, this.lastKnown, height)) {
           this.releaseCover();
@@ -603,7 +585,6 @@ export class Agent {
       case STATE.FLANK: {
         this.crouch = false;
         this.desiredSpeed = 4.4;
-        this.wantFire = false;
         if (
           this.position.distanceTo(this.travel.moveTarget) < 1.2 ||
           (!this.travel.hasMoveTarget && !this.travel.pathPending) ||
@@ -624,7 +605,6 @@ export class Agent {
       case STATE.RETREAT: {
         this.crouch = false;
         this.desiredSpeed = 4.6;
-        this.wantFire = false;
         if (!this.travel.hasMoveTarget || this.position.distanceTo(this.travel.moveTarget) < 1.2) {
           this.setState(STATE.COMBAT);
         }
@@ -669,8 +649,7 @@ export class Agent {
   applyDamage(amount: number, part: string, point: THREE.Vector3, dir?: THREE.Vector3): void {
     if (!this.alive) return;
     this.health -= amount;
-    this.alertness = 1;
-    this.suppression = Math.min(COMBAT.suppressMax, this.suppression + 0.35);
+    this.suppress(0.35);
     // knowing where it came from
     if (dir) {
       _v.copy(point).addScaledVector(dir, -14);
@@ -707,6 +686,19 @@ export class Agent {
     return dx * Math.cos(this.yaw) - dz * Math.sin(this.yaw);
   }
 
+  /** Stop acting and leave the collision world. */
+  private detach(): void {
+    this.climb.release();
+    this.travel.cancelProof();
+    this.peek.end();
+    this.search.clear();
+    this.alive = false;
+    this.wantFire = false;
+    this.controller = null;
+    for (const c of this.colliders) this.phys.removeCollider(c);
+    this.colliders.length = 0;
+  }
+
   die(point: THREE.Vector3, dir: THREE.Vector3 | null, amount = 30): void {
     if (!this.alive) return;
     // Evaluate the current controller-rooted pose before handing it to ragdoll.
@@ -714,20 +706,10 @@ export class Agent {
       this.lodIrrelevant = false;
       this.drive(0);
     }
-    this.climb.release();
-    this.travel.cancelProof();
-    this.peek.end();
-    this.search.clear();
+    this.detach();
     this.squad?.noteDeath(this);
-    this.alive = false;
     this.state = STATE.DEAD;
-    this.wantFire = false;
-    this.animator.enabled = false;
     this.ai.cover.release(this.id);
-    if (this.controller) this.phys.removeCharacter(this.controller);
-    this.controller = null;
-    for (const c of this.colliders) this.phys.removeCollider(c);
-    this.colliders.length = 0;
 
     // Impulse is N·s, and the ragdoll turns it into a velocity change on the
     // particles it lands near: a 5.56 round carries ~4 N·s, so anything in the
@@ -737,15 +719,14 @@ export class Agent {
       .copy(dir ?? _v.set(0, 0, 1))
       .normalize()
       .multiplyScalar(Math.min(5.5, 1.5 + amount * 0.02));
-    const hitPoint = point;
 
     // Own the hand-off: build the capsule spec from the *live* animated pose,
     // hand it to the solver and let it drive the skeleton from here.
-    this.ragdoll = this._makeRagdoll(impulse, hitPoint);
+    this.ragdoll = this._makeRagdoll(impulse, point);
     if (!this.silentDeath) {
       this.ctx.events.emit('actor:death', {
         actor: this,
-        point: hitPoint,
+        point,
         impulse,
       });
     }
@@ -772,7 +753,7 @@ export class Agent {
     this.group.updateMatrixWorld(true);
     const rd = phys.createRagdollFromSkeleton(this.mesh, {
       actor: this,
-      mass: this.mass,
+      mass: 82 * this.scale,
       radiusRatio: 0.42,
       cone: 74,
       twist: 38,
@@ -798,13 +779,11 @@ export class Agent {
     else if (this.speed > 2.6) clip = 'run';
     else if (moving) clip = 'walk';
     else clip = this.health < 35 ? 'hurtIdle' : 'idle';
-    this.clip = clip;
 
     const an = this.animator;
     an.setState({
       clip,
       speed: this.speed,
-      crouch: this.crouch,
       aimTarget: this.aimTarget,
       lookTarget:
         this.hasTarget || this.lastKnownAge < 4 || this.search.until > 0
@@ -832,7 +811,7 @@ export class Agent {
     } else {
       this._animSkip = 0;
     }
-    an.update(this._animAccum, this.ctx.time.elapsed);
+    an.update(this._animAccum);
     this._animAccum = 0;
 
     // Airborne or vaulting the stride phase still ticks, but nobody lands.
@@ -860,18 +839,9 @@ export class Agent {
   }
 
   dispose(): void {
-    this.climb.release();
-    this.travel.cancelProof();
-    this.peek.end();
-    this.search.clear();
+    this.detach();
     this.releaseCover();
-    this.alive = false;
-    this.wantFire = false;
     this.travel.stop();
-    if (this.controller) this.phys.removeCharacter(this.controller);
-    this.controller = null;
-    for (const c of this.colliders) this.phys.removeCollider(c);
-    this.colliders.length = 0;
     if (this.ragdoll) this.phys.removeRagdoll(this.ragdoll);
     this.ragdoll = null;
     this.group.parent?.remove(this.group);

@@ -16,8 +16,8 @@ import numpy as np
 from mathutils import Matrix
 
 from common import active
-from texture_maps import finish_image, map_textures
-from world_props.kit import corner_normals, triangulate
+from texture_maps import finish_image, map_occlusion, map_textures
+from world_props.kit import corner_normals, pack, triangulate
 from world_props.mats import Graph, show
 
 from .shapes import HIGH, LOW, frame
@@ -274,14 +274,9 @@ class Asset:
     # ------------------------------------------------------------------- export
     def material(self):
         mat = bpy.data.materials.new(self.name)
-        mat.use_nodes = True
         mat.use_backface_culling = True
         channels = map_textures(mat, *self.images)
-        settings = bpy.data.node_groups.new('glTF Material Output', 'ShaderNodeTree')
-        settings.interface.new_socket(name='Occlusion', in_out='INPUT', socket_type='NodeSocketFloat')
-        extra = mat.node_tree.nodes.new('ShaderNodeGroup')
-        extra.node_tree = settings
-        mat.node_tree.links.new(channels['Red'], extra.inputs['Occlusion'])
+        map_occlusion(mat, channels['Red'])
         return mat
 
     def meshes(self, names):
@@ -331,44 +326,6 @@ def spread(parts):
     return out
 
 
-def pack(sizes, width, height):
-    """Skyline bottom-left packing: (x, y, turned) per size, or None if it overflows."""
-    sky, out = [(0, 0, width)], [None] * len(sizes)
-    for i in sorted(range(len(sizes)), key=lambda i: -max(sizes[i])):
-        best = None
-        for turn in (False, True):
-            w, h = sizes[i][::-1] if turn else sizes[i]
-            for k, (x, _, _) in enumerate(sky):
-                if x + w > width:
-                    break
-                y, m = 0, k
-                while m < len(sky) and sky[m][0] < x + w:
-                    y = max(y, sky[m][1])
-                    m += 1
-                if y + h <= height and (best is None or (y + h, x) < best[0]):
-                    best = (y + h, x), x, y, w, h, turn
-        if best is None:
-            return None
-        _, x, y, w, h, turn = best
-        out[i] = x, y, turn
-        fresh = [(x, y + h, w)]
-        for sx, sy, sw in sky:
-            if sx < x:
-                fresh.append((sx, sy, min(sw, x - sx)))
-            if sx + sw > x + w:
-                left = max(sx, x + w)
-                fresh.append((left, sy, sx + sw - left))
-        sky = sorted(fresh)
-        merged = [sky[0]]
-        for a, b, c in sky[1:]:
-            if b == merged[-1][1]:
-                merged[-1] = (merged[-1][0], b, merged[-1][2] + c)
-            else:
-                merged.append((a, b, c))
-        sky = merged
-    return out
-
-
 def export(folder, name, objects):
     """Save the editable scene without the bake's leftovers, and the GLB beside it."""
     bpy.data.orphans_purge(do_recursive=True)
@@ -379,13 +336,13 @@ def export(folder, name, objects):
         obj.select_set(True)
     bpy.context.view_layer.objects.active = objects[0]
     bpy.ops.export_scene.gltf(filepath=str(folder / f'{name}.glb'), export_format='GLB', use_selection=True, export_animations=False,
-                              export_tangents=True, export_yup=True)
+                              export_tangents=True)
 
 
 def output(default):
-    """The recipe's `--output` folder, or its canonical one."""
+    """The recipe's `--output` folder, or its canonical one under `.cache/blender`."""
     parser = argparse.ArgumentParser()
-    parser.add_argument('--output', type=Path, default=default)
+    parser.add_argument('--output', type=Path, default=Path(__file__).resolve().parents[3] / '.cache/blender' / default)
     parser.add_argument('--quick', action='store_true')
     folder = parser.parse_args(sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []).output.resolve()
     folder.mkdir(parents=True, exist_ok=True)

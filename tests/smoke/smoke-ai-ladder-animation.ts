@@ -32,15 +32,15 @@ const at = (
   dt = 1 / 60
 ): number[] => {
   a.setClimb(true, travel, direction, phase);
-  a.update(dt, 999);
+  a.update(dt);
   return pose(a);
 };
 const a = actor(),
   control = actor();
 a.setState({ clip: 'run', speed: 4.3 });
 control.setState({ clip: 'run', speed: 4.3 });
-a.update(0.2, 1);
-control.update(0.2, 1);
+a.update(0.2);
+control.update(0.2);
 near(pose(a), pose(control));
 const gaitPhase = a.phase,
   gaitClock = a._stepClock;
@@ -97,7 +97,7 @@ for (const phase of ['align', 'shaft', 'dismount'] as const)
       a.turn(-1);
       a.vault();
       a.hit();
-      a.update(dt, 2000 + dt);
+      a.update(dt);
       near(pose(a), held);
       assert.equal(a.footfall, false, 'paused/blocked climb never emits steps');
     }
@@ -105,15 +105,10 @@ for (const phase of ['align', 'shaft', 'dismount'] as const)
     assert.equal(a.phase, gaitPhase);
     assert.equal(a._stepClock, gaitClock);
   }
-a.enabled = false;
-const culled = pose(a);
 a.setClimb(true, 0.42, 'up', 'shaft');
-a.update(10, 10000);
-near(pose(a), culled);
 control.setState(a.state); // match normal state changes retained while climbing
 // The control has not evaluated any of the time spent climbing.
-a.enabled = true;
-a.update(0, 10000);
+a.update(0);
 near(pose(a), at(control, 0.42));
 control.setClimb(false, 0, 'up', 'align');
 a.setClimb(false, 0, 'up', 'align');
@@ -134,8 +129,8 @@ const normal = {
 a.setState(normal);
 control.setState(normal);
 for (let i = 0; i < 30; i++) {
-  a.update(1 / 60, i);
-  control.update(1 / 60, i);
+  a.update(1 / 60);
+  control.update(1 / 60);
   near(pose(a), pose(control));
   near(a.muzzleWorld.toArray(), control.muzzleWorld.toArray());
   near(a.ejectWorld.toArray(), control.ejectWorld.toArray());

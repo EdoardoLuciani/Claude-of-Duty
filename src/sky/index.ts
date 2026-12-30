@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import type UniformNode from 'three/src/nodes/core/UniformNode.js';
-import { uniform, uv } from 'three/tsl';
+import { equirectDirection, uniform, uv } from 'three/tsl';
 import { PMREMGenerator } from 'three/webgpu';
-import type { Node, Renderer } from 'three/webgpu';
+import type { Renderer } from 'three/webgpu';
 
 import type { EngineContext, SystemId } from '../core/context.ts';
 import { SESSION_MODE_POLICY } from '../core/playable-maps.ts';
@@ -20,66 +20,40 @@ import { BakePass, hdrTarget } from './bake.ts';
 import { Celestial } from './celestial.ts';
 import { createCloudNodes } from './clouds-tsl.ts';
 import { cloudSunOcclusion } from './clouds.ts';
-import { createSkyDome, createSkySample, dirFromEquirectUv } from './dome.ts';
+import { createSkyDome, createSkySample } from './dome.ts';
 import { SkyLuts } from './luts.ts';
 import { createNightSkyNodes } from './stars.ts';
 import { CLOCK, SKY_REBAKE_COS } from './tuning.ts';
 import { createVolumetricNodes } from './volumetrics.ts';
-type SkyUniform<TNodeType, TValue> = UniformNode<TNodeType, TValue>;
+
 interface SkyShared {
-  uMieScale: SkyUniform<'float', number>;
-  uViewPos: SkyUniform<'vec3', THREE.Vector3>;
-  uSunDir: SkyUniform<'vec3', THREE.Vector3>;
-  uMoonDir: SkyUniform<'vec3', THREE.Vector3>;
-  uSunIrradiance: SkyUniform<'vec3', THREE.Vector3>;
-  uMoonIrradiance: SkyUniform<'vec3', THREE.Vector3>;
-  uSunDiscRadiance: SkyUniform<'vec3', THREE.Vector3>;
-  uMoonDiscRadiance: SkyUniform<'vec3', THREE.Vector3>;
-  uSunAltitude: SkyUniform<'float', number>;
-  uMoonAltitude: SkyUniform<'float', number>;
-  uMoonRelAz: SkyUniform<'float', number>;
-  uDisc: SkyUniform<'vec4', THREE.Vector4>;
-  uGroundAlbedo: SkyUniform<'vec3', THREE.Vector3>;
-  uStarParams: SkyUniform<'vec4', THREE.Vector4>;
-  uCelestial: SkyUniform<'mat3', THREE.Matrix3>;
-  uCloudParams: SkyUniform<'vec4', THREE.Vector4>;
-  uCloudParams2: SkyUniform<'vec4', THREE.Vector4>;
-  uFog: SkyUniform<'vec4', THREE.Vector4>;
-  uFogAsymmetry: SkyUniform<'float', number>;
-  uKeyDir: SkyUniform<'vec3', THREE.Vector3>;
-  uKeyIrr: SkyUniform<'vec3', THREE.Vector3>;
-}
-interface SkyWeather {
-  turbidity: number;
-  cloudCoverage: number;
-  cloudDensity: number;
-  cirrusCoverage: number;
-  cirrusOpacity: number;
-  windSpeed: number;
-  windAngle: number;
-}
-interface SkyFog {
-  extinction: number;
-  heightScale: number;
-  baseY: number;
-  maxDistance: number;
-  asymmetry: number;
+  uMieScale: UniformNode<'float', number>;
+  uViewPos: UniformNode<'vec3', THREE.Vector3>;
+  uSunDir: UniformNode<'vec3', THREE.Vector3>;
+  uMoonDir: UniformNode<'vec3', THREE.Vector3>;
+  uSunIrradiance: UniformNode<'vec3', THREE.Vector3>;
+  uMoonIrradiance: UniformNode<'vec3', THREE.Vector3>;
+  uSunDiscRadiance: UniformNode<'vec3', THREE.Vector3>;
+  uMoonDiscRadiance: UniformNode<'vec3', THREE.Vector3>;
+  uSunAltitude: UniformNode<'float', number>;
+  uMoonAltitude: UniformNode<'float', number>;
+  uMoonRelAz: UniformNode<'float', number>;
+  uDisc: UniformNode<'vec4', THREE.Vector4>;
+  uGroundAlbedo: UniformNode<'vec3', THREE.Vector3>;
+  uStarParams: UniformNode<'vec4', THREE.Vector4>;
+  uCelestial: UniformNode<'mat3', THREE.Matrix3>;
+  uCloudParams: UniformNode<'vec4', THREE.Vector4>;
+  uCloudParams2: UniformNode<'vec4', THREE.Vector4>;
+  uFog: UniformNode<'vec4', THREE.Vector4>;
+  uFogAsymmetry: UniformNode<'float', number>;
+  uKeyDir: UniformNode<'vec3', THREE.Vector3>;
+  uKeyIrr: UniformNode<'vec3', THREE.Vector3>;
 }
 interface SkyLight {
   position: THREE.Vector3;
   color: THREE.Color;
   intensity: number;
 }
-type SkyRender = Pick<RenderSystem, 'renderer' | 'setEnvMap'>;
-type SkyContext = EngineContext;
-interface SkyOccParams {
-  coverage: number;
-  density: number;
-  windX: number;
-  windZ: number;
-  time: number;
-}
-
 // True angular radii (rad) of the sun and moon discs.
 const SUN_RADIUS = 0.004654;
 const MOON_RADIUS = 0.004516;
@@ -93,35 +67,14 @@ const SUN_TINT: Readonly<RGB> = [1.0, 0.975, 0.94];
  * Strict WebGPU only; environment textures remain owned by this subsystem.
  */
 export class SkySystem {
-  declare ctx: SkyContext;
-  declare render: SkyRender;
+  declare ctx: EngineContext;
+  declare render: RenderSystem;
   declare renderer: Renderer;
   celestial: Celestial = new Celestial();
   hour: number = CLOCK.startHour;
   declare clockRunning: boolean;
-  // ---- weather / atmosphere state ---------------------------------------
-  weather: SkyWeather = {
-    /** Aerosol multiplier. 1 clear, 2-3 hazy, 5 dust storm. */
-    turbidity: 1.35,
-    cloudCoverage: 0.3,
-    cloudDensity: 1.9,
-    cirrusCoverage: 0.21,
-    cirrusOpacity: 0.3,
-    windSpeed: 0.0042, // km/s at the cloud deck (~4 m/s)
-    windAngle: 0.7,
-  };
-  /** Thin ground mist: visible absorption by water droplets is negligible. */
-  _fog: SkyFog = {
-    extinction: 1.45e-3, // 1/m at the fog base
-    heightScale: 18,
-    baseY: -2,
-    maxDistance: 900,
-    asymmetry: 0.85, // representative visible-light water-droplet phase moment
-  };
   declare shared: SkyShared;
   declare luts: SkyLuts;
-  declare raymarchSky: ReturnType<typeof createRaymarchSky>;
-  declare skyScreen: ReturnType<typeof createSkySample>;
   declare dome: ReturnType<typeof createSkyDome>;
   declare envPass: BakePass;
   // ---- lights -----------------------------------------------------------
@@ -148,7 +101,9 @@ export class SkySystem {
   declare pmrem: PMREMGenerator;
   _pmremTarget: ReturnType<PMREMGenerator['fromEquirectangular']> | null = null;
   envMap: THREE.Texture | null = null;
-  declare volumetrics: ReturnType<typeof createVolumetricNodes>;
+  /** Graph-injected fog. The render owner calls it with the world colour and
+   * depth, before the view pass is composed. */
+  declare createFogNode: ReturnType<typeof createVolumetricNodes>;
   // ---- bookkeeping ------------------------------------------------------
   envRevision = 0;
   _sunT: [number, number, number] = [0, 0, 0];
@@ -158,13 +113,10 @@ export class SkySystem {
   _skySunDir: THREE.Vector3 = new THREE.Vector3(0, -1, 0);
   _skyMoonDir: THREE.Vector3 = new THREE.Vector3(0, -1, 0);
   _cloudOcclusion: number = 1;
-  _cloudOccTarget: number = 1;
   _baseSunIntensity: number = 0;
   _envAge: number = 1e9;
   _skyDirty: boolean = true;
   _envDirty: boolean = true;
-  _cloudTime: number = 0;
-  _occParams: SkyOccParams = { coverage: 0, density: 0, windX: 0, windZ: 0, time: 0 };
   declare _offRestart: () => void;
 
   static readonly id = 'sky';
@@ -174,7 +126,7 @@ export class SkySystem {
   // Available before init so material/render uniforms can borrow its identity.
   keyDirection = new THREE.Vector3(0, 1, 0);
 
-  async init(ctx: SkyContext): Promise<void> {
+  async init(ctx: EngineContext): Promise<void> {
     this.ctx = ctx;
     const r = ctx.get('render');
     this.render = r;
@@ -188,7 +140,8 @@ export class SkySystem {
     // same TSL uniform nodes, so one write updates the entire subsystem.
     const viewR = ATMO.groundRadiusMM + ATMO.viewAltitudeMM;
     this.shared = {
-      uMieScale: uniform(this.weather.turbidity),
+      // Aerosol multiplier: 1 clear, 2-3 hazy, 5 dust storm.
+      uMieScale: uniform(1.35),
       uViewPos: uniform(new THREE.Vector3(0, viewR, 0)),
 
       uSunDir: uniform(new THREE.Vector3(0, 1, 0)),
@@ -206,26 +159,25 @@ export class SkySystem {
       uDisc: uniform(new THREE.Vector4(SUN_RADIUS, MOON_RADIUS, 3.0, 1)),
       uGroundAlbedo: uniform(new THREE.Vector3(0.33, 0.29, 0.225)),
 
-      uStarParams: uniform(new THREE.Vector4(0, 0.5, 0, 0)),
+      uStarParams: uniform(new THREE.Vector4(0, 0.55, 0, 0)),
       uCelestial: uniform(new THREE.Matrix3()),
 
-      uCloudParams: uniform(
-        new THREE.Vector4(this.weather.cloudCoverage, this.weather.cloudDensity, 1, 0)
-      ),
+      // Cumulus coverage and density; w is the drift clock.
+      uCloudParams: uniform(new THREE.Vector4(0.3, 1.9, 1, 0)),
+      // Cirrus coverage and opacity, then wind in km/s at the cloud deck (~4 m/s).
       uCloudParams2: uniform(
-        new THREE.Vector4(this.weather.cirrusCoverage, this.weather.cirrusOpacity, 0.004, 0.0016)
+        new THREE.Vector4(0.21, 0.3, Math.cos(0.7) * 0.0042, Math.sin(0.7) * 0.0042)
       ),
 
-      uFog: uniform(new THREE.Vector4()),
-      uFogAsymmetry: uniform(0),
+      // Thin ground mist: visible absorption by water droplets is negligible.
+      // Extinction (1/m) at the base, inverse scale height, base y, maximum distance.
+      uFog: uniform(new THREE.Vector4(1.45e-3, 1 / 18, -2, 900)),
+      uFogAsymmetry: uniform(0.85), // representative visible-light water-droplet phase moment
       uKeyDir: uniform(this.keyDirection),
       uKeyIrr: uniform(new THREE.Vector3()),
     };
 
     // ---- LUTs -------------------------------------------------------------
-    // Ultra keeps the 48-step chain; high/medium use 20. The LUT raymarch itself
-    // is always 40 steps, as it was.
-    const steps = q.volumetrics ? (ctx.config.quality === 'ultra' ? 48 : 20) : 0;
     this.luts = new SkyLuts(this.shared);
     const lutShared = Object.assign(this.shared, {
       transmittanceTex: this.luts.transmittanceRt.texture,
@@ -235,52 +187,45 @@ export class SkySystem {
     });
     const atmo = createAtmosphereNodes(lutShared);
     const skyView = createSkyViewLookup(lutShared);
-    this.raymarchSky = createRaymarchSky({ ...atmo, uMieScale: this.shared.uMieScale }, 40);
     this.luts.build({
-      uMieScale: this.shared.uMieScale,
       skTransmittance: atmo.skTransmittance,
-      skRaymarchSky: this.raymarchSky,
+      skRaymarchSky: createRaymarchSky({ ...atmo, uMieScale: this.shared.uMieScale }),
       skSkyView: skyView,
     });
     this.luts.bakeStatic(this.renderer);
 
     // ---- visible sky ------------------------------------------------------
-    const cloudsScreen = createCloudNodes(this.shared, { detail: true, octC: 2 });
-    const cloudsEnv = createCloudNodes(this.shared, { detail: false, octC: 2 });
+    const cloudsScreen = createCloudNodes(this.shared, true);
+    const cloudsEnv = createCloudNodes(this.shared, false);
     const nightScreen = createNightSkyNodes(this.shared, { points: true, mwOctaves: 5 });
     const nightEnv = createNightSkyNodes(this.shared, { points: false, mwOctaves: 3 });
     const common = { ...atmo, skSkyView: skyView };
-    this.skyScreen = createSkySample(
+    const skyScreen = createSkySample(
       lutShared,
-      { ...common, ...cloudsScreen, skNightSky: nightScreen },
+      { ...common, skClouds: cloudsScreen, skNightSky: nightScreen },
       true
     );
     const skyEnv = createSkySample(
       lutShared,
-      { ...common, ...cloudsEnv, skNightSky: nightEnv },
+      { ...common, skClouds: cloudsEnv, skNightSky: nightEnv },
       false
     );
 
-    // The sky is a full-screen dome triangle in the world scene, exactly as the
-    // GLSL version was: it keeps its own ray reconstruction, so it cannot be
-    // rotated by an object transform and it jitters with the frame.
+    // The sky is a full-screen dome triangle in the world scene. It keeps its own ray
+    // reconstruction, so no object transform rotates it and it jitters with the frame.
     ctx.scene.background = null;
-    this.dome = createSkyDome(this.skyScreen);
+    this.dome = createSkyDome(skyScreen);
     ctx.scene.add(this.dome);
     // QuadMesh writes native texture UVs; PMREM reads the same equirect convention.
-    this.envPass = new BakePass('sky-env', skyEnv(dirFromEquirectUv(uv())));
+    this.envPass = new BakePass('sky-env', skyEnv(equirectDirection(uv())));
 
     this.envEquirect.texture.mapping = THREE.EquirectangularReflectionMapping;
     this.pmrem = new PMREMGenerator(this.renderer);
 
     // ---- volumetrics ------------------------------------------------------
-    this.volumetrics = createVolumetricNodes(lutShared, {
-      steps: Math.max(8, steps),
-      march: q.volumetrics,
-    });
+    const steps = ctx.config.quality === 'ultra' ? 48 : 20;
+    this.createFogNode = createVolumetricNodes(lutShared, steps);
 
-    this._applyWeather();
-    this._applyFog();
     this.setTimeOfDay(this.hour);
     this._offRestart = ctx.events.on('game:restart', (): void => {
       this.setTimeOfDay(fixedClock ? this.hour : CLOCK.startHour);
@@ -288,37 +233,17 @@ export class SkySystem {
 
     console.info(
       `[sky] TSL atmosphere ready · lat ${this.celestial.site.latitudeDeg} · ` +
-        `vol ${q.volumetrics ? steps + ' steps' : 'analytic'} · ` +
+        `vol ${q.effects ? steps + ' steps' : 'analytic'} · ` +
         `1 unit = ${SCENE_LUX} lx`
     );
   }
 
-  get timeOfDay(): number {
-    return this.hour;
-  }
   get sunAltitude(): number {
     return this.celestial.sunAlt;
   }
-  get fog(): SkyFog {
-    return this._fog;
-  }
-
-  /**
-   * Build the graph-injected fog node. The render owner calls this once with
-   * the world pass colour/depth and attaches the result where the world colour
-   * is composed (before the view pass).
-   */
-  createFogNode(
-    options: Parameters<ReturnType<typeof createVolumetricNodes>['createNode']>[0]
-  ): Node<'vec3'> {
-    return this.volumetrics.createNode(options);
-  }
-
   /** Hour of day, 0..24 local solar time. Rebakes the sky and the IBL. */
   setTimeOfDay(hours: number): this {
     this.hour = ((hours % 24) + 24) % 24;
-    this._skyDirty = true;
-    this._envDirty = true;
     this._updateCelestial();
     this._bakeSky();
     this._bakeEnv();
@@ -336,21 +261,15 @@ export class SkySystem {
 
   /** Fraction of direct sunlight reaching a ground point through the clouds. */
   cloudShadowAt(x: number, z: number): number {
-    const p = this._occParams;
-    p.coverage = this.weather.cloudCoverage;
-    p.density = this.weather.cloudDensity;
-    p.windX = this.shared.uCloudParams2.value.z;
-    p.windZ = this.shared.uCloudParams2.value.w;
-    p.time = this._cloudTime;
-    return cloudSunOcclusion(x, z, this.celestial.sun, p);
+    const { uCloudParams, uCloudParams2 } = this.shared;
+    return cloudSunOcclusion(x, z, this.celestial.sun, uCloudParams.value, uCloudParams2.value);
   }
 
-  update(dt: number, ctx: SkyContext): void {
+  update(dt: number, ctx: EngineContext): void {
     // Cloud drift is deterministic (driven by ctx.time.elapsed) so capture mode
     // reproduces the exact same sky every run.
-    this._cloudTime = ctx.time.elapsed;
-    this.shared.uCloudParams.value.w = this._cloudTime;
-    this.shared.uStarParams.value.z = this._cloudTime;
+    this.shared.uCloudParams.value.w = ctx.time.elapsed;
+    this.shared.uStarParams.value.z = ctx.time.elapsed;
 
     if (this.clockRunning && dt > 0 && !ctx.get('player').dead) {
       const rate = this.sunAltitude > 0 ? CLOCK.dayHoursPerSecond : CLOCK.nightHoursPerSecond;
@@ -361,9 +280,9 @@ export class SkySystem {
     // A cloud crossing the sun is a real, large-scale lighting change. Sampled
     // on the CPU from the same macro field the shader draws, and eased hard.
     const cam = ctx.camera;
-    this._cloudOccTarget = this.cloudShadowAt(cam.position.x, cam.position.z);
+    const target = this.cloudShadowAt(cam.position.x, cam.position.z);
     const k = Math.min(1, dt * 0.9);
-    this._cloudOcclusion += (this._cloudOccTarget - this._cloudOcclusion) * k;
+    this._cloudOcclusion += (target - this._cloudOcclusion) * k;
     this._applyLightIntensities();
 
     if (this._skyDirty) this._bakeSky();
@@ -371,25 +290,6 @@ export class SkySystem {
     this._envAge += dt;
     // Cheap when nothing moves; the dirty flag is only set by a real sun move.
     if (this._envDirty && this._envAge > 0.25) this._bakeEnv();
-  }
-
-  _applyWeather(): void {
-    const w = this.weather;
-    this.shared.uMieScale.value = w.turbidity;
-    const cp = this.shared.uCloudParams.value;
-    cp.x = w.cloudCoverage;
-    cp.y = w.cloudDensity;
-    const cp2 = this.shared.uCloudParams2.value;
-    cp2.x = w.cirrusCoverage;
-    cp2.y = w.cirrusOpacity;
-    cp2.z = Math.cos(w.windAngle) * w.windSpeed;
-    cp2.w = Math.sin(w.windAngle) * w.windSpeed;
-  }
-
-  _applyFog(): void {
-    const f = this._fog;
-    this.shared.uFog.value.set(f.extinction, 1 / f.heightScale, f.baseY, f.maxDistance);
-    this.shared.uFogAsymmetry.value = f.asymmetry;
   }
 
   /** Sun/moon geometry, colours and intensities for the current hour. */
@@ -409,7 +309,7 @@ export class SkySystem {
     s.uMoonRelAz.value = rel;
     c.celestialMatrix(s.uCelestial.value);
 
-    const mie = this.weather.turbidity;
+    const mie = s.uMieScale.value;
 
     // ---- sun ---------------------------------------------------------------
     const muS = Math.sin(c.sunAlt);
@@ -461,7 +361,6 @@ export class SkySystem {
 
     // ---- stars -------------------------------------------------------------
     s.uStarParams.value.x = (0.5 / SCENE_LUX) * nightRamp;
-    s.uStarParams.value.y = 0.55;
     s.uStarParams.value.w = 0.16 * nightRamp;
 
     // ---- light transforms --------------------------------------------------

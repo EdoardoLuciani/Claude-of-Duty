@@ -2,7 +2,7 @@ import type { AiCalloutKind, ReloadPhase } from '../core/events.ts';
 import { hasOwn } from '../core/guards.ts';
 import { clamp } from '../core/math.ts';
 import type { Rng } from '../core/rng.ts';
-import { CALLOUT_MIX, CALLOUT_URLS, calloutBank } from './callouts.ts';
+import { CALLOUT_MIX, CALLOUT_URLS, type CalloutBank, calloutBank } from './callouts.ts';
 import { COMBAT_URLS, type CombatKind } from './combat.ts';
 import { gain, series } from './dsp.ts';
 import {
@@ -25,7 +25,7 @@ import { RADIO_MIX, RADIO_PARTS, RADIO_URLS } from './radio.ts';
 import { REACTION_MIX, REACTION_URLS, reactionBank, type ReactionKind } from './reactions.ts';
 import { recordingUrl, recordingUrls } from './recordings.ts';
 import { RELOAD_MIX, RELOAD_URLS, type ReloadKind, reloadKind } from './reloads.ts';
-import type { AudioVoice, SampleKind, SampleOptions, WeaponProfile } from './types.ts';
+import type { AudioVoice, CueOptions, SampleKind, ShotOptions, WeaponProfile } from './types.ts';
 import { REPORT_DISTANT_MATCH, reportDistantMix } from './weapons.ts';
 
 /*
@@ -75,63 +75,50 @@ const URLS = {
 
 const HEARTBEAT_URL = recordingUrl('heartbeat');
 
-/** Required decoded recordings. Any fetch/decode failure rejects the bank. */
 const CONTACT_URLS = {
   ...HIT_URLS,
   ...FOLEY_URLS,
   ...COMBAT_URLS,
   ...REACTION_URLS,
-  ...CALLOUT_URLS,
   ...ENVIRONMENT_URLS,
   ...RADIO_URLS,
   ...EXPLOSION_URLS,
 };
-type ContactKind = keyof typeof CONTACT_URLS;
+type ContactKind = keyof typeof CONTACT_URLS | CalloutBank;
 
+/** Every session recording, decoded before play starts. One failed load rejects the bank. */
 export class WeaponSampleBank {
   actx: BaseAudioContext;
   buffers: Partial<Record<SampleKind, AudioBuffer[]>> = {};
-  indices: Partial<Record<SampleKind, number>> = {};
   heartbeatBuffer: AudioBuffer | null = null;
   hitBuffers: Partial<Record<ContactKind, AudioBuffer[]>> = {};
-  hitIndices: Partial<Record<ContactKind, number>> = {};
   reloadBuffers: Partial<Record<ReloadKind, AudioBuffer[]>> = {};
-  reloadIndices: Partial<Record<ReloadKind, number>> = {};
-  loaded: number = 0;
+  /** Last contact take played, or next report to play, per loaded bank. */
+  private readonly _takes = new Map<AudioBuffer[], number>();
 
   constructor(actx: BaseAudioContext) {
     this.actx = actx;
   }
 
-  async load(enemyCallouts = true): Promise<number> {
-    const jobs = this._loadBank(URLS, this.buffers, this.indices, 0);
-    jobs.push(
+  async load(enemyCallouts = true): Promise<void> {
+    const jobs = [
+      ...this._loadBank(URLS, this.buffers),
       this._loadBuffer(HEARTBEAT_URL).then((buffer): void => {
         this.heartbeatBuffer = buffer;
-      })
-    );
-    jobs.push(
-      ...this._loadBank(
-        CONTACT_URLS,
-        this.hitBuffers,
-        this.hitIndices,
-        -1,
-        enemyCallouts ? undefined : CALLOUT_URLS
-      )
-    );
-    jobs.push(...this._loadBank(RELOAD_URLS, this.reloadBuffers, this.reloadIndices, -1));
+      }),
+      ...this._loadBank(CONTACT_URLS, this.hitBuffers),
+      ...this._loadBank(RELOAD_URLS, this.reloadBuffers),
+    ];
+    if (enemyCallouts) jobs.push(...this._loadBank(CALLOUT_URLS, this.hitBuffers));
     // Finish all decodes before start() tears down a failed bank.
     for (const result of await Promise.allSettled(jobs))
       if (result.status === 'rejected') throw result.reason;
-    return this.loaded;
   }
 
   async _loadBuffer(url: string): Promise<AudioBuffer> {
     const response = await fetch(url);
     if (!response.ok) throw new Error(`[audio] failed to load ${url}: HTTP ${response.status}`);
-    const buffer = await this.actx.decodeAudioData(await response.arrayBuffer());
-    this.loaded++;
-    return buffer;
+    return this.actx.decodeAudioData(await response.arrayBuffer());
   }
 
   private async _loadInto(buffers: AudioBuffer[], index: number, url: string): Promise<void> {
@@ -140,175 +127,123 @@ export class WeaponSampleBank {
 
   private _loadBank<K extends string>(
     urls: Record<K, readonly string[]>,
-    buffers: Partial<Record<K, AudioBuffer[]>>,
-    indices: Partial<Record<K, number>>,
-    initialIndex: number,
-    exclude?: Readonly<Record<string, unknown>>
+    buffers: Partial<Record<NoInfer<K>, AudioBuffer[]>>
   ): Promise<void>[] {
     const jobs: Promise<void>[] = [];
     for (const kind of Object.keys(urls).filter((key): key is K => hasOwn(urls, key))) {
-      if (exclude && hasOwn(exclude, kind)) continue;
       const takes = (buffers[kind] = new Array<AudioBuffer>(urls[kind].length));
-      indices[kind] = initialIndex;
       urls[kind].forEach((url, index): number => jobs.push(this._loadInto(takes, index, url)));
     }
     return jobs;
   }
 
   /** One RNG draw per cue; a one-take bank necessarily repeats its only take. */
-  private _nextTake<K extends string>(
-    kind: K,
-    buffers: Partial<Record<K, AudioBuffer[]>>,
-    indices: Partial<Record<K, number>>,
-    rng: Rng
-  ): AudioBuffer {
-    const choices = buffers[kind];
-    if (!choices) throw new Error(`[audio] ${kind} recordings are not loaded`);
-    const previous = indices[kind] ?? -1;
+  private _nextTake(takes: AudioBuffer[] | undefined, rng: Rng): AudioBuffer {
+    if (!takes) throw new Error('[audio] recordings are not loaded');
+    const previous = this._takes.get(takes);
     const index =
-      previous < 0
-        ? rng.u32() % choices.length
-        : (previous + 1 + (rng.u32() % Math.max(1, choices.length - 1))) % choices.length;
-    indices[kind] = index;
-    return choices[index];
+      previous === undefined
+        ? rng.u32() % takes.length
+        : (previous + 1 + (rng.u32() % Math.max(1, takes.length - 1))) % takes.length;
+    this._takes.set(takes, index);
+    return takes[index];
+  }
+
+  /** Reports rotate in authored order, from the first take. */
+  private _nextReport(kind: SampleKind): AudioBuffer {
+    const takes = this.buffers[kind];
+    if (!takes) throw new Error('[audio] recordings are not loaded');
+    const index = this._takes.get(takes) ?? 0;
+    this._takes.set(takes, (index + 1) % takes.length);
+    return takes[index];
   }
 
   /** Natural-rate finite cues share scheduling, but callers retain take/RNG policy. */
   private _playRecording(
     buffer: AudioBuffer,
     level: number,
-    when: number | undefined,
-    send: number,
-    delay = 0
-  ): AudioVoice {
-    const src = this.actx.createBufferSource();
-    src.buffer = buffer;
-    const out = gain(this.actx, level);
-    src.connect(out);
-    const start = (when ?? this.actx.currentTime) + delay;
-    src.start(start);
-    return { node: out, end: start + buffer.duration + 0.02, send };
+    when: number,
+    send: number
+  ): AudioVoice & { source: AudioBufferSourceNode } {
+    const source = this.actx.createBufferSource();
+    source.buffer = buffer;
+    const node = gain(this.actx, level);
+    source.connect(node);
+    source.start(when);
+    return { node, source, end: when + buffer.duration + 0.02, send };
   }
 
   /** Recorded handling only: unsupported cues and missing assets never synthesize. */
-  reload(
-    weapon: string,
-    phase: ReloadPhase | undefined,
-    rng: Rng,
-    o: Pick<SampleOptions, 'when'>
-  ): AudioVoice {
+  reload(weapon: string, phase: ReloadPhase | undefined, rng: Rng, o: CueOptions): AudioVoice {
     const kind = reloadKind(weapon, phase);
     if (!kind) throw new Error(`[audio] no recorded reload cue for ${weapon}/${phase}`);
-    const buffer = this._nextTake(kind, this.reloadBuffers, this.reloadIndices, rng);
+    const buffer = this._nextTake(this.reloadBuffers[kind], rng);
     // Preserve authored attack timing and action duration; vary takes, not pitch.
-    return this._playRecording(
-      buffer,
-      RELOAD_MIX.gain * rng.range(0.97, 1.03),
-      o.when,
-      RELOAD_MIX.send
-    );
+    return this._playRecording(buffer, rng.range(0.97, 1.03), o.when, RELOAD_MIX.send);
   }
 
   /** Stable recorded identity; no pitch shifting and no immediate repeated take. */
-  reaction(
-    kind: ReactionKind,
-    voice: number,
-    rng: Rng,
-    o: { when?: number | undefined; level?: number | undefined }
-  ): AudioVoice {
-    const buffer = this._nextTake(reactionBank(voice, kind), this.hitBuffers, this.hitIndices, rng);
-    return this._playRecording(
-      buffer,
-      REACTION_MIX.gain * (o.level ?? 1),
-      o.when,
-      REACTION_MIX.send
-    );
+  reaction(kind: ReactionKind, voice: number, rng: Rng, o: CueOptions): AudioVoice {
+    const buffer = this._nextTake(this.hitBuffers[reactionBank(voice, kind)], rng);
+    return this._playRecording(buffer, o.level ?? 1, o.when, REACTION_MIX.send);
   }
 
-  /** Local speech, natural rate and stable identity; caller owns interruption/cleanup. */
+  /** Local speech, natural rate and stable identity; the caller may stop its source early. */
   callout(
     kind: AiCalloutKind,
     voice: number,
     rng: Rng,
-    o: { when?: number | undefined; level?: number | undefined }
-  ): AudioVoice & { stop(): void } {
-    const buffer = this._nextTake(calloutBank(voice, kind), this.hitBuffers, this.hitIndices, rng);
-    const src = this.actx.createBufferSource();
-    src.buffer = buffer;
-    const out = gain(this.actx, CALLOUT_MIX.gain * (o.level ?? 1));
-    src.connect(out);
-    const when = o.when ?? this.actx.currentTime;
-    src.start(when);
-    let stopped = false;
-    return {
-      node: out,
-      end: when + buffer.duration + 0.02,
-      send: CALLOUT_MIX.send,
-      stop(): void {
-        if (stopped) return;
-        stopped = true;
-        src.stop();
-        src.disconnect();
-        out.disconnect();
-      },
-    };
+    o: CueOptions
+  ): AudioVoice & { source: AudioBufferSourceNode } {
+    const buffer = this._nextTake(this.hitBuffers[calloutBank(voice, kind)], rng);
+    return this._playRecording(buffer, o.level ?? 1, o.when, CALLOUT_MIX.send);
+  }
+
+  /** One required recorded double thump per player heartbeat. */
+  heartbeat(o: CueOptions): AudioVoice {
+    return this._playRecording(this.heartbeatBuffer!, o.level ?? 1, o.when, 0);
   }
 
   /** Required finite background event; use recorded takes, not pitch-shifted pseudo-variants. */
-  environment(
-    kind: EnvironmentKind,
-    rng: Rng,
-    o: { when?: number | undefined; level?: number | undefined }
-  ): AudioVoice {
-    const buffer = this._nextTake(environmentBank(kind), this.hitBuffers, this.hitIndices, rng);
+  environment(kind: EnvironmentKind, rng: Rng, o: CueOptions): AudioVoice {
+    const buffer = this._nextTake(this.hitBuffers[environmentBank(kind)], rng);
     return this._playRecording(buffer, ENVIRONMENT_GAIN[kind] * (o.level ?? 1), o.when, 0.65);
   }
 
   /** Play only the recorded components requested by the cue. */
-  radio(
-    kind: keyof typeof RADIO_PARTS,
-    rng: Rng,
-    o: { when?: number | undefined; level?: number | undefined }
-  ): AudioVoice {
-    const when = o.when ?? this.actx.currentTime,
-      out = gain(this.actx, 1);
-    let end = when;
+  radio(kind: keyof typeof RADIO_PARTS, rng: Rng, o: CueOptions): AudioVoice {
+    const out = gain(this.actx, 1);
+    let end = o.when;
     for (const key of RADIO_PARTS[kind]) {
-      const click = key === 'radio-click',
-        start = when + (click ? 0 : RADIO_MIX.staticDelay);
-      const buffer = this._nextTake(key, this.hitBuffers, this.hitIndices, rng);
-      const src = this.actx.createBufferSource();
-      src.buffer = buffer;
-      const trim = gain(this.actx, (click ? RADIO_MIX.click : RADIO_MIX.static) * (o.level ?? 1));
-      src.connect(trim);
-      trim.connect(out);
-      src.start(start);
-      end = Math.max(end, start + src.buffer.duration + 0.02);
+      const click = key === 'radio-click';
+      const part = this._playRecording(
+        this._nextTake(this.hitBuffers[key], rng),
+        (click ? RADIO_MIX.click : RADIO_MIX.static) * (o.level ?? 1),
+        o.when + (click ? 0 : RADIO_MIX.staticDelay),
+        0
+      );
+      part.node.connect(out);
+      end = Math.max(end, part.end);
     }
     return { node: out, end, send: 0 };
   }
 
   /** No hot-path fetch/decode, and no immediate repeat within a contact family. */
-  hit(
-    kind: ContactKind,
-    rng: Rng,
-    o: { when?: number | undefined; level?: number | undefined }
-  ): AudioVoice {
-    const buffer = this._nextTake(kind, this.hitBuffers, this.hitIndices, rng);
+  hit(kind: ContactKind, rng: Rng, o: CueOptions): AudioVoice {
+    const buffer = this._nextTake(this.hitBuffers[kind], rng);
     const src = this.actx.createBufferSource();
     src.buffer = buffer;
     const rate = rng.range(HIT_MIX.rateMin, HIT_MIX.rateMax);
     src.playbackRate.value = rate;
     const out = gain(this.actx, (o.level ?? 1) * rng.range(HIT_MIX.gainMin, HIT_MIX.gainMax));
     src.connect(out);
-    const when = o.when ?? this.actx.currentTime;
-    src.start(when);
-    return { node: out, end: when + src.buffer.duration / rate + 0.02, send: HIT_MIX.send };
+    src.start(o.when);
+    return { node: out, end: o.when + buffer.duration / rate + 0.02, send: HIT_MIX.send };
   }
 
   /** One incoming event owns one voice, with only the intended physical layers. */
   damage(rng: Rng, o: DamageSoundOptions): AudioVoice {
-    const when = o.when ?? this.actx.currentTime;
+    const when = o.when;
     const mixed = o.amount > 0 && o.armourAbsorbed > 0;
     // Severity belongs to the event total: splitting one hit across plates and
     // health must not attenuate both components twice and bury mixed hits.
@@ -336,43 +271,31 @@ export class WeaponSampleBank {
 
   impact(rng: Rng, o: FoleyOptions): AudioVoice {
     const surface = o.surface ?? 'concrete';
-    const kind = IMPACT_BANK[surface] ?? IMPACT_BANK.concrete;
-    const voice = this.hit(kind, rng, {
+    return this.hit(IMPACT_BANK[surface] ?? IMPACT_BANK.concrete, rng, {
       when: o.when,
-      level: (o.level ?? 1) * FOLEY_MIX.impact * (FOLEY_MIX.impactLevel[surface] ?? 1),
+      level: (o.level ?? 1) * (FOLEY_MIX.impactLevel[surface] ?? 1),
     });
-    voice.send = FOLEY_MIX.impactSend;
-    return voice;
   }
 
-  /** A single emitter owns boot + optional water/gear layers, on the same clock. */
+  /** A single emitter owns boot + optional gear layers, on the same clock. */
   step(rng: Rng, o: FoleyOptions): AudioVoice {
-    const when = o.when ?? this.actx.currentTime;
+    const when = o.when;
     const gait = o.gait ?? 'walk';
-    const pair = STEP_BANK[o.surface ?? 'concrete'];
-    const fast = gait === 'run' || gait === 'sprint' || gait === 'land';
-    const level = (o.level ?? 1) * FOLEY_MIX.gait[gait] * FOLEY_MIX.step;
-    const out = gain(this.actx, level);
-    const kind = fast ? pair.run : pair.walk;
+    const pair = STEP_BANK[o.surface ?? 'concrete'] ?? STEP_BANK.concrete;
+    const out = gain(this.actx, (o.level ?? 1) * FOLEY_MIX.gait[gait]);
+    const kind = gait === 'run' || gait === 'land' ? pair.run : pair.walk;
     const boot = this.hit(kind, rng, { when, level: FOLEY_MIX.stepLevel[kind] ?? 1 });
     boot.node.connect(out);
-    let end = boot.end;
-    if (o.surface === 'water') {
-      const splash = this.hit('splash', rng, { when, level: FOLEY_MIX.splashLevel });
-      splash.node.connect(out);
-      end = Math.max(end, splash.end);
-    }
-    const gearLevel = o.gear ?? FOLEY_MIX.gear[gait];
-    if (gearLevel > 0) {
-      const gear = this.hit('gear', rng, { when, level: gearLevel * FOLEY_MIX.gearLevel });
-      gear.node.connect(out);
-      end = Math.max(end, gear.end);
-    }
-    return { node: out, end, send: FOLEY_MIX.stepSend };
+    const gear = this.hit('gear', rng, {
+      when,
+      level: (o.gear ?? FOLEY_MIX.gear[gait]) * FOLEY_MIX.gearLevel,
+    });
+    gear.node.connect(out);
+    return { node: out, end: Math.max(boot.end, gear.end), send: FOLEY_MIX.stepSend };
   }
 
   fall(rng: Rng, o: FoleyOptions): AudioVoice {
-    const voice = this.hit(FALL_BANK[o.surface ?? 'concrete'], rng, {
+    const voice = this.hit(FALL_BANK[o.surface ?? 'concrete'] ?? FALL_BANK.concrete, rng, {
       when: o.when,
       level: (o.level ?? 1) * FOLEY_MIX.fall,
     });
@@ -397,19 +320,12 @@ export class WeaponSampleBank {
   }
 
   /** Complete recorded reports at every range; no pitch/level jitter or repair layers. */
-  shot(profile: WeaponProfile, o: SampleOptions): AudioVoice {
-    const mix = reportDistantMix(o.distance ?? 0, profile, o.firstPerson);
-    const kind = mix === 1 ? profile.distantSample : profile.sample;
-    const choices = this.buffers[kind];
-    if (!choices) throw new Error(`[audio] ${kind} recordings are not loaded`);
-    const index = this.indices[kind] ?? 0;
-    this.indices[kind] = (index + 1) % choices.length;
-    const buffer = choices[index];
+  shot(profile: WeaponProfile, o: ShotOptions): AudioVoice {
+    const mix = reportDistantMix(o.distance, profile, o.firstPerson);
     const actx = this.actx;
-    const t0 = o.when ?? actx.currentTime;
     const src = actx.createBufferSource();
+    const buffer = this._nextReport(mix === 1 ? profile.distantSample : profile.sample);
     src.buffer = buffer;
-    src.playbackRate.value = 1;
     const out = gain(actx, 1);
     let duration = buffer.duration;
     // Head-locked reports retain stereo. Only positional emitters downmix.
@@ -419,86 +335,44 @@ export class WeaponSampleBank {
     }
     if (mix > 0 && mix < 1) {
       const farKind = profile.distantSample;
-      const farChoices = this.buffers[farKind];
-      if (!farChoices) throw new Error(`[audio] ${farKind} recordings are not loaded`);
-      const farIndex = this.indices[farKind] ?? 0;
-      this.indices[farKind] = (farIndex + 1) % farChoices.length;
       const far = actx.createBufferSource();
-      far.buffer = farChoices[farIndex];
-      far.playbackRate.value = 1;
+      const farBuffer = this._nextReport(farKind);
+      far.buffer = farBuffer;
       const closeWeight = Math.cos((mix * Math.PI) / 2);
       const farWeight = Math.sin((mix * Math.PI) / 2) * (REPORT_DISTANT_MATCH[farKind] ?? 1);
       const total = closeWeight + farWeight;
       series(src, gain(actx, closeWeight / total), out);
       series(far, gain(actx, farWeight / total), out);
-      far.start(t0);
-      duration = Math.max(duration, far.buffer.duration);
+      far.start(o.when);
+      duration = Math.max(duration, farBuffer.duration);
     } else {
       src.connect(out);
     }
-    src.start(t0);
-    return { node: out, end: t0 + duration + 0.04, send: 0 };
+    src.start(o.when);
+    return { node: out, end: o.when + duration + 0.04, send: 0 };
   }
 
   /** One required recorded physical cue, with source timing/identity left intact. */
-  combat(
-    kind: CombatKind,
-    rng: Rng,
-    o: {
-      when?: number | undefined;
-      level?: number | undefined;
-      delay?: number | undefined;
-      send?: number | undefined;
-    }
-  ): AudioVoice {
-    const buffer = this._nextTake(kind, this.hitBuffers, this.hitIndices, rng);
-    return this._playRecording(buffer, o.level ?? 1, o.when, o.send ?? 0, o.delay ?? 0);
+  combat(kind: CombatKind, rng: Rng, o: CueOptions & { delay?: number; send: number }): AudioVoice {
+    const buffer = this._nextTake(this.hitBuffers[kind], rng);
+    return this._playRecording(buffer, o.level ?? 1, o.when + (o.delay ?? 0), o.send);
   }
 
   /** Required recorded blast at every distance, with no synthetic reinforcement. */
-  explosion(
-    kind: ExplosionKind,
-    rng: Rng,
-    o: { when?: number | undefined; distance?: number | undefined; level?: number | undefined }
-  ): AudioVoice {
-    const { from, to, mix } = explosionBlend(o.distance ?? 0);
-    const fromKey: ExplosionBank = `${kind}-${from}`;
-    const toKey: ExplosionBank = `${kind}-${to}`;
-    // Validate/select all required layers before creating or scheduling any nodes.
-    const fromBuffer =
-      mix < 1 ? this._nextTake(fromKey, this.hitBuffers, this.hitIndices, rng) : null;
-    const toBuffer = mix > 0 ? this._nextTake(toKey, this.hitBuffers, this.hitIndices, rng) : null;
-    const actx = this.actx;
-    const when = o.when ?? actx.currentTime;
-    const out = gain(actx, o.level ?? 1);
-    let end = when;
-    const playLayer = (buffer: AudioBuffer | null, weight: number): void => {
-      if (!buffer) return;
-      const src = actx.createBufferSource();
-      src.buffer = buffer;
-      // Linear complementary weights avoid a level boost during a perspective blend.
-      const layer = gain(actx, weight);
-      src.connect(layer);
-      layer.connect(out);
-      src.start(when);
-      end = Math.max(end, when + buffer.duration);
+  explosion(kind: ExplosionKind, rng: Rng, o: CueOptions & { distance: number }): AudioVoice {
+    const { from, to, mix } = explosionBlend(o.distance);
+    const out = gain(this.actx, o.level ?? 1);
+    let end = o.when;
+    // Linear complementary weights avoid a level boost during a perspective blend.
+    const playLayer = (bank: ExplosionBank, weight: number): void => {
+      if (weight === 0) return;
+      const buffer = this._nextTake(this.hitBuffers[bank], rng);
+      const layer = this._playRecording(buffer, weight, o.when, 0);
+      layer.node.connect(out);
+      end = Math.max(end, layer.end);
     };
-    playLayer(fromBuffer, 1 - mix);
-    playLayer(toBuffer, mix);
-    return { node: out, end: end + 0.02, send: EXPLOSION_MIX.send };
-  }
-
-  dispose(): void {
-    for (const buffers of Object.values(this.buffers)) buffers.length = 0;
-    this.buffers = {};
-    this.indices = {};
-    for (const buffers of Object.values(this.hitBuffers)) buffers.length = 0;
-    this.hitBuffers = {};
-    this.hitIndices = {};
-    for (const buffers of Object.values(this.reloadBuffers)) buffers.length = 0;
-    this.reloadBuffers = {};
-    this.reloadIndices = {};
-    this.heartbeatBuffer = null;
-    this.loaded = 0;
+    playLayer(`${kind}-${from}`, 1 - mix);
+    playLayer(`${kind}-${to}`, mix);
+    return { node: out, end, send: EXPLOSION_MIX.send };
   }
 }

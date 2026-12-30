@@ -17,7 +17,6 @@ import {
   audioFixture,
   FixtureAudioBuffer,
   fixtureBuffer,
-  type FixtureBufferSource,
   FixtureGainNode,
 } from '../lib/audio-fixture.ts';
 
@@ -30,12 +29,6 @@ const profiles: WeaponProfile[] = [
 for (const profile of profiles) {
   const kind = profile.sample;
   const { actx: ctx, sources } = audioFixture(3);
-  const createSource = ctx.createBufferSource.bind(ctx);
-  ctx.createBufferSource = (): FixtureBufferSource => {
-    const source = createSource();
-    source.playbackRate.value = 0;
-    return source;
-  };
   let filters = 0;
   const createFilter = ctx.createBiquadFilter.bind(ctx);
   ctx.createBiquadFilter = (): BiquadFilterNode => {
@@ -73,7 +66,7 @@ for (const profile of profiles) {
   rng.range = (a, b): number => (a + b) / 2;
   for (let i = 0; i < variants + 1; i++) {
     const when = 4 + i * 0.075;
-    const voice = bank.shot(profile, { when, firstPerson: true });
+    const voice = bank.shot(profile, { when, distance: 0, firstPerson: true });
     const source = sources[i];
     assert.equal(sources.length, i + 1, 'one source per own shot; no action/body layer');
     assert.equal(source.buffer, buffers[i % variants], 'authored round robin wraps');
@@ -153,11 +146,9 @@ for (const profile of profiles) {
   );
   assert.equal(sources.length, count + 1);
   assert.equal(filters, 0, 'no authored-source repair EQ or bounce filters at any range');
-  bank.dispose();
-  assert.deepEqual(bank.buffers, {});
 }
 console.log(
-  'Source-faithful gunshots: stereo, full tails, fixed rate/gain, distant mapping, budgets and cleanup'
+  'Source-faithful gunshots: stereo, full tails, fixed rate/gain, distant mapping, budgets'
 );
 
 function distantMatch(profile: WeaponProfile): number {

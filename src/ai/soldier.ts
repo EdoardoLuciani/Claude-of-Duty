@@ -28,7 +28,7 @@ export function prefetchSoldiers(): void {
 
 type Vec3 = [number, number, number];
 /** Working points of the carried rifle, in actor bind space. */
-interface SoldierWeapon {
+export interface SoldierWeapon {
   muzzle: Vec3;
   foregrip: Vec3;
   magBottom: Vec3;

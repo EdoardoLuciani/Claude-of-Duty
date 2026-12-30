@@ -21,8 +21,13 @@ import { SURFACE_NAMES, type SurfaceName } from '../../src/physics/surfaces.ts';
 import type { UiSystem } from '../../src/ui/index.ts';
 import { WEAPON_IDS } from '../../src/weapons/defs.ts';
 import { WeaponSystem } from '../../src/weapons/index.ts';
-import { audioFixture } from '../lib/audio-banks.ts';
-import { at, FixtureAudioBuffer, fixtureBuffer, fixtureEntries } from '../lib/audio-fixture.ts';
+import {
+  at,
+  audioFixture,
+  FixtureAudioBuffer,
+  fixtureBuffer,
+  fixtureEntries,
+} from '../lib/audio-fixture.ts';
 import { createTestContext, createTestInput } from '../lib/context.ts';
 import { fixture } from '../lib/fixture.ts';
 import { initializePlayer, presentationViewmodel } from '../lib/player-fixture.ts';
@@ -99,12 +104,10 @@ for (const [weapon, expected] of [
   audio._build('dryfire', 4, 0, { dryWeapon: weapon });
   assert.equal(fixtureBuffer(at(sources, -1).buffer).key, expected);
 }
-for (const [kind, key] of [['grenade_throw', 'grenade-throw']] as const) {
-  audio._build(kind, 4, 0, { level: 0.8 });
-  assert.equal(fixtureBuffer(at(sources, -1).buffer).key, key);
-  assert.equal(at(sources, -1).when, 4);
-  assert.equal(at(gains, -1).gain.value, 0.8);
-}
+audio._build('grenade_throw', 4, 0, { level: 0.8 });
+assert.equal(fixtureBuffer(at(sources, -1).buffer).key, 'grenade-throw');
+assert.equal(at(sources, -1).when, 4);
+assert.equal(at(gains, -1).gain.value, 0.8);
 for (const key of ['supply', 'gear'] as const)
   bank.hitBuffers[key] = [new FixtureAudioBuffer({ key })];
 audio._build('market_buy', 4, 0, { level: 0.5 });
@@ -146,7 +149,7 @@ assert(calls.every((c): boolean => c[1]?.level === 0.9));
 const listenerPose: number[][] = [];
 SpatialField.prototype.setListener.call(
   {
-    _lp: { x: 0, y: 0, z: 0 },
+    listenerPos: new Vector3(),
     actx: {
       currentTime: 0,
       listener: {
@@ -162,10 +165,9 @@ assert.deepEqual(listenerPose, [
   [0, 0, -1, 0, 1, 0],
 ]);
 audio.running = true;
-audio.field = fixture<SpatialField>({});
 // Keep reached-segment ownership, shot deduplication and local-shooter rejection.
 const nearCalls: Parameters<AudioSystem['_playAt']>[] = [];
-audio.field = fixture<SpatialField>({ listenerPos: { x: 0, y: 1.6, z: 0 } });
+audio.field = fixture<SpatialField>({ listenerPos: new Vector3(0, 1.6, 0) });
 audio._playAt = (...args): boolean => {
   nearCalls.push(args);
   return true;

@@ -51,7 +51,7 @@ export function blenderInputFiles(
   }
   const listed = inputs.flatMap((path): string[] => listFiles(root, path));
   const files = [...new Set([...listed, ...scripts])].filter(
-    (file): boolean => !file.endsWith('.py') || file.endsWith('/__init__.py') || scripts.has(file)
+    (file): boolean => !file.endsWith('.py') || scripts.has(file)
   );
   // The one helper that reads committed data: its fonts are inputs too.
   if (scripts.has('tools/blender/marking_font.py'))

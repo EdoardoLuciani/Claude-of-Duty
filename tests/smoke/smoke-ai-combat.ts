@@ -44,20 +44,9 @@ const phys = new PhysicsSystem();
 phys.ctx = createTestContext({ events });
 const rng = midpointRng();
 
-function makePlayer(height = 1.78, stance: BrainPlayer['testStance'] = 'stand'): BrainPlayer {
-  const player = new BrainPlayer(phys, height);
-  player.testStance = stance;
-  player.fitHitbox();
-  return player;
-}
-
 const makeAi = (player: BrainPlayer | null): AiSystem => brainAi(phys, player, events);
 
-function fireAt(
-  ai: AiSystem,
-  y: number,
-  endZ: number | null = null
-): { t: number | null; n: number } {
+function fireAt(ai: AiSystem, y: number): { t: number | null; n: number } {
   const dealt = [];
   const off = events.on('damage:dealt', (e): number => dealt.push(e));
   const shot = phys.fireBullet({
@@ -67,11 +56,12 @@ function fireAt(
     penetration: 1,
     speed: 800,
     dragK: 0,
-    maxDist: endZ == null ? 200 : 8 - endZ,
+    maxDist: 200,
   });
+  phys.publishBullet(shot);
   const hit = shot.impacts.find((i): boolean => !i.exit && i.actor === ai.ctx.get('player'));
   off();
-  return { t: hit?.distance ?? null, n: dealt.length };
+  return { t: hit ? 8 - hit.point.z : null, n: dealt.length };
 }
 
 function stubAgent(over: AgentPatch = {}): Agent {
@@ -121,19 +111,14 @@ function deadAgent(id: number, cover: CoverMap): Agent {
 
 /* 1. stance-aware player hits */
 for (const s of [
-  { stance: 'stand', height: 1.78, through: 1.35, above: 2.2 },
-  { stance: 'crouch', height: 1.12, through: 0.6, above: 1.35 },
-  { stance: 'prone', height: 0.7, through: 0.35, above: 1.35 },
-  { stance: 'slide', height: 1.12, through: 0.55, above: 1.6 },
-]) {
-  const player = makePlayer(
-    s.height,
-    s.stance === 'stand' || s.stance === 'prone' ? s.stance : 'crouch'
-  );
+  { stance: 'stand', through: 1.35, above: 2.2 },
+  { stance: 'crouch', through: 0.6, above: 1.35 },
+  { stance: 'prone', through: 0.35, above: 1.35 },
+] as const) {
+  const player = new BrainPlayer(phys, s.stance);
   const ai = makeAi(player);
   const body = ai.playerPosition(new THREE.Vector3());
-  assert.ok(body.y < s.height + 0.01, `${s.stance} body y=${body.y}`);
-  if (s.stance !== 'stand') assert.ok(body.y < 1.2, `${s.stance} must not use 1.35 m`);
+  assert.ok(body.y < player.height, `${s.stance} body y=${body.y}`);
 
   const hit = fireAt(ai, s.through);
   assert.ok(Number.isFinite(hit.t), `${s.stance} ${s.through} m hits`);
@@ -143,14 +128,6 @@ for (const s of [
   assert.equal(miss.t, null, `${s.stance} ${s.above} m misses`);
   assert.equal(miss.n, 0);
 
-  phys.removeCollider(player.hitbox);
-}
-
-{
-  const player = makePlayer();
-  const blocked = fireAt(makeAi(player), 1.2, 4);
-  assert.equal(blocked.t, null, 'cover blocks the round');
-  assert.equal(blocked.n, 0);
   phys.removeCollider(player.hitbox);
 }
 

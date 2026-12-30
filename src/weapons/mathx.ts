@@ -28,25 +28,6 @@ export class Spring3 {
     this.a.freq = this.b.freq = this.c.freq = v;
   }
 
-  get freq(): number {
-    return this.a.freq;
-  }
-
-  set damping(v: number) {
-    this.a.damping = this.b.damping = this.c.damping = v;
-  }
-
-  get damping(): number {
-    return this.a.damping;
-  }
-
-  impulse(x: number, y: number, z: number): this {
-    this.a.impulse(x);
-    this.b.impulse(y);
-    this.c.impulse(z);
-    return this;
-  }
-
   reset(): this {
     this.a.reset();
     this.b.reset();
@@ -117,7 +98,7 @@ export class Noise1 {
   }
 
   /** fBm over `oct` octaves; irrational lacunarity keeps octaves out of phase. */
-  fbm(x: number, oct: number, gain = 0.5): number {
+  fbm(x: number, oct: number): number {
     let sum = 0;
     let amp = 1;
     let norm = 0;
@@ -125,7 +106,7 @@ export class Noise1 {
     for (let i = 0; i < oct; i++) {
       sum += this.at(x * freq + i * 37.19) * amp;
       norm += amp;
-      amp *= gain;
+      amp *= 0.5;
       freq *= 2.11713;
     }
     return sum / norm;

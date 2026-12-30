@@ -20,8 +20,6 @@ export interface SearchState {
 export interface SearchAgent {
   alive: boolean;
   staged?: unknown; // Only truthiness matters to search-assist eligibility.
-  silentDeath?: boolean;
-  team: number;
   lastSeen: number;
   lastFired: number;
   position: { x: number; z: number };
@@ -58,7 +56,7 @@ export function tickSearchAssist(
   const ox = origin.x;
   const oz = origin.z;
   for (const a of agents) {
-    if (!a.alive || a.staged || a.silentDeath || a.team === 0) continue;
+    if (!a.alive || a.staged) continue;
     remaining++;
     if (now - a.lastSeen < LOS_GRACE || now - a.lastFired < FIRE_TTL) {
       contact = true;

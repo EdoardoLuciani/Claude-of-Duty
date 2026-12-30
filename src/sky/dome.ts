@@ -6,7 +6,6 @@ import {
   cameraProjectionMatrixInverse,
   cameraWorldMatrix,
   clamp,
-  cos,
   dot,
   float,
   Fn,
@@ -18,7 +17,6 @@ import {
   normalize,
   positionGeometry,
   pow,
-  sin,
   smoothstep,
   sqrt,
   texture,
@@ -36,7 +34,7 @@ import {
   Sphere,
   Vector3,
 } from 'three/webgpu';
-import type { ConstNode, JoinNode, Node, VarNode } from 'three/webgpu';
+import type { ConstNode, Node, VarNode } from 'three/webgpu';
 
 import { SK_GROUND_R, SK_PI } from './atmosphere-tsl.ts';
 import { fbm3 } from './noise.ts';
@@ -220,14 +218,6 @@ export function createSkySample(
     return max(col, vec3(0));
   });
 }
-
-/** Equirectangular direction, matching three's `equirectUv` exactly. */
-export const dirFromEquirectUv = Fn<[Node<'vec2'>], Node<'vec3'>>(([uv]): JoinNode<'vec3'> => {
-  const az = uv.x.sub(0.5).mul(2 * SK_PI);
-  const lat = uv.y.sub(0.5).mul(SK_PI);
-  const cl = cos(lat);
-  return vec3(cl.mul(cos(az)), sin(lat), cl.mul(sin(az)));
-});
 
 const _domeGeometry = new BufferGeometry();
 _domeGeometry.setAttribute(

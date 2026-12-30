@@ -48,7 +48,7 @@ export const BUILDINGS: BuildingSpec[] = [
     w: 12,
     d: 14,
     floors: 2,
-    setback: { from: 1, depth: 2.2, side: 1 },
+    setback: 2.2,
     wallKey: 'plaster_cream',
     streetSide: 1,
     secondarySide: 0,
@@ -64,7 +64,6 @@ export const BUILDINGS: BuildingSpec[] = [
     ],
     enterable: true,
     interiorFloors: 1,
-    roofProps: 3,
     stairFlights: [
       {
         floor: 0,
@@ -74,7 +73,6 @@ export const BUILDINGS: BuildingSpec[] = [
         railing: 'right',
         postEvery: 2,
         railKey: 'metal_rust',
-        landing: false,
       },
     ],
     ladders: [{ floor: 1, wall: 'east', along: 0.18 }],
@@ -105,7 +103,7 @@ export const BUILDINGS: BuildingSpec[] = [
     w: 14,
     d: 10,
     floors: 2,
-    setback: { from: 1, depth: 2.6, side: 1 },
+    setback: 2.6,
     wallKey: 'plaster_cream',
     streetSide: 1,
     secondarySide: 2,
@@ -119,7 +117,6 @@ export const BUILDINGS: BuildingSpec[] = [
     arches: true,
     enterable: true,
     interiorFloors: 1,
-    roofProps: 4,
     exteriorStairs: [
       {
         side: 0,
@@ -161,7 +158,7 @@ export const BUILDINGS: BuildingSpec[] = [
     w: 15,
     d: 13,
     floors: 2,
-    setback: { from: 1, depth: 2.4, side: 1 },
+    setback: 2.4,
     wallKey: 'plaster_sand',
     streetSide: 1,
     secondarySide: 0,
@@ -177,21 +174,17 @@ export const BUILDINGS: BuildingSpec[] = [
       [1, 1, 1],
     ],
     enterable: true,
-    roofAccess: false,
-    roofProps: 5,
     stairFlights: [
       {
         floor: 0,
         x: 0.0425,
         z: 0.13,
-        ry: 0,
         w: 1.05,
         railing: 'right',
         postEvery: 1,
         midRail: true,
         railKey: 'wood_dark',
         carriage: false,
-        landing: false,
       },
     ],
     ladders: [{ floor: 1, along: 0.72, key: 'wood_dark' }],
@@ -223,13 +216,6 @@ export const BUILDINGS: BuildingSpec[] = [
           { id: 'living-east', x0: 0.48, z0: 0.45, x1: 1.0, z1: 1.0 },
           { id: 'storage', x0: 0.48, z0: 0.0, x1: 1.0, z1: 0.45 },
           { id: 'living-west', x0: 0.0, z0: 0.0, x1: 0.48, z1: 1.0 },
-        ],
-      },
-      {
-        walls: [[0.5, 0.0, 0.5, 1.0, 0.5]],
-        furnish: [
-          { id: 'ruin', x0: 0.5, z0: 0.0, x1: 1.0, z1: 1.0 },
-          { id: 'storage', x0: 0.0, z0: 0.0, x1: 0.5, z1: 1.0 },
         ],
       },
     ],
@@ -284,7 +270,6 @@ export const BUILDINGS: BuildingSpec[] = [
         furnish: [{ id: 'ruin', x0: 0.0, z0: 0.0, x1: 1.0, z1: 1.0 }],
       },
     ],
-    roofProps: 2,
   },
   {
     id: 'W4',
@@ -293,7 +278,7 @@ export const BUILDINGS: BuildingSpec[] = [
     w: 16,
     d: 12.5,
     floors: 2,
-    setback: { from: 1, depth: 2.8, side: 1 },
+    setback: 2.8,
     wallKey: 'plaster_pink',
     streetSide: 1,
     secondarySide: 0,
@@ -303,7 +288,6 @@ export const BUILDINGS: BuildingSpec[] = [
     terraceDoors: [[1, 1, 1]], // opens onto the setback terrace
     enterable: true,
     interiorFloors: 1,
-    roofProps: 4,
     stairFlights: [
       {
         floor: 0,
@@ -313,7 +297,6 @@ export const BUILDINGS: BuildingSpec[] = [
         railing: 'both',
         postEvery: 2,
         railKey: 'wood_dark',
-        landing: false,
       },
     ],
     ladders: [{ floor: 1, wall: 'east', along: 0.5, key: 'wood_dark' }],
@@ -354,7 +337,6 @@ export const BUILDINGS: BuildingSpec[] = [
     ],
     enterable: true,
     interiorFloors: 1,
-    roofProps: 3,
     stairFlights: [
       {
         floor: 0,
@@ -364,7 +346,6 @@ export const BUILDINGS: BuildingSpec[] = [
         railing: 'both',
         postEvery: 2,
         railKey: 'wood_dark',
-        landing: false,
       },
     ],
     ladders: [{ floor: 1, wall: 'east', along: 0.18 }],
@@ -413,11 +394,10 @@ export const BUILDINGS: BuildingSpec[] = [
     ],
     enterable: true,
     roofAccess: true,
-    roofProps: 6,
     stairFlights: [
-      { floor: 0, x: 0.72, z: 0.12, ry: 0, w: 1.2, railing: 'both', landing: false },
-      { floor: 1, x: 0.72, z: 0.12, ry: 0, w: 1.2, railing: 'both', landing: false },
-      { floor: 2, x: 0.72, z: 0.12, ry: 0, w: 1.2, railing: 'both', landing: false },
+      { floor: 0, x: 0.72, z: 0.12, w: 1.2, railing: 'both' },
+      { floor: 1, x: 0.72, z: 0.12, w: 1.2, railing: 'both' },
+      { floor: 2, x: 0.72, z: 0.12, w: 1.2, railing: 'both' },
     ],
     stairHoles: {
       // Overlap both the next flight's first nosing (10.1544) and last tread.
@@ -495,7 +475,6 @@ export const BUILDINGS: BuildingSpec[] = [
     ],
     enterable: true,
     interiorFloors: 1,
-    roofProps: 5,
     // One continuous rise up the facade, broken by the F1 landing (bay 0), so
     // the wall behind each diagonal can be left solid without burying a door.
     exteriorStairs: [
@@ -561,7 +540,6 @@ export const BUILDINGS: BuildingSpec[] = [
     ruin: true,
     collapseDebris: [14.547, -22.715],
     enterable: true,
-    roofProps: 2,
     wallCuts: [{ side: 1, f: 1, x: 3.2, w: 1.8, h: 2.36 }],
     exteriorStairs: [
       {
@@ -609,7 +587,6 @@ export const BUILDINGS: BuildingSpec[] = [
     arches: true,
     enterable: true,
     interiorFloors: 1,
-    roofProps: 4,
     stairFlights: [
       {
         floor: 0,
@@ -619,7 +596,6 @@ export const BUILDINGS: BuildingSpec[] = [
         railing: 'both',
         postEvery: 2,
         railKey: 'wood_dark',
-        landing: false,
       },
       {
         floor: 1,
@@ -629,7 +605,6 @@ export const BUILDINGS: BuildingSpec[] = [
         railing: 'both',
         postEvery: 2,
         railKey: 'wood_dark',
-        landing: false,
       },
     ],
     ladders: [{ floor: 2, along: 0.18 }],
@@ -674,7 +649,6 @@ export const BUILDINGS: BuildingSpec[] = [
     streetSide: 2,
     damage: 0.3,
     balconies: [[2, 3, 1, 1.0996, 'metal']],
-    roofProps: 4,
   },
   {
     id: 'BW1',
@@ -686,7 +660,6 @@ export const BUILDINGS: BuildingSpec[] = [
     wallKey: 'plaster_sand',
     streetSide: 1,
     damage: 0.15,
-    roofProps: 3,
   },
   {
     id: 'BW2',
@@ -698,7 +671,6 @@ export const BUILDINGS: BuildingSpec[] = [
     wallKey: 'plaster_cream',
     streetSide: 1,
     damage: 0.2,
-    roofProps: 2,
   },
   {
     id: 'BE1',
@@ -710,7 +682,6 @@ export const BUILDINGS: BuildingSpec[] = [
     wallKey: 'plaster_pink',
     streetSide: 3,
     damage: 0.15,
-    roofProps: 3,
   },
   {
     id: 'BE2',
@@ -722,7 +693,6 @@ export const BUILDINGS: BuildingSpec[] = [
     wallKey: 'plaster_blue',
     streetSide: 3,
     damage: 0.2,
-    roofProps: 2,
   },
   {
     id: 'BE3',
@@ -734,7 +704,6 @@ export const BUILDINGS: BuildingSpec[] = [
     wallKey: 'plaster_cream',
     streetSide: 3,
     damage: 0.25,
-    roofProps: 2,
   },
   // BS1/BS2 pulled apart to make room for BS3 in the middle of the far skyline.
   {
@@ -753,7 +722,6 @@ export const BUILDINGS: BuildingSpec[] = [
       [2, 2, 3, 1.0941, 'metal'],
       [2, 2, 6, 1.0563, 'metal'],
     ],
-    roofProps: 2,
   },
   {
     id: 'BS2',
@@ -769,7 +737,6 @@ export const BUILDINGS: BuildingSpec[] = [
       [2, 1, 0, 1.1839, 'metal'],
       [2, 1, 5, 1.1681, 'metal'],
     ],
-    roofProps: 2,
   },
   {
     id: 'BN1',
@@ -786,7 +753,6 @@ export const BUILDINGS: BuildingSpec[] = [
       [0, 1, 5, 1.1123, 'metal'],
       [0, 1, 6, 1.0149, 'concrete'],
     ],
-    roofProps: 2,
   },
   {
     id: 'BN2',
@@ -806,7 +772,6 @@ export const BUILDINGS: BuildingSpec[] = [
       [0, 2, 1, 1.2213, 'metal'],
       [0, 2, 3, 1.0153, 'concrete'],
     ],
-    roofProps: 2,
   },
 ];
 
@@ -831,12 +796,12 @@ export const SET_PIECES = {
     [-9.02, 5.4, 19.0, -8.62, 5.6, 24.5, 0.6], // W1/W5 inset upper walls
     [6.4, 5.6, 1.7, 6.4, 5.4, 8.0, 0.7], // E2: keep the lower mount inside the corner
   ],
-  /** Rubble piles: [x, z, radius] */
+  /** Rubble piles, resting on the ground: [x, y, z, radius] */
   rubble: [
-    [-4.2, -20.5, 2.4],
-    [5.0, -14.5, 2.8],
-    [-1.5, -40.0, 2.0],
-    [7.6, -30.5, 2.2],
-    [-5.0, 26.0, 1.6],
+    [-4.2, 0.011088889, -20.5, 2.4],
+    [5.0, 0.07, -14.5, 2.8],
+    [-1.5, 0.05288889, -40.0, 2.0],
+    [7.6, 0.0445, -30.5, 2.2],
+    [-5.0, 0.145, 26.0, 1.6],
   ],
 };

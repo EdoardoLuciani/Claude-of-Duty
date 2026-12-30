@@ -103,8 +103,7 @@ for (const pellets of [1, 8, 96]) {
     };
     const { events, sim, off } = range([agent]);
     const weapon = buildDef(id, { ...BASE_ATTACHMENTS, muzzle: 'suppressor' });
-    if (opts.blast)
-      events.emit('weapon:fire', { actor: null, weapon, seed: 0, origin: v(), dir: v(1, 0) });
+    if (opts.blast) events.emit('weapon:fire', { actor: null, weapon, origin: v(), dir: v(1, 0) });
     sim.spawn({
       origin: v(),
       dir: v(1, 0),

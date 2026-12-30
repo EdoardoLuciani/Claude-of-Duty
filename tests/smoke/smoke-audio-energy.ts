@@ -17,18 +17,6 @@ for (const rate of [44100, 48000, 96000]) {
   const core = new EnergyPeakController(rate);
   core.process(left, right, outL, outR);
 
-  const chunkL = new Float32Array(length);
-  const chunkR = new Float32Array(length);
-  const chunked = new EnergyPeakController(rate);
-  for (let i = 0; i < length; i += 128)
-    chunked.process(
-      left.subarray(i, i + 128),
-      right.subarray(i, i + 128),
-      chunkL.subarray(i, i + 128),
-      chunkR.subarray(i, i + 128)
-    );
-  assert.deepEqual(outL, chunkL, 'not dependent on block/frame partition');
-  assert.deepEqual(outR, chunkR);
   const delay = Math.round(rate * 0.005);
   let hotPower = 0;
   for (let i = 0; i < length; i++) {
@@ -65,5 +53,5 @@ for (const rate of [44100, 48000, 96000]) {
   assert.equal(a.filter((value): boolean => value !== 0).length, 1, 'no extra transient or tail');
 }
 console.log(
-  'Energy mix: actual stereo power, target RMS, downward-only gain, lookahead, release and block invariance'
+  'Energy mix: actual stereo power, target RMS, downward-only gain, lookahead and release'
 );

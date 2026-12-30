@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { WEAPON_DEFS } from './defs.ts';
 import type { WeaponDef, WeaponId } from './defs.ts';
 import type { WeaponSystem } from './index.ts';
-import type { ViewModel } from './viewmodel.ts';
+import type { Viewmodel } from './viewmodel.ts';
 
 /** Throws spent cases from the held weapon's port. */
 export class ShellEjector {
@@ -14,7 +14,6 @@ export class ShellEjector {
     position: THREE.Vector3;
     velocity: THREE.Vector3;
     weapon: WeaponDef;
-    fxClass: string;
     caseLen: number;
     caseRadius: number;
     spin: number;
@@ -22,9 +21,8 @@ export class ShellEjector {
     position: new THREE.Vector3(),
     velocity: new THREE.Vector3(),
     weapon: WEAPON_DEFS.rifle,
-    fxClass: 'rifle',
-    caseLen: 0.0446,
-    caseRadius: 0.00495,
+    caseLen: 0,
+    caseRadius: 0,
     spin: 0,
   };
   // A case leaves the port a few ms after its shot.
@@ -47,25 +45,23 @@ export class ShellEjector {
   }
 
   /** Emit each case whose delay has run out. */
-  update(dt: number, vm: ViewModel): void {
+  update(dt: number, vm: Viewmodel): void {
     const { weapons } = this;
     for (const q of this.queue) {
       if (q.t < 0) continue;
       q.t -= dt;
       if (q.t > 0) continue;
       q.t = -1;
-      if (q.weapon !== weapons.activeId || weapons.disabled) continue;
+      const { active } = vm;
+      if (!active || q.weapon !== weapons.activeId || weapons.disabled) continue;
       const { position, velocity } = this.payload;
       vm.ejectCase(position, velocity);
       velocity.multiplyScalar(2.3 + weapons.rng.float() * 1.2);
       velocity.add(weapons.player.velocity);
-      const current = weapons.current;
-      if (current) this.payload.weapon = current;
-      const model = vm.active?.model;
-      this.payload.fxClass = model?.fxClass ?? current?.class ?? 'rifle';
-      const shell = vm.active?.shell;
-      this.payload.caseLen = shell?.caseLen ?? 0.0446;
-      this.payload.caseRadius = shell?.rimR ?? 0.00495;
+      this.payload.weapon = weapons.current;
+      const { shell } = active.model;
+      this.payload.caseLen = shell.caseLen;
+      this.payload.caseRadius = shell.rimR;
       this.payload.spin = 28 + weapons.rng.float() * 34;
       weapons.ctx.events.emit('weapon:shell', this.payload);
     }

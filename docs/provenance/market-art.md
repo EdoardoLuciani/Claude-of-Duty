@@ -4,7 +4,7 @@ One offline illustration, `public/images/market/armour.webp`, mapped with alt te
 `src/ui/market-art.ts`. Everything else in the market uses live 3D inspection.
 
 - Model: OpenAI `gpt-image-2.5-sunburst` via the Images Batch API, 1536 × 1024 medium
-  quality. `provenance.json` records each prompt, settings, token usage and hashes.
+  quality. `market-art.json` records each prompt, settings, token usage and hashes.
 - Optimization (Pillow): RGB, Lanczos resize to 960 × 640, WebP quality 85, method 6. No
   cropping or retouching.
 - The image is bundled locally; the game never calls an image service. Generation

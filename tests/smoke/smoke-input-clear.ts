@@ -28,7 +28,6 @@ for (const [action, codes] of Object.entries(DEFAULT_BINDINGS)) {
 const input = new Input(fixture<HTMLCanvasElement>({}), { sensitivity: 0.001, invertY: false });
 input.pointerLocked = true;
 input._gameplayFocus = true;
-input.gamepadIndex = 2;
 for (const codes of [input.down, input._pressed, input._released]) {
   codes.add('Mouse0');
   codes.add('Space');
@@ -49,7 +48,6 @@ assert.equal(input.wheel, 0);
 assert.equal(input._pendingWheel, 0);
 assert.equal(input.pointerLocked, true);
 assert.equal(input._gameplayFocus, true);
-assert.equal(input.gamepadIndex, 2);
 assert.equal(input.enabled, true);
 assert.equal(input.frozen, false);
 

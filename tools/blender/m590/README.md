@@ -8,6 +8,7 @@ acceptance are not yet approved. Published factory dimensions take precedence ov
 bun tools/build-assets.ts   # rebuild and stamp if stale
 blender -b .cache/blender/weapons/m590/m590.blend --python-exit-code 1 \
   --python tools/blender/m590/check.py
+bun tools/blender/m590/hand-reference.ts   # refit hands, only on purpose
 ```
 
 Scratch review: `build.py -- --output DIR`, then `bun build/models.ts m590 DIR`.

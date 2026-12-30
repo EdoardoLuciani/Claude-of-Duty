@@ -88,7 +88,6 @@ export class Input {
   enabled: boolean = true;
   /** Set true by capture mode so scripted shots aren't fought by real input. */
   frozen: boolean = false;
-  gamepadIndex: number | null = null;
   stick: { moveX: number; moveY: number; lookX: number; lookY: number } = {
     moveX: 0,
     moveY: 0,
@@ -356,23 +355,13 @@ export class Input {
   }
 
   _pollGamepad(): void {
-    if (!this.enabled) {
-      this.stick.moveX = this.stick.moveY = this.stick.lookX = this.stick.lookY = 0;
-      return;
-    }
     // Node smoke tests (and some embedded browsers) lack the Gamepad API.
-    const pads = (navigator as Partial<Navigator>).getGamepads?.() ?? [];
-    const pad =
-      pads[this.gamepadIndex ?? 0] ??
-      pads.find((candidate): candidate is Gamepad => candidate !== null);
-    if (!pad) {
-      this.stick.moveX = this.stick.moveY = this.stick.lookX = this.stick.lookY = 0;
-      return;
-    }
-    this.stick.moveX = stickDeadZone(pad.axes[0] ?? 0);
-    this.stick.moveY = stickDeadZone(pad.axes[1] ?? 0);
-    this.stick.lookX = lookCurve(stickDeadZone(pad.axes[2] ?? 0));
-    this.stick.lookY = lookCurve(stickDeadZone(pad.axes[3] ?? 0));
+    const pads = (this.enabled && (navigator as Partial<Navigator>).getGamepads?.()) || [];
+    const axes = pads.find((pad): pad is Gamepad => pad !== null)?.axes ?? [];
+    this.stick.moveX = stickDeadZone(axes[0] ?? 0);
+    this.stick.moveY = stickDeadZone(axes[1] ?? 0);
+    this.stick.lookX = lookCurve(stickDeadZone(axes[2] ?? 0));
+    this.stick.lookY = lookCurve(stickDeadZone(axes[3] ?? 0));
   }
 
   _actionIn(name: ActionId, snapshot: ReadonlySet<string>): boolean {

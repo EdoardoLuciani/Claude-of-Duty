@@ -3,6 +3,7 @@ import math
 import bpy
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
+from common import select_clip
 from .attachments import attachment_geometry
 
 
@@ -31,11 +32,7 @@ def check_suppressor(clips):
     rest_relation = None
     count = 0
     for name, clip in clips.items():
-        for obj in scene.objects:
-            if obj.animation_data:
-                obj.animation_data.action = None
-                for track in obj.animation_data.nla_tracks:
-                    track.mute = track.name != name
+        select_clip(name)
         for sample in range(math.ceil(clip['duration']*120)+1):
             frame = min(sample/120, clip['duration'])*scene.render.fps
             scene.frame_set(math.floor(frame), subframe=frame % 1)

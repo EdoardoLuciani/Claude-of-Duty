@@ -5,8 +5,10 @@
 
 import * as THREE from 'three';
 
+import type { StaticWorld } from './bvh.ts';
 import { makeHitRecord } from './math.ts';
-import { MASK, SURFACE_PROPS } from './surfaces.ts';
+import { MASK, SURFACE_PROPS, surfaceIndex } from './surfaces.ts';
+import type { SurfaceName } from './surfaces.ts';
 
 export interface RigidBodyOptions {
   radius: number;
@@ -15,6 +17,7 @@ export interface RigidBodyOptions {
   friction: number;
   /** Slope, as rise over run, the body starts rolling down. */
   rollingResistance: number;
+  surfaceType?: SurfaceName;
   object3D?: THREE.Object3D | null;
   /** Called after every contact the body moved into, however gentle. */
   onImpact?:
@@ -34,7 +37,6 @@ export interface RigidBodyOptions {
   velocity?: THREE.Vector3Like;
   angularVelocity?: THREE.Vector3Like;
 }
-type StaticCollisionWorld = Pick<import('./bvh.ts').StaticWorld, 'surface' | 'sweepCapsule'>;
 
 export class RigidBody {
   declare radius: number;
@@ -42,7 +44,7 @@ export class RigidBody {
   declare restitution: number;
   declare friction: number;
   declare rollingResistance: number;
-  surface: number = 0;
+  declare surface: number;
   declare object3D: THREE.Object3D | null;
   declare onImpact: RigidBodyOptions['onImpact'];
 
@@ -63,6 +65,7 @@ export class RigidBody {
     this.friction = opts.friction;
     this.rollingResistance = opts.rollingResistance;
 
+    this.surface = surfaceIndex(opts.surfaceType ?? 'concrete');
     this.object3D = opts.object3D ?? null;
     this.onImpact = opts.onImpact ?? null;
 
@@ -104,13 +107,13 @@ const SLEEP_SPEED = 0.1; // m/s
 const SLEEP_TIME = 0.45;
 
 export class RigidBodyWorld {
-  declare world: StaticCollisionWorld;
+  declare world: StaticWorld;
   declare gravity: number;
 
   bodies: RigidBody[] = [];
   _hit: ReturnType<typeof makeHitRecord> = makeHitRecord();
 
-  constructor(staticWorld: StaticCollisionWorld, gravity: number) {
+  constructor(staticWorld: StaticWorld, gravity: number) {
     this.world = staticWorld;
     this.gravity = gravity;
   }

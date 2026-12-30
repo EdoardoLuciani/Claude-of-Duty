@@ -1,10 +1,7 @@
 #!/usr/bin/env bun
 // Offline input for Blender controls. Runtime uses these exact fitted poses.
-import { writeFileSync } from 'node:fs';
-
-import { Arm } from '../../../src/weapons/hands.ts';
 import {
-  basis,
+  armAt,
   fitFinger,
   fitGrip,
   fitToCylinder,
@@ -15,6 +12,7 @@ import {
   type HandSideReference,
   type Side,
   snapshotFingers,
+  writeReference,
 } from '../hand-reference.ts';
 
 const grips: Record<Side, GripFrame> = {
@@ -29,10 +27,7 @@ const sides: Partial<Record<Side, HandSideReference>> = {};
 const contacts: Partial<Record<'pouch' | 'feed' | 'cover' | 'charging', HandContact>> = {};
 const result = { grips, sides };
 for (const side of ['right', 'left'] as const) {
-  const g = grips[side];
-  const arm = new Arm(side === 'left' ? -1 : 1, { scale: side === 'left' ? 0.97 : 1 });
-  arm.hand.position.fromArray(g.pos);
-  arm.hand.quaternion.copy(basis(g.finger, g.back));
+  const arm = armAt(side, grips[side]);
   arm.setPose(side === 'right' ? 'gripLmg' : 'clamp');
   if (side === 'left') fitToCylinder(arm, 'evolys', [0, 0.046, 0], [0, 0, 1], 0.04, 0.0015);
   fitGrip(
@@ -127,9 +122,7 @@ for (const [name, side, g, pose, target, pads] of [
     GripFrame['pos'][],
   ]
 >) {
-  const arm = new Arm(side === 'left' ? -1 : 1, { scale: side === 'left' ? 0.97 : 1 });
-  arm.hand.position.fromArray(g.pos);
-  arm.hand.quaternion.copy(basis(g.finger, g.back));
+  const arm = armAt(side, g);
   arm.setPose(pose);
   pads.forEach((pad, i): void => fitFinger(arm, i, pad, `EVOLYS ${name}`));
   const { fingers, fingerSpread: spread } = snapshotFingers(arm);
@@ -140,8 +133,4 @@ for (const [name, side, g, pose, target, pads] of [
     pose: handPose(arm, name),
   };
 }
-writeFileSync(
-  new URL('../../../src/weapons/authored/fn-evolys-762/hand-reference.json', import.meta.url),
-  JSON.stringify({ ...result, ...contacts }, null, 2) + '\n'
-);
-console.log('EVOLYS hand reference written; rebuild Blender actions after edits.');
+writeReference('fn-evolys-762', { ...result, ...contacts });

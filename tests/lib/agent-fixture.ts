@@ -73,7 +73,7 @@ export function makeAgent(...patches: AgentPatch[]): Agent {
   return a;
 }
 
-/** Keep the original brain fixture's null-weapon animation defaults, without
+/** Keep the original brain fixture's weaponless animation defaults, without
  * weakening the operational SoldierModel weapon metadata contract. Brain tests
  * move without a controller unless they supply one. */
 export function detachFixtureAgent(agent: Agent): void {
@@ -81,9 +81,9 @@ export function detachFixtureAgent(agent: Agent): void {
   agent.colliders = [];
   agent.group.removeFromParent();
   agent.mesh.skeleton.dispose();
+  const { probe } = agent.animator;
   agent.animator = new Animator(RIG, agent.bones, {
-    weapon: null,
-    probe: agent.animator.probe ?? null,
+    ...(probe && { probe }),
     scale: agent.scale,
   });
 }
@@ -120,14 +120,10 @@ export function makeAi(grid = emptyNav()): AiSystem {
   const physics = new PhysicsSystem();
   ai.ctx = createTestContext({ providers: { physics, player } });
   ai.rng = new Rng(1);
-  ai.root = new THREE.Group();
   ai.variant = (): SoldierModel => model;
   ai.grid = grid;
   ai.cover = emptyCover(physics);
-  ai.agents = [];
-  ai.pathsPerFrame = 2;
-  ai._pathBudget = 2;
-  ai._pathCursor = 0;
+  ai._pathBudget = ai.pathsPerFrame;
   return ai;
 }
 

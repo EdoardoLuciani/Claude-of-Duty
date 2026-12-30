@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { UNITS } from '../../src/core/config.ts';
 import { GRENADE_BODY } from '../../src/core/grenades.ts';
 import { Rng } from '../../src/core/rng.ts';
+import type { FxSystem } from '../../src/fx/index.ts';
 import { ShellSystem } from '../../src/fx/shells.ts';
 import { StaticWorld } from '../../src/physics/bvh.ts';
 import { PhysicsSystem } from '../../src/physics/index.ts';
@@ -25,6 +26,7 @@ import { M590 } from '../../src/weapons/m590.ts';
 import { MCX } from '../../src/weapons/mcx.ts';
 import { MPX } from '../../src/weapons/mpx.ts';
 import { P320 } from '../../src/weapons/p320.ts';
+import { fixture } from '../lib/fixture.ts';
 import { addTriangles, FLOOR } from '../lib/static-world.ts';
 
 const hit = makeHitRecord();
@@ -171,13 +173,10 @@ addTriangles(
 );
 range.staticWorld.build();
 const rng = new Rng(1);
-const shells = new ShellSystem({
-  rng,
-  physics: range,
-  audioPing(): void {},
-  emitLit: (): number => 0,
-});
-for (const { id, shell, fxClass } of [P320, MPX, MCX, M4, EVOLYS, AX338, M590]) {
+const shells = new ShellSystem(
+  fixture<FxSystem>({ rng, physics: range, audioPing(): void {}, emitLit: (): number => 0 })
+);
+for (const { id, shell } of [P320, MPX, MCX, M4, EVOLYS, AX338, M590]) {
   for (let batch = 0; batch < 3; batch++) {
     const slots = Array.from({ length: shells.slots.length }, (): RigidBody => {
       const position = new THREE.Vector3(rng.range(-2, 2), 1.4, rng.range(-2, 2));
@@ -186,7 +185,7 @@ for (const { id, shell, fxClass } of [P320, MPX, MCX, M4, EVOLYS, AX338, M590]) 
         caseLen: shell.caseLen,
         caseRadius: shell.rimR,
         spin: rng.range(28, 62),
-        fxClass: fxClass ?? id,
+        weapon: id,
       }).body!;
     });
     const [first] = slots;

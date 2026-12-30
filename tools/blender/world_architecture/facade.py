@@ -11,13 +11,13 @@ STONE, IRON = 'limestone', 'metal_dark'
 ALONG_X = Matrix.Rotation(math.pi / 2, 3, 'Z')  # turns a side profile drawn in (x, z) to face along x
 
 
-def scroll(cx, cz, radius, turns=1.4, start=0., grip=.28, steps=11, y=0., flip=1):
+def scroll(cx, cz, radius, turns, flip, y=0.):
     """Points of a spiral that opens out from its eye."""
     out = []
-    for k in range(steps):
-        t = k / (steps - 1)
-        a = start + turns * math.tau * t
-        r = radius * (grip + (1 - grip) * t)
+    for k in range(6):
+        t = k / 5
+        a = math.pi + turns * math.tau * t
+        r = radius * (.28 + (1 - .28) * t)
         out.append((cx + flip * math.cos(a) * r, y, cz + math.sin(a) * r))
     return out
 
@@ -110,16 +110,16 @@ def frame(m, w, h, b=.06, d=.085):
         m.box('frame', (0, 0, side * (h - b) / 2), (w - .004, d, b), .006, solid=True, hide='xX')
 
 
-def leaf(m, x0, x1, z0, z1, bars, y=0.):
+def leaf(m, x0, x1, z0, z1, bars):
     """A glazed sash: stiles, rails, glazing bars and one pane."""
     b, w, h, cx, cz = .05, x1 - x0, z1 - z0, (x0 + x1) / 2, (z0 + z1) / 2
     for x in (x0 + b / 2, x1 - b / 2):
-        m.box('frame', (x, y, cz), (b, .04, h), .004, solid=True, hide='zZ')
+        m.box('frame', (x, 0, cz), (b, .04, h), .004, solid=True, hide='zZ')
     for z in (z0 + b / 2, z1 - b / 2):
-        m.box('frame', (cx, y, z), (w - 2 * b, .04, b), .004, solid=True, hide='xX')
+        m.box('frame', (cx, 0, z), (w - 2 * b, .04, b), .004, solid=True, hide='xX')
     for k in range(1, bars):
-        m.box('frame', (cx, y, z0 + h * k / bars), (w - 2 * b, .026, .024), 0, hide='xX')
-    m.pane('window_glass', x0 + b, x1 - b, z0 + b, z1 - b, y, solid=True)
+        m.box('frame', (cx, 0, z0 + h * k / bars), (w - 2 * b, .026, .024), 0, hide='xX')
+    m.pane('window_glass', x0 + b, x1 - b, z0 + b, z1 - b, 0)
 
 
 @module((1.2, 1.55))
@@ -176,15 +176,15 @@ def grille(m):
     for i in range(1, bars - 1, 2):
         for flip in (-1, 1):
             for z in (.29, .58):
-                m.tube(k, scroll(at[i] + flip * .058, z, .052, 1.1, math.pi, steps=6, y=-.032, flip=flip), .0065, 3)
+                m.tube(k, scroll(at[i] + flip * .058, z, .052, 1.1, flip, y=-.032), .0065, 3)
 
 
-def lattice(m, x0, x1, z0, z1, at=(0, 0, 0), turn=None, pitch=.082, wide=.017):
+def lattice(m, x0, x1, z0, z1, at=(0, 0, 0), turn=None):
     """Crossed diagonal laths clipped to a rectangle: front and edge faces only."""
     for lean in (-1, 1):
         bm = bmesh.new()
         reach = (x1 - x0) + (z1 - z0)
-        step = pitch * math.sqrt(2)
+        step = .082 * math.sqrt(2)
         for k in range(1, int(reach / step) + 1):
             c = k * step
             # points on x + z = c inside the rectangle, measured from its lower corner
@@ -196,7 +196,7 @@ def lattice(m, x0, x1, z0, z1, at=(0, 0, 0), turn=None, pitch=.082, wide=.017):
             if lean < 0:
                 ax, bx = (x1 - x0) - ax, (x1 - x0) - bx
             d = Vector((bx - ax, 0, bz - az)).normalized()
-            side = Vector((d.z, 0, -d.x)) * wide / 2
+            side = Vector((d.z, 0, -d.x)) * .017 / 2
             y = -.012 if lean > 0 else 0
             p, q = Vector((x0 + ax, y, z0 + az)), Vector((x0 + bx, y, z0 + bz))
             back = Vector((0, .014, 0))
@@ -257,9 +257,9 @@ def mashrabiya(m):
                 at=(x, 0, 0), turn=ALONG_X, solid=True)
 
 
-def studs(m, points, y, r=.018):
+def studs(m, points, y):
     for x, z in points:
-        m.lathe('metal_dark', [(r, 0), (r * .75, r * .5), (0, r * .75)], 5, at=(x, y, z),
+        m.lathe('metal_dark', [(.018, 0), (.0135, .009), (0, .0135)], 5, at=(x, y, z),
                 turn=Matrix.Rotation(math.pi / 2, 3, 'X'), worn=.9)
 
 
@@ -435,7 +435,7 @@ def railing(m):
         m.tube(k, [(x, 0, 0), (x, 0, .97)], .011, 4, solid=True)
         m.tube(k, [(x + .125, 0, .08), (x + .125, 0, .84)], .009, 3, solid=True)
         for flip in (-1, 1):
-            m.tube(k, scroll(x + .125 + flip * .056, .27, .046, .9, math.pi, steps=6, flip=flip), .006, 3)
+            m.tube(k, scroll(x + .125 + flip * .056, .27, .046, .9, flip), .006, 3)
         ring = [(x + .125 + math.cos(a) * .046, 0, .905 + math.sin(a) * .046) for a in (math.tau * i / 6 for i in range(7))]
         m.tube(k, ring, .006, 3)
 

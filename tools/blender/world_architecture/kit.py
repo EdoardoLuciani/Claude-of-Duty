@@ -41,11 +41,10 @@ class Module:
                 loop[uv].uv = co[along] + shift[0], co[across] + shift[1]
         bm.transform(Matrix.Translation(at) @ (turn or Matrix()).to_4x4())
         self.parts.setdefault((key, solid), []).append(bm)
-        return self
 
     # ------------------------------------------------------------------------ primitives
 
-    def box(self, key, at, size, bevel=.008, solid=False, turn=None, hide='', worn=1.):
+    def box(self, key, at, size, bevel=.008, solid=False, turn=None, hide=''):
         """Bevelled block. `hide` drops faces buried in the wall: any of 'x X y Y z Z'."""
         bm = bmesh.new()
         bmesh.ops.create_cube(bm, size=1)
@@ -54,8 +53,8 @@ class Module:
             axis, sign = 'xyz'.index(side.lower()), 1 if side.isupper() else -1
             bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.normal[axis] * sign > .9],
                              context='FACES_ONLY')
-        round_edges(bm, bevel, worn)
-        return self.add(key, bm, solid, at, turn)
+        round_edges(bm, bevel)
+        self.add(key, bm, solid, at, turn)
 
     def prism(self, key, outline, y0, y1, bevel=.008, solid=False, hide='Y', at=(0, 0, 0), turn=None):
         """A polygon of (x, z) points, counter-clockwise from the front, from y0 back to y1."""
@@ -72,7 +71,7 @@ class Module:
         if 'Y' in hide and max(bm.faces, key=lambda f: len(f.verts)).normal.y > 0:
             bmesh.ops.reverse_faces(bm, faces=bm.faces)
         round_edges(bm, bevel)
-        return self.add(key, bm, solid, at, turn)
+        self.add(key, bm, solid, at, turn)
 
     def moulding(self, key, profile, x0, x1, solid=False, caps=True, at=(0, 0, 0), turn=None):
         """A (y, z) profile, listed from the bottom of the wall round to its top, run along x."""
@@ -87,7 +86,7 @@ class Module:
         edge = bm.faces.layers.float.new('wear')
         for face in bm.faces:
             face[edge] = .55 if face.calc_area() < .035 * (x1 - x0) else .12
-        return self.add(key, bm, solid, at, turn)
+        self.add(key, bm, solid, at, turn)
 
     def tube(self, key, path, radius, sides=5, solid=False, at=(0, 0, 0), turn=None):
         """A round bar swept along points."""
@@ -110,7 +109,7 @@ class Module:
         wear = bm.faces.layers.float.new('wear')
         for face in bm.faces:
             face[wear] = .5
-        return self.add(key, bm, solid, at, turn)
+        self.add(key, bm, solid, at, turn)
 
     def lathe(self, key, profile, sides=12, solid=False, at=(0, 0, 0), turn=None, worn=.3):
         """A (radius, z) profile, bottom to top, spun around z."""
@@ -130,13 +129,13 @@ class Module:
         wear = bm.faces.layers.float.new('wear')
         for face in bm.faces:
             face[wear] = worn
-        return self.add(key, bm, solid, at, turn)
+        self.add(key, bm, solid, at, turn)
 
-    def pane(self, key, x0, x1, z0, z1, y, solid=False):
+    def pane(self, key, x0, x1, z0, z1, y):
         bm = bmesh.new()
         bm.faces.new([bm.verts.new(p) for p in ((x0, y, z0), (x1, y, z0), (x1, y, z1), (x0, y, z1))])
         orient(bm, Vector((0, -1, 0)))
-        return self.add(key, bm, solid)
+        self.add(key, bm, solid=True)
 
 
 def orient(bm, front):
@@ -146,7 +145,7 @@ def orient(bm, front):
         bmesh.ops.reverse_faces(bm, faces=bm.faces)
 
 
-def round_edges(bm, width, worn=1.):
+def round_edges(bm, width):
     wear = bm.faces.layers.float.new('wear')
     for face in bm.faces:
         face[wear] = .08
@@ -156,7 +155,7 @@ def round_edges(bm, width, worn=1.):
     done = bmesh.ops.bevel(bm, geom=edges, offset=width, segments=1, profile=.5, affect='EDGES',
                            clamp_overlap=True)
     for face in done['faces']:
-        face[wear] = worn
+        face[wear] = 1.
 
 
 # ---------------------------------------------------------------------------------- export
@@ -210,7 +209,7 @@ def export(name):
             start, hits = co + n * .004, 0
             for ray in RAYS:
                 d = turn @ ray
-                behind = wall and d.y > .02 and (0 - start.y) / d.y < .7 and start.y < 0
+                behind = wall and d.y > .02 and -start.y / d.y < .7 and start.y < 0
                 if behind or tree.ray_cast(start, d, .7)[0] is not None:
                     hits += 1
             shade[k] = 1 - hits / len(RAYS)

@@ -12,7 +12,6 @@ export const JUMP_SPEED = Math.sqrt(2 * Math.abs(GRAVITY) * JUMP_APEX);
 
 export const STANCE = {
   stand: {
-    name: 'stand',
     height: UNITS.playerHeight, // 1.78
     eye: UNITS.playerHeight - UNITS.eyeOffset, // 1.66
     speed: 4.57,
@@ -20,7 +19,6 @@ export const STANCE = {
     strideLength: 1.48,
   },
   crouch: {
-    name: 'crouch',
     height: UNITS.playerCrouchHeight, // 1.12
     eye: UNITS.playerCrouchHeight - 0.1, // 1.02
     speed: 2.44,
@@ -28,7 +26,6 @@ export const STANCE = {
     strideLength: 1.05,
   },
   prone: {
-    name: 'prone',
     height: 0.7, // capsule floor: 2 * radius = 0.64
     eye: 0.4,
     speed: 1.01,
@@ -281,7 +278,6 @@ export const HEALTH = {
     radius: 3.2,
     decay: 0.62, // per second
     /** How much suppression is allowed to move the camera. */
-    swayScale: 1.5,
     shakeScale: 0.28,
   },
 

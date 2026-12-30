@@ -9,8 +9,8 @@ import mats as m
 BOLT = m.steel('7a766c', .5, .6)
 
 
-def circle(r, z=0, n=32, start=0):
-    return [(r * cos(start + tau * i / n), r * sin(start + tau * i / n), z) for i in range(n + 1)]
+def circle(r, z=0, n=32):
+    return [(r * cos(tau * i / n), r * sin(tau * i / n), z) for i in range(n + 1)]
 
 
 def ac_unit():

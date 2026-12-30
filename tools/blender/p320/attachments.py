@@ -2,23 +2,11 @@
 import math
 import bpy
 from mathutils import Vector
-from mathutils.bvhtree import BVHTree
 from mathutils.geometry import barycentric_transform
 
 import attachment_source
-
-
-def tree(objects, depsgraph=None):
-    vertices, faces = [], []
-    for obj in objects:
-        evaluated = obj.evaluated_get(depsgraph) if depsgraph else obj
-        mesh = evaluated.to_mesh() if depsgraph else obj.data
-        start = len(vertices)
-        vertices.extend(evaluated.matrix_world @ v.co for v in mesh.vertices)
-        faces.extend(tuple(start + i for i in p.vertices) for p in mesh.polygons)
-        if depsgraph:
-            evaluated.to_mesh_clear()
-    return BVHTree.FromPolygons(vertices, faces)
+from attachment_source import surface as tree
+from common import select_clip
 
 
 def attachment_geometry(id, output=None):
@@ -80,12 +68,7 @@ def check_mounts(clips):
     thread = bpy.data.objects['Barrel | external muzzle thread']
     samples = 0
     for name, info in clips.items():
-        for obj in scene.objects:
-            if not obj.animation_data:
-                continue
-            obj.animation_data.action = None
-            for track in obj.animation_data.nla_tracks:
-                track.mute = track.name != name
+        select_clip(name)
         end = info['frames'][1]
         for step in range(math.ceil(info['duration']*120)+1):
             frame=min(step/120*scene.render.fps,end)

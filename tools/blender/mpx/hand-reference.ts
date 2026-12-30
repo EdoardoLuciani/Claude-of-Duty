@@ -1,12 +1,12 @@
 #!/usr/bin/env bun
 // Offline shared-hand contact fitting. Blender owns the subsequent curves.
 import assert from 'node:assert/strict';
-import { writeFileSync } from 'node:fs';
 
 import * as THREE from 'three';
 
-import { Arm } from '../../../src/weapons/hands.ts';
+import type { Arm } from '../../../src/weapons/hands.ts';
 import {
+  armAt,
   basis,
   fitFinger,
   fitGrip,
@@ -17,6 +17,7 @@ import {
   type HandSideReference,
   type Side,
   snapshotFingers,
+  writeReference,
 } from '../hand-reference.ts';
 
 const snapshot = (arm: Arm): HandPose => ({
@@ -59,11 +60,11 @@ const sides: Partial<
 > = {};
 const result = { grips, sides };
 for (const side of ['right', 'left'] as const) {
-  const g = grips[side];
-  const arm = new Arm(side === 'left' ? -1 : 1, { scale: side === 'left' ? 0.97 : 1 });
   // Fit the curl at the bare handguard; the authored wrist sits lower and farther back.
-  arm.hand.position.fromArray(side === 'left' ? [-0.067, -0.022, -0.125] : g.pos);
-  arm.hand.quaternion.copy(basis(g.finger, g.back));
+  const arm = armAt(
+    side,
+    side === 'left' ? { ...grips.left, pos: [-0.067, -0.022, -0.125] } : grips.right
+  );
   arm.setPose(side === 'right' ? 'gripRifle' : 'clamp');
   if (side === 'left') {
     fitToCylinder(arm, 'mpx', [0, 0.005, 0], [0, 0, 1], 0.025, 0.0015);
@@ -96,9 +97,7 @@ for (const side of ['right', 'left'] as const) {
   }
 }
 const magazine: GripFrame = { pos: [-0.04, -0.135, -0.005], finger: [0, 0, -1], back: [-1, 0, 0] };
-const left = new Arm(-1, { scale: 0.97 });
-left.hand.position.fromArray(magazine.pos);
-left.hand.quaternion.copy(basis(magazine.finger, magazine.back));
+const left = armAt('left', magazine);
 left.setPose('wrap');
 // Side-face patches at the frozen photo-registered curve stations. Every
 // finger stays on the body below the well; none reaches up into the guard.
@@ -154,12 +153,10 @@ const restLeft = {
   quaternion: basis([-0.05, 0.0242, -0.9985], [-0.9, 0.4153, 0.0557]).toArray(),
   pose: rest,
 };
-writeFileSync(
-  new URL('../../../src/weapons/authored/sig-mpx/hand-reference.json', import.meta.url),
-  JSON.stringify(
-    { ...result, magazine: magazineContact, magazineRelease, boltRelease, restLeft },
-    null,
-    2
-  ) + '\n'
-);
-console.log('MPX shared-hand pads/thumbs fitted; regenerate Blender actions after edits.');
+writeReference('sig-mpx', {
+  ...result,
+  magazine: magazineContact,
+  magazineRelease,
+  boltRelease,
+  restLeft,
+});

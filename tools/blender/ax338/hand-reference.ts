@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 // Offline fitting inputs. Blender owns the resulting wrist/finger curves.
 import assert from 'node:assert/strict';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 
 import * as THREE from 'three';
 import { GLTFLoader, type GLTFLoaderPlugin } from 'three/addons/loaders/GLTFLoader.js';
@@ -9,9 +9,9 @@ import { GLTFLoader, type GLTFLoaderPlugin } from 'three/addons/loaders/GLTFLoad
 import { MODEL_COOKS } from '../../../build/models.ts';
 import { isRecord } from '../../../src/core/guards.ts';
 import { isSkinnedMesh } from '../../../src/core/three-guards.ts';
-import { Arm } from '../../../src/weapons/hands.ts';
+import type { Arm } from '../../../src/weapons/hands.ts';
 import {
-  basis,
+  armAt,
   fingerRadii,
   fitGrip,
   type GripFrame,
@@ -20,6 +20,7 @@ import {
   type HandSideReference,
   type Side,
   snapshotFingers,
+  writeReference,
 } from '../hand-reference.ts';
 type Pose = HandPose & {
   fingerSpread: number[];
@@ -425,13 +426,6 @@ function padGap(arm: Arm, i: number, gap: Gap): number {
   samplePoint.set(0, -fingerRadii(arm, i)[3] * 1.05, -arm._segLength[i][2] * 0.5);
   return Math.abs(gap(samplePoint.applyMatrix4(tip.matrixWorld)));
 }
-function armAt(side: Side, { pos, finger, back }: GripFrame): Arm {
-  const arm = new Arm(side === 'left' ? -1 : 1, { scale: side === 'left' ? 0.97 : 1 });
-  arm.attachAsset({ meshes });
-  arm.hand.position.fromArray(pos);
-  arm.hand.quaternion.copy(basis(finger, back));
-  return arm;
-}
 /** Close each finger in its natural curl until the glove touches, choosing the knuckle bend that
  * lays the fingertip pad flattest on the surface. */
 function closeFingers(arm: Arm, contactGap: Gap, clearance: Gap, first = 0): void {
@@ -509,7 +503,7 @@ function slerpEuler(
 }
 const result: Reference = { grips, sides: {} };
 {
-  const arm = armAt('right', grips.right);
+  const arm = armAt('right', grips.right, { meshes });
   arm.setPose('gripRifle');
   fitGrip(arm, 'ax338', { thumb: [-0.0255, 0.0055, 0.086], spread: [0, 0, 0, 0] });
   fitTrigger(arm);
@@ -556,7 +550,7 @@ const result: Reference = { grips, sides: {} };
   }
 }
 {
-  const arm = armAt('left', grips.left);
+  const arm = armAt('left', grips.left, { meshes });
   cradle(arm, 'ax338', [-0.024, 0.052, -0.235], foreendGap);
   const start = fittedPose(arm, 'ax338'),
     end = {
@@ -593,7 +587,7 @@ const magGrip: GripFrame = {
   finger: [0.95, -0.05, -0.31],
   back: [0, -0.985, 0.05],
 };
-const magArm = armAt('left', magGrip);
+const magArm = armAt('left', magGrip, { meshes });
 const magGap = (p: THREE.Vector3): number =>
   Math.min(
     boxGap(p, [-0.017, -0.034, -0.128], [0.017, 0.0614, -0.03]),
@@ -670,8 +664,4 @@ result.bolt = {
     thumb: [-0.1, 0.1],
   },
 };
-writeFileSync(
-  new URL('../../../src/weapons/authored/ax338/hand-reference.json', import.meta.url),
-  JSON.stringify(result, null, 2) + '\n'
-);
-console.log('AX338 hand reference written; regenerate Blender actions after changes.');
+writeReference('ax338', result);

@@ -1,8 +1,7 @@
 """Reference-approved MPX exterior with eight native gameplay clips.
-blender -b --threads 2 --python-exit-code 1 --python tools/blender/mpx/build.py -- --render
+blender -b --threads 2 --python-exit-code 1 --python tools/blender/mpx/build.py
 Original reference-informed game art; never manufacturing geometry.
 """
-import argparse
 import json
 import math
 from pathlib import Path
@@ -16,11 +15,13 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import glb
 import picatinny
-from review_hands import without_review_hands
+from common import active, select_clip
 from mpx.actions import author_actions
 from mpx.animations import prepare_export_actions
+from prop_kit.bake import output
 from weapon_kit.bake import Workshop, join, spares
 from weapon_kit.detail import Detail
+from weapon_kit.export import export_glb
 from weapon_kit.shapes import eased, palm, skin
 from weapon_kit.finishes import BLACK, CUT, NYLON, bright, cartridge, coated, copper as jacket, moulded, phosphate, rubber as rubbered, sight as matte, smoked, stippled
 
@@ -108,29 +109,14 @@ def detail(d, breech, barrel_end, magazine):
         d.rows('Iron rail clamp' if x < 0 else 'Iron rail clamp.001', (x,0,.0520), (0,0,1), (1,0,0), 7, 2.6, (1.0,16), .4)
 
 
-def build(output, render=False, quick=False):
+def build(out):
     """Regenerate all MPX products; only calibration/shared appearance are inputs."""
-    OUT = output
-    REVIEW = OUT / 'renders'
-    OUT.mkdir(parents=True, exist_ok=True)
-    if render:
-        REVIEW.mkdir(parents=True, exist_ok=True)
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
-    scene.world = bpy.data.worlds.new('World')
-    scene.world.use_nodes = True
     scene.unit_settings.system = 'METRIC'
     scene.render.fps = 120
     asset = bpy.data.collections.new('MPX | editable exterior components')
     scene.collection.children.link(asset)
-    studio = bpy.data.collections.new('STUDIO | not exported')
-    scene.collection.children.link(studio)
-
-
-    def active(o):
-        bpy.ops.object.select_all(action='DESELECT')
-        o.select_set(True)
-        bpy.context.view_layer.objects.active = o
 
 
     def empty(name, loc=(0, 0, 0), parent=None):
@@ -158,7 +144,7 @@ def build(output, render=False, quick=False):
     bpy.context.view_layer.update()
 
     # Stage 1: finishes, baked per texel with everything `detail` presses into the surfaces.
-    shop = Workshop('MPX', OUT / 'textures', apart=('magazine', 'magazine_spare', 'magazine_rounds', 'magazine_spare_rounds', 'bolt',
+    shop = Workshop('MPX', out / 'textures', apart=('magazine', 'magazine_spare', 'magazine_rounds', 'magazine_spare_rounds', 'bolt',
                     'charging_handle', 'IRON_sights', 'IRON_sights_removed', 'MUZZLE_device', 'MUZZLE_device_removed'), density=TEXELS)
     alloy, polymer, stipple, rubber, steel, sight, carrier, magmat, brass, copper = (shop.finish(name, make) for name, make in FINISHES.items())
 
@@ -518,63 +504,12 @@ def build(output, render=False, quick=False):
     detail(Detail(shop,asset,lambda v:v,(0,1,0),(1,0,0),(0,0,1)),breech,barrel_end,(centres,normals))
     shop.run(asset)
 
-
-    def aim(o,target):
-        o.rotation_euler=(Vector(target)-o.location).to_track_quat('-Z','Y').to_euler()
-
-
-    def camera(name,loc,target,scale):
-        data=bpy.data.cameras.new(name); data.type='ORTHO'; data.ortho_scale=scale
-        o=bpy.data.objects.new(name,data); studio.objects.link(o); o.location=loc; aim(o,target)
-        return o
-
-
-    def area(name,loc,power,color,size,target,ratio=1):
-        data=bpy.data.lights.new(name,'AREA'); data.energy=power; data.color=color
-        data.shape='RECTANGLE'; data.size=size; data.size_y=size*ratio
-        o=bpy.data.objects.new(name,data); studio.objects.link(o); o.location=loc; aim(o,target)
-
-
-    # Stage 4: unchanged studio and native weapon/review-hand actions.
-    target=(.070,0,-.025)
-    cams={
-        'left':camera('left',(.070,2.5,-.025),target,.89),
-        'right':camera('right',(.070,-2.5,-.025),target,.89),
-        'beauty':camera('beauty',(.63,-1.30,.46),target,.90),
-        'receiver_detail':camera('receiver_detail',(.16,-.55,.15),(.018,0,-.018),.34),
-        'magazine_detail':camera('magazine_detail',(.22,-.50,.012),(.065,0,-.110),.46),
-        'optic_detail':camera('optic_detail',(.23,.45,.22),(.074,0,.071),.23),
-        'stock_detail':camera('stock_detail',(-.36,.42,.12),(-.215,0,-.022),.32),
-    }
-    area('Warm broad key',(.3,-.5,.75),65,(1,.92,.83),.65,target,.5)
-    area('Neutral left fill',(-.1,.6,.25),38,(.86,.93,1),.7,target)
-    area('Long top reflection',(.05,.05,.55),45,(1,1,1),.95,target,.15)
-    area('Receiver rim',(-.4,.0,.25),30,(.8,.9,1),.4,target,.3)
-    scene.world.color=(.12,.12,.12)
-    scene.render.engine='BLENDER_EEVEE'
-    scene.eevee.use_raytracing=False
-    scene.eevee.taa_render_samples=64
-    scene.render.resolution_x=1600; scene.render.resolution_y=900; scene.render.resolution_percentage=100
-    scene.render.image_settings.file_format='PNG'
-    scene.render.film_transparent=True
-    scene.view_settings.view_transform='AgX'
-    scene.view_settings.exposure=-1.8
-    if quick:
-        scene.render.resolution_percentage=50
-        scene.eevee.taa_render_samples=16
-    scene.camera=cams['beauty']
+    # Stage 4: native weapon/review-hand actions.
     notes=bpy.data.texts.new('MPX_README')
     clips = author_actions(ROOT, asset, rig, [rig, mag, spare, bolt, handle, selector, trigger, release, mag_catch, rounds, spare_rounds],
                            mag, spare, bolt, trigger, release, mag_catch, rounds)
     scene['clips'] = json.dumps(clips)
-    scene.frame_start = 0
-    scene.frame_end = math.ceil(max(c['frames'][1] for c in clips.values()))
-    for o in bpy.data.objects:
-        if o.animation_data:
-            o.animation_data.action = None
-            for track in o.animation_data.nla_tracks: track.mute = track.name != 'Idle'
-    scene.frame_set(0)
-    bpy.context.view_layer.update()
+    select_clip('Idle')
     notes.write('GENERATED PREVIEW: edit tools/blender/mpx/; rebuild from Python.\n'
                 'Base conversion candidate; human visual/animation/gameplay review pending.\n'
                 'Eight native weapon/wrist/finger clips; select matching NLA tracks on controls and review arms.\n'
@@ -582,23 +517,12 @@ def build(output, render=False, quick=False):
                 'Original packed 2K PBR maps; photo-inferred depths/typography, not manufacturing CAD.\n'
                 'Metres; +X forward, +Z up, -Y ejection. Runtime normalizes the basis once.\n')
     # Stage 5: generated editable preview, saved before runtime preparation.
-    bpy.ops.wm.save_as_mainfile(filepath=str(OUT/'mpx.blend'))
-    if render:
-        # Preserve the approved fixed geometry/photo views without review-only arms.
-        hands_collection=bpy.data.collections['MPX | authored hands (shared appearance)']
-        hands_collection.hide_render=True
-        for name,cam in cams.items():
-            scene.camera=cam; scene.render.filepath=str(REVIEW/(name+'.png'))
-            bpy.ops.render.render(write_still=True)
-        hands_collection.hide_render=False
+    bpy.ops.wm.save_as_mainfile(filepath=str(out/'mpx.blend'))
 
     # Stage 6: native runtime actions/export, without the review arm skins.
     # Mute all tracks and restore scale-one static parents before copying children:
     # otherwise the hidden spare collapses every descendant permanently in the GLB.
-    for o in bpy.data.objects:
-        if o.animation_data:
-            for track in o.animation_data.nla_tracks: track.mute = True
-    scene.frame_set(0)
+    select_clip(None)
     spare.scale = (1, 1, 1)
     bpy.context.view_layer.update()
     # The preview is saved; join its parts in memory, one draw per rigid parent.
@@ -608,26 +532,15 @@ def build(output, render=False, quick=False):
     for parent in {o.parent: None for o in asset.objects if o.type=='MESH'}:
         join([o for o in asset.objects if o.type=='MESH' and o.parent==parent],parent.name+'_mesh')
     prepare_export_actions(list(asset.objects), clips)
-    bpy.ops.object.select_all(action='DESELECT')
-    for o in asset.objects: o.select_set(True)
-    bpy.context.view_layer.objects.active=rig
-    with without_review_hands():
-        bpy.ops.export_scene.gltf(filepath=str(OUT/'mpx.glb'),export_format='GLB',use_selection=True,
-                                  export_animations=True,export_animation_mode='ACTIONS',export_merge_animation='NLA_TRACK',
-                                  export_frame_range=False,export_force_sampling=False,
-                                  export_optimize_animation_keep_anim_object=True,
-                                  export_sampling_interpolation_fallback='LINEAR',
-                                  export_extras=True,export_yup=True,export_cameras=False,export_lights=False,
-                                  export_tangents=True,
-                                  export_rest_position_armature=False)
-    doc,binary=glb.read(OUT/'mpx.glb')
+    export_glb(out/'mpx.glb',asset)
+    doc,binary=glb.read(out/'mpx.glb')
     glb.check_clips(doc,binary,clips)
-    stats=glb.summary(OUT/'mpx.glb',doc)
+    stats=glb.summary(out/'mpx.glb',doc)
     assert stats['triangles']<36000 and stats['primitives']==16 and stats['materials']==1 and stats['images']==3,stats
     # Stage 7: separate manifest metadata (the GLB remains read-only).
     manifest={'status':'Base conversion candidate — human visual/animation/gameplay review pending',
         'asset':'SIG MPX 8 inch / open 9mm crown and thread protector / 30-round magazine / removable deployed irons',
-        'units':'metres','blenderForward':'+X','blenderUp':'+Z','stats':stats,'measured':glb.measure(OUT/'mpx.glb'),'clips':clips,
+        'units':'metres','blenderForward':'+X','blenderUp':'+Z','stats':stats,'measured':glb.measure(out/'mpx.glb'),'clips':clips,
         'source':'tools/blender/mpx/build.py + tools/blender/mpx/animations.py + tools/blender/mpx/actions.py',
         'runtimeBasis':'GLB +X forward / +Y up / +Z right; adapter rotates basis +90 degrees around Y once',
         'textures':{'resolution':shop.size[0],'packed':True,'embedded':True,'method':'colour, normal and packed occlusion/roughness/metalness baked per texel; no photographic inputs'},
@@ -638,18 +551,9 @@ def build(output, render=False, quick=False):
                  'Depths, relief, magazine translucency and typography remain inferred.',
                  'No functional internals, certified pixel parity, or AAA visual sign-off.',
                  'Shared wrist/finger curves, reactive game recoil, pooled casings; no exported duplicate arms.']}
-    (OUT/'manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')
+    (out/'manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')
     print('MPX_GATE_3_STATS',json.dumps(stats))
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--output', type=Path, default=ROOT / '.cache/blender/weapons/sig-mpx')
-    parser.add_argument('--render', action='store_true')
-    parser.add_argument('--quick', action='store_true', help='Only reduce preview resolution/samples')
-    args = parser.parse_args(sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else [])
-    build(args.output.resolve(), args.render, args.quick)
-
-
 if __name__ == '__main__':
-    main()
+    build(output(ROOT / '.cache/blender/weapons/sig-mpx'))

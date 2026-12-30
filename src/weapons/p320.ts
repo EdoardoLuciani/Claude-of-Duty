@@ -60,7 +60,7 @@ export function createP320Animation(model: AuthoredWeapon<'pistol'>): WeaponAnim
       clipName: string,
       clipTime: number,
       empty: boolean,
-      magazineLoaded = !empty
+      magazineLoaded: boolean
     ): void {
       const gesture = sampleAuthoredFire(this, manifest.clips, dt, clipName, clipTime, empty);
       if (lockedBack(this, gesture, empty, EJECT_DELAY)) {

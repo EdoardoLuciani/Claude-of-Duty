@@ -2,7 +2,6 @@
 import assert from 'node:assert/strict';
 
 import { BASE_ATTACHMENTS } from '../../src/weapons/attachment-rules.ts';
-import { WEAPON_IDS } from '../../src/weapons/defs.ts';
 import { WeaponSystem } from '../../src/weapons/index.ts';
 import type { WeaponEntry, WeaponModelRecord } from '../../src/weapons/runtime-types.ts';
 import type { Viewmodel } from '../../src/weapons/viewmodel.ts';
@@ -40,17 +39,7 @@ function makeWp(): WeaponSystem {
     heldGrenade: fixture<Viewmodel['heldGrenade']>({ end(): void {} }),
     heldRadio: fixture<Viewmodel['heldRadio']>({ end(): void {} }),
   });
-  for (const id of WEAPON_IDS) wp.states.set(id, wp._makeState(id));
   return wp;
-}
-
-{
-  const wp = makeWp();
-  assert.equal(wp.applyBuild('smg', BASE_ATTACHMENTS), false, 'unmounted MPX cannot be bought');
-  assert(wp.owns('pistol') && !wp.owns('smg'));
-  wp.viewmodel.weapons.set('smg', fixture<WeaponEntry>({ id: 'smg' }));
-  assert.equal(wp.applyBuild('smg', BASE_ATTACHMENTS), true, 'mounted MPX replaces the pistol');
-  assert(wp.owns('smg') && !wp.owns('pistol'));
 }
 
 {

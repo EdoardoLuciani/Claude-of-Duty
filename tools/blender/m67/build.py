@@ -12,7 +12,6 @@ from prop_kit.bake import Asset, export, output
 from prop_kit.finishes import Canvas, Ink, metal, paint, times
 from prop_kit.shapes import bend, box, circle, fillet, flats, lathe, loft, merge, spline, sweep
 
-OUT = HERE.parents[2] / '.cache/blender/weapons/m67'
 # Modelled at true size; the game's thrown grenade is this much larger to stay visible.
 SCALE = .001455
 BALL = 31.75
@@ -173,4 +172,4 @@ def build(folder):
 
 
 if __name__ == '__main__':
-    build(output(OUT))
+    build(output('weapons/m67'))

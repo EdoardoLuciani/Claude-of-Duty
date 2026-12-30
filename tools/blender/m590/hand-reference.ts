@@ -1,12 +1,12 @@
 #!/usr/bin/env bun
 // Offline shared Arm fitting, in game metres. Blender authors the actual paths.
 import assert from 'node:assert/strict';
-import { writeFileSync } from 'node:fs';
 
 import * as THREE from 'three';
 
-import { Arm } from '../../../src/weapons/hands.ts';
+import type { Arm } from '../../../src/weapons/hands.ts';
 import {
+  armAt,
   basis,
   fingerRadii,
   fitFinger,
@@ -17,6 +17,7 @@ import {
   type HandSideReference,
   type Side,
   snapshotFingers,
+  writeReference,
 } from '../hand-reference.ts';
 
 const grips: Record<Side, GripFrame> = {
@@ -60,10 +61,7 @@ function measure(arm: Arm): {
 const sides: Partial<Record<Side, HandSideReference & ReturnType<typeof measure>>> = {};
 const result = { grips, sides };
 for (const side of ['right', 'left'] as const) {
-  const g = grips[side];
-  const arm = new Arm(side === 'left' ? -1 : 1, { scale: side === 'left' ? 0.97 : 1 });
-  arm.hand.position.fromArray(g.pos);
-  arm.hand.quaternion.copy(basis(g.finger, g.back));
+  const arm = armAt(side, grips[side]);
   // Frozen full-skin-reviewed calibration. Do not independently refit distal
   // patches: the old point-only fit buried the proximal glove and hooked the
   // thumb. Keep roots nearly parallel and distribute thumb flex across hinges.
@@ -134,10 +132,8 @@ for (const side of ['right', 'left'] as const) {
     ...measure(arm),
   };
 }
-const arm = new Arm(-1, { scale: 0.97 });
 const g: GripFrame = { pos: [-0.035, -0.137, -0.05], finger: [0, 1, 0], back: [-1, 0, 0] };
-arm.hand.position.fromArray(g.pos);
-arm.hand.quaternion.copy(basis(g.finger, g.back));
+const arm = armAt('left', g);
 arm.setPose('clamp');
 fitToCylinder(arm, 'shell', [0, -0.0281, 0], [0, 0, 1], 0.00906, 0.001);
 for (const [i, z] of [-0.025, -0.042, -0.058, -0.073].entries())
@@ -218,10 +214,4 @@ const pump = {
   restPads: sides.left.pads,
   strokePads: sides.left.pads.map((p): THREE.Vector3Tuple => [p[0], p[1], p[2] + 0.089]),
 };
-writeFileSync(
-  new URL('../../../src/weapons/authored/m590/hand-reference.json', import.meta.url),
-  JSON.stringify({ ...result, shell, insertion, contactWindows, pump }, null, 2) + '\n'
-);
-console.log(
-  'M590 shared wrist/finger, shell contact and pump seed written. Rebuild Blender source/export.'
-);
+writeReference('m590', { ...result, shell, insertion, contactWindows, pump });

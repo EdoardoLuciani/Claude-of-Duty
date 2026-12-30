@@ -1,5 +1,4 @@
 import { createAX338Animation } from './ax338.ts';
-import type { WeaponDef } from './defs.ts';
 import { createEvolysAnimation } from './evolys.ts';
 import { createM4Animation } from './m4.ts';
 import { createM590Animation } from './m590.ts';
@@ -9,13 +8,13 @@ import { createP320Animation } from './p320.ts';
 import type { WeaponAnimation, WeaponModelRecord } from './runtime-types.ts';
 
 /** The same authored rest pose and mechanism visibility for gameplay and inspection. */
-export function createWeaponAnimation(model: WeaponModelRecord, def: WeaponDef): WeaponAnimation {
-  const animation = createAnimation(model, def);
+export function createWeaponAnimation(model: WeaponModelRecord): WeaponAnimation {
+  const animation = createAnimation(model);
   animation.reset();
   return animation;
 }
 
-function createAnimation(model: WeaponModelRecord, def: WeaponDef): WeaponAnimation {
+function createAnimation(model: WeaponModelRecord): WeaponAnimation {
   switch (model.id) {
     case 'rifle':
       return createM4Animation(model);
@@ -30,6 +29,6 @@ function createAnimation(model: WeaponModelRecord, def: WeaponDef): WeaponAnimat
     case 'shotgun':
       return createM590Animation(model);
     case 'mcx':
-      return createMCXAnimation(model, def);
+      return createMCXAnimation(model);
   }
 }

@@ -8,7 +8,7 @@ export const R_OUT = 28.5;
 export type HitmarkerKind = 'hit' | 'head' | 'kill';
 
 interface HitmarkerStyle {
-  c: string;
+  color: number;
   s: number;
   life: number;
   ring: number;
@@ -16,9 +16,9 @@ interface HitmarkerStyle {
 }
 
 export const KINDS: Record<HitmarkerKind, HitmarkerStyle> = {
-  hit: { c: '#f6fafc', s: 1.0, life: 0.26, ring: 0, spin: 0 },
-  head: { c: '#ffc247', s: 1.08, life: 0.32, ring: 0.3, spin: 0 },
-  kill: { c: '#ff4433', s: 1.18, life: 0.42, ring: 1, spin: 9 },
+  hit: { color: 0xf6fafc, s: 1.0, life: 0.26, ring: 0, spin: 0 },
+  head: { color: 0xffc247, s: 1.08, life: 0.32, ring: 0.3, spin: 0 },
+  kill: { color: 0xff4433, s: 1.18, life: 0.42, ring: 1, spin: 9 },
 };
 
 /**

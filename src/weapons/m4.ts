@@ -60,7 +60,7 @@ export function createM4Animation(model: AuthoredWeapon<'rifle'>): WeaponAnimati
       clipName: string,
       clipTime: number,
       empty: boolean,
-      magazineLoaded = !empty
+      magazineLoaded: boolean
     ): void {
       const gesture = sampleAuthoredFire(this, manifest.clips, dt, clipName, clipTime, empty);
       if (lockedBack(this, gesture, empty, 0.0465)) {

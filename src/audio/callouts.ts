@@ -1,3 +1,5 @@
+import type { Vector3Like } from 'three';
+
 import { recordingUrls } from './recordings.ts';
 /** Offline-authored speech. Actor IDs select a stable cast member, never a pitch shift. */
 import type { AiCalloutKind } from '../core/events.ts';
@@ -23,16 +25,11 @@ export const CALLOUT_URLS = {
 } as const;
 export type CalloutBank = keyof typeof CALLOUT_URLS;
 export const CALLOUT_MIX = {
-  gain: 1,
   send: 0.35,
   maxDistance: 55,
   spacing: 1.2,
   actorCooldown: 10,
 } as const;
-
-export function isCalloutKind(kind: string): kind is AiCalloutKind {
-  return kind === 'spot' || kind === 'reload' || kind === 'grenade';
-}
 
 /** Sequential, immutable enemy IDs distribute each four spawns evenly across the cast. */
 export function calloutBank(voice: number, kind: AiCalloutKind): CalloutBank {
@@ -40,15 +37,10 @@ export function calloutBank(voice: number, kind: AiCalloutKind): CalloutBank {
   return `${actor}-${kind}`;
 }
 
-interface Position {
-  x: number;
-  y: number;
-  z: number;
-}
 interface ActiveCallout {
   actor: number;
   kind: AiCalloutKind;
-  position: Position;
+  position: Vector3Like;
   emitter: NonNullable<ReturnType<SpatialField['acquire']>>;
   voice: ReturnType<WeaponSampleBank['callout']>;
 }
@@ -71,7 +63,7 @@ export class CalloutPlayer {
     this.rng = rng;
   }
 
-  play(kind: AiCalloutKind, position: Position, actor: number, level = 1): boolean {
+  play(kind: AiCalloutKind, position: Vector3Like, actor: number): boolean {
     if (this.actx.state === 'suspended') return false;
     const dist = this.field.distanceTo(position.x, position.y, position.z);
     if (dist > CALLOUT_MIX.maxDistance) return false;
@@ -98,7 +90,7 @@ export class CalloutPlayer {
       tracked: true,
     });
     if (!emitter) return false;
-    const voice = this.samples.callout(kind, actor, this.rng, { when, level });
+    const voice = this.samples.callout(kind, actor, this.rng, { when });
     this.field.hold(emitter, voice.node, voice.end);
     this.active = { actor, kind, position, emitter, voice };
     this.nextAt = voice.end + CALLOUT_MIX.spacing;
@@ -121,7 +113,7 @@ export class CalloutPlayer {
     const current = this.active;
     if (!current || (actor !== undefined && actor !== current.actor)) return;
     this.active = null;
-    current.voice.stop();
+    current.voice.source.stop();
     current.emitter.detach();
     this.nextAt = Math.min(this.nextAt, this.actx.currentTime + CALLOUT_MIX.spacing);
   }

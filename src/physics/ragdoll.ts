@@ -6,7 +6,9 @@
 
 import * as THREE from 'three';
 
+import { FIXED_DT } from '../core/config.ts';
 import { DEG } from '../core/math.ts';
+import type { StaticWorld, WorldAabb } from './bvh.ts';
 import { closestPtSegSeg, makeClosest } from './math.ts';
 import { MASK, SURFACE_PROPS } from './surfaces.ts';
 
@@ -31,32 +33,6 @@ interface RagdollOptions {
   /** The skeleton bone each spec entry drives. */
   boneMap: THREE.Bone[];
 }
-interface RagdollWorld {
-  triCount: number;
-  surface: Uint8Array;
-  overlapCapsule(...args: number[]): number;
-  contacts: {
-    count: number;
-    capacity: number;
-    nx: Float32Array;
-    ny: Float32Array;
-    nz: Float32Array;
-    px: Float32Array;
-    py: Float32Array;
-    pz: Float32Array;
-    depth: Float32Array;
-    s: Float32Array;
-    tri: Int32Array;
-  };
-}
-interface RagdollBounds {
-  minx: number;
-  miny: number;
-  minz: number;
-  maxx: number;
-  maxy: number;
-  maxz: number;
-}
 interface SkeletonSpecOptions {
   mass: number;
   radiusRatio: number;
@@ -77,7 +53,7 @@ const vertexKey = (x: number, y: number, z: number): string =>
   `${Math.round(x * 1000)},${Math.round(y * 1000)},${Math.round(z * 1000)}`;
 
 export class Ragdoll {
-  declare world: RagdollWorld;
+  declare world: StaticWorld;
   declare gravity: number;
   declare iterations: number;
   declare actor: unknown;
@@ -114,10 +90,10 @@ export class Ragdoll {
   _v3: THREE.Vector3 = new THREE.Vector3();
   _v3b: THREE.Vector3 = new THREE.Vector3();
   _scale: THREE.Vector3 = new THREE.Vector3(1, 1, 1);
-  aabb: RagdollBounds = { minx: 0, miny: 0, minz: 0, maxx: 0, maxy: 0, maxz: 0 };
+  aabb: WorldAabb = { minx: 0, miny: 0, minz: 0, maxx: 0, maxy: 0, maxz: 0 };
   _ss: ReturnType<typeof makeClosest> = makeClosest();
 
-  constructor(world: RagdollWorld, opts: RagdollOptions) {
+  constructor(world: StaticWorld, opts: RagdollOptions) {
     this.world = world;
     this.gravity = opts.gravity;
     this.iterations = opts.iterations;
@@ -164,9 +140,6 @@ export class Ragdoll {
       this.boneTwist[i] = s.twist;
       pm[a] += s.mass * 0.5;
       pm[c] += s.mass * 0.5;
-      this.boneUp[i * 3] = 0;
-      this.boneUp[i * 3 + 1] = 0;
-      this.boneUp[i * 3 + 2] = 1;
     }
 
     const np = px.length;
@@ -178,7 +151,7 @@ export class Ragdoll {
     this.qy = Float64Array.from(py);
     this.qz = Float64Array.from(pz);
     this.invMass = new Float64Array(np);
-    for (let i = 0; i < np; i++) this.invMass[i] = pm[i] > 0 ? 1 / pm[i] : 0;
+    for (let i = 0; i < np; i++) this.invMass[i] = 1 / pm[i];
 
     for (let i = 0; i < nb; i++) {
       const a = this.boneHead[i],
@@ -297,11 +270,11 @@ export class Ragdoll {
   }
 
   /** Set a uniform initial velocity (m/s) on every particle. */
-  setVelocity(vx: number, vy: number, vz: number, dt = 1 / 120): void {
+  setVelocity(vx: number, vy: number, vz: number): void {
     for (let i = 0; i < this.particleCount; i++) {
-      this.qx[i] = this.px[i] - vx * dt;
-      this.qy[i] = this.py[i] - vy * dt;
-      this.qz[i] = this.pz[i] - vz * dt;
+      this.qx[i] = this.px[i] - vx * FIXED_DT;
+      this.qy[i] = this.py[i] - vy * FIXED_DT;
+      this.qz[i] = this.pz[i] - vz * FIXED_DT;
     }
     this.wake();
   }
@@ -318,8 +291,7 @@ export class Ragdoll {
     ix: number,
     iy: number,
     iz: number,
-    radius: number,
-    dt = 1 / 120
+    radius: number
   ): void {
     for (let i = 0; i < this.particleCount; i++) {
       const dx = this.px[i] - x,
@@ -328,9 +300,9 @@ export class Ragdoll {
       const d2 = dx * dx + dy * dy + dz * dz;
       const w = 1 / (1 + d2 / (radius * radius));
       const im = this.invMass[i];
-      this.qx[i] -= ix * im * w * dt;
-      this.qy[i] -= iy * im * w * dt;
-      this.qz[i] -= iz * im * w * dt;
+      this.qx[i] -= ix * im * w * FIXED_DT;
+      this.qy[i] -= iy * im * w * FIXED_DT;
+      this.qz[i] -= iz * im * w * FIXED_DT;
     }
     this.wake();
   }
@@ -349,7 +321,6 @@ export class Ragdoll {
 
     // --- Verlet integration ---
     for (let i = 0; i < n; i++) {
-      if (this.invMass[i] === 0) continue;
       let vx = (this.px[i] - this.qx[i]) * damp;
       let vy = (this.py[i] - this.qy[i]) * damp;
       let vz = (this.pz[i] - this.qz[i]) * damp;
@@ -412,7 +383,6 @@ export class Ragdoll {
       const wa = this.invMass[a],
         wc = this.invMass[c];
       const w = wa + wc;
-      if (w === 0) continue;
       const dx = this.px[c] - this.px[a];
       const dy = this.py[c] - this.py[a];
       const dz = this.pz[c] - this.pz[a];
@@ -449,9 +419,8 @@ export class Ragdoll {
         wc = this.invMass[pc];
       // Translate the parent as a unit: unequal endpoint corrections rotate
       // its frame and can amplify the attachment error.
-      const parentWeight = wp > 0 && wc > 0 ? (wp * wc) / (wp + wc) : 0;
+      const parentWeight = (wp * wc) / (wp + wc);
       const w = wa + parentWeight;
-      if (w === 0) continue;
       const ka = wa / w,
         kp = parentWeight / w;
       this.px[a] -= dx * ka;
@@ -541,7 +510,6 @@ export class Ragdoll {
       const wa = this.invMass[a],
         wc = this.invMass[c];
       const w = wa + wc;
-      if (w === 0) continue;
       const ex = (gx - this.px[c]) * stiff;
       const ey = (gy - this.py[c]) * stiff;
       const ez = (gz - this.pz[c]) * stiff;
@@ -557,7 +525,6 @@ export class Ragdoll {
   /** Capsule bones vs the static world, with friction against the previous position. */
   _solveContacts(applyFriction: boolean): void {
     const w = this.world;
-    if (w.triCount === 0) return;
     for (let i = 0; i < this.boneCount; i++) {
       const a = this.boneHead[i],
         c = this.boneTail[i];
@@ -800,10 +767,9 @@ export class Ragdoll {
   }
 
   /**
-   * World transform of bone i. `upAxis` names which local axis runs down the
-   * bone — THREE bones conventionally point along +Y.
+   * World transform of bone i. Local +Y runs down the bone.
    */
-  getBoneTransform(i: number, outPos: THREE.Vector3, outQuat: THREE.Quaternion): THREE.Vector3 {
+  getBoneTransform(i: number, outPos: THREE.Vector3, outQuat: THREE.Quaternion): void {
     const a = this.boneHead[i],
       c = this.boneTail[i];
     outPos.set(this.px[a], this.py[a], this.pz[a]);
@@ -830,7 +796,6 @@ export class Ragdoll {
     const zz = xx * dy - xy * dx;
     this._m4.set(xx, dx, zx, 0, xy, dy, zy, 0, xz, dz, zz, 0, 0, 0, 0, 1);
     outQuat.setFromRotationMatrix(this._m4);
-    return outPos;
   }
 
   /**
@@ -844,7 +809,7 @@ export class Ragdoll {
       const bone = bones[i],
         p = this.boneParent[i];
       const parent = bone.parent;
-      if (p < 0 || !parent || parent !== bones[p]) continue;
+      if (!parent || parent !== bones[p]) continue;
       parent.getWorldScale(this._v3b);
       this._v3
         .fromArray(this.boneRestOffset, i * 3)
@@ -855,14 +820,8 @@ export class Ragdoll {
 
   /** Push the simulated transforms into the adopted skeleton. */
   writeToSkeleton(): void {
-    // A settled corpse re-derives 25 bone transforms per frame from particle
-    // positions that `step()` has already stopped touching (it early-returns on
-    // `sleeping`), so every one of those writes is the same value it wrote last
-    // frame. Skip them — but only AFTER one write has landed while asleep: the
-    // frame the ragdoll falls asleep, `step()` has already moved the particles
-    // one last time before setting the flag, and dropping that write would leave
-    // the skeleton one step stale forever. `sleeping` going false re-arms this on
-    // the next call, so a re-woken ragdoll writes again immediately.
+    // A settled corpse no longer moves. Skip it only after one write while asleep:
+    // the step that fell asleep still moved the particles.
     if (this.sleeping && this._sleepWritten) return;
     this._sleepWritten = this.sleeping;
     const pos = this._v3;

@@ -3,12 +3,13 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 
 import { AttachmentQueries, NAV_PENDING } from '../../src/ai/attachment-queries.ts';
-import type { AttachmentOracle, ClientMessage } from '../../src/ai/attachment-types.ts';
+import type { AttachmentOracle } from '../../src/ai/attachment-types.ts';
 import { canStand, checkAttachment } from '../../src/ai/attachment.ts';
 import type { SurfaceNav } from '../../src/ai/nav.ts';
 import { StaticWorld } from '../../src/physics/bvh.ts';
 import { CharacterController } from '../../src/physics/character.ts';
 import { PhysicsSystem } from '../../src/physics/index.ts';
+import { MovementWorker } from '../lib/attachment-worker-fixture.ts';
 import { fixture } from '../lib/fixture.ts';
 
 const world = new StaticWorld();
@@ -25,9 +26,6 @@ for (const [x, y, z, w, h, d] of [
 world.build();
 const physics = new PhysicsSystem();
 physics.staticWorld = world;
-physics.gravity = -20;
-physics.checkCapsule = (a, b, r, m): boolean =>
-  world.overlapCapsule(a.x, a.y, a.z, b.x, b.y, b.z, r, m ?? physics.MASK.CHARACTER) === 0;
 const nav = fixture<SurfaceNav>({
   physics,
   _probe: new CharacterController(world),
@@ -40,40 +38,34 @@ const a = new THREE.Vector3(0, 0.008, 0),
 let moves = 0;
 assert(nav._probe);
 const move = nav._probe.move.bind(nav._probe);
-nav._probe.move = function (...args): number {
+nav._probe.move = function (...args): void {
   moves++;
-  return move.apply(this, args);
+  move.apply(this, args);
 };
-nav.repeatState = false;
-const original = checkAttachment.call(nav, a, b, 0.32, 1.78, 80),
-  originalMoves = moves;
-nav.repeatState = true;
-moves = 0;
-assert.equal(checkAttachment.call(nav, a, b, 0.32, 1.78, 80), original);
-assert.equal(original, false);
-assert(moves < originalMoves);
+assert.equal(checkAttachment.call(nav, a, b, 0.32, 1.78, 80), false);
+assert(moves < 80, 'a blocked walk stops at its first repeated state');
+/** Walk `probe` along +X from the origin, on ground that fits it unless `fits` is false. */
+function attach(probe: CharacterController, x: number, fits = true): boolean | null {
+  const oracle: AttachmentOracle = {
+    physics,
+    _p0: new THREE.Vector3(),
+    _p1: new THREE.Vector3(),
+    _probe: probe,
+    canStand: (): boolean => fits,
+  };
+  return checkAttachment.call(oracle, { x: 0, y: 0, z: 0 }, { x, y: 0, z: 0 }, 0.32, 1.78, 80);
+}
 for (const variant of ['tiny-progress', 'falling', 'velocity-change']) {
   let count = 0;
   const c = new CharacterController(world);
   c.grounded = variant !== 'falling';
-  c.probeGround = (): boolean => false;
-  c.move = function (): number {
+  c.probeGround = (): void => {};
+  c.move = function (): void {
     count++;
     if (variant === 'tiny-progress') this.position.x += 1e-12;
     if (variant === 'velocity-change') this.velocity.y++;
-    return 0;
   };
-  const fake: AttachmentOracle = {
-    physics,
-    _p0: new THREE.Vector3(),
-    _p1: new THREE.Vector3(),
-    _probe: c,
-    canStand: (): boolean => true,
-  };
-  assert.equal(
-    checkAttachment.call(fake, { x: 0, y: 0, z: 0 }, { x: 1, y: 0, z: 0 }, 0.32, 1.78, 80),
-    false
-  );
+  assert.equal(attach(c, 1), false);
   assert.equal(count, 80, `${variant} is not a repeated full state`);
 }
 // A two-state grounded/airborne oscillation is a real repeated cycle, not
@@ -81,29 +73,12 @@ for (const variant of ['tiny-progress', 'falling', 'velocity-change']) {
 let cycleMoves = 0;
 const cycle = new CharacterController(world);
 cycle.grounded = true;
-cycle.probeGround = (): boolean => false;
-cycle.move = function (): number {
+cycle.probeGround = (): void => {};
+cycle.move = function (): void {
   cycleMoves++;
   this.grounded = !this.grounded;
-  return 0;
 };
-assert.equal(
-  checkAttachment.call(
-    {
-      physics,
-      _p0: new THREE.Vector3(),
-      _p1: new THREE.Vector3(),
-      _probe: cycle,
-      canStand: (): boolean => true,
-    },
-    { x: 0, y: 0, z: 0 },
-    { x: 1, y: 0, z: 0 },
-    0.32,
-    1.78,
-    80
-  ),
-  false
-);
+assert.equal(attach(cycle, 1), false);
 assert(
   cycleMoves >= 2 && cycleMoves < 80,
   'exact oscillation terminates without changing the failed result'
@@ -111,40 +86,12 @@ assert(
 // Initial overlap has a special arrival gate; it must not become early failure.
 const c = new CharacterController(world);
 c.grounded = true;
-c.probeGround = (): boolean => false;
-c.move = (): number => 0;
-assert.equal(
-  checkAttachment.call(
-    {
-      physics,
-      _p0: new THREE.Vector3(),
-      _p1: new THREE.Vector3(),
-      _probe: c,
-      canStand: (): boolean => false,
-    },
-    { x: 0, y: 0, z: 0 },
-    { x: 0.05, y: 0, z: 0 },
-    0.32,
-    1.78,
-    80
-  ),
-  true
-);
+c.probeGround = (): void => {};
+c.move = (): void => {};
+assert.equal(attach(c, 0.05, false), true);
 
-class QueryWorker {
-  messages: ClientMessage[] = [];
-  onmessage: ((event: MessageEvent<unknown>) => void) | null = null;
-  postMessage(message: ClientMessage): void {
-    this.messages.push(message);
-    if (message.type === 'init')
-      queueMicrotask((): void => {
-        this.onmessage?.(new MessageEvent('message', { data: { type: 'ready' } }));
-      });
-  }
-  terminate(): void {}
-}
 const service = new AttachmentQueries(nav, {
-  workerFactory: (): Worker => fixture<Worker>(new QueryWorker()),
+  workerFactory: (): MovementWorker => new MovementWorker(),
 });
 await service.start();
 const target = new THREE.Vector3(2, 0.008, 0);
@@ -157,16 +104,16 @@ assert.equal(service.jobs.size, 1, 'unknown prerequisite does not launch a depen
 assert.equal(run(), NAV_PENDING);
 assert.equal(service.jobs.size, 1, 'pending proof is not provisional success');
 const first = [...service.jobs.keys()][0];
-service.receive({ type: 'result', id: first, value: true, ms: 0, moves: 0 });
+service.receive({ type: 'result', id: first, value: true });
 assert.equal(run(), NAV_PENDING);
 assert.equal(service.jobs.size, 1, 'dependent check waits for a real prerequisite success');
 const second = [...service.jobs.keys()][0];
 assert.notEqual(second, first);
-service.receive({ type: 'result', id: second, value: true, ms: 0, moves: 0 });
+service.receive({ type: 'result', id: second, value: true });
 assert.equal(run(), true);
 service.clear();
 assert.equal(run(), NAV_PENDING);
-service.receive({ type: 'result', id: [...service.jobs.keys()][0], value: false, ms: 0, moves: 0 });
+service.receive({ type: 'result', id: [...service.jobs.keys()][0], value: false });
 assert.equal(run(), false);
 assert.equal(service.jobs.size, 0, 'failed prerequisite never submits its dependent check');
 service.dispose();

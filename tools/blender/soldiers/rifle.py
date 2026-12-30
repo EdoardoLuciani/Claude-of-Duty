@@ -1,9 +1,9 @@
 """Enemy rifles in the weapon frame: x left, y up, z along the bore, origin in the firing hand."""
 import numpy as np
 from forms import Sculpt, box, cylinder, ellipsoid, tube, yaw
-from player_arms.sculpt import MM, noise, smoothstep
+from player_arms.sculpt import MM, noise, rounded, smoothstep
 from rig import BORE, SUPPORT, from_weapon, rigid
-from surfaces import Dress, rounded
+from surfaces import Dress
 
 STEEL, POLYMER, WOOD = (.045, .046, .049), (.026, .027, .028), (.200, .068, .022)
 STEP = .00115

@@ -3,8 +3,7 @@ import assert from 'node:assert/strict';
 import { WeaponSampleBank } from '../../src/audio/samples.ts';
 import type { AudioVoice } from '../../src/audio/types.ts';
 import { Rng } from '../../src/core/rng.ts';
-import { audioFixture } from '../lib/audio-banks.ts';
-import { at, FixtureAudioBuffer } from '../lib/audio-fixture.ts';
+import { at, audioFixture, FixtureAudioBuffer } from '../lib/audio-fixture.ts';
 
 const { actx, sources } = audioFixture(10);
 const bank = new WeaponSampleBank(actx);
@@ -12,13 +11,13 @@ const rng = new Rng(123);
 const oracle = new Rng(123);
 const state = (random: Rng): number[] => [random.s0, random.s1, random.s2, random.s3];
 type RecordingCase = {
-  play: (options: { when?: number }) => AudioVoice;
+  play: (options: { when: number }) => AudioVoice;
   level: () => number;
   send: number;
   delay: number;
 } & (
   | { key: 'ar-out'; reload: true }
-  | { key: 'reaction-1-hurt' | 'environment-heli' | 'whizz' | 'dry-ar'; reload?: false }
+  | { key: 'reaction-1-hurt' | 'environment-heli' | 'whizz'; reload?: false }
 );
 const cases: RecordingCase[] = [
   {
@@ -60,7 +59,7 @@ for (const test of cases) {
   if (test.reload) bank.reloadBuffers[test.key] = buffers;
   else bank.hitBuffers[test.key] = buffers;
   let previous = -1;
-  for (const options of [{}, { when: 0 }, { when: 2 }, {}, { when: 4 }]) {
+  for (const options of [{ when: 0 }, { when: 2 }, { when: 4 }, { when: 6 }, { when: 8 }]) {
     const draw = oracle.u32();
     const index =
       previous < 0 ? draw % buffers.length : (previous + 1 + (draw % 2)) % buffers.length;
@@ -70,7 +69,7 @@ for (const test of cases) {
     assert.equal(source.buffer, buffers[index], test.key + ' take and RNG order');
     assert.notEqual(index, previous, test.key + ' never immediately repeats');
     assert.equal(source.playbackRate.value, 1, 'authored timing remains natural');
-    assert.equal(source.when, (options.when ?? 10) + test.delay);
+    assert.equal(source.when, options.when + test.delay);
     assert.equal(source.output, voice.node, 'one source feeds exactly the returned top gain');
     assert.equal(voice.node.gain.value, level, test.key + ' exact gain, no envelope added');
     assert.equal(voice.send, test.send);

@@ -3,22 +3,18 @@ import type { FnNode } from 'three/src/nodes/tsl/TSLCore.js';
 import { dot, float, Fn, fract, max, mix, vec2, vec3 } from 'three/tsl';
 import type { JoinNode, Node } from 'three/webgpu';
 
+import { hash12 } from '../materials/noise-tsl.ts';
+
 /** Shared noise for the sky and cloud shaders.
  * Octave counts are compile-time factory parameters: fbm2(5) returns an unrolled Fn.
  * Environment bakes request cheaper variants; there is no runtime octave argument.
  */
 
-const rot2 = (p: Node<'vec2'>): JoinNode<'vec2'> =>
+export const rot2 = (p: Node<'vec2'>): JoinNode<'vec2'> =>
   vec2(p.x.mul(0.8).sub(p.y.mul(0.6)), p.x.mul(0.6).add(p.y.mul(0.8)));
 
 // Share pure shader functions across octaves and consumers. Keep the authored
 // arithmetic and octave counts; only the TSL/WGSL expansion changes.
-const skHash12 = Fn<[Node<'vec2'>], Node<'float'>>(([p]): Node<'float'> => {
-  const p3 = fract(vec3(p.x, p.y, p.x).mul(0.1031)).toVar();
-  p3.addAssign(dot(p3, p3.yzx.add(33.33)));
-  return fract(p3.x.add(p3.y).mul(p3.z));
-}).setLayout({ name: 'ow_skHash12', type: 'float', inputs: [{ name: 'p', type: 'vec2' }] });
-
 const skHash13 = Fn<[Node<'vec3'>], Node<'float'>>(([p]): Node<'float'> => {
   const q = fract(p.mul(0.1031)).toVar();
   q.addAssign(dot(q, q.yzx.add(33.33)));
@@ -39,8 +35,8 @@ export const skVal2 = Fn<[Node<'vec2'>], Node<'float'>>(([p]): Node<'float'> => 
     .mul(float(3).sub(f0.mul(2)))
     .toVar();
   return mix(
-    mix(skHash12(i), skHash12(i.add(vec2(1, 0))), f.x),
-    mix(skHash12(i.add(vec2(0, 1))), skHash12(i.add(vec2(1, 1))), f.x),
+    mix(hash12(i), hash12(i.add(vec2(1, 0))), f.x),
+    mix(hash12(i.add(vec2(0, 1))), hash12(i.add(vec2(1, 1))), f.x),
     f.y
   );
 }).setLayout({ name: 'ow_skVal2', type: 'float', inputs: [{ name: 'p', type: 'vec2' }] });

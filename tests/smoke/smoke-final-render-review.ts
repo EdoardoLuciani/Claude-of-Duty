@@ -13,50 +13,41 @@ import {
   WebGPUBackend,
 } from 'three/webgpu';
 
-import { Engine } from '../../src/core/engine.ts';
+import type { Engine } from '../../src/core/engine.ts';
 import { RenderSystem } from '../../src/render/index-webgpu.ts';
 import { createHdrMeter } from '../../src/render/meter-webgpu.ts';
 import { warmFrame } from '../../src/render/warm-frame.ts';
 import { createTestContext } from '../lib/context.ts';
+import { addLifecycle, createCoreFixture } from '../lib/core-fixture.ts';
 import { fixture } from '../lib/fixture.ts';
-import { captureMethod, renderFixture } from '../lib/render-fixture.ts';
+import { renderFixture } from '../lib/render-fixture.ts';
 
 // Teardown must report both sync and async failures, after all owners and events.
 const order: string[] = [],
   error = console.error;
 console.error = (): void => {};
 try {
-  const engine = fixture<Engine>({
-    dispose: captureMethod(Engine.prototype, 'dispose'),
-    stop(): void {},
-    _onResize(): void {},
-    input: fixture<Engine['input']>({ async detach(): Promise<void> {} }),
-    events: fixture<Engine['events']>({
-      clear(): void {
-        order.push('events');
-      },
-    }),
-    registry: fixture<Engine['registry']>({
-      ordered: [
-        {
-          dispose(): void {
-            order.push('last');
-          },
-        },
-        {
-          dispose(): void {
-            order.push('sync');
-            throw Error('sync');
-          },
-        },
-        {
-          async dispose(): Promise<void> {
-            order.push('async');
-            throw Error('async');
-          },
-        },
-      ],
-    }),
+  const { engine, registry } = createCoreFixture();
+  engine.input.detach = async (): Promise<void> => {};
+  engine.events.clear = (): void => {
+    order.push('events');
+  };
+  addLifecycle(registry, 'last', {
+    dispose(): void {
+      order.push('last');
+    },
+  });
+  addLifecycle(registry, 'sync', {
+    dispose(): void {
+      order.push('sync');
+      throw Error('sync');
+    },
+  });
+  addLifecycle(registry, 'async', {
+    async dispose(): Promise<void> {
+      order.push('async');
+      throw Error('async');
+    },
   });
   globalThis.removeEventListener = (): void => {};
   await assert.rejects(

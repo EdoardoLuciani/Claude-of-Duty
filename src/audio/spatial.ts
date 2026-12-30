@@ -3,30 +3,22 @@
  * Idle emitters detach their panner/bus edge. Propagation uses scheduled start time + distance/343.
  */
 
+import { Vector3, type Vector3Like } from 'three';
+
 import type { EngineContext } from '../core/context.ts';
 import { clamp } from '../core/math.ts';
-import { airCutoff, biquad, gain } from './dsp.ts';
+import { airCutoff, biquad, gain, holdParam } from './dsp.ts';
 import type { BusName, Mixer } from './mixer.ts';
-interface Point3 {
-  x: number;
-  y: number;
-  z: number;
-}
-type SpatialContext = Pick<EngineContext, 'get'>;
-interface EmitterOptions {
-  x: number;
-  y: number;
-  z: number;
+interface EmitterOptions extends Vector3Like {
   when?: number | undefined;
   dist?: number | undefined;
   occlusion?: number | undefined;
   atten?: number | undefined;
-  priority?: number | undefined;
-  endTime?: number | undefined;
-  bus?: BusName | undefined;
-  tracked?: boolean | undefined;
-  gain?: number | undefined;
-  send?: number | undefined;
+  priority: number;
+  bus: BusName;
+  tracked?: boolean;
+  gain?: number;
+  send: number;
 }
 
 const MAX_EMITTERS = 40;
@@ -34,16 +26,8 @@ const MAX_EMITTERS = 40;
 /** Reference distance for the attenuation curve, in metres. */
 const REF = 2.0;
 
-/** Retire both future events and already-running targets at an ownership boundary. */
-function holdEmitterParam(param: AudioParam, time: number): void {
-  const value = param.value;
-  param.cancelScheduledValues(time);
-  param.setValueAtTime(value, time);
-}
-
 class Emitter {
   actx: BaseAudioContext;
-  mixer: Mixer;
   input!: GainNode;
   occLP!: BiquadFilterNode;
   occHS!: BiquadFilterNode;
@@ -55,30 +39,22 @@ class Emitter {
   free: boolean = true;
   endTime: number = 0;
   priority: number = 0;
-  busName: BusName = 'foley';
   attached: AudioNode | null = null;
   tracked: boolean = false;
-  pos: Point3 = { x: 0, y: 0, z: 0 };
-  _connected: boolean = false;
-  _sendConnected: boolean = false;
+  pos: Vector3 = new Vector3();
 
-  constructor(actx: BaseAudioContext, mixer: Mixer) {
+  constructor(actx: BaseAudioContext) {
     this.actx = actx;
-    this.mixer = mixer;
     this.input = gain(actx, 1);
     this.occLP = biquad(actx, 'lowpass', 20000, 0.4);
-    this.occHS = biquad(actx, 'highshelf', 2200, 0.7, 0);
+    this.occHS = biquad(actx, 'highshelf', 2200, 0.7);
     this.airLP = biquad(actx, 'lowpass', 20000, 0.5);
     this.distGain = gain(actx, 1);
     this.sendGain = gain(actx, 0);
 
     const p = actx.createPanner();
     p.panningModel = 'HRTF';
-    p.distanceModel = 'inverse';
-    p.refDistance = 1;
     p.rolloffFactor = 0; // attenuation handled by distGain
-    p.maxDistance = 10000;
-    p.coneInnerAngle = 360;
     this.panner = p;
 
     this.input.connect(this.occLP);
@@ -94,9 +70,7 @@ class Emitter {
     p.positionX.setValueAtTime(x, when);
     p.positionY.setValueAtTime(y, when);
     p.positionZ.setValueAtTime(z, when);
-    this.pos.x = x;
-    this.pos.y = y;
-    this.pos.z = z;
+    this.pos.set(x, y, z);
   }
 
   /** Smoothly move a long-lived emitter (ambience beds, voices, loops). */
@@ -106,20 +80,7 @@ class Emitter {
     p.positionX.setTargetAtTime(x, t, smooth);
     p.positionY.setTargetAtTime(y, t, smooth);
     p.positionZ.setTargetAtTime(z, t, smooth);
-    this.pos.x = x;
-    this.pos.y = y;
-    this.pos.z = z;
-  }
-
-  connectOut(busNode: AudioNode, sendNode: AudioNode | null): void {
-    if (!this._connected) {
-      this.panner.connect(busNode);
-      this._connected = true;
-    }
-    if (!this._sendConnected && sendNode) {
-      this.sendGain.connect(sendNode);
-      this._sendConnected = true;
-    }
+    this.pos.set(x, y, z);
   }
 
   detach(): void {
@@ -127,58 +88,39 @@ class Emitter {
     // Hold NOW, not at the replacement's delayed arrival, so no old event/target
     // can change the next voice's position, filters, distance gain or wet send.
     const t = this.actx.currentTime;
-    holdEmitterParam(this.panner.positionX, t);
-    holdEmitterParam(this.panner.positionY, t);
-    holdEmitterParam(this.panner.positionZ, t);
-    holdEmitterParam(this.airLP.frequency, t);
-    holdEmitterParam(this.occLP.frequency, t);
-    holdEmitterParam(this.occHS.gain, t);
-    holdEmitterParam(this.distGain.gain, t);
-    holdEmitterParam(this.sendGain.gain, t);
-    if (this._connected) {
-      this.panner.disconnect();
-      this._connected = false;
-    }
-    if (this._sendConnected) {
-      this.sendGain.disconnect();
-      this._sendConnected = false;
-    }
-    if (this.attached) {
-      this.attached.disconnect();
-      this.attached = null;
-    }
+    holdParam(this.panner.positionX, t);
+    holdParam(this.panner.positionY, t);
+    holdParam(this.panner.positionZ, t);
+    holdParam(this.airLP.frequency, t);
+    holdParam(this.occLP.frequency, t);
+    holdParam(this.occHS.gain, t);
+    holdParam(this.distGain.gain, t);
+    holdParam(this.sendGain.gain, t);
+    this.panner.disconnect();
+    this.sendGain.disconnect();
+    this.attached?.disconnect();
+    this.attached = null;
     this.tracked = false;
     this.free = true;
-  }
-
-  dispose(): void {
-    this.detach();
-    this.input.disconnect();
-    this.occLP.disconnect();
-    this.occHS.disconnect();
-    this.airLP.disconnect();
-    this.distGain.disconnect();
-    this.sendGain.disconnect();
-    this.panner.disconnect();
   }
 }
 
 export class SpatialField {
   actx: BaseAudioContext;
   mixer: Mixer;
-  ctx: SpatialContext;
+  ctx: EngineContext;
   emitters: Emitter[] = [];
   // Preallocated scratch — update() must never allocate.
-  _lp: Point3 = { x: 0, y: 1.6, z: 0 };
-  _occOrigin: Point3 = { x: 0, y: 0, z: 0 };
-  _occDir: Point3 = { x: 0, y: 0, z: 0 };
+  listenerPos: Vector3 = new Vector3(0, 1.6, 0);
+  _occOrigin: Vector3 = new Vector3();
+  _occDir: Vector3 = new Vector3();
   _trackCursor: number = 0;
 
-  constructor(actx: BaseAudioContext, mixer: Mixer, ctx: SpatialContext) {
+  constructor(actx: BaseAudioContext, mixer: Mixer, ctx: EngineContext) {
     this.actx = actx;
     this.mixer = mixer;
     this.ctx = ctx;
-    for (let i = 0; i < MAX_EMITTERS; i++) this.emitters.push(new Emitter(actx, mixer));
+    for (let i = 0; i < MAX_EMITTERS; i++) this.emitters.push(new Emitter(actx));
   }
 
   /** Feed the AudioListener from the render camera. Called once per frame. */
@@ -197,9 +139,7 @@ export class SpatialField {
     const l = this.actx.listener as Omit<AudioListener, 'positionX'> &
       Partial<Pick<AudioListener, 'positionX'>>;
     const t = this.actx.currentTime;
-    this._lp.x = px;
-    this._lp.y = py;
-    this._lp.z = pz;
+    this.listenerPos.set(px, py, pz);
     if (l.positionX) {
       // setTargetAtTime rather than a hard set: the doppler-free smoothing kills
       // the zipper noise you otherwise get from a 60 Hz position update.
@@ -218,12 +158,8 @@ export class SpatialField {
     }
   }
 
-  get listenerPos(): Point3 {
-    return this._lp;
-  }
-
   distanceTo(x: number, y: number, z: number): number {
-    const l = this._lp;
+    const l = this.listenerPos;
     return Math.hypot(x - l.x, y - l.y, z - l.z);
   }
 
@@ -235,7 +171,7 @@ export class SpatialField {
   attenuation(dist: number): number {
     const near = REF / (REF + 0.85 * Math.max(0, dist - REF));
     const far = 0.055 * Math.pow(60 / Math.max(dist, 60), 0.55);
-    return clamp(Math.max(near, dist > 45 ? far : 0), 0.0, 1);
+    return Math.max(near, dist > 45 ? far : 0);
   }
 
   /**
@@ -245,7 +181,7 @@ export class SpatialField {
    */
   occlusionAt(x: number, y: number, z: number): number {
     const phys = this.ctx.get('physics');
-    const l = this._lp;
+    const l = this.listenerPos;
     const dx = x - l.x,
       dy = y - l.y,
       dz = z - l.z;
@@ -257,14 +193,9 @@ export class SpatialField {
       dir = this._occDir;
     for (let i = 0; i < 2; i++) {
       const lift = i === 0 ? 0 : 0.55;
-      o.x = l.x;
-      o.y = l.y + lift;
-      o.z = l.z;
-      dir.x = x - o.x;
-      dir.y = y + lift * 0.5 - o.y;
-      dir.z = z - o.z;
-      const len = Math.hypot(dir.x, dir.y, dir.z);
-      if (len < 1e-4) continue;
+      o.set(l.x, l.y + lift, l.z);
+      dir.set(x - o.x, y + lift * 0.5 - o.y, z - o.z);
+      const len = dir.length();
       const hit = phys.raycast(o, dir, len - 0.25, mask);
       if (hit.hit) {
         // A thin partition muffles less than a bunker wall: use how far past the
@@ -272,14 +203,12 @@ export class SpatialField {
         blocked += hit.distance < len * 0.9 ? 1 : 0.5;
       }
     }
-    return clamp(blocked / 2, 0, 1);
+    return blocked / 2;
   }
 
   /**
    * Grab an emitter. Returns null when the budget is full and the new sound is
-   * less important than everything already playing.
-   *
-   * opts: { x,y,z, bus, send, priority, endTime, occlusion, dist, atten }
+   * less important than everything already playing. hold() then sets its end time.
    */
   acquire(opts: EmitterOptions): Emitter | null {
     const now = this.actx.currentTime;
@@ -294,7 +223,6 @@ export class SpatialField {
       // Steal the least important voice that is closest to finishing.
       let worst = null,
         worstScore = Infinity;
-      const pri = opts.priority ?? 0.5;
       for (const e of this.emitters) {
         if (e.tracked) continue; // never steal a bed/loop
         const score = e.priority * 4 + Math.max(0, e.endTime - now);
@@ -303,7 +231,7 @@ export class SpatialField {
           worst = e;
         }
       }
-      if (!worst || worst.priority > pri + 0.25) return null;
+      if (!worst || worst.priority > opts.priority + 0.25) return null;
       worst.detach();
       em = worst;
     }
@@ -315,9 +243,7 @@ export class SpatialField {
     const atten = (opts.atten ?? this.attenuation(dist)) * (1 - 0.62 * occ);
 
     em.free = false;
-    em.priority = opts.priority ?? 0.5;
-    em.endTime = opts.endTime ?? now + 1;
-    em.busName = opts.bus ?? 'foley';
+    em.priority = opts.priority;
     em.tracked = !!opts.tracked;
     em.userGain = opts.gain ?? 1;
     em._setPos(opts.x, opts.y, opts.z, t);
@@ -327,13 +253,14 @@ export class SpatialField {
     const occCut = 20000 * Math.pow(0.021, occ); // 1.0 -> ~420 Hz
     em.occLP.frequency.setValueAtTime(clamp(occCut, 300, 20000), t);
     em.occHS.gain.setValueAtTime(-26 * occ, t);
-    em.distGain.gain.setValueAtTime(clamp(atten * (opts.gain ?? 1), 0, 4), t);
+    em.distGain.gain.setValueAtTime(clamp(atten * em.userGain, 0, 4), t);
 
     // Farther and more occluded => proportionally wetter.
-    const send = (opts.send ?? 0.25) * (0.5 + Math.min(dist, 90) * 0.022) * (1 + occ * 0.7);
+    const send = opts.send * (0.5 + Math.min(dist, 90) * 0.022) * (1 + occ * 0.7);
     em.sendGain.gain.setValueAtTime(clamp(send, 0, 3), t);
 
-    em.connectOut(this.mixer.bus(em.busName), send > 0 ? this.mixer.sendBus(em.busName) : null);
+    em.panner.connect(this.mixer.bus(opts.bus));
+    if (send > 0) em.sendGain.connect(this.mixer.sendBus(opts.bus));
     return em;
   }
 
@@ -373,10 +300,5 @@ export class SpatialField {
         break;
       }
     }
-  }
-
-  dispose(): void {
-    for (const e of this.emitters) e.dispose();
-    this.emitters.length = 0;
   }
 }

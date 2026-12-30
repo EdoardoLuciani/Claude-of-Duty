@@ -51,4 +51,4 @@ export function reloadKind(weapon: string, phase: ReloadPhase | undefined): Relo
 }
 
 // Existing foley bus/ducking/peak controller; no oscillator/noise reinforcement.
-export const RELOAD_MIX = { gain: 1, send: 0.12 } as const;
+export const RELOAD_MIX = { send: 0.12 } as const;

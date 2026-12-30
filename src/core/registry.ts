@@ -54,7 +54,7 @@ export class Registry<
     this.#systems.set(id, { system, deps });
     this.#ids.set(system, id);
     this.#order = [];
-    this.invalidate();
+    this.#cache.clear();
     return this;
   }
 
@@ -71,10 +71,6 @@ export class Registry<
   /** Non-throwing lookup for optional dependencies. */
   peek<K extends keyof Systems & string>(id: K): Systems[K] | null {
     return Object.hasOwn(this.#providers, id) ? (this.#providers[id] ?? null) : null;
-  }
-
-  has(id: keyof Systems & string): boolean {
-    return this.#systems.has(id);
   }
 
   resolve(): Subsystem[] {
@@ -107,13 +103,9 @@ export class Registry<
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- #systemsWith filters to systems implementing `method`.
     return this.#cache.getOrInsertComputed(method, this.#systemsWith) as HookedSubsystem<K>[];
   }
-
-  invalidate(): void {
-    this.#cache.clear();
-  }
 }
 
-// For example: ['resize', ResizePayload] | ['player:heartbeat', HeartbeatPayload].
+// For example: ['market:open', MarketOpenPayload] | ['radio:strike', StrikePayload].
 type Emission<Events> = {
   [K in keyof Events]: [type: K, payload: Events[K]];
 }[keyof Events];

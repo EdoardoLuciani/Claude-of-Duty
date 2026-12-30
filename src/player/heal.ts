@@ -3,37 +3,12 @@
  * Gameplay is authoritative — the viewmodel follows progress and never heals.
  */
 
-import type { EngineSystems } from '../core/context.ts';
 import type { EngineEventMap } from '../core/events.ts';
 import type { Input } from '../core/input.ts';
-import type { EventBus } from '../core/registry.ts';
-import type { Health } from './health.ts';
+import type { PlayerSystem } from './index.ts';
 import { HEALING } from './tuning.ts';
 
-type HealInput = Pick<
-  Input,
-  'frozen' | 'enabled' | 'fire' | 'firePressed' | 'ads' | 'wheel' | 'action' | 'actionPressed'
->;
-
 type HealPayload = EngineEventMap['player:heal'];
-
-interface HealContext {
-  input: HealInput;
-  get(id: 'weapons'): Pick<EngineSystems['weapons'], 'beginHeal' | 'endHeal' | 'setHealProgress'>;
-  get(id: 'audio'): Pick<EngineSystems['audio'], 'ui'>;
-  events: Pick<EventBus, 'emit'>;
-}
-
-interface HealPlayer {
-  health: Health;
-  controlEnabled: boolean;
-  ctx: HealContext;
-  sprinting: boolean;
-  sliding: boolean;
-  mantling: boolean;
-  airborne: boolean;
-  movement: { jumped: boolean };
-}
 
 export interface HealHudState {
   bandages: number;
@@ -42,7 +17,7 @@ export interface HealHudState {
 }
 
 export class HealController {
-  declare player: HealPlayer;
+  declare player: PlayerSystem;
 
   bandages: number = HEALING.startCount;
   active: boolean = false;
@@ -56,7 +31,7 @@ export class HealController {
     reason: '',
   };
 
-  constructor(player: HealPlayer) {
+  constructor(player: PlayerSystem) {
     this.player = player;
   }
 
@@ -77,7 +52,7 @@ export class HealController {
   fillHud(h: HealHudState): void {
     h.bandages = this.bandages;
     h.healing = this.active;
-    h.healProgress = this.active ? this.progress : 0;
+    h.healProgress = this.progress;
   }
 
   canStart(): boolean {
@@ -89,11 +64,7 @@ export class HealController {
   }
 
   tryStart(): boolean {
-    if (!this.canStart()) {
-      this._sfx('market_deny', 0.7);
-      return false;
-    }
-    if (!this.player.ctx.get('weapons').beginHeal()) {
+    if (!this.canStart() || !this.player.ctx.get('weapons').beginHeal()) {
       this._sfx('market_deny', 0.7);
       return false;
     }
@@ -104,28 +75,20 @@ export class HealController {
     return true;
   }
 
-  cancel(reason: string): boolean {
-    if (!this.active) return false;
+  cancel(reason: string): void {
+    if (!this.active) return;
     this._stop();
     this.player.ctx.get('weapons').endHeal();
     this._emit('cancel', 0, reason);
-    return true;
   }
 
-  complete(): boolean {
-    if (!this.active) return false;
-    const hp = this.player.health;
-    if (hp.dead) {
-      this.cancel('dead');
-      return false;
-    }
-    const applied = hp.heal(HEALING.amount);
-    this.bandages = Math.max(0, this.bandages - 1);
+  complete(): void {
+    const applied = this.player.health.heal(HEALING.amount);
+    this.bandages--;
     this._stop();
     this.player.ctx.get('weapons').endHeal();
     this._sfx('bandage', 0.9);
     this._emit('complete', applied, 'complete');
-    return true;
   }
 
   update(dt: number): void {
@@ -171,7 +134,7 @@ export class HealController {
   }
 
   /** Combat/pause requests on this frame — player.update runs before weapons/ui. */
-  _busyInput(input: HealInput): boolean {
+  _busyInput(input: Input): boolean {
     return (
       input.fire ||
       input.firePressed ||

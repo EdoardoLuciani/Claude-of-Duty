@@ -80,7 +80,7 @@ def parts(name, body, form):
              lambda: gear.ptt(form, seed + 313), lambda: gear.radio(look, seed + 314, (.163 if heavy else .158, 1.262, .040), yaw(1.35))]
     lift = .009 if heavy else 0
     for i, x in enumerate((-.079, 0, .079)):
-        jobs.append(_front(look, f'Mag{i}', x, 1.196, (.0355, .066, .0165), seed + 320 + i, lift, style='flap' if heavy else 'open', inserts=0 if heavy else 1))
+        jobs.append(_front(look, f'Mag{i}', x, 1.196, (.0355, .066, .0165), seed + 320 + i, lift, style='flap' if heavy else 'open', magazine=not heavy))
     jobs += [worn('Ifak', -2.45, .965, (.062, .050, .030), seed + 330, style='zip'), worn('Dump', 2.35, .930, (.062, .076, .024), seed + 331),
              worn('Utility', 1.35, .955, (.045, .055, .026), seed + 332, style='zip'), worn('PistolMagA', .62, .960, (.017, .042, .013), seed + 333, style='open', triangles=90),
              worn('PistolMagB', .92, .960, (.017, .042, .013), seed + 334, style='open', triangles=90),

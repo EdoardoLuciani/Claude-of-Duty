@@ -80,24 +80,23 @@ function savedVolumes(): VolumeControl {
   };
 }
 
-function settingsHost(): HTMLElement {
-  // The shared menu styles and --k scale are scoped to the HUD root.
-  return el('div', 'ow-hud', document.body);
-}
-
 /** The pause menu's settings pages before a session: they edit saved settings,
  * which the next session loads at boot. */
 class StartSettings extends SettingsMenu {
   // Loaded on each show(): a session may have changed them from its pause menu.
   private saved!: Preferences;
   private audio!: VolumeControl;
+  private readonly host: HTMLElement;
 
-  constructor(private readonly host = settingsHost()) {
+  constructor() {
+    // The shared menu styles and --k scale are scoped to the HUD root.
+    const host = el('div', 'ow-hud', document.body);
     super(host, {
       id: 'start-settings',
       title: 'SETTINGS',
       label: 'Settings',
     });
+    this.host = host;
     const back = el('button', 'ow-btn primary', this.rail, 'Back');
     back.type = 'button';
     back.autofocus = true;
@@ -214,14 +213,12 @@ export class StartGate {
   private ended = false;
   private capture: MouseCapture;
   private frame = 0;
-  private hiddenView = false;
-  private viewVisible = true;
   private offError: () => void;
 
-  private engine: Engine;
-
-  constructor(engine: Engine, map: PlayableMap) {
-    this.engine = engine;
+  constructor(
+    private readonly engine: Engine,
+    map: PlayableMap
+  ) {
     this.panel = startDialog('run-start', map.label);
     this.panel.prepend(el('p', 'run-start-kicker', null, 'Briefing'));
     this.panel.append(el('p', 'run-start-status', null, map.startIntro ?? 'Ready when you are.'));
@@ -258,11 +255,7 @@ export class StartGate {
     this.engine.setGameplaySuspended(true);
     this.engine.input.enabled = false;
     this.engine.ctx.get('player').setControlEnabled(false);
-    if (!this.hiddenView) {
-      this.viewVisible = this.engine.viewScene.visible;
-      this.hiddenView = true;
-      this.engine.viewScene.visible = false;
-    }
+    this.engine.viewScene.visible = false;
   }
 
   ready(): void {
@@ -309,10 +302,7 @@ export class StartGate {
   /** UI depends on market → weapons: normal weapon pose hooks have now run. */
   afterPose(): boolean {
     if (this.waiting || this.ended) return false;
-    if (this.hiddenView) {
-      this.engine.viewScene.visible = this.viewVisible;
-      this.hiddenView = false;
-    }
+    this.engine.viewScene.visible = true;
     return true;
   }
 
@@ -327,6 +317,5 @@ export class StartGate {
     this.end();
     this.offError();
     this.panel.remove();
-    if (this.hiddenView) this.engine.viewScene.visible = this.viewVisible;
   }
 }

@@ -3,6 +3,7 @@ from contextlib import contextmanager
 import math
 import bpy
 from mathutils import Vector, Quaternion, Matrix
+from weapon_kit import solids
 from player_arms.skeleton import (ELBOW_Z, LENGTHS, SHOULDER_Z, THUMB_LENGTHS, THUMB_REST, THUMB_ROOT, eq,
                                   finger_root, finger_splay)
 
@@ -24,9 +25,8 @@ def without_review_hands():
 
 def author_review_hands(root,rig,hand_controls,all_parts,clips,*,basis,label,frame_step=1):
     """Bake review-only player arms in the caller's weapon coordinate basis."""
-    source_basis=Matrix(((1,0,0),(0,0,-1),(0,1,0)))
     C=basis;CI=C.inverted()
-    orientation=C@source_basis.inverted()
+    orientation=C@solids.C.inverted()
     scene=bpy.context.scene
     collection=bpy.data.collections.new(label+SUFFIX);scene.collection.children.link(collection)
     with bpy.data.libraries.load(str(root/'.cache/blender/player/arms/player-arms.blend'),link=False) as (available,loaded):loaded.objects=list(available.objects)
@@ -73,7 +73,7 @@ def author_review_hands(root,rig,hand_controls,all_parts,clips,*,basis,label,fra
     inverse_bind={side:{name:m.inverted() for name,m in game_matrices(side,True).items()} for side in arms}
     scale={side:Matrix.Diagonal((-1,1,1,1) if side=='right' else (.97,.97,.97,1)) for side in arms}
     inverse_transform={side:(orientation.to_4x4()@s).inverted() for side,s in scale.items()}
-    cm=C.to_4x4();cmi=source_basis.inverted().to_4x4()
+    cm=C.to_4x4();cmi=solids.C.inverted().to_4x4()
     for name,info in clips.items():
         for o in all_parts:
             for track in o.animation_data.nla_tracks:track.mute=track.name!=name

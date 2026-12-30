@@ -37,7 +37,7 @@ export function createWeaponInspection(
   // The gameplay scene may contain mounted instances; replace the cloned mounts.
   releaseClonedMounts(root);
   const mounted = mountAttachments(model, config, assets);
-  const animation = createWeaponAnimation(model, entry.def);
+  const animation = createWeaponAnimation(model);
   animation.update(0, null, 0, false, true, entry.def.magSize);
   scene.updateMatrixWorld(true);
   return {

@@ -53,12 +53,6 @@ interface StarLayerOptions {
   seed: number;
   sigma: number;
 }
-interface StarUniforms {
-  x: Node<'float'>;
-  y: Node<'float'>;
-  z: Node<'float'>;
-  w: Node<'float'>;
-}
 interface SkyStarUniforms {
   uStarParams: Node<'vec4'>;
   uCelestial: Node<'mat3'>;
@@ -66,7 +60,7 @@ interface SkyStarUniforms {
 
 const starLayer = (
   { N, keep, gain, seed, sigma }: StarLayerOptions,
-  uStarParams: StarUniforms
+  uStarParams: Node<'vec4'>
 ): FnNode<
   [
     Vector3 | Node<'vec3'>,
@@ -155,7 +149,7 @@ const skMilkyWay = (
  */
 export function createNightSkyNodes(
   shared: SkyStarUniforms,
-  { points = true, mwOctaves = 5 }: { points?: boolean; mwOctaves?: number }
+  { points, mwOctaves }: { points: boolean; mwOctaves: number }
 ): FnNode<[Vector3 | Node<'vec3'>], Node<'vec3'>> {
   const { uStarParams, uCelestial } = shared;
   const milky = skMilkyWay(mwOctaves);

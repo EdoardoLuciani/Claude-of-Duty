@@ -5,11 +5,12 @@
 
 import * as THREE from 'three';
 
+import { DEG } from '../core/math.ts';
 import * as C from './clips.ts';
 import type { LadderDirection, LadderPhase } from './ladder.ts';
 import { BORE_DIR, Rig } from './rig.ts';
+import type { SoldierWeapon } from './soldier.ts';
 
-const DEG = Math.PI / 180;
 const _dp = new THREE.Vector3();
 const _ds = new THREE.Vector3();
 
@@ -27,13 +28,10 @@ class Poser {
   readonly d3: Float32Array;
   hipOff: THREE.Vector3 = new THREE.Vector3();
   w: number = 1;
-  // name -> index cache for the clip helpers
-  _idx: Map<string, number> = new Map();
 
   constructor(rig: Rig) {
     this.rig = rig;
     this.d3 = new Float32Array(rig.count * 3);
-    for (let i = 0; i < rig.count; i++) this._idx.set(rig.names[i], i);
   }
 
   reset(): void {
@@ -44,8 +42,7 @@ class Poser {
 
   /** additive euler delta in degrees */
   d(name: string, x: number, y: number, z: number): void {
-    const i = this._idx.get(name);
-    if (i === undefined) return;
+    const i = this.rig.index(name);
     const w = this.w;
     this.d3[i * 3] += x * w;
     this.d3[i * 3 + 1] += y * w;
@@ -60,50 +57,35 @@ class Poser {
   }
 }
 
-interface WeaponAnchors {
-  muzzle: [number, number, number];
-  foregrip: [number, number, number];
-  magBottom: [number, number, number];
-  ejection: [number, number, number];
+interface FloorHit {
+  y: number;
+  nx: number;
+  ny: number;
+  nz: number;
 }
+type FloorProbe = (x: number, z: number, y: number, out: FloorHit) => boolean;
 type ClipName = keyof typeof C.CLIPS;
 interface AnimatorState {
   clip: ClipName;
   speed: number;
-  crouch: boolean;
   aimTarget: THREE.Vector3 | null;
   lookTarget: THREE.Vector3 | null;
   aimWeight: number;
   suppress: number;
-  hurt: number;
 }
 interface AnimatorOptions {
-  weapon?: WeaponAnchors | null;
-  probe?:
-    | ((
-        x: number,
-        z: number,
-        y: number,
-        out: { y: number; nx: number; ny: number; nz: number; hit: boolean }
-      ) => boolean)
-    | null;
+  weapon?: SoldierWeapon;
+  probe?: FloorProbe;
   scale?: number;
 }
 export class Animator {
   rig!: Rig;
   bones!: THREE.Bone[];
-  weapon!: WeaponAnchors | null;
-  probe!: AnimatorOptions['probe'];
+  probe!: FloorProbe | undefined;
   scale!: number;
   P!: Poser;
-  iSpine!: number;
-  iSpine1!: number;
-  iSpine2!: number;
-  iNeck!: number;
-  iHead!: number;
   iHandR!: number;
   armL!: [number, number, number];
-  armR!: [number, number, number];
   legs!: [[number, number, number], [number, number, number]];
   /** [bone, share of the correction] for aim twist and head look; built once. */
   aimSpread!: ReadonlyArray<readonly [number, number]>;
@@ -122,16 +104,13 @@ export class Animator {
    * @param bones  this instance's THREE.Bone array (same order as the rig)
    * @param opts   { weapon, probe, scale }
    */
-  enabled: boolean = true;
   state: AnimatorState = {
     clip: 'idle',
     speed: 0,
-    crouch: false,
     aimTarget: null,
     lookTarget: null,
     aimWeight: 1,
     suppress: 0,
-    hurt: 0,
   };
   phase: number = 0;
   /** True for one `update()` when a boot lands; the agent turns it into `ai:footstep`. */
@@ -139,7 +118,6 @@ export class Animator {
   _stepClock: number = 0;
   prevClip: ClipName = 'idle';
   blend: number = 1; // weight of the current clip vs the previous one
-  time: number = 0;
   // one-shot timers (negative = inactive)
   recoilT: number = -1;
   recoilK: number = 1;
@@ -153,7 +131,6 @@ export class Animator {
   vaultDur: number = 0.85;
   turnT: number = -1;
   turnDir: number = 1;
-  footIk: boolean = true;
   /* ---- scratch ---- */
   _q: THREE.Quaternion = new THREE.Quaternion();
   _q2: THREE.Quaternion = new THREE.Quaternion();
@@ -171,13 +148,7 @@ export class Animator {
   _pole: THREE.Vector3 = new THREE.Vector3();
   _elbow: THREE.Vector3 = new THREE.Vector3();
   _target: THREE.Vector3 = new THREE.Vector3();
-  _probeOut: { y: number; nx: number; ny: number; nz: number; hit: boolean } = {
-    y: 0,
-    nx: 0,
-    ny: 1,
-    nz: 0,
-    hit: false,
-  };
+  _probeOut: FloorHit = { y: 0, nx: 0, ny: 1, nz: 0 };
   _footY: [number, number] = [0, 0];
   _footN: [THREE.Vector3, THREE.Vector3] = [new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 1, 0)];
   muzzleWorld: THREE.Vector3 = new THREE.Vector3();
@@ -187,33 +158,26 @@ export class Animator {
   constructor(rig: Rig, bones: THREE.Bone[], opts: AnimatorOptions = {}) {
     this.rig = rig;
     this.bones = bones;
-    this.weapon = opts.weapon ?? null;
-    this.probe = opts.probe ?? null;
+    this.probe = opts.probe;
     this.scale = opts.scale ?? 1;
 
     this.P = new Poser(rig);
 
     /* ---- indices we touch often ---- */
-    this.iSpine = rig.index('Spine');
-    this.iSpine1 = rig.index('Spine1');
-    this.iSpine2 = rig.index('Spine2');
-    this.iNeck = rig.index('Neck');
-    this.iHead = rig.index('Head');
     this.iHandR = rig.index('HandR');
     this.armL = [rig.index('UpperArmL'), rig.index('ForearmL'), rig.index('HandL')];
-    this.armR = [rig.index('UpperArmR'), rig.index('ForearmR'), rig.index('HandR')];
     this.legs = [
       [rig.index('UpLegR'), rig.index('LegR'), rig.index('FootR')],
       [rig.index('UpLegL'), rig.index('LegL'), rig.index('FootL')],
     ];
     this.aimSpread = [
-      [this.iSpine, 0.12],
-      [this.iSpine1, 0.34],
-      [this.iSpine2, 0.54],
+      [rig.index('Spine'), 0.12],
+      [rig.index('Spine1'), 0.34],
+      [rig.index('Spine2'), 0.54],
     ];
     this.lookSpread = [
-      [this.iNeck, 0.4],
-      [this.iHead, 0.6],
+      [rig.index('Neck'), 0.4],
+      [rig.index('Head'), 0.6],
     ];
 
     /* ---- weapon anchors, expressed in HandR bind-local space ---- */
@@ -222,10 +186,11 @@ export class Animator {
     const toLocal = (p: [number, number, number]): THREE.Vector3 =>
       new THREE.Vector3(p[0] - handPos.x, p[1] - handPos.y, p[2] - handPos.z).applyQuaternion(qInv);
     this.boreLocal = new THREE.Vector3(...BORE_DIR).applyQuaternion(qInv).normalize();
-    this.muzzleLocal = this.weapon ? toLocal(this.weapon.muzzle) : new THREE.Vector3(0, 0, 0.4);
-    this.foregripLocal = this.weapon ? toLocal(this.weapon.foregrip) : new THREE.Vector3(0, 0, 0.2);
-    this.magLocal = this.weapon ? toLocal(this.weapon.magBottom) : new THREE.Vector3(0, -0.2, 0);
-    this.ejectLocal = this.weapon ? toLocal(this.weapon.ejection) : new THREE.Vector3(0, 0, 0);
+    const { weapon } = opts;
+    this.muzzleLocal = weapon ? toLocal(weapon.muzzle) : new THREE.Vector3(0, 0, 0.4);
+    this.foregripLocal = weapon ? toLocal(weapon.foregrip) : new THREE.Vector3(0, 0, 0.2);
+    this.magLocal = weapon ? toLocal(weapon.magBottom) : new THREE.Vector3(0, -0.2, 0);
+    this.ejectLocal = weapon ? toLocal(weapon.ejection) : new THREE.Vector3(0, 0, 0);
   }
 
   setState(s: Partial<AnimatorState>): void {
@@ -233,15 +198,8 @@ export class Animator {
     if (s.clip !== undefined && s.clip !== st.clip) {
       this.prevClip = st.clip;
       this.blend = 0;
-      st.clip = s.clip;
     }
-    if (s.speed !== undefined) st.speed = s.speed;
-    if (s.crouch !== undefined) st.crouch = s.crouch;
-    if (s.aimTarget !== undefined) st.aimTarget = s.aimTarget;
-    if (s.lookTarget !== undefined) st.lookTarget = s.lookTarget;
-    if (s.aimWeight !== undefined) st.aimWeight = s.aimWeight;
-    if (s.suppress !== undefined) st.suppress = s.suppress;
-    if (s.hurt !== undefined) st.hurt = s.hurt;
+    Object.assign(st, s);
   }
 
   /** Actual cumulative absolute vertical metres from the motor, never elapsed time.
@@ -299,15 +257,13 @@ export class Animator {
     this.turnDir = dir >= 0 ? 1 : -1;
   }
 
-  update(dt: number, now: number): void {
+  update(dt: number): void {
     this.footfall = false;
-    if (!this.enabled) return;
-    this.time = now;
     const st = this.state;
     const P = this.P;
 
     // Exclusive travel-driven pose: no gait clock, additives or ground/weapon IK.
-    // Keep the normal enabled/LOD gate and refresh outputs for hitboxes and FX.
+    // Keep the normal LOD gate and refresh outputs for hitboxes and FX.
     if (this.climbing) {
       P.reset();
       C.climb(P, this.climbTravel, this.climbDirection, this.climbPhase);
@@ -398,7 +354,7 @@ export class Animator {
     const root = this.bones[0];
     root.updateMatrixWorld(true);
 
-    if (this.footIk && !this.vaulting) this._footIk();
+    if (!this.vaulting) this._footIk();
     if (st.aimTarget && st.aimWeight > 0.01 && !this.vaulting)
       this._aimIk(st.aimTarget, st.aimWeight);
     if (st.lookTarget) this._lookAt(st.lookTarget, Math.max(0.35, st.aimWeight));
@@ -459,13 +415,11 @@ export class Animator {
   }
 
   /** Point bone `i`'s +Y axis along `dir` (world, unit), preserving twist. */
-  _aimBone(i: number, dir: THREE.Vector3): THREE.Bone {
-    const b = this.bones[i];
+  _aimBone(i: number, dir: THREE.Vector3): void {
     const wq = this._wq(i, this._qc);
     const cur = this._v5.set(0, 1, 0).applyQuaternion(wq);
     const dq = this._qd.setFromUnitVectors(cur, dir);
     this._applyWorld(i, dq);
-    return b;
   }
 
   _aimIk(target: THREE.Vector3, weight: number): void {

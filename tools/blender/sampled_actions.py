@@ -36,13 +36,11 @@ def prepare_export_actions(parts, clips, step_constant=False):
                                 for index, value in enumerate(getattr(obj, path)):
                                     curve = bag.fcurves.new(path, index=index)
                                     curve.keyframe_points.insert(0, value)
-                        for path in ('location', 'rotation_quaternion', 'scale'):
+                        for path in {curve.data_path for curve in bag.fcurves}:
                             curves = sorted(
                                 (curve for curve in bag.fcurves if curve.data_path == path),
                                 key=lambda curve: curve.array_index,
                             )
-                            if not curves:
-                                continue
                             values = [[curve.evaluate(frame) for curve in curves] for frame in frames]
                             # Same constant-channel reduction as the NLA exporter.
                             constant = all(max(row[i] for row in values) - min(row[i] for row in values) < .0001
@@ -56,12 +54,14 @@ def prepare_export_actions(parts, clips, step_constant=False):
                                     for component in (min(frames[index], end), values[index][i])
                                 ])
                                 for point in curve.keyframe_points:
-                                    point.interpolation = 'CONSTANT' if path == 'scale' or (step_constant and constant) else 'LINEAR'
+                                    point.interpolation = 'CONSTANT' if path.endswith('scale') or (step_constant and constant) else 'LINEAR'
                                 curve.update()
             strip.action_frame_end = end
             strip.frame_end = end
         obj.animation_data.action = None
         obj.location, obj.rotation_quaternion = rest[obj]
         obj.scale = (1, 1, 1)
+        for bone in obj.pose.bones if obj.pose else ():
+            bone.matrix_basis.identity()
     scene.frame_set(0)
     bpy.context.view_layer.update()

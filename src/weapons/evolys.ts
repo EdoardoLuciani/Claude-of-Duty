@@ -54,8 +54,8 @@ export function createEvolysAnimation(model: AuthoredWeapon<'lmg'>): WeaponAnima
       clipName: string,
       clipTime: number,
       empty: boolean,
-      magazineLoaded = !empty,
-      remainingRounds = magazineLoaded ? 100 : 0
+      _magazineLoaded: boolean,
+      remainingRounds: number
     ): void {
       lastRounds = remainingRounds;
       const gesture = sampleAuthoredFire(this, manifest.clips, dt, clipName, clipTime, empty);

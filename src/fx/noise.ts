@@ -1,9 +1,4 @@
-/**
- * CPU noise toolkit used to bake the FX texture atlases at load time.
- *
- * Everything here is seeded from `ctx.rng` so a capture is byte-identical run
- * to run. Nothing in this file runs per frame.
- */
+/** CPU noise for the FX atlas bake and the brass casing maps. */
 
 import { clamp01 } from '../core/math.ts';
 import type { Rng } from '../core/rng.ts';
@@ -69,7 +64,7 @@ export class Noise {
   }
 
   /** fBm in 0..1. */
-  fbm(x: number, y: number, oct: number, lac = 2.03, gain = 0.5): number {
+  fbm(x: number, y: number, oct: number): number {
     let amp = 0.5;
     let f = 1;
     let sum = 0;
@@ -77,14 +72,14 @@ export class Noise {
     for (let o = 0; o < oct; o++) {
       sum += this.perlin(x * f, y * f) * amp;
       norm += amp;
-      amp *= gain;
-      f *= lac;
+      amp *= 0.5;
+      f *= 2.03;
     }
     return sum / norm / 2 + 0.5;
   }
 
   /** Ridged multifractal in 0..1 — veins, cracks, filaments. */
-  ridged(x: number, y: number, oct: number, lac = 2.11, gain = 0.5): number {
+  ridged(x: number, y: number, oct: number): number {
     let amp = 0.5;
     let f = 1;
     let sum = 0;
@@ -93,8 +88,8 @@ export class Noise {
       const n = 1 - Math.abs(this.perlin(x * f, y * f));
       sum += n * n * amp;
       norm += amp;
-      amp *= gain;
-      f *= lac;
+      amp *= 0.5;
+      f *= 2.11;
     }
     return sum / norm;
   }

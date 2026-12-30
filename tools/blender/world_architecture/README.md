@@ -1,7 +1,7 @@
 # World architecture
 
-The building kit: window and door surrounds, joinery, shopfronts, ironwork, cornices, balconies and
-stairs (`facade.py`), the city gate (`gate.py`), the distant town (`vista.py`) and the desert and
+The building kit: window and door surrounds, joinery, shopfronts, ironwork, cornices and
+balconies (`facade.py`), the city gate (`gate.py`), the distant town (`vista.py`) and the desert and
 mountains around it (`country.py`).
 
 ```sh

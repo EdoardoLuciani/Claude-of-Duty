@@ -5,7 +5,6 @@ import type { MeshStandardNodeMaterial, Renderer, Texture } from 'three/webgpu';
 
 import type { EngineContext, SystemId } from '../core/context.ts';
 import { loadGLTF } from '../core/gltf-loader.ts';
-import { applyDefinedPatch } from '../core/patch.ts';
 import { isSingleMaterialMesh } from '../core/three-guards.ts';
 import { bakeShared } from './forge-tsl.ts';
 import { LIBRARY } from './library.ts';
@@ -116,9 +115,7 @@ export class MaterialSystem {
     { three, ...surface }: MaterialOptions
   ): MeshStandardNodeMaterial {
     const def: { mat: Partial<SurfaceParams>; three?: SurfaceMaterialOptions } = LIBRARY[name];
-    const params: SurfaceParams = { ...DEFAULT_PARAMS };
-    applyDefinedPatch(params, def.mat);
-    applyDefinedPatch(params, surface);
+    const params: SurfaceParams = { ...DEFAULT_PARAMS, ...def.mat, ...surface };
     const parallaxLayers = { low: 8, medium: 12, high: 14, ultra: 14 }[this.ctx.config.quality];
     const maps = this.maps.get(name)!;
     const under = params.under && this.maps.get(params.under.name)!;

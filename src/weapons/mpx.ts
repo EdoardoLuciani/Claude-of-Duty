@@ -44,7 +44,7 @@ export function createMPXAnimation(model: AuthoredWeapon<'smg'>): WeaponAnimatio
       clipName: string,
       clipTime: number,
       empty: boolean,
-      magazineLoaded = !empty
+      magazineLoaded: boolean
     ): void {
       const gesture = sampleAuthoredFire(this, manifest.clips, dt, clipName, clipTime, empty);
       if (lockedBack(this, gesture, empty, EJECT_DELAY)) {

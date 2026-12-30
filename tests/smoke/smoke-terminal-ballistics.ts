@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
+import { Agent } from '../../src/ai/agent.ts';
 import type { Animator } from '../../src/ai/animator.ts';
 import { AiSystem } from '../../src/ai/index.ts';
 import type { Rifle } from '../../src/ai/rifle.ts';
@@ -15,6 +16,7 @@ import { GRENADE_BODY } from '../../src/core/grenades.ts';
 import { applyDefinedPatch } from '../../src/core/patch.ts';
 import { EventBus } from '../../src/core/registry.ts';
 import { Rng } from '../../src/core/rng.ts';
+import { TelemetrySystem } from '../../src/dev/telemetry.ts';
 import { FxSystem } from '../../src/fx/index.ts';
 import { PhysicsSystem } from '../../src/physics/index.ts';
 import type { Ragdoll } from '../../src/physics/ragdoll.ts';
@@ -53,16 +55,15 @@ function fixture(): BallisticsFixture {
   return { phys, events, damage, segments, effects };
 }
 function projectileContext(f: BallisticsFixture, telemetry: boolean): EngineContext {
-  const ctx = createTestContext({
+  return createTestContext({
     events: f.events,
     providers: {
       physics: f.phys,
       player: new PlayerSystem(),
       sky: checkedFixture<SkySystem>({ sunAltitude: 0.6 }),
+      ...(telemetry && { telemetry: new TelemetrySystem() }),
     },
   });
-  ctx.has = (): boolean => telemetry;
-  return ctx;
 }
 function wall(
   f: BallisticsFixture,
@@ -118,7 +119,7 @@ function round(opts: Partial<RoundOptions> = {}): RoundOptions {
     ...opts,
   };
 }
-function fire(
+function resolve(
   f: BallisticsFixture,
   opts: Partial<Parameters<PhysicsSystem['fireBullet']>[0]> = {}
 ): ReturnType<PhysicsSystem['fireBullet']> {
@@ -132,6 +133,11 @@ function fire(
     maxDist: 20,
     ...opts,
   });
+}
+function fire(...args: Parameters<typeof resolve>): ReturnType<typeof resolve> {
+  const shot = resolve(...args);
+  args[0].phys.publishBullet(shot);
+  return shot;
 }
 
 // A material's visible finish is not its structural resistance.
@@ -337,7 +343,7 @@ for (const declaredSheet of [false, true]) {
   f.phys.rebuildStatic();
   const shot = fire(f, { dir: v(0.5, 0, Math.sqrt(0.75)) });
   assert.ok(
-    Math.abs(shot.impacts[1].distance - shot.impacts[0].distance - 0.04) < 1e-5,
+    Math.abs(shot.impacts[1].point.distanceTo(shot.impacts[0].point) - 0.04) < 1e-5,
     'sheet thickness increases with incidence angle'
   );
 }
@@ -439,9 +445,9 @@ for (const obstruction of ['concrete', 'wood', 'range', 'axial-range', 'body', '
   if (obstruction === 'axial-range') head.setSegment(4, 1, 0, 4.2, 1, 0);
   if (obstruction === 'concrete') wall(f, 'concrete', 0.2, 3);
   if (obstruction === 'wood') wall(f, 'wood', 0.02, 3);
+  if (obstruction === 'deflect') f.phys.ballistics.rng = { gauss: (): number => 100 };
   const shot = fire(f, {
     maxDist: obstruction === 'range' || obstruction === 'axial-range' ? 3 : 20,
-    rng: obstruction === 'deflect' ? { gauss: (): number => 100 } : null,
   });
   assert.equal(f.damage.length, 1, 'one damage event per actor');
   const reachable = obstruction === 'none' || obstruction === 'wood';
@@ -607,7 +613,7 @@ for (const kind of [
   const scatter = [0, 0, 400, 0, -800, 0];
   let draws = 0;
   f.phys.ballistics.rng = { gauss: (): number => scatter[draws++] ?? 0 };
-  const path = fire(f, { penetration: 2, emit: false }).segments.at(-1);
+  const path = resolve(f, { penetration: 2 }).segments.at(-1);
   assert(path);
   const z =
     path.from.z + ((path.to.z - path.from.z) * (4 - path.from.x)) / (path.to.x - path.from.x);
@@ -793,7 +799,7 @@ function timedFlight(
   target.setSegment(8, 0.3, z, 8, 1.5, z);
   // A later capsule of the same actor must not cause a second damage event.
   const extra = actor(f, 10, { radius: 0.1, owner });
-  const path = fire(f, { emit: false }).segments.at(-1);
+  const path = resolve(f).segments.at(-1);
   assert(path);
   const t = (10 - path.from.x) / (path.to.x - path.from.x);
   const extraZ = path.from.z + (path.to.z - path.from.z) * t;
@@ -889,8 +895,8 @@ function timedFlight(
   f.phys.dispose();
 }
 
-// Enemy fire has no second player-only trace; capture noDamage remains explicit.
-for (const noDamage of [false, true]) {
+// Enemy fire has no second player-only trace; staged actors cannot hurt the player.
+for (const staged of [false, true]) {
   const f = fixture();
   wall(f, 'wood', 0.05);
   const player = { isPlayer: true };
@@ -902,29 +908,11 @@ for (const noDamage of [false, true]) {
       events: f.events,
       providers: { sky: checkedFixture<SkySystem>({ sunAltitude: 0.6 }) },
     }),
-    _fireEvent: {
-      actor: null,
-      weapon: 'ai_rifle',
-      seed: 0,
-      origin: v(),
-      dir: v(),
-      intensity: 0.12,
-      light: 0.006,
-      flashScale: 0.8,
-    },
-    _shellEvent: { position: v(), velocity: v() },
   });
   const agent = checkedFixture<Parameters<AiSystem['onAgentFire']>[0]>(
     {
       id: 1,
-      team: 1,
-      ...(noDamage
-        ? {
-            staged: checkedFixture<NonNullable<Parameters<AiSystem['onAgentFire']>[0]['staged']>>({
-              noDamage: true,
-            }),
-          }
-        : {}),
+      ...(staged ? { staged: { update: (): void => {} } } : {}),
       animator: checkedFixture<Animator>({ ejectWorld: v() }),
       rifle: checkedFixture<Rifle>({ damage: 17 }),
     },
@@ -932,8 +920,8 @@ for (const noDamage of [false, true]) {
   );
   actor(f, 0, { radius: 0.3, owner: agent });
   ai.onAgentFire(agent, v(), v(1, 0));
-  assert.equal(f.damage.length, noDamage ? 0 : 1);
-  if (!noDamage) assert.ok(f.damage[0].amount < 17);
+  assert.equal(f.damage.length, staged ? 0 : 1);
+  if (!staged) assert.ok(f.damage[0].amount < 17);
 }
 
 // Penetration can leave a straight safe lane and reach an ally. Resolve once;
@@ -955,17 +943,6 @@ for (const friendly of [true, false]) {
   applyDefinedPatch(ai, {
     phys: f.phys,
     agents: [],
-    _fireEvent: {
-      actor: null,
-      weapon: 'ai_rifle',
-      seed: 0,
-      origin: v(),
-      dir: v(),
-      intensity: 0.12,
-      light: 0.006,
-      flashScale: 0.8,
-    },
-    _shellEvent: { position: v(), velocity: v() },
     ctx: projectileContext(f, true),
   });
   const a = makeAgent({
@@ -973,7 +950,6 @@ for (const friendly of [true, false]) {
     phys: f.phys,
     ctx: ai.ctx,
     alive: true,
-    team: 1,
     state: 'combat',
     wantFire: true,
     hasTarget: true,
@@ -994,13 +970,16 @@ for (const friendly of [true, false]) {
     rifle: { spread: 0, ammo: 10, burstLeft: 3, burstCooldown: 0, fireCooldown: 0, damage: 40 },
   });
   a.rifle.muzzleAligned = (): boolean => true;
-  const target = makeAgent({ alive: true, team: friendly ? 1 : 0, position: v(8, 0, -1.6) });
+  const target = friendly ? makeAgent({ alive: true }) : { isPlayer: true };
   const c = actor(f, 8, { radius: 0.12, owner: target });
   // Scatter at the wood exit is dz/dx = -.03 * (.05 / (.32 * .9)) * 50.
   const z = -(8 - 2.025) * 0.03 * (0.05 / (0.32 * 0.9)) * 50;
   c.setSegment(8, 0.3, z, 8, 1.5, z);
-  target.position.z = z;
-  ai.agents.push(a, target);
+  ai.agents.push(a);
+  if (target instanceof Agent) {
+    target.position.set(8, 0, z);
+    ai.agents.push(target);
+  }
   f.events.on('weapon:fire', (): number => fires++);
   assert.equal(
     a.rifle.blockedByFriend(v(), v(1, 0)),
@@ -1038,8 +1017,6 @@ for (const friendly of [true, false]) {
   applyDefinedPatch(audio, {
     running: true,
     field: checkedFixture<NonNullable<AudioSystem['field']>>({ listenerPos: v(10) }),
-    _whizzShots: new Float64Array(64),
-    _whizzCursor: 0,
     _playAt: (): boolean => {
       plays.push('whizz');
       return true;

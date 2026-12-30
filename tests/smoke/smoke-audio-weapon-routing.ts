@@ -14,7 +14,6 @@ import {
   audioFixture,
   FixtureAudioBuffer,
   fixtureBuffer,
-  type FixtureBufferSource,
   fixtureEntries,
   fixtureMixer,
 } from '../lib/audio-fixture.ts';
@@ -22,13 +21,6 @@ import { fixture } from '../lib/fixture.ts';
 
 // Exercise the real event-definition seam and sample bank, with no synthesis nodes.
 const { actx, sources } = audioFixture(3);
-const createSource = actx.createBufferSource.bind(actx);
-actx.createBufferSource = (): FixtureBufferSource => {
-  const source = createSource();
-  // These report fixtures originally start at zero to detect missing playback-rate writes.
-  source.playbackRate.value = 0;
-  return source;
-};
 const audio = new AudioSystem(),
   samples = new WeaponSampleBank(actx);
 const profiles: WeaponProfile[] = [
@@ -49,11 +41,11 @@ audio.samples = samples;
 audio.rng = new Rng(1);
 audio.mixer = fixtureMixer(actx);
 audio.field = fixture<SpatialField>({
-  listenerPos: { x: 0, y: 0, z: 0 },
+  listenerPos: new Vector3(),
   distanceTo: (x): number => Math.abs(x),
 });
 type Seen = { profile: WeaponProfile | undefined; path: string; buffers: string[] };
-const captureState: { seen: Seen | null } = { seen: null };
+const captured: Seen[] = [];
 function capture(
   options: NonNullable<Parameters<AudioSystem['_playAt']>[4]>,
   distance: number,
@@ -61,11 +53,11 @@ function capture(
 ): boolean {
   const before = sources.length;
   const voice = audio._build('shot', 4, distance, options);
-  captureState.seen = {
+  captured.push({
     profile: options.profile,
     path,
     buffers: sources.slice(before).map((s): string => fixtureBuffer(s.buffer).kind),
-  };
+  });
   assert.equal(voice.send, 0, 'recorded decay only');
   assert.equal(voice.node.gain.value, 1, 'no per-profile boost');
   return true;
@@ -80,7 +72,7 @@ audio._playDry = (kind, options, bus, send): boolean => {
 audio._playAt = (kind, x, _y, _z, options): boolean => {
   assert.equal(kind, 'shot');
   assert(options);
-  assert.equal(options.gain, 1);
+  assert.equal(options.gain, undefined, 'no per-shot boost');
   return capture(options, Math.abs(x), 'spatial');
 };
 const expected = {
@@ -107,43 +99,31 @@ for (const [id, key] of fixtureEntries(expected)) {
       assert(
         expectedProfile && expectedProfile.sample === `${key}${suppressed ? '-suppressed' : ''}`
       );
-      captureState.seen = null;
+      captured.length = 0;
       audio._onFire({
         weapon,
         origin: new Vector3(distance, 0, 0),
         actor: null,
         dir: new Vector3(),
-        seed: 0,
       });
-      const seen = latestCapture();
-      assert(seen);
-      assert.equal(seen.profile, expectedProfile, `${id}: next shot follows suppression state`);
-      assert.equal(seen.path, distance ? 'spatial' : 'dry');
-      assert.deepEqual(seen.buffers, expectedBanks(expectedProfile, distance));
+      assert.deepEqual(
+        captured,
+        [
+          {
+            profile: expectedProfile,
+            path: distance ? 'spatial' : 'dry',
+            buffers: expectedBanks(expectedProfile, distance),
+          },
+        ],
+        `${id}: next shot follows suppression state`
+      );
     }
   }
   assert.equal(JSON.stringify(def), original, 'routing does not mutate definitions');
 }
 assert.equal(WEAPON_DEFS.smg.audio, 'mpx');
-audio._onFire({
-  weapon: WEAPON_DEFS.smg,
-  origin: new Vector3(),
-  actor: null,
-  dir: new Vector3(),
-  seed: 0,
-});
-assert.equal(
-  latestCapture()?.profile,
-  WEAPON_PROFILES.mpx,
-  'base MPX uses its unsuppressed recording'
-);
-
 assert.equal(resolveProfile(null), WEAPON_PROFILES.rifle);
 assert.equal(resolveProfile('ai_rifle'), WEAPON_PROFILES.rifle);
 console.log(
   'All seven firearm banks switch on the next shot at every range; unsupported suppressed reports stay silent'
 );
-
-function latestCapture(): Seen | null {
-  return captureState.seen;
-}

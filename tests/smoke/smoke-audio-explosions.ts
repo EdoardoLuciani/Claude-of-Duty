@@ -12,8 +12,8 @@ import { AudioSystem } from '../../src/audio/index.ts';
 import { WeaponSampleBank } from '../../src/audio/samples.ts';
 import type { SpatialField } from '../../src/audio/spatial.ts';
 import { Rng } from '../../src/core/rng.ts';
-import { audioFixture } from '../lib/audio-banks.ts';
 import {
+  audioFixture,
   FixtureAudioBuffer,
   fixtureBuffer,
   fixtureEntries,
@@ -158,7 +158,6 @@ for (const kind of ['grenade', 'bomb'] as const) {
   });
   assert(played);
   assert.equal(played[0], kind);
-  assert.equal(played[4]?.send, undefined, 'recorded voice owns its restrained reverb send');
   assert.equal(played[4]?.gain, EXPLOSION_MIX.gain, 'both ordnance identities receive the boost');
   assert.equal(played[5], 'explosions');
 }

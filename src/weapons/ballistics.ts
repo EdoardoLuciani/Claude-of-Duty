@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 
 import type { EngineContext } from '../core/context.ts';
+import type { EventWeapon } from '../core/events.ts';
 import type { PhysicsSystem } from '../physics/index.ts';
 import { type ActorRegionImpact, MAX_BULLET_LAYERS } from '../physics/penetration.ts';
 
@@ -18,11 +19,8 @@ import { type ActorRegionImpact, MAX_BULLET_LAYERS } from '../physics/penetratio
 const GRAVITY = -9.81;
 const MAX_LIVE = 96;
 
-type EventWeapon = import('../core/events.ts').EventWeapon;
 type BulletImpact = ReturnType<PhysicsSystem['fireBullet']>['impacts'][number];
 type ResolvedImpact = Pick<BulletImpact, 'point' | 'actor' | 'part' | 'amount'>;
-type ProjectilePhysics = PhysicsSystem;
-type ProjectileContext = EngineContext;
 interface SpawnOptions {
   origin: THREE.Vector3;
   dir: THREE.Vector3;
@@ -48,7 +46,6 @@ class PendingActorHit {
     incident: new THREE.Vector3(),
     damage: 0,
     amount: 0,
-    distance: 0,
     actor: null,
     part: null,
     collider: null,
@@ -69,41 +66,37 @@ class Projectile {
   prev: THREE.Vector3 = new THREE.Vector3();
   origin: THREE.Vector3 = new THREE.Vector3();
   vel: THREE.Vector3 = new THREE.Vector3();
-  damage: number = 30;
-  penetration: number = 1;
-  dragK: number = 0.0012;
+  damage: number = 0;
+  penetration: number = 0;
+  dragK: number = 0;
   travelled: number = 0;
-  maxRange: number = 400;
+  maxRange: number = 0;
   age: number = 0;
   weapon: EventWeapon = null;
   pellet: number = 0;
   shooter: unknown = null;
   shot: number = 0;
-  speed: number = 800;
+  speed: number = 0;
 
   constructor() {
-    this.path = { from: this.prev, to: this.pos, distance: 0, damage: 0, endDamage: 0 };
+    this.path = { from: this.prev, to: this.pos, damage: 0, endDamage: 0 };
   }
 }
 
 export class ProjectileSim {
-  ctx: ProjectileContext;
-  physics: ProjectilePhysics;
+  ctx: EngineContext;
+  physics: PhysicsSystem;
 
   pool: Projectile[] = [];
   live: Projectile[] = [];
   _hitDir: THREE.Vector3 = new THREE.Vector3();
 
-  constructor(ctx: ProjectileContext) {
+  constructor(ctx: EngineContext) {
     this.ctx = ctx;
     this.physics = ctx.get('physics');
     for (let i = 0; i < MAX_LIVE; i++) this.pool.push(new Projectile());
   }
 
-  /**
-   * @param {object} o origin, dir (unit), speed, damage, penetration, dragK,
-   *                   maxRange, weapon
-   */
   spawn(o: SpawnOptions): Projectile {
     let p: Projectile | null = null;
     for (let i = 0; i < this.pool.length; i++) {
@@ -184,8 +177,6 @@ export class ProjectileSim {
             shot: p.shot,
             speed,
             stopAtExit: true,
-            deferActorDamage: true,
-            emit: false,
             ignoreActors: p.hitActors,
             layers: p.layers,
           });
@@ -228,7 +219,6 @@ export class ProjectileSim {
           break;
         }
         p.pos.addScaledVector(this._hitDir, segLen);
-        p.path.distance = p.travelled;
         p.path.damage = p.damage;
         // Quadratic drag over the distance flown (dv/ds = -dragK * v); kinetic energy scales as
         // v^2 and penetration as v. A hit applies its own up to the contact.
@@ -267,7 +257,6 @@ export class ProjectileSim {
     hit.collider = impact.collider;
     hit.damage = impact.damage;
     hit.amount = impact.amount;
-    hit.distance = impact.distance;
     pending.extent.normal.copy(impact.incident);
     pending.extent.constant = Infinity;
     this._extendActorExtent(pending);
@@ -309,7 +298,7 @@ export class ProjectileSim {
 
   _emitResolved(p: Projectile, to: THREE.Vector3, result: string, stopReason = result): void {
     this._flushPending(p, true);
-    if (!this.ctx.has('telemetry')) return;
+    if (!this.ctx.peek('telemetry')) return;
     const impact = p.hasImpact ? p.impact : null;
     if (impact) to = impact.point;
     this.ctx.events.emit('shot:resolved', {

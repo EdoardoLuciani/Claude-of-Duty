@@ -4,10 +4,11 @@ import * as THREE from 'three/webgpu';
 
 import { hasOwn } from '../core/guards.ts';
 import { isMesh } from '../core/three-guards.ts';
+import type { MarketItemId } from '../market/index.ts';
 import { type AttachmentConfig, SLOTS } from '../weapons/attachment-rules.ts';
 import { isWeaponId } from '../weapons/defs.ts';
 import type { WeaponSystem } from '../weapons/index.ts';
-import { MARKET_ART, type MarketItemId } from './market-art.ts';
+import { MARKET_ART } from './market-art.ts';
 import { el, setText } from './util.ts';
 
 type InspectionModel = Awaited<ReturnType<WeaponSystem['createInspectionModel']>>;
@@ -39,12 +40,11 @@ export class MarketInspection {
   framing = new THREE.Box3();
   width = 0;
   height = 0;
-  abort = new AbortController();
 
-  weapons: WeaponSystem;
-
-  constructor(parent: HTMLElement, weapons: WeaponSystem) {
-    this.weapons = weapons;
+  constructor(
+    parent: HTMLElement,
+    readonly weapons: WeaponSystem
+  ) {
     this.root = el('section', 'ow-market-inspection', parent);
     this.root.setAttribute('aria-label', 'Item inspection');
     const view = el('div', 'ow-market-inspect-view', this.root);
@@ -67,7 +67,7 @@ export class MarketInspection {
     const button = (label: string, action: () => void): HTMLButtonElement => {
       const btn = el('button', null, toolbar, label);
       btn.type = 'button';
-      btn.addEventListener('click', action, { signal: this.abort.signal });
+      btn.onclick = action;
       return btn;
     };
     button('Zoom in', (): void => this.zoom(0.8));
@@ -87,12 +87,8 @@ export class MarketInspection {
     this.controls.addEventListener('change', (): void => {
       this.dirty = true;
     });
-    this.canvas.addEventListener('keydown', (event): void => this.key(event), {
-      signal: this.abort.signal,
-    });
-    this.canvas.addEventListener('pointerdown', (): void => this.canvas.focus(), {
-      signal: this.abort.signal,
-    });
+    this.canvas.addEventListener('keydown', (event): void => this.key(event));
+    this.canvas.addEventListener('pointerdown', (): void => this.canvas.focus());
     this.scene.add(new THREE.HemisphereLight(0xb9d3ff, 0x3b3025, 1.3));
     const key = new THREE.DirectionalLight(0xffe5c8, 4);
     key.position.set(2, 3, 4);
@@ -150,9 +146,9 @@ export class MarketInspection {
     setText(this.status, '3D preview unavailable. Purchases and resupply still work.');
   }
 
-  // Each await may race dispose(), a newer selection or a failure; re-read state after it.
+  // Each await may race hide(), a newer selection or a failure; re-read state after it.
   async select(id: MarketItemId, label: string, config?: AttachmentConfig): Promise<void> {
-    if (!this.active || this.disposed) return;
+    if (!this.active) return;
     if (isWeaponId(id)) config ??= this.weapons.getAttachments(id);
     if (
       id === this.activeId &&
@@ -179,12 +175,12 @@ export class MarketInspection {
       image.height = 640;
       image.hidden = true;
       image.onload = (): void => {
-        if (revision !== this.revision || this.disposed) return;
+        if (revision !== this.revision) return;
         image.hidden = false;
         setText(this.status, '');
       };
       image.onerror = (): void => {
-        if (revision !== this.revision || this.disposed) return;
+        if (revision !== this.revision) return;
         image.hidden = true;
         setText(this.status, 'Artwork unavailable. Purchases and resupply still work.');
       };
@@ -208,13 +204,13 @@ export class MarketInspection {
       }
       return;
     }
-    if (this.disposed || revision !== this.revision || this.failed) return;
+    if (revision !== this.revision || this.failed) return;
     try {
       // Resolved to the stored build above for every weapon.
       const model = isWeaponId(id)
         ? await this.weapons.createInspectionModel(id, config!)
         : this.weapons.createSupplyInspection(id);
-      if (this.disposed || revision !== this.revision || !this.active) {
+      if (revision !== this.revision) {
         model.dispose();
         return;
       }
@@ -247,7 +243,7 @@ export class MarketInspection {
       this.update();
       if (!this.failed) setText(this.status, '');
     } catch (error) {
-      if (this.disposed || revision !== this.revision) return;
+      if (revision !== this.revision) return;
       console.warn(`[market] inspection unavailable for ${id}`, error);
       this.clearModel();
       this.controls.enabled = false;
@@ -371,7 +367,6 @@ export class MarketInspection {
   dispose(): void {
     this.hide();
     this.disposed = true;
-    this.abort.abort();
     this.controls.dispose();
     this.environment?.dispose();
     if (this.renderer) {

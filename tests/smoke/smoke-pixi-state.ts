@@ -7,13 +7,13 @@ import { AmmoPanel } from '../../src/ui/ammo.ts';
 import { Compass, STRIP_W } from '../../src/ui/compass.ts';
 import { DamageArcs } from '../../src/ui/damage.ts';
 import { Hitmarkers, KINDS } from '../../src/ui/hitmarkers.ts';
-import type { HitmarkerKind } from '../../src/ui/hitmarkers.ts';
 import { UiSystem } from '../../src/ui/index.ts';
 import { Killfeed } from '../../src/ui/killfeed.ts';
 import { PixiAmmoView } from '../../src/ui/pixi-ammo-view.ts';
 import { PixiCombat } from '../../src/ui/pixi-combat.ts';
 import { poseHudNode, writeHudText } from '../../src/ui/pixi-type.ts';
 import { Pool } from '../../src/ui/util.ts';
+import { fixtureKeys } from '../lib/audio-fixture.ts';
 
 const pool = new Pool(3);
 assert.deepEqual([pool.acquire().i, pool.acquire().i, pool.acquire().i], [0, 1, 2]);
@@ -43,11 +43,7 @@ const hit = new Hitmarkers(),
   arcs = new DamageArcs(),
   compass = new Compass(),
   feed = new Killfeed();
-function isHitmarkerKind(value: string): value is HitmarkerKind {
-  return Object.hasOwn(KINDS, value);
-}
-for (const kind of Object.keys(KINDS)) {
-  assert(isHitmarkerKind(kind));
+for (const kind of fixtureKeys(KINDS)) {
   const marker = hit.spawn(kind);
   assert.equal(marker.life, KINDS[kind].life);
   hit.update(0);
@@ -76,9 +72,9 @@ assert.equal(compass.pingPool.items[0].alive, false);
 
 for (let i = 0; i < 20; i++) {
   hit.spawn('kill');
-  arcs.spawn(0, -1);
+  arcs.spawn(0, -1, 1);
   compass.ping(i * 20);
-  feed.push({ attacker: `actor ${i}`, victim: 'enemy', headshot: false, mine: false });
+  feed.push(false);
 }
 for (const [retained, capacity] of [
   [hit.pool, 10],
@@ -90,7 +86,7 @@ for (const [retained, capacity] of [
   assert.equal(retained.items.filter((item): boolean => item.alive).length, capacity);
 }
 feed.update(0.16);
-assert(feed.rows.some((row): boolean => row.attacker === 'ACTOR 19' && row.alpha === 1));
+assert(feed.rows.some((row): boolean => row.sequence === 20 && row.alpha === 1));
 hit.clear();
 arcs.clear();
 feed.clear();
@@ -141,16 +137,16 @@ const ammoState: AmmoState = {
   spares: [30, 30],
   fireMode: 'auto',
 };
-ammoView.update(0, ammoState);
+ammoView.update(ammoState);
 ammoView.dirty = false;
-ammoView.update(0, ammoState);
+ammoView.update(ammoState);
 assert.equal(ammoView.dirty, false, 'unchanged ammo presentation settles');
 const changedAmmo = { ...ammoState, spares: [18], fireMode: 'semi' as const };
-ammoView.update(0, changedAmmo);
+ammoView.update(changedAmmo);
 assert.equal(ammoView.dirty, true);
 assert.deepEqual([ammoView['spareCount'].text, ammoView['mode'].text], ['1 SPARE', 'SEMI']);
 ammoView.dirty = false;
-ammoView.update(0, changedAmmo);
+ammoView.update(changedAmmo);
 assert.equal(ammoView.dirty, false);
 ammoView.stage.destroy({ children: true });
 
@@ -163,12 +159,12 @@ const models = { hit, arcs, compass, ammo, fpsText: '60 FPS' };
 assert.equal(combat.update(models), true);
 assert.equal(combat.update(models), false);
 const marker = hit.spawn('head');
-arcs.spawn(1, 0);
+arcs.spawn(1, 0, 1);
 hit.update(0.05);
 arcs.update(0.05, 1, 0, 0, -1);
 assert.equal(combat.update(models), true);
 assert.equal(combat.hitSlots[marker.i].node.visible, true);
-assert.equal(combat.hitSlots[marker.i].mark.tint, Number.parseInt(KINDS.head.c.slice(1), 16));
+assert.equal(combat.hitSlots[marker.i].mark.tint, KINDS.head.color);
 assert.equal(combat.update(models), false, 'paused combat poses settle');
 hit.update(1);
 arcs.update(2, 1, 0, 0, -1);

@@ -200,13 +200,14 @@ export class StuckRecovery {
       }
       return;
     }
+    const { reason } = agent.travel.completion;
     const stranded =
       agent.state !== STATE.IDLE &&
       !agent.travel.hasMoveTarget &&
       agent.travel.pathObjective !== 'local' &&
-      (agent.travel.pathReason === 'start-attachment' ||
-        agent.travel.pathReason === 'disconnected' ||
-        agent.travel.pathReason === 'execution-blocked');
+      (reason === 'start-attachment' ||
+        reason === 'disconnected' ||
+        reason === 'execution-blocked');
     if (!stranded) this.noRouteTime = 0;
     else if (!agent.travel.pathPending) this.noRouteTime += dt;
     if (agent.position.distanceToSquared(this.progressPos) >= 0.25) {

@@ -8,12 +8,14 @@ from collections import Counter
 from pathlib import Path
 import bpy
 from mathutils import Matrix, Vector
-from mathutils.bvhtree import BVHTree
 ROOT=Path(__file__).resolve().parents[3]
 sys.path.insert(0,str(ROOT/'tools/blender'))
+from attachment_source import geometry, surface
+from common import select_clip
+from weapon_kit.solids import C
 ref=json.loads((ROOT/'src/weapons/authored/m590/hand-reference.json').read_text())
 manifest=json.loads((ROOT/'.cache/blender/weapons/m590/manifest.json').read_text())
-scene=bpy.context.scene;rig=bpy.data.objects['M590_RIG'];CI=Matrix(((1,0,0),(0,0,1),(0,-1,0))).to_4x4()
+scene=bpy.context.scene;rig=bpy.data.objects['M590_RIG'];CI=C.inverted().to_4x4()
 assert scene.unit_settings.system=='METRIC' and scene.unit_settings.scale_length==1 and scene.render.fps==120
 assert json.loads(scene['clips'])==manifest['clips']
 asset=bpy.data.collections['M590 | authored components'];meshes=[o for o in asset.objects if o.type=='MESH']
@@ -22,12 +24,6 @@ assert len([o for o in review.objects if o.type=='ARMATURE'])==2
 assert len([o for o in review.objects if o.type=='MESH'])==4
 assert not any(o.type in ('LIGHT','CAMERA','ARMATURE') for o in asset.objects)
 assert all(im.packed_file for im in bpy.data.images if im.name.startswith('M590_'))
-def pose(name,t=0):
-    for o in scene.objects:
-        if o.animation_data:
-            o.animation_data.action=None
-            for track in o.animation_data.nla_tracks:track.mute=track.name!=name
-    f=t*120;scene.frame_set(math.floor(f),subframe=f-math.floor(f));bpy.context.view_layer.update()
 def rig_transform(o):
     # Compose in rig space to avoid rounding from the animated world round trip.
     transform=Matrix.Identity(4)
@@ -37,22 +33,10 @@ def rig_transform(o):
         o=o.parent
     return transform
 def point(o):return CI@rig_transform(o).translation
-# Use evaluated rendered triangles, never Boolean-ngon fan approximations.
-def geometry(objects):
-    vertices=[];faces=[];owners=[];deps=bpy.context.evaluated_depsgraph_get()
-    for o in objects:
-        ev=o.evaluated_get(deps);data=ev.to_mesh();data.calc_loop_triangles()
-        m=CI@rig.matrix_world.inverted()@ev.matrix_world;offset=len(vertices)
-        vertices.extend(m@v.co for v in data.vertices);faces.extend(tuple(offset+i for i in f.vertices) for f in data.loop_triangles)
-        owners.extend((o.name,f.index) for f in data.loop_triangles)
-        ev.to_mesh_clear()
-    return vertices,faces,owners
-def tree(objects):
-    vertices,faces,_=geometry(objects)
-    return BVHTree.FromPolygons(vertices,faces,all_triangles=True)
+def tree(objects):return surface(objects,CI@rig.matrix_world.inverted())
 def pick(prefix):return [o for o in meshes if o.name.startswith(prefix)]
 def nearest(bvh,p):return bvh.find_nearest(Vector(p))[3]
-pose('Idle')
+select_clip('Idle')
 assert rig.location.length<1e-8 and rig.rotation_quaternion.angle<1e-8 and (rig.scale-Vector((1,1,1))).length<1e-8
 controls=[o for o in asset.objects if o.type=='EMPTY' and not o.name.startswith(('SOCKET_','DATUM_','MOUNT_'))]
 # Manufacturer nominal anchors, checked on evaluated exterior and physical datums.
@@ -202,9 +186,9 @@ print('M590_BUTTPAD_LATTICE_OK: recessed diamond cavities and rubber border on b
 visible=pick('Visible bolt surface')+pick('Visible bolt pin')+pick('Visible extractor relief')
 assert len(visible)==3 and all(o.parent.name=='bolt' for o in visible),'visible bolt ownership'
 assert tree(visible).ray_cast(Vector((.05,.063,-.132)),Vector((-1,0,0)),.05)[0] is not None
-pose('Pump',.144)
+select_clip('Pump',.144)
 assert tree(visible).ray_cast(Vector((.05,.063,-.132)),Vector((-1,0,0)),.05)[0] is None,'visible bolt must clear open port'
-pose('Idle')
+select_clip('Idle')
 print('M590_MOVING_VISIBLE_BOLT_OK: closed window surface, open window clearance, bolt ownership')
 assert receiver.ray_cast(Vector((.05,.063,-.132)),Vector((-1,0,0)),.05)[0] is None,'real right ejection opening'
 assert receiver.ray_cast(Vector((0,-.03,-.068)),Vector((0,1,0)),.075)[0] is None,'real belly loading opening'
@@ -233,21 +217,19 @@ assert nearest(tree(pick('Bolt face')),dim['closedBreech'])<1e-6,'barrel datum i
 # No raw shared-arm file pin, topology allowlist or penetration exemption.
 right_skin=[o for o in review.objects if o.type=='MESH' and o.name.startswith('M590_right_')]
 assert len(right_skin)==2
-firing_vertices,firing_faces,_=geometry(pick('Conventional synthetic stock')+pick('590A1 receiver forging')+pick('Rear tang')+pick('Metal trigger guard'))
-firing_fixed=BVHTree.FromPolygons(firing_vertices,firing_faces,all_triangles=True)
-stock_vertices,stock_faces,_=geometry(pick('Conventional synthetic stock'))
-stock_edges=Counter((face[i],face[(i+1)%3]) for face in stock_faces for i in range(3))
+firing_fixed=tree(pick('Conventional synthetic stock')+pick('590A1 receiver forging')+pick('Rear tang')+pick('Metal trigger guard'))
+_,stock_faces=geometry(pick('Conventional synthetic stock'),Matrix.Identity(4))
+stock_edges=Counter((face[i],face[(i+1)%3]) for face in stock_faces.tolist() for i in range(3))
 assert all(count==1 and stock_edges[(b,a)]==1 for (a,b),count in stock_edges.items()),'closed consistently oriented stock'
 right_poses=0
 for name,clip in manifest['clips'].items():
     for frame in range(math.ceil(clip['duration']*120)+1):
-        pose(name,min(frame/120,clip['duration']))
+        select_clip(name,min(frame/120,clip['duration']))
         for skin in right_skin:
-            vertices,faces,_=geometry([skin])
-            overlaps=BVHTree.FromPolygons(vertices,faces,all_triangles=True).overlap(firing_fixed)
+            overlaps=tree([skin]).overlap(firing_fixed)
             assert not overlaps,(name,frame,skin.name,'right skin intersects stock/receiver/guard',len(overlaps))
         right_poses+=1
-pose('Idle')
+select_clip('Idle')
 print('M590_RIGHT_SKIN_CLEARANCE_OK:',right_poses,'120Hz poses across all seven clips; both right skins; zero crossings, no exceptions')
 # Rigid mechanism sweep in rig-space against the fixed receiver and barrel.
 fixed=tree(pick('590A1 receiver forging')+pick('Heavy barrel')+pick('Barrel crown')+pick('Saddle'))
@@ -256,7 +238,7 @@ left_glove=[o for o in review.objects if o.type=='MESH' and o.name.startswith('M
 for name in ('Pump','Reload_Empty'):
     d=manifest['clips'][name]['duration']
     for frame in range(math.ceil(d*120)+1):
-        pose(name,min(frame/120,d));poses+=1
+        select_clip(name,min(frame/120,d));poses+=1
         stroke=(CI.to_3x3()@bpy.data.objects['forend'].location).z
         assert -.000001<=stroke<=.089001
         if name=='Pump' or frame/120<=.22*d or frame/120>=.78*d:
@@ -280,7 +262,7 @@ shell_meshes=[o for o in meshes if o.parent and o.parent.name=='shell_insert']
 for name in ('Reload_Tactical','Reload_Empty'):
     a,b=ref['contactWindows'][name]['shell'];d=manifest['clips'][name]['duration']
     for frame in range(math.ceil(a*120),math.floor(b*120)+1):
-        pose(name,frame/120);poses+=1
+        select_clip(name,frame/120);poses+=1
         shell=bpy.data.objects['shell_insert'];wrist=bpy.data.objects['hand_L']
         matrix=CI@rig_transform(shell)
         local=Vector(ref['shell']['pos'])-Vector(ref['shell']['hullPosition'])
@@ -291,32 +273,31 @@ for name in ('Reload_Tactical','Reload_Empty'):
     # visible hull pose and the actual deformed shared glove during insertion.
     visible_end=(.70 if name=='Reload_Empty' else .84)*d
     for frame in range(math.ceil(a*120),math.floor(visible_end*120)+1):
-        pose(name,frame/120)
+        select_clip(name,frame/120)
         assert not tree(shell_meshes).overlap(loading_fixed),(name,frame,'hull intersects loading channel')
     a,b=ref['contactWindows'][name]['thumb']
     for frame in range(math.ceil(a*120),math.floor(b*120)+1):
-        pose(name,frame/120)
+        select_clip(name,frame/120)
         matrix=CI@rig_transform(bpy.data.objects['shell_insert'])
         local=Vector(ref['insertion']['pos'])-Vector(ref['shell']['hullPosition'])
         assert (point(bpy.data.objects['hand_L'])-matrix@CI.inverted()@local).length<.00001
     a,b=ref['contactWindows'][name]['insertionClearance']
     glove=[o for o in review.objects if o.type=='MESH' and o.name.startswith('M590_left_')]
     for frame in range(math.ceil(a*120),math.floor(b*120)+1):
-        pose(name,frame/120)
+        select_clip(name,frame/120)
         overlaps=tree(glove).overlap(loading_side);skin_poses+=1
         assert not overlaps,(name,frame,'actual left glove/sleeve intersects receiver',[o.name for o in glove if tree([o]).overlap(receiver)])
-pose('Idle')
+select_clip('Idle')
 # Mount checks append actual shared source optics only after the original
 # mechanism/skin gates, so they cannot alter those source selections.
 from m590.mounts import check_mounts
-check_mounts(manifest,rig_transform,meshes,review,pose,tree,point,CI)
+check_mounts(manifest,rig_transform,meshes,review,select_clip,tree,point,CI)
 print('M590_SOURCE_OK:',len(meshes),'editable component meshes;',len(controls),'native controls;',poses,'120Hz mechanism/contact poses;',len(seen),'distinct strokes;',skin_poses,'actual deformed glove clearance poses; rear clearance',minimum*1000,'mm; wrist/shell drift',max_drift*1000,'mm')
 
 # Actual shared rail attachment, independent of the optic catalog.
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from rail_modules import check_rail_modules
 check_rail_modules('m590')
 
 # Dedicated large-bore can; independent of the receiver's optic/rail fit seam.
 from m590.muzzle import check_muzzle
-check_muzzle(manifest,rig_transform,meshes,review,pose,tree,point,CI)
+check_muzzle(manifest,rig_transform,meshes,review,select_clip,tree,point,CI)

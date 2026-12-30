@@ -1,6 +1,6 @@
 /**
- * Bundles `new URL('<file>.ts', import.meta.url)` targets (the attachment worker and the
- * energy worklet) into one hashed ES module each, for the dev server (bunfig.toml) and
+ * Bundles `new URL('<file>.ts', import.meta.url)` targets (workers and the energy
+ * worklet) into one hashed ES module each, for the dev server (bunfig.toml) and
  * `build/bun.ts build`. Also injects a fixed Git revision for telemetry in both modes.
  * Sources stay raw ES modules that Bun smoke tests import unchanged.
  * Build URLs resolve against the importing chunk; dev HMR uses the page instead

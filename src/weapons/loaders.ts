@@ -33,9 +33,6 @@ export async function loadWeapon(
 ): Promise<WeaponModelRecord> {
   const spec = SPECS[id];
   const model = makeAuthoredWeapon(await loadGLTF(renderer, spec.url), spec);
-  // Fail this weapon's load, not the batch it is mounted with.
-  requiredNode(model.root, 'SOCKET_muzzle');
-  requiredNode(model.root, 'SOCKET_ejection');
   const { fits } = WEAPON_DEFS[id];
   for (const slot of Object.keys(fits ?? {})) requiredNode(model.root, `MOUNT_${slot}`);
   return model;

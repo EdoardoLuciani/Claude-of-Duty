@@ -17,7 +17,7 @@ import {
   Vector2,
   Vector3,
 } from 'three/webgpu';
-import type { Node, Renderer, TextureNode } from 'three/webgpu';
+import type { Renderer } from 'three/webgpu';
 
 import type { EngineContext, SystemId } from '../core/context.ts';
 import { clamp01 } from '../core/math.ts';
@@ -36,7 +36,7 @@ import { updateViewLighting, VIEW_PRACTICALS } from './view-lighting.ts';
 import { warmFrame } from './warm-frame.ts';
 import { compilePipelinesAsync, createWebGpuRenderer } from './webgpu-device.ts';
 import { createWorldViewPipeline } from './webgpu-pipeline.ts';
-import type { FogInputs, PipelineOptions, PostPass } from './webgpu-pipeline.ts';
+import type { PostPass } from './webgpu-pipeline.ts';
 
 // Sparse samples; the camera continues to adapt between them.
 const METER_INTERVAL = 16 / 60;
@@ -59,8 +59,9 @@ export class RenderSystem {
   declare q: EngineContext['config']['q'];
   _warmAbort: AbortController = new AbortController();
   declare renderer: Renderer;
-  screenSize: { width: number; height: number } = { width: 1, height: 1 };
-  passes: PostPass[] = [];
+  /** Drawing buffer size. */
+  screenSize: Vector2 = new Vector2(1, 1);
+  _postPass: PostPass | null = null;
   grade: ReturnType<typeof createGradeLut> = createGradeLut();
   _exposure: number = 1;
   _exposureTarget: number = 1;
@@ -71,7 +72,6 @@ export class RenderSystem {
   _meterPass: ReturnType<typeof createHdrMeter> | null = null;
   _staticCasters: readonly StaticShadowCaster[] = [];
   _staticShadows: StaticShadowPass | null = null;
-  _size: Vector2 = new Vector2();
   // A single stable light carries the sky key across the sun/moon handoff.
   _key: DirectionalLight = new DirectionalLight(0xffffff, 0);
   declare _csm: StableCSMShadowNode;
@@ -82,7 +82,7 @@ export class RenderSystem {
   declare viewPracticals: Array<{ light: PointLight; score: number }>;
   declare lampShadows: LampShadows;
   declare _cascadeReceiver: ReturnType<typeof createCascadeReceiver>;
-  declare depthTexture: Texture | null;
+  declare depthTexture: Texture;
   declare hdrRt: RenderTarget;
   declare viewRt: RenderTarget;
   declare _meterTask: Promise<void> | null;
@@ -151,38 +151,35 @@ export class RenderSystem {
     if (this._graph) return this._graph;
     const haze = this.ctx.get('fx').hazeSys;
     const sky = this.ctx.get('sky');
-    const options: PipelineOptions = {
-      gtao: this.q.gtao,
-      taa: this.q.taa,
-      grade: this.grade,
-      // Postprocessing draws with an orthographic fullscreen camera. Its
-      // built-in camera accessors are NOT the gameplay camera used by fog.
-      fog: (inputs: FogInputs): Node<'vec3'> =>
-        sky.createFogNode({
-          ...inputs,
-          invProj: uniform(this.ctx.camera.projectionMatrixInverse),
-          camWorld: uniform(this.ctx.camera.matrixWorld),
-          camPos: uniform(this.ctx.camera.position),
-          visibility: this.q.volumetrics ? this._cascadeReceiver.visibility : undefined,
-        }),
-      fogCompute: this.q.volumetrics,
-      warp: (node: TextureNode): Node<'vec4'> => haze.warpNode(node),
-      afterDepth: (): void => {
-        // Queue lighting behind depth, before the opaque pass consumes it.
-        // Starting the GPU frame with a tiny probe pass starves the queue
-        // while Three walks the scene and prepares the first depth draws.
-        this._resolveIndirect();
-        haze.render(this.renderer, this.ctx.camera);
-      },
-      postPasses: this.passes,
-    };
     this._graph = createWorldViewPipeline(
       this.renderer,
       this.ctx.scene,
       this.ctx.camera,
       this.ctx.viewScene,
       this.ctx.viewCamera,
-      options
+      {
+        effects: this.q.effects,
+        grade: this.grade,
+        // Postprocessing draws with an orthographic fullscreen camera. Its
+        // built-in camera accessors are NOT the gameplay camera used by fog.
+        fog: (inputs): ReturnType<typeof sky.createFogNode> =>
+          sky.createFogNode({
+            ...inputs,
+            invProj: uniform(this.ctx.camera.projectionMatrixInverse),
+            camWorld: uniform(this.ctx.camera.matrixWorld),
+            camPos: uniform(this.ctx.camera.position),
+            visibility: this.q.effects ? this._cascadeReceiver.visibility : undefined,
+          }),
+        warp: (node): ReturnType<typeof haze.warpNode> => haze.warpNode(node),
+        afterDepth: (): void => {
+          // Queue lighting behind depth, before the opaque pass consumes it.
+          // Starting the GPU frame with a tiny probe pass starves the queue
+          // while Three walks the scene and prepares the first depth draws.
+          this.indirect.transfer?.update(this.renderer, sky);
+          haze.render(this.renderer, this.ctx.camera);
+        },
+        postPass: this._postPass!,
+      }
     );
     // Prewarm the requested lattice as well as using it on the first game frame.
     this._graph.setWorldScale(this.ctx.config.worldScale);
@@ -195,22 +192,18 @@ export class RenderSystem {
 
   _tagPrepassMesh = (object: Object3D): void => {
     if (!isMesh(object)) return;
-    const mesh = object;
-    const material = mesh.material;
-    if (Array.isArray(material)) {
-      for (const entry of material) this.indirect.patch(entry);
-    } else this.indirect.patch(material);
+    this._tagViewMesh(object);
+    const { material, layers } = object;
     const prepass = Array.isArray(material)
       ? material.every(writesOpaqueDepth)
       : writesOpaqueDepth(material);
-    if (prepass) mesh.layers.enable(1);
-    else mesh.layers.disable(1);
+    if (prepass) layers.enable(1);
+    else layers.disable(1);
   };
 
   _tagViewMesh = (object: Object3D): void => {
     if (!isMesh(object)) return;
-    const mesh = object;
-    const material = mesh.material;
+    const { material } = object;
     if (Array.isArray(material)) {
       for (const entry of material) this.indirect.patch(entry);
     } else this.indirect.patch(material);
@@ -222,10 +215,6 @@ export class RenderSystem {
     this._key.color.copy(key.color);
     this._key.position.copy(key.position);
     this._key.updateMatrixWorld();
-  }
-
-  private _resolveIndirect(): void {
-    this.indirect.transfer?.update(this.renderer, this.ctx.get('sky'));
   }
 
   render(ctx: EngineContext): void {
@@ -299,10 +288,8 @@ export class RenderSystem {
     const pr = Math.min(globalThis.devicePixelRatio || 1, 1) * this.q.renderScale;
     this.renderer.setPixelRatio(pr);
     this.renderer.setSize(w, h, false);
-    const size = this.renderer.getDrawingBufferSize(this._size);
-    this.screenSize.width = size.x;
-    this.screenSize.height = size.y;
-    for (const pass of this.passes) pass.resize?.(size.x, size.y);
+    const { width, height } = this.renderer.getDrawingBufferSize(this.screenSize);
+    this._postPass?.resize(width, height);
   }
 
   /** World casters whose sun-shadow depth bypasses Three; see StaticShadowPass. */
@@ -324,32 +311,13 @@ export class RenderSystem {
   patchMaterials(root: Object3D): void {
     root.traverseVisible(root === this.ctx.viewScene ? this._tagViewMesh : this._tagPrepassMesh);
   }
-  _releaseGraph(): void {
-    const meter = this._meterPass,
-      graph = this._graph;
-    this._meterPass = null;
-    this._graph = null;
-    const dispose = (): void => {
-      meter?.dispose();
-      graph?.dispose();
-    };
-    // A readback can still reference the old target while a post pass changes.
-    if (this._metering && this._meterTask) this._meterTask.then(dispose, dispose);
-    else dispose();
+  /** Must run before prewarm builds the graph. */
+  registerPass(pass: PostPass): void {
+    this._postPass = pass;
+    pass.resize(this.screenSize.width, this.screenSize.height);
   }
-  registerPass(pass: PostPass): () => void {
-    this.passes.push(pass);
-    this.passes.sort((a, b): number => (a.order ?? 0) - (b.order ?? 0));
-    pass.resize?.(this.screenSize.width, this.screenSize.height);
-    this._releaseGraph();
-    return (): void => {
-      this.passes.splice(this.passes.indexOf(pass), 1);
-      this._releaseGraph();
-    };
-  }
-  async warmGraph(): Promise<{ ms: number; geometries: number; frameUnchanged: boolean }> {
-    const started = performance.now(),
-      frame = this.ctx.time.frame;
+  async warmGraph(): Promise<void> {
+    const deadline = performance.now() + WARM_GRAPH_TIMEOUT_MS;
     const graph = this._graph;
     if (!graph) throw new Error('[render] graph must be created before warmup');
     const saved: Array<[Mesh, boolean, boolean, number]> = [];
@@ -373,15 +341,14 @@ export class RenderSystem {
           return;
         }
         if (!isMesh(object)) return;
-        const mesh = object;
-        if (!Array.isArray(mesh.material) && !mesh.material.visible) return;
-        saved.push([mesh, mesh.visible, mesh.frustumCulled, mesh.layers.mask]);
-        mesh.visible = true;
-        mesh.frustumCulled = false;
-        if (!ranges.has(mesh.geometry)) {
-          const { start, count } = mesh.geometry.drawRange;
-          ranges.set(mesh.geometry, [start, count]);
-          mesh.geometry.setDrawRange(0, 0);
+        if (!Array.isArray(object.material) && !object.material.visible) return;
+        saved.push([object, object.visible, object.frustumCulled, object.layers.mask]);
+        object.visible = true;
+        object.frustumCulled = false;
+        if (!ranges.has(object.geometry)) {
+          const { start, count } = object.geometry.drawRange;
+          ranges.set(object.geometry, [start, count]);
+          object.geometry.setDrawRange(0, 0);
         }
       });
     try {
@@ -392,11 +359,7 @@ export class RenderSystem {
       // the jitter sequence. Native pipelines compile in parallel meanwhile.
       await compilePipelinesAsync(this.renderer, async (): Promise<void> => {
         for (let i = 0; i < 2; i++) {
-          await warmFrame(
-            (): void => graph.render(),
-            this._warmAbort.signal,
-            started + WARM_GRAPH_TIMEOUT_MS
-          );
+          await warmFrame((): void => graph.render(), this._warmAbort.signal, deadline);
         }
       });
     } catch (error) {
@@ -424,11 +387,6 @@ export class RenderSystem {
       await pass.install();
       this._staticShadows = pass;
     }
-    return {
-      ms: Math.round(performance.now() - started),
-      geometries: ranges.size,
-      frameUnchanged: this.ctx.time.frame === frame,
-    };
   }
 
   prewarmMaterials(): void {
@@ -437,7 +395,7 @@ export class RenderSystem {
     // Hidden-variant hooks require this graph and its actual pass targets.
     this.ctx.scene.traverseVisible(this._tagPrepassMesh);
     this.ctx.viewScene.traverseVisible(this._tagViewMesh);
-    this._resolveIndirect();
+    this.indirect.transfer?.update(this.renderer, this.ctx.get('sky'));
     updateViewLighting(this, this.ctx);
     this._getGraph();
     this._meterPass!.warm();
@@ -452,7 +410,7 @@ export class RenderSystem {
     this._graph?.dispose();
     this.viewSun.shadow.shadowNode?.dispose();
     this._cascadeReceiver.dispose();
-    this.grade.texture.dispose();
+    this.grade.dispose();
     this.viewSun.removeFromParent();
     this.viewSun.target.removeFromParent();
     this.viewSun.dispose();

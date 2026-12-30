@@ -12,21 +12,15 @@ import type { Movement } from './movement.ts';
 import { approach, hashNoise, RecoilAxis } from './springs.ts';
 import { CAMERA, MOVE } from './tuning.ts';
 
-type CameraContext = EngineContext;
-type MovementState = Movement;
-type HealthState = Pick<Health, 'fraction' | 'suppression'>;
-
 export class CameraRig {
-  ctx: CameraContext;
+  ctx: EngineContext;
   dip: Spring;
   step: Spring;
   punch: Spring;
-  baseFov: number;
   fov: number;
   // ---- smoothed stance -------------------------------------------------
   eye: number = 1.66;
   // ---- bob -------------------------------------------------------------
-  bobPhase: number = 0;
   bobWeight: number = 0;
   bobRoll: number = 0;
   bobPitch: number = 0;
@@ -70,7 +64,7 @@ export class CameraRig {
   _fwd: THREE.Vector3 = new THREE.Vector3();
   _right: THREE.Vector3 = new THREE.Vector3();
 
-  constructor(ctx: CameraContext) {
+  constructor(ctx: EngineContext) {
     this.ctx = ctx;
     const C = CAMERA;
 
@@ -81,13 +75,11 @@ export class CameraRig {
     this.punch = new Spring(C.recoil.punchFreq, C.recoil.punchDamping, 0);
 
     // ---- fov -------------------------------------------------------------
-    this.baseFov = ctx.config.fov;
-    this.fov = this.baseFov;
+    this.fov = ctx.config.fov;
   }
 
   reset(eye: number): void {
     this.eye = eye;
-    this.bobPhase = 0;
     this.bobWeight = 0;
     this.dip.reset(0);
     this.step.reset(0);
@@ -151,7 +143,7 @@ export class CameraRig {
     return mag;
   }
 
-  onFootstep(running: boolean, stance: MovementState['stance']): void {
+  onFootstep(running: boolean, stance: Movement['stance']): void {
     const S = CAMERA.step;
     let amp = S.impulse * (running ? S.sprintScale : 1);
     if (stance === 'crouch') amp *= 0.55;
@@ -165,12 +157,7 @@ export class CameraRig {
     this.addTrauma(0.12);
   }
 
-  /**
-   * @param {number} dt
-   * @param {import('./movement.ts').Movement} m
-   * @param {object} health  { fraction, low }
-   */
-  update(dt: number, m: MovementState, health: HealthState): void {
+  update(dt: number, m: Movement, health: Health): void {
     const C = CAMERA;
     const cfg = this.ctx.config;
     const ads = clamp01(m.adsAmount);
@@ -342,11 +329,10 @@ export class CameraRig {
     this.fovMove = approach(this.fovMove, moveTarget, F.moveTau, dt);
     const adsFov = this.adsFovScale ?? cfg.adsFovScale;
     this.fovAds = approach(this.fovAds, lerp(1, adsFov, ads), F.adsTau, dt);
-    this.baseFov = cfg.fov;
-    this.fov = this.baseFov * this.fovMove * this.fovAds;
+    this.fov = cfg.fov * this.fovMove * this.fovAds;
   }
 
-  _updateBob(dt: number, m: MovementState, ads: number): void {
+  _updateBob(dt: number, m: Movement, ads: number): void {
     const B = CAMERA.bob;
     const speed = m.horizontalSpeed;
 
@@ -354,7 +340,7 @@ export class CameraRig {
     // rather than being integrated here, so the bob can never drift out of sync
     // with the footstep events after a jump or a stance change. The +pi/2 offset
     // puts the horizontal extreme exactly on the footfall.
-    this.bobPhase = m.stepPhase + Math.PI * 0.5;
+    const th = m.stepPhase + Math.PI * 0.5;
 
     // Weight: speed-scaled (sprint bobs more than a walk, but not linearly),
     // faded out in the air and while sliding or aiming.
@@ -364,7 +350,6 @@ export class CameraRig {
     if (m.stance === 'prone') w *= 0.35;
     this.bobWeight = approach(this.bobWeight, w, B.airFade, dt);
 
-    const th = this.bobPhase;
     const wt = this.bobWeight;
     this.bobOffset.set(
       Math.sin(th) * B.ampX * wt,

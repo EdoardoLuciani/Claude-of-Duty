@@ -16,7 +16,7 @@ import { FIT_MODELS } from './rail-slots.ts';
 
 export const WEAPON_IDS = ['rifle', 'smg', 'pistol', 'lmg', 'shotgun', 'sniper', 'mcx'] as const;
 export type WeaponId = (typeof WEAPON_IDS)[number];
-type WeaponSlot = 'primary' | 'secondary';
+export type WeaponSlot = 'primary' | 'secondary';
 export type WeaponMode = 'auto' | 'burst' | 'semi';
 export type WeaponClass = 'carbine' | 'smg' | 'pistol' | 'lmg' | 'shotgun' | 'sniper';
 type TuningVector = [number, number, number];
@@ -38,16 +38,14 @@ export interface WeaponDef {
   audio?: string;
   rpm: number;
   modes: [WeaponMode, ...WeaponMode[]];
-  burstCount?: number;
-  burstRpm?: number;
-  burstDelay?: number;
-  boltAction?: boolean;
+  /** Rounds, cyclic rate and pause (s) after a burst; every gun with a `burst` mode has it. */
+  burst?: { count: number; rpm: number; delay: number };
+  boltAction?: true;
   boltTime?: number;
   action?: 'pump';
   reloadStyle?: 'tube';
   magSize: number;
   pellets?: number;
-  fireAnimationSpeed?: number;
   muzzleVelocity: number;
   maxRange: number;
   /** Mechanical barrel/choke dispersion half-angle (degrees), the same at hip and ADS. */
@@ -128,7 +126,6 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     rpm: 800,
     modes: ['auto', 'semi'],
     magSize: 30,
-    fireAnimationSpeed: 2.5, // finish carrier return before the next 75 ms shot
     // Subsonic game load: more drop than the M4, not a reskinned 5.56.
     muzzleVelocity: 305,
     maxRange: 260,
@@ -163,9 +160,7 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
     /* --- fire control --- */
     rpm: 800,
     modes: ['auto', 'burst', 'semi'],
-    burstCount: 3,
-    burstRpm: 950,
-    burstDelay: 0.16,
+    burst: { count: 3, rpm: 950, delay: 0.16 },
     /* --- ammunition --- */
     magSize: 30,
     /* --- terminal ballistics --- */
@@ -419,8 +414,8 @@ export const WEAPON_DEFS: { [K in WeaponId]: WeaponDef & { id: K } } = {
 };
 
 /** Seconds between shots: the cyclic rate, or a bolt gun's manual cycle. */
-export function shotInterval(def: Pick<WeaponDef, 'boltAction' | 'boltTime' | 'rpm'>): number {
-  return def.boltAction ? (def.boltTime ?? 1.1) : 60 / def.rpm;
+export function shotInterval(def: Pick<WeaponDef, 'boltTime' | 'rpm'>): number {
+  return def.boltTime ?? 60 / def.rpm;
 }
 
 /** Hip sway gain over each weapon's `swayScale`, scaled by stance/movement steadiness. */

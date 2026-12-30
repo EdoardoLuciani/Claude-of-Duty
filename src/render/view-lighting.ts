@@ -3,14 +3,8 @@ import type { RenderSystem } from './index-webgpu.ts';
 
 export const VIEW_PRACTICALS = 2;
 
-type ViewLightingContext = Pick<EngineContext, 'camera' | 'scene' | 'viewScene' | 'get'>;
-type RenderLightingState = Pick<
-  RenderSystem,
-  '_key' | 'viewSun' | 'viewPracticals' | '_viewLightPosition' | 'lampShadows' | 'sunDir'
->;
-
 /** Indirect radiance is gathered at the camera; the direct key receives world CSM per fragment. */
-export function updateViewLighting(r: RenderLightingState, ctx: ViewLightingContext): void {
+export function updateViewLighting(r: RenderSystem, ctx: EngineContext): void {
   const p = ctx.camera.position,
     key = r._key;
   ctx.viewScene.environmentIntensity = ctx.scene.environmentIntensity;

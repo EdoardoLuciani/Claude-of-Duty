@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 
 import type { Agent } from '../../src/ai/agent.ts';
-import { AiSystem } from '../../src/ai/index.ts';
 import {
   clusterPeekDeaths,
   decideIntent,
@@ -14,42 +13,28 @@ import {
 import { Squad } from '../../src/ai/squad.ts';
 import { WorldSystem } from '../../src/world/index.ts';
 import { makeAgent, makeAi } from '../lib/agent-fixture.ts';
+import { midpointRng } from '../lib/ai-brain-fixture.ts';
 import { createTestContext } from '../lib/context.ts';
 
 /** No deaths, no failed flushes, nobody watching. */
 const QUIET = { peekDeathCount: 0, flushFails: 0, anyVisual: false };
 
 // ---- clustering -----------------------------------------------------------
-assert.equal(clusterPeekDeaths([], 10), null);
-assert.equal(clusterPeekDeaths([{ x: 0, z: 0, t: 1 }], 2), null);
+assert.equal(clusterPeekDeaths([]), null);
+assert.equal(clusterPeekDeaths([{ x: 0, z: 0, t: 1 }]), null);
 
-const two = clusterPeekDeaths(
-  [
-    { x: 0, z: 0, t: 1 },
-    { x: 1.2, z: 0.4, t: 2 },
-  ],
-  3
-);
+const two = clusterPeekDeaths([
+  { x: 0, z: 0, t: 1 },
+  { x: 1.2, z: 0.4, t: 2 },
+]);
 assert.ok(two);
 assert.equal(two.count, 2);
 assert.ok(Math.hypot(two.x - 0.6, two.z - 0.2) < 0.2);
 
-const stale = clusterPeekDeaths(
-  [
-    { x: 0, z: 0, t: 1 },
-    { x: 0.5, z: 0, t: 1.2 },
-  ],
-  30
-);
-assert.equal(stale, null, 'deaths older than CLUSTER_MAX_AGE must not cluster');
-
-const far = clusterPeekDeaths(
-  [
-    { x: 0, z: 0, t: 1 },
-    { x: 20, z: 0, t: 1.2 },
-  ],
-  3
-);
+const far = clusterPeekDeaths([
+  { x: 0, z: 0, t: 1 },
+  { x: 20, z: 0, t: 1.2 },
+]);
 assert.equal(far, null, 'deaths on different rocks must not cluster');
 
 const lane = decideIntent({
@@ -220,9 +205,9 @@ const seen = decideIntent({
 assert.equal(seen.intent, INTENT.PIN, 'eyes on the shooter: deaths alone do not wrap');
 
 const ranked = [
-  { s: { position: { x: 0, z: 80 } }, d: 80 },
-  { s: { position: { x: 0, z: 50 } }, d: 50 },
-  { s: { position: { x: 40, z: 20 } }, d: 45 },
+  { spawn: { position: { x: 0, z: 80 } }, d: 80 },
+  { spawn: { position: { x: 0, z: 50 } }, d: 50 },
+  { spawn: { position: { x: 40, z: 20 } }, d: 45 },
 ];
 const anchors = pickSquadAnchors(ranked, { x: 0, z: 0 }, 2);
 assert.equal(anchors[0].d, 80, 'first squad is the farthest');
@@ -232,10 +217,6 @@ assert.equal(
   'second squad takes the off-axis spawn, not the next-farthest on the same line'
 );
 
-const squadRng = {
-  float: (): number => 0.5,
-  range: (a: number, b: number): number => (a + b) * 0.5,
-};
 const member = (id: number): Agent =>
   makeAgent({
     id,
@@ -248,7 +229,7 @@ const member = (id: number): Agent =>
     peek: { active: false },
     travel: { repathTimer: 0 },
   });
-const squad = new Squad(makeAi(), squadRng);
+const squad = new Squad(makeAi(), midpointRng());
 squad.intent = INTENT.WRAP;
 squad.why = 'unseen-deaths';
 squad.members = [member(1), member(2)];
@@ -261,13 +242,12 @@ squad._assignRoles(squad.members);
 assert.equal(squad.peekTokens, 1, 'last wrapper can still peek');
 
 const world = new WorldSystem();
-world.spawnPoints = [{ position: new THREE.Vector3(0, 0, 30), yaw: 0, tag: 'test' }];
+world.spawnPoints = [{ position: new THREE.Vector3(0, 0, 30), yaw: 0 }];
 const emptySpawn = makeAi();
 emptySpawn.ctx = createTestContext({ providers: { world } });
-emptySpawn._v3 = new THREE.Vector3();
 emptySpawn.playerPosition = (out): THREE.Vector3 => out.set(0, 0, 0);
 emptySpawn._pickSpawnNear = (): null => null;
 emptySpawn.createSquad = (): never => assert.fail('failed anchor created a squad');
-assert.equal(AiSystem.prototype.populate.call(emptySpawn, { squads: 1, perSquad: 2 }), 0);
+assert.equal(emptySpawn.populate({ squads: 1, perSquad: 2 }), 0);
 
 console.log('ok  smoke-ai-intent');

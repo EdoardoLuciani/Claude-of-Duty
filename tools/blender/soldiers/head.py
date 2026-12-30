@@ -1,9 +1,9 @@
 """Heads: sculpted face, wraps, balaclava, helmets, eyewear and headsets."""
 import numpy as np
 from forms import Sculpt, Shape, box, ellipsoid, shell, spline, tube, yaw
-from player_arms.sculpt import MM, fbm, noise, smoothstep
+from player_arms.sculpt import MM, fbm, noise, rounded, smoothstep
 from rig import chain, rigid, unit
-from surfaces import Dress, camouflage, rounded
+from surfaces import Dress, camouflage
 
 EYE = np.array([.0315, 1.668, .0715])
 RUBBER = (.018, .018, .019)

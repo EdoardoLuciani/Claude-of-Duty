@@ -41,15 +41,15 @@ export interface HandPoseData {
 }
 interface ArmOptions {
   scale?: number;
-  shoulderX?: number;
-  shoulderY?: number;
-  shoulderZ?: number;
-  pose?: string;
 }
 
 /** Aim local -Z along `dir`, with +Y toward `up`, all in rig space.
  * Object3D.lookAt instead aims +Z in world space. */
-function aimBone(quat: THREE.Quaternion, dir: THREE.Vector3, up: THREE.Vector3): THREE.Quaternion {
+export function aimBone(
+  quat: THREE.Quaternion,
+  dir: THREE.Vector3,
+  up: THREE.Vector3
+): THREE.Quaternion {
   _bz.copy(dir).multiplyScalar(-1).normalize(); // local +Z is opposite the bone
   _by.copy(up);
   _by.addScaledVector(_bz, -_by.dot(_bz));
@@ -78,8 +78,9 @@ export class Arm {
   l1!: number;
   l2!: number;
   root: THREE.Object3D = new THREE.Object3D();
-  shoulder!: THREE.Vector3;
-  pole!: THREE.Vector3;
+  /** Shoulder and elbow pole in rig space; the caller sets both before each solve. */
+  readonly shoulder: THREE.Vector3 = new THREE.Vector3();
+  readonly pole: THREE.Vector3 = new THREE.Vector3();
   pose!: string;
   controls!: Record<string, THREE.Bone>;
   skeleton!: THREE.Skeleton | null;
@@ -115,14 +116,8 @@ export class Arm {
     this.l1 = 0.33 * this.scale;
     this.l2 = 0.3 * this.scale;
     this.root.name = side < 0 ? 'arm-left' : 'arm-right';
-    this.shoulder = new THREE.Vector3(
-      side * (opts.shoulderX ?? 0.19),
-      opts.shoulderY ?? -0.19,
-      opts.shoulderZ ?? 0.12
-    );
-    this.pole = new THREE.Vector3(side * 0.46, -0.86, 0.22).normalize();
     createArmControls(this);
-    this.setPose(opts.pose ?? 'wrap');
+    this.setPose('wrap');
   }
 
   attachAsset(asset: Pick<ArmAsset, 'meshes'>): void {

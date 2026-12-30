@@ -11,31 +11,29 @@ import type { EngineContext, EngineTime, SystemId } from '../core/context.ts';
 import type { BulletSegmentEvent, EngineEventMap } from '../core/events.ts';
 import { type StaticMeshOptions, StaticWorld } from './bvh.ts';
 import { CharacterController } from './character.ts';
-import { closestPtSegSeg, makeClosest, makeHitRecord, rayCapsule, raySphere } from './math.ts';
+import {
+  closestPtSegSeg,
+  makeClosest,
+  makeHitRecord,
+  rayAabb,
+  rayCapsule,
+  raySphere,
+} from './math.ts';
 import { type ActorRegionImpact, Ballistics } from './penetration.ts';
 import { Ragdoll, specFromSkeleton } from './ragdoll.ts';
 import { RigidBody, RigidBodyWorld } from './rigidbody.ts';
 import type { RigidBodyOptions } from './rigidbody.ts';
 import type { SurfaceName } from './surfaces.ts';
-import {
-  LAYER,
-  MASK,
-  SURFACE,
-  SURFACE_NAMES,
-  SURFACE_PROPS,
-  surfaceIndex,
-  surfaceName,
-} from './surfaces.ts';
+import { LAYER, MASK, SURFACE, surfaceIndex, surfaceName } from './surfaces.ts';
 
 const HIT_POOL = 64;
-const IMPACT_POOL = 48;
+const MAX_RAGDOLLS = 8;
+/** Bounds cover particles, not the bone radius around them. */
+const RAGDOLL_PAD = 0.2;
 interface Vector3Like {
   x: number;
   y: number;
   z: number;
-}
-export interface PhysicsRigidBodyOptions extends RigidBodyOptions {
-  surfaceType?: SurfaceName;
 }
 export interface PhysicsHit {
   hit: boolean;
@@ -56,7 +54,6 @@ export interface PhysicsHit {
   ragdoll: Ragdoll | null;
   actor: unknown;
   part: string | null;
-  triangle: number;
   frontFace: boolean;
   /** The capsule struck by a collider, body or ragdoll hit; a body's has no length. */
   capsule: HitCapsule;
@@ -87,7 +84,6 @@ function makePublicHit(): PhysicsHit {
     ragdoll: null,
     actor: null,
     part: null,
-    triangle: -1,
     frontFace: true,
     capsule: { ax: 0, ay: 0, az: 0, bx: 0, by: 0, bz: 0, radius: 0 },
   };
@@ -112,7 +108,6 @@ function setCapsule(
   c.radius = radius;
 }
 
-let _colliderId = 1;
 export interface ColliderOptions {
   radius?: number;
   layer?: number;
@@ -123,7 +118,6 @@ export interface ColliderOptions {
 }
 /** Capsule hitbox; coincident endpoints make a sphere. */
 export class Collider {
-  id: number = _colliderId++;
   declare radius: number;
   declare layer: number;
   declare surfaceIndex: number;
@@ -167,21 +161,6 @@ const BLAST_INDIRECT_EXPOSURE = 0.65;
 const BLAST_WAYPOINT_CLEARANCE = 0.08;
 
 type PhysicsContext = Pick<EngineContext, 'rng' | 'events'> & { time: Pick<EngineTime, 'alpha'> };
-interface ImpactRecord {
-  point: THREE.Vector3;
-  normal: THREE.Vector3;
-  incident: THREE.Vector3;
-  surface: SurfaceName;
-  surfaceIndex: number;
-  damage: number;
-  exit: boolean;
-  object: unknown;
-  body: unknown;
-  actor: unknown;
-  part: unknown;
-  shooter?: unknown;
-  shot?: number;
-}
 
 export class PhysicsSystem {
   staticWorld: StaticWorld = new StaticWorld();
@@ -193,20 +172,13 @@ export class PhysicsSystem {
   static readonly id = 'physics';
   static readonly deps: SystemId[] = [];
 
-  characters: CharacterController[] = [];
   ragdolls: Ragdoll[] = [];
   colliders: Collider[] = [];
   LAYER: typeof LAYER = LAYER;
   MASK: typeof MASK = MASK;
-  SURFACE: typeof SURFACE = SURFACE;
-  SURFACE_NAMES: typeof SURFACE_NAMES = SURFACE_NAMES;
-  SURFACE_PROPS: typeof SURFACE_PROPS = SURFACE_PROPS;
   gravity: number = UNITS.gravity;
-  maxRagdolls: number = 8;
   _hitPool: Array<ReturnType<typeof makePublicHit>> = [];
   _hitCursor: number = 0;
-  _impactPool: ImpactRecord[] = [];
-  _impactCursor: number = 0;
   _shotId: number = 0;
   _segmentEvent: BulletSegmentEvent = {
     from: new THREE.Vector3(),
@@ -227,22 +199,6 @@ export class PhysicsSystem {
     this.ballistics = new Ballistics(this);
 
     for (let i = 0; i < HIT_POOL; i++) this._hitPool.push(makePublicHit());
-
-    for (let i = 0; i < IMPACT_POOL; i++) {
-      this._impactPool.push({
-        point: new THREE.Vector3(),
-        normal: new THREE.Vector3(),
-        incident: new THREE.Vector3(),
-        surface: 'concrete',
-        surfaceIndex: 0,
-        damage: 0,
-        exit: false,
-        object: null,
-        body: null,
-        actor: null,
-        part: null,
-      });
-    }
   }
 
   async init(ctx: PhysicsContext): Promise<void> {
@@ -291,7 +247,6 @@ export class PhysicsSystem {
     h.ragdoll = null;
     h.actor = null;
     h.part = null;
-    h.triangle = -1;
     h.frontFace = true;
     h.surfaceIndex = 0;
     h.ballisticSurfaceIndex = 0;
@@ -382,7 +337,6 @@ export class PhysicsSystem {
       out.point.set(raw.px, raw.py, raw.pz);
       out.normal.set(raw.nx, raw.ny, raw.nz);
       out.surfaceIndex = raw.surface;
-      out.triangle = raw.tri;
       out.frontFace = raw.frontFace;
       const object = this.staticWorld.objects[raw.object];
       out.object = object.mesh;
@@ -454,7 +408,6 @@ export class PhysicsSystem {
     out.collider = null;
     out.body = null;
     out.ragdoll = null;
-    out.triangle = -1;
     out.frontFace = true;
     out.surfaceIndex = out.ballisticSurfaceIndex = surface;
     out.sheetThickness = 0;
@@ -568,10 +521,29 @@ export class PhysicsSystem {
     ignoreHit: RaycastIgnore | null | undefined
   ): number {
     if ((mask & LAYER.RAGDOLL) === 0) return best;
+    const ix = 1 / (dx !== 0 ? dx : 1e-30),
+      iy = 1 / (dy !== 0 ? dy : 1e-30),
+      iz = 1 / (dz !== 0 ? dz : 1e-30);
     for (let r = 0; r < this.ragdolls.length; r++) {
       const rd = this.ragdolls[r];
       if (rd.actor && (rd.actor === ignoreOwner || ignoreActors?.includes(rd.actor))) continue;
-      if (!segmentHitsAabb(ox, oy, oz, dx, dy, dz, best, rd.aabb, 0.2)) continue;
+      const { minx, miny, minz, maxx, maxy, maxz } = rd.aabb;
+      const near = rayAabb(
+        ox,
+        oy,
+        oz,
+        ix,
+        iy,
+        iz,
+        minx - RAGDOLL_PAD,
+        miny - RAGDOLL_PAD,
+        minz - RAGDOLL_PAD,
+        maxx + RAGDOLL_PAD,
+        maxy + RAGDOLL_PAD,
+        maxz + RAGDOLL_PAD,
+        best
+      );
+      if (near === Infinity) continue;
       for (let i = 0; i < rd.boneCount; i++) {
         if (rd === ignoreHit?.ragdoll && i === ignoreHit.ragdollBone) continue;
         const a = rd.boneHead[i],
@@ -762,7 +734,6 @@ export class PhysicsSystem {
       out.normal.set(raw.nx, raw.ny, raw.nz);
       out.surfaceIndex = raw.surface;
       out.surface = surfaceName(raw.surface);
-      out.triangle = raw.tri;
       out.object = this.staticWorld.objects[raw.object].mesh;
     } else {
       out.distance = maxDist;
@@ -772,13 +743,9 @@ export class PhysicsSystem {
     return out;
   }
 
-  /** Contact count; details live in `physics.staticWorld.contacts`. */
-  overlapCapsule(p0: Vector3Like, p1: Vector3Like, radius: number, mask: number): number {
-    return this.staticWorld.overlapCapsule(p0.x, p0.y, p0.z, p1.x, p1.y, p1.z, radius, mask);
-  }
-
   checkCapsule(p0: Vector3Like, p1: Vector3Like, radius: number, mask: number): boolean {
-    return this.overlapCapsule(p0, p1, radius, mask) === 0;
+    const { x, y, z } = p0;
+    return this.staticWorld.overlapCapsule(x, y, z, p1.x, p1.y, p1.z, radius, mask) === 0;
   }
 
   /** Floor height under (x, z). Returns -Infinity if there is no floor. */
@@ -788,31 +755,23 @@ export class PhysicsSystem {
   }
 
   createCharacter(opts = {}): CharacterController {
-    const c = new CharacterController(this.staticWorld, {
+    return new CharacterController(this.staticWorld, {
       radius: UNITS.playerRadius,
       height: UNITS.playerHeight,
       ...opts,
     });
-    this.characters.push(c);
-    return c;
-  }
-
-  removeCharacter(c: CharacterController): void {
-    const i = this.characters.indexOf(c);
-    if (i >= 0) this.characters.splice(i, 1);
   }
 
   /**
    * Trace a round through the world, penetrating what it can.
-   * Emits `bullet:impact` for every entry and every exit.
-   * Returns a resolved shot (reused; copy what you keep). Shooter is excluded
-   * explicitly, and all geometry is resolved before any events are dispatched.
+   * Returns a resolved shot, valid until the next one; `publishBullet` dispatches it.
+   * Shooter is excluded explicitly.
    */
   fireBullet(opts: Parameters<Ballistics['fire']>[0]): ReturnType<Ballistics['fire']> {
     return this.ballistics.fire(opts);
   }
 
-  /** A deferred fireBullet({ emit: false }) result is valid until the next shot. */
+  /** Emits `bullet:impact` for every entry and every exit, plus segments and damage. */
   publishBullet(shot: ReturnType<Ballistics['fire']>): void {
     this.ballistics.publish(shot);
   }
@@ -842,25 +801,8 @@ export class PhysicsSystem {
     shot: ReturnType<Ballistics['fire']>,
     actorDamage: boolean
   ): void {
-    const { exit } = hit;
-    const p = this._impactPool[this._impactCursor];
-    this._impactCursor = (this._impactCursor + 1) % IMPACT_POOL;
-    p.point.copy(hit.point);
-    p.normal.copy(hit.normal);
-    p.incident.copy(hit.incident);
-    p.surfaceIndex = hit.surfaceIndex;
-    p.surface = hit.surface;
-    p.damage = hit.damage;
-    p.exit = exit;
-    p.object = hit.object;
-    p.body = hit.body;
-    p.actor = hit.actor;
-    p.part = hit.part;
-    p.shooter = shot.shooter;
-    p.shot = shot.shot;
-    this.ctx.events.emit('bullet:impact', p);
-
-    if (p.actor && !exit && actorDamage) this.emitBulletDamage(hit, shot);
+    this.ctx.events.emit('bullet:impact', hit);
+    if (hit.actor && !hit.exit && actorDamage) this.emitBulletDamage(hit, shot);
   }
 
   /** Timed rounds retain actor contacts, never the resolver's pooled payload. */
@@ -929,9 +871,8 @@ export class PhysicsSystem {
     }
   }
 
-  addRigidBody(opts: PhysicsRigidBodyOptions): RigidBody {
+  addRigidBody(opts: RigidBodyOptions): RigidBody {
     const b = new RigidBody(opts);
-    if (opts.surfaceType !== undefined) b.surface = surfaceIndex(opts.surfaceType);
     this.bodies.add(b);
     return b;
   }
@@ -953,7 +894,7 @@ export class PhysicsSystem {
     }
   ): Ragdoll {
     const { spec, boneMap } = specFromSkeleton(skinnedMesh.skeleton, opts);
-    while (this.ragdolls.length >= this.maxRagdolls) this.ragdolls.shift();
+    while (this.ragdolls.length >= MAX_RAGDOLLS) this.ragdolls.shift();
     const rd = new Ragdoll(this.staticWorld, {
       gravity: this.gravity,
       iterations: opts.iterations,
@@ -1015,37 +956,7 @@ export class PhysicsSystem {
     this.ctx?.events.off('explosion', this._onExplosion);
     this.bodies.clear();
     this.ragdolls.length = 0;
-    this.characters.length = 0;
     this.colliders.length = 0;
     this.staticWorld.dispose();
   }
-}
-
-function segmentHitsAabb(
-  ox: number,
-  oy: number,
-  oz: number,
-  dx: number,
-  dy: number,
-  dz: number,
-  len: number,
-  ab: { minx: number; miny: number; minz: number; maxx: number; maxy: number; maxz: number },
-  pad: number
-): boolean {
-  const ix = 1 / (dx !== 0 ? dx : 1e-30);
-  const iy = 1 / (dy !== 0 ? dy : 1e-30);
-  const iz = 1 / (dz !== 0 ? dz : 1e-30);
-  let t0 = (ab.minx - pad - ox) * ix,
-    t1 = (ab.maxx + pad - ox) * ix;
-  let lo = Math.min(t0, t1),
-    hi = Math.max(t0, t1);
-  t0 = (ab.miny - pad - oy) * iy;
-  t1 = (ab.maxy + pad - oy) * iy;
-  lo = Math.max(lo, Math.min(t0, t1));
-  hi = Math.min(hi, Math.max(t0, t1));
-  t0 = (ab.minz - pad - oz) * iz;
-  t1 = (ab.maxz + pad - oz) * iz;
-  lo = Math.max(lo, Math.min(t0, t1));
-  hi = Math.min(hi, Math.max(t0, t1));
-  return hi >= Math.max(0, lo) && lo <= len;
 }

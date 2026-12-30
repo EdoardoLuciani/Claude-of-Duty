@@ -118,17 +118,6 @@ def build_animations(parts):
 
     return rest, clips
 
-def select_clip(parts, clips, name, frame=0):
-    scene = bpy.context.scene
-    for obj in scene.objects:
-        if obj.animation_data:
-            obj.animation_data.action = None
-            for track in obj.animation_data.nla_tracks:
-                track.mute = track.name != name
-    scene.frame_start = 0
-    scene.frame_end = math.ceil(clips[name]["frames"][1])
-    scene.frame_set(frame)
-
 def restore_rest(parts, rest):
     for obj in parts:
         for track in obj.animation_data.nla_tracks:

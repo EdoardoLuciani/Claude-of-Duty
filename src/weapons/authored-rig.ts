@@ -22,7 +22,6 @@ import type { WeaponModelRecord } from './runtime-types.ts';
 type RigModel = Pick<WeaponModelRecord, 'root' | 'animations' | 'materials' | 'textures'> &
   Partial<Pick<WeaponModelRecord, 'aliases'>>;
 export interface AuthoredRig {
-  model: RigModel;
   root: THREE.Object3D;
   mixer: THREE.AnimationMixer;
   actions: Record<string, THREE.AnimationAction>;
@@ -43,12 +42,6 @@ export interface AuthoredRig {
   applyHands(left: HandRig, right: HandRig): void;
 }
 
-function sampleAuthoredPose(state: AuthoredRig, name: string, time: number): void {
-  sampleAuthoredAction(state, name, time);
-  state.root.updateMatrix();
-  state.poseQ.copy(state.root.quaternion);
-}
-
 interface RigOptions {
   /** Parts whose authored scale hides them (magazines, pouches, inserted shells). */
   scaled?: readonly string[];
@@ -66,7 +59,6 @@ export function createAuthoredRig(model: RigModel, { scaled = [] }: RigOptions =
   const node = (name: string): THREE.Object3D => requiredNode(root, name);
   const hidden = scaled.map(node);
   return {
-    model,
     root,
     mixer,
     actions: createAuthoredActions(mixer, model.animations),
@@ -79,7 +71,9 @@ export function createAuthoredRig(model: RigModel, { scaled = [] }: RigOptions =
     aliases: model.aliases ?? MAGAZINE_ALIASES,
     node,
     _sample(name: string, time: number): void {
-      sampleAuthoredPose(this, name, time);
+      sampleAuthoredAction(this, name, time);
+      this.root.updateMatrix();
+      this.poseQ.copy(this.root.quaternion);
       for (const part of hidden) part.visible = part.scale.x > 0.5;
     },
     fire(): void {

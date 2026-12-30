@@ -5,7 +5,6 @@ import type { Node, UniformNode } from 'three/webgpu';
 
 import { lerp, smootherstep } from '../core/math.ts';
 import { displayReferred } from '../render/pre-gain.ts';
-import type { ReticleMaterials } from './materials-tsl.ts';
 import type { WeaponEntry } from './runtime-types.ts';
 import { SNIPER_RETICLE, sniperMradScale, sniperReticleCoverage } from './sniper-reticle.ts';
 import type { Viewmodel } from './viewmodel.ts';
@@ -68,10 +67,7 @@ export class Sights {
   /** ADS blend of the last posed frame. */
   private ads = 0;
 
-  constructor(
-    private readonly vm: Viewmodel,
-    mats: ReticleMaterials
-  ) {
+  constructor(private readonly vm: Viewmodel) {
     this.reticle.name = 'ow-reticle';
     vm.anchor.add(this.reticle);
     // The view camera copies the anchor, so view space is the anchor space the window is
@@ -93,7 +89,21 @@ export class Sights {
       .sub(win.corner);
     const inWindow = TSL.smoothstep(0, -0.0003, edge);
     // Unit-radius dot, scaled by its published angular size in updateReticle.
-    const dot = mats.reticle(0xff1206, 0.95, inWindow);
+    // Additive, at a fixed on-screen level whatever the camera gain.
+    const dot = new MeshBasicNodeMaterial({
+      color: new THREE.Color(0xff1206).multiplyScalar(0.95),
+      transparent: true,
+      blending: THREE.CustomBlending,
+      depthWrite: false,
+      blendSrc: THREE.SrcAlphaFactor,
+      blendDst: THREE.OneFactor,
+      blendSrcAlpha: THREE.ZeroFactor,
+      blendDstAlpha: THREE.OneFactor,
+      side: THREE.DoubleSide,
+    });
+    dot.name = 'ow-reticle-dot';
+    dot.colorNode = TSL.materialColor.mul(displayReferred);
+    dot.opacityNode = TSL.materialOpacity.mul(inWindow);
     this.dotCore = new THREE.Mesh(new THREE.CircleGeometry(1, 32), dot);
     // Optional circle (EXPS3); shares the dot's material, so one opacity fades both.
     this.reticleRing = new THREE.Mesh(new THREE.RingGeometry(0.84, 1, 96), dot);
@@ -299,7 +309,7 @@ export class Sights {
     reticle.uAlpha.value = smootherstep(0.88, 0.99, ads);
     reticle.uChevron.value = optic?.reticle === 'chevron' ? 1 : 0;
     reticle.uAspect.value = vm.ctx.viewCamera.aspect;
-    reticle.uMradScale.value = sniperMradScale(vm.ctx.camera.fov, vm.ctx.camera.zoom);
+    reticle.uMradScale.value = sniperMradScale(vm.ctx.camera.fov);
   }
 
   /** Rotate the zoomed world camera with scope recoil after `applyFireVibe`, so the
@@ -338,6 +348,7 @@ export class Sights {
 
   dispose(): void {
     this.dotCore.geometry.dispose();
+    this.dotCore.material.dispose();
     this.reticleRing.geometry.dispose();
     this.scopeMask.geometry.dispose();
     this.scopeMask.material.dispose();

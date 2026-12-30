@@ -41,7 +41,6 @@ import { WeaponFlashlight } from '../../src/weapons/flashlight.ts';
 import { createForegripMotion } from '../../src/weapons/foregrip-motion.ts';
 import { Arm } from '../../src/weapons/hands.ts';
 import { WeaponLaser } from '../../src/weapons/laser.ts';
-import { ReticleMaterials } from '../../src/weapons/materials-tsl.ts';
 import { MCX } from '../../src/weapons/mcx.ts';
 import { MPX } from '../../src/weapons/mpx.ts';
 import { FIT_MODELS, railOffset } from '../../src/weapons/rail-slots.ts';
@@ -476,7 +475,7 @@ assert.throws(
     }),
     MCX
   );
-  const animation = createWeaponAnimation(nativeMCX, WEAPON_DEFS.mcx);
+  const animation = createWeaponAnimation(nativeMCX);
   const target = new THREE.Vector3(),
     rotation = new THREE.Quaternion();
   animation.handTarget?.('left', target, rotation);
@@ -488,7 +487,7 @@ assert.throws(
   const armL = new Arm(-1),
     armR = new Arm(1);
   for (const name of ['draw', 'holster', 'reloadTac', 'reloadEmpty', 'inspect']) {
-    animation.update(0, name, 0, false);
+    animation.update(0, name, 0, false, true, 0);
     animation.applyHands?.(armL, armR);
     const actual = armL.fingers[0].root.quaternion.toArray();
     assert(
@@ -593,14 +592,12 @@ assert.throws(
     );
   }
   releaseAttachmentMounts(mounted);
-  const materials = new ReticleMaterials();
   const viewmodel = new Viewmodel(
     createTestContext({
       providers: {
-        render: fixture<RenderSystem>({ screenSize: { width: 1920, height: 1080 } }),
+        render: fixture<RenderSystem>({ screenSize: new THREE.Vector2(1920, 1080) }),
       },
-    }),
-    materials
+    })
   );
   // The active socket follows a transformed/animated mount, not a baked offset.
   const muzzleMount = new THREE.Object3D();
@@ -791,6 +788,8 @@ assert.throws(
     lowReady: false,
     airborne: false,
     empty: false,
+    magazineLoaded: true,
+    remainingRounds: 0,
     steadiness: 1,
   };
   viewmodel.update(0, hip);
@@ -803,7 +802,6 @@ assert.throws(
   );
   viewmodel.armAsset = fixture<ArmAsset>({ dispose(): void {} }); // loaded by WeaponSystem.init
   viewmodel.dispose();
-  materials.dispose();
   assert.equal(disposed, 0, 'mounted-instance disposal never releases borrowed geometry');
 }
 // Laser uses the bullet mask/query without publishing damage; AI wins over the

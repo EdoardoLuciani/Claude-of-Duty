@@ -3,6 +3,8 @@ import type { BitmapFont, Container, WebGPURenderer } from 'pixi.js';
 
 /** Accent shared with the DOM menus (`--ui-accent` in index.html). */
 export const HUD_ACCENT = 0xd97757;
+export const HUD_INK = 0xe7f2ef;
+export const HUD_MUTED = 0xa9bac5;
 
 /** Bottom-HUD hierarchy: primary counts, secondary counts, supporting labels. */
 export const HUD_TYPE = { value: 32, secondary: 16, label: 12 } as const;
@@ -44,7 +46,7 @@ export function hudText(
   x: number,
   y: number,
   size: number,
-  fill = 0xe7f2ef
+  fill = HUD_INK
 ): BitmapText {
   const atlas = size < HUD_TYPE.value ? HUD_TYPE.label : HUD_TYPE.value;
   const node = new BitmapText({

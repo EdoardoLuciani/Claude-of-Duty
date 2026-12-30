@@ -6,6 +6,7 @@ import { Vector3 } from 'three';
 
 import type { Agent } from '../../src/ai/agent.ts';
 import { AttachmentQueries } from '../../src/ai/attachment-queries.ts';
+import type { LadderQuery, QueryRequest } from '../../src/ai/attachment-types.ts';
 import type { NavCache, NavRoute } from '../../src/ai/nav.ts';
 import { NAV_CANCELLED, NAV_PENDING, SurfaceNav } from '../../src/ai/nav.ts';
 import { validateNativeNav, validateNav } from '../../tools/lib/nav-format.ts';
@@ -63,14 +64,14 @@ assert(nav._probe);
 const originalFoot = nav._probe.move.bind(nav._probe),
   originalOracle = nav._checkAttachment.bind(nav);
 let immediateMoves = 0;
-nav._probe.move = function (...args): number {
+nav._probe.move = function (...args): void {
   immediateMoves++;
-  return originalFoot.apply(this, args);
+  originalFoot.apply(this, args);
 };
 nav._checkAttachment = (): never => assert.fail('route proof executed a full main-thread oracle');
+const browserWorker = new NativeWorker({ record: true });
 const service = (nav.worker = new AttachmentQueries(nav, {
-  profile: true,
-  workerFactory: (): NativeWorker => new NativeWorker(),
+  workerFactory: (): NativeWorker => browserWorker,
 }));
 const profiles = ladderProfiles();
 let proofCount = 0;
@@ -160,18 +161,15 @@ try {
         );
         proofCount++;
       }
-  const queries = service.samples.filter(
-    (s): boolean =>
-      !!(s.type === 'query' && s.key && !Array.isArray(s.key) && s.key.kind === 'ladder')
-  );
+  const queries = browserWorker.messages
+    .flatMap((m): QueryRequest[] => (m.type === 'queries' ? m.jobs : []))
+    .flatMap(({ key }): LadderQuery[] => (Array.isArray(key) ? [] : [key]));
   assert.equal(
     queries.length,
     48,
     'one independently directed full-budget ladder proof per route/profile'
   );
-  for (const sample of queries) {
-    assert(sample.type === 'query' && sample.key && !Array.isArray(sample.key));
-    const key = sample.key;
+  for (const key of queries) {
     assert.deepEqual(key.descriptor, descriptors[key.descriptor.id - 1]);
     assert.deepEqual(key.cursor, { segment: 0, distance: 0, pendingTime: 0, moves: 0 });
   }

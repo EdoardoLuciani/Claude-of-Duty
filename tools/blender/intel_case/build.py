@@ -13,7 +13,6 @@ from prop_kit.bake import Asset, export, link, output
 from prop_kit.finishes import Canvas, Ink, cloth, glass, metal, paint, polymer, rubber
 from prop_kit.shapes import Mesh, bead, bend, box, circle, extrude, fillet, flats, frame, knurl, lathe, loft, merge, rect, sheet, spline, sweep
 
-OUT = HERE.parents[2] / '.cache/blender/props/intel-case'
 HINGE, SPARK = (0, 236, 380), (130, -60, 288)
 BEACON = (-294, -161)
 Y = -8                  # depth centre of both shells
@@ -107,12 +106,10 @@ def cover(q):
     return loft([(*r, 0, Y) for r in rows], q(4, 16), seams=4)
 
 
-def gusset(width, z0, z1, proud, embed=14):
-    """Tapered vertical rib standing on a wall; local -Y points out of the case."""
-    def shape(q):
-        rows = [(z0, width - 6, embed, 2), (z0 + 16, width, embed + proud, 4), (z1 - 14, width, embed + proud, 4), (z1, width - 8, embed + 1, 2)]
-        return loft([(z, w, d, r, 0, embed / 2 - d / 2) for z, w, d, r in rows], q(1, 6))
-    return shape
+def gusset(q):
+    """Tapered vertical rib standing on a wall and sunk 14 into it; local -Y points out of the case."""
+    rows = [(60, 28, 14, 2), (76, 34, 27, 4), (314, 34, 27, 4), (328, 26, 15, 2)]
+    return loft([(z, w, d, r, 0, 7 - d / 2) for z, w, d, r in rows], q(1, 6))
 
 
 def boot(q):
@@ -231,11 +228,11 @@ def build(folder):
         for x in (-1, 1):
             tub_.detail(bead(96, 190, 12, 4, 1.6), shell, (x * 214, -217, 178), (92.1, 0, 0), frame((0, Y, 0), (0, 0, turned)))
     for x in (-296, -140, 140, 296):
-        a.add(gusset(34, 60, 328, 13), shell, (x, Y - 215, 0), share='rib', density=.8)
-        a.add(gusset(34, 60, 328, 13), shell, (x, Y + 215, 0), (0, 0, 180), share='rib')
+        a.add(gusset, shell, (x, Y - 215, 0), share='rib', density=.8)
+        a.add(gusset, shell, (x, Y + 215, 0), (0, 0, 180), share='rib')
     for s in (-1, 1):
         for y in (-128, 128):
-            a.add(gusset(34, 60, 328, 13), shell, (s * 339, Y + y, 0), (0, 0, 90 * s), share='rib')
+            a.add(gusset, shell, (s * 339, Y + y, 0), (0, 0, 90 * s), share='rib')
         for y in (-1, 1):
             a.add(boot, bumper, (s * 288, Y + y * 166, 0), (0, 0, 0 if s * y < 0 else 180), share=('boot', s * y), density=.8)
     a.add(lambda q: loft([(362, 724, 456, 58, 0, Y), (369, 724, 456, 58, 0, Y), (371, 716, 448, 55, 0, Y), (369, 700, 432, 49, 0, Y), (362, 700, 432, 49, 0, Y)],
@@ -384,7 +381,6 @@ def lamp(name, mesh, rgb, origin=(0, 0, 0)):
     data = bpy.data.meshes.new(name)
     data.from_pydata([tuple((c - o) * .001 for c, o in zip(v, origin)) for v in mesh.verts], [], mesh.faces, shade_flat=False)
     mat = bpy.data.materials.new(name)
-    mat.use_nodes = True
     mat.use_backface_culling = True
     shader = mat.node_tree.nodes['Principled BSDF']
     shader.inputs['Base Color'].default_value = shader.inputs['Emission Color'].default_value = (*rgb, 1)
@@ -436,4 +432,4 @@ def place(obj, at, parent):
 
 
 if __name__ == '__main__':
-    build(output(OUT))
+    build(output('props/intel-case'))

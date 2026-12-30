@@ -64,7 +64,7 @@ export class Reposition {
       return;
     }
     if (agent.combat.clock < (this.plan.retryAt ?? 0)) return;
-    const result = agent.positions.pick(agent.lastKnown, true);
+    const result = agent.positions.pick(agent.lastKnown, this.plan.center);
     if (result === NAV_PENDING) return;
     if (result === NAV_CANCELLED) {
       this.plan.retryAt = agent.combat.clock + TACTICS.firingLaneSettle;

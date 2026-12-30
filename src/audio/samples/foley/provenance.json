@@ -72,16 +72,6 @@
       "sha256": "93a0a4237af476de15d81b0a9d275a5323add4170e2dfa0fcc21dac2c76fc0e2",
       "channels": 1
     },
-    "BLLTImpt_Bullet Impact Water Cal .22 MS_B00M_ONE.wav": {
-      "path": "Boom ONE Update/update_23_04/BULLETS/IMPACT/BLLTImpt_Bullet Impact Water Cal .22 MS_B00M_ONE.wav",
-      "sha256": "38e517579dc6504cbbf9e88ea00b93eca8dd22efeb36c9f4109e97a6a981225e",
-      "channels": 2
-    },
-    "VEGEGras_Grass Rustle Small Mono_B00M_ONE.wav": {
-      "path": "Boom ONE Update/update_23_04/VEGETATION/GRASS/VEGEGras_Grass Rustle Small Mono_B00M_ONE.wav",
-      "sha256": "756a60aa3f01ffb348a9d00a3a4459ac7f96d91bfabdca607006075ac6f49b8c",
-      "channels": 1
-    },
     "CLOTHImpt_Screwdriver Impact On Carpet Medium Mono_B00M_ONE.wav": {
       "path": "Boom ONE Update/update_23_04/CLOTH/IMPACT/CLOTHImpt_Screwdriver Impact On Carpet Medium Mono_B00M_ONE.wav",
       "sha256": "e1275bdb90ca0041cf6d0166c86d29e1f9adf7a24a3f359a2dab37d4ccc85c03",
@@ -142,16 +132,6 @@
       "sha256": "8ee9b93c54add03d726d9c471431ecedc3d434e89924186f1693f609ad5d427a",
       "channels": 1
     },
-    "FEETHmn_Leather Boot Heavy Grass Walk_B00M_ONE.wav": {
-      "path": "Boom One Update/Update 23-12/FOOTSTEPS/HUMAN/FEETHmn_Leather Boot Heavy Grass Walk_B00M_ONE.wav",
-      "sha256": "2f05f2921fb5fed4135aca87e86cbcb52cf429a133eeba644b13d67002036a3f",
-      "channels": 1
-    },
-    "FEETHmn_Leather Boot Heavy Grass Run_B00M_ONE.wav": {
-      "path": "Boom One Update/Update 23-12/FOOTSTEPS/HUMAN/FEETHmn_Leather Boot Heavy Grass Run_B00M_ONE.wav",
-      "sha256": "3a785431eb190ac69b959c3639674f66d13aad64d410225132e0299e919ee768",
-      "channels": 1
-    },
     "FEETHmn_Leather Boot Heavy Fabric Walk_B00M_ONE.wav": {
       "path": "Boom One Update/Update 23-12/FOOTSTEPS/HUMAN/FEETHmn_Leather Boot Heavy Fabric Walk_B00M_ONE.wav",
       "sha256": "2ba211ce54b045c08526fb4870377a7eed7d120aea87b3c7a3f616365bd36f8f",
@@ -172,11 +152,6 @@
       "sha256": "b674b6dd9fc4de8bc52f9f7975f262fcf4b25f010d9b0162c8981f3f68ceec11",
       "channels": 2
     },
-    "CC-CK Body Fall Water Shallow 03.wav": {
-      "path": "BOOM.Library.Close.Combat.WAV.DVDR/Close.Combat.Construction.Kit/Close.Combat.CK.01.02/CC-CK Body Fall Water Shallow 03.wav",
-      "sha256": "9928594b2ef9efe9c5eda362ffad6ecd28f35bf09dd0488b70b29179eea3621b",
-      "channels": 2
-    },
     "CC-CK Body Fall Concrete Leather Clean.wav": {
       "path": "BOOM.Library.Close.Combat.WAV.DVDR/Close.Combat.Construction.Kit/Close.Combat.CK.01.02/CC-CK Body Fall Concrete Leather Clean.wav",
       "sha256": "1a067bf614a91bf4eee8904a490044fe4c51c7fe7287d401fae24d0465a08631",
@@ -192,19 +167,9 @@
       "sha256": "cf2a85a3df13fea9d8b4fb8de5245bc490188e2b7a2933c8c01d170bc8af720c",
       "channels": 2
     },
-    "CC-CK Body Fall Grass Hard.wav": {
-      "path": "BOOM.Library.Close.Combat.WAV.DVDR/Close.Combat.Construction.Kit/Close.Combat.CK.01.02/CC-CK Body Fall Grass Hard.wav",
-      "sha256": "15190b8aff8f17c71f5006344e041efe2723eb266c979effffdc33126203533e",
-      "channels": 2
-    },
     "CC-CK Body Fall Generic Low Tumble.wav": {
       "path": "BOOM.Library.Close.Combat.WAV.DVDR/Close.Combat.Construction.Kit/Close.Combat.CK.01.02/CC-CK Body Fall Generic Low Tumble.wav",
       "sha256": "bcbbac610bfa7f15ba67141683746f79b5b6841a443d829be72782506c2cdaa1",
-      "channels": 2
-    },
-    "CC-CK Body Fall Water Shallow 01.wav": {
-      "path": "BOOM.Library.Close.Combat.WAV.DVDR/Close.Combat.Construction.Kit/Close.Combat.CK.01.02/CC-CK Body Fall Water Shallow 01.wav",
-      "sha256": "22b5aa25d3eee9fe003c91bb0d63d71b9923ccc6b4e7004398f512fa227fd3e1",
       "channels": 2
     },
     "OBJBag_Tactical Gear Vest Walk Sequence_B00M_ONE.wav": {
@@ -250,18 +215,6 @@
       "duration": 0.24,
       "filter": "highpass=f=70,lowpass=f=12500",
       "target20Db": -20
-    },
-    "impact-water": {
-      "source": "BLLTImpt_Bullet Impact Water Cal .22 MS_B00M_ONE.wav",
-      "duration": 0.35,
-      "filter": "highpass=f=150,lowpass=f=10500",
-      "target20Db": -19
-    },
-    "impact-foliage": {
-      "source": "VEGEGras_Grass Rustle Small Mono_B00M_ONE.wav",
-      "duration": 0.25,
-      "filter": "highpass=f=350,lowpass=f=11500",
-      "target20Db": -25
     },
     "impact-fabric": {
       "source": "CLOTHImpt_Screwdriver Impact On Carpet Medium Mono_B00M_ONE.wav",
@@ -335,18 +288,6 @@
       "filter": "highpass=f=65,lowpass=f=11000",
       "target20Db": -15
     },
-    "step-grass-walk": {
-      "source": "FEETHmn_Leather Boot Heavy Grass Walk_B00M_ONE.wav",
-      "duration": 0.34,
-      "filter": "highpass=f=65,lowpass=f=11000",
-      "target20Db": -15
-    },
-    "step-grass-run": {
-      "source": "FEETHmn_Leather Boot Heavy Grass Run_B00M_ONE.wav",
-      "duration": 0.3,
-      "filter": "highpass=f=65,lowpass=f=11000",
-      "target20Db": -15
-    },
     "step-fabric-walk": {
       "source": "FEETHmn_Leather Boot Heavy Fabric Walk_B00M_ONE.wav",
       "duration": 0.34,
@@ -371,12 +312,6 @@
       "filter": "highpass=f=100,lowpass=f=11500",
       "target20Db": -17
     },
-    "splash": {
-      "source": "CC-CK Body Fall Water Shallow 03.wav",
-      "duration": 0.3,
-      "filter": "highpass=f=140,lowpass=f=9500",
-      "target20Db": -22
-    },
     "fall-hard": {
       "source": "CC-CK Body Fall Concrete Leather Clean.wav",
       "duration": 0.7,
@@ -395,23 +330,11 @@
       "filter": "highpass=f=60,lowpass=f=10500",
       "target20Db": -17
     },
-    "fall-grass": {
-      "source": "CC-CK Body Fall Grass Hard.wav",
-      "duration": 0.65,
-      "filter": "highpass=f=60,lowpass=f=10500",
-      "target20Db": -18
-    },
     "fall-soft": {
       "source": "CC-CK Body Fall Generic Low Tumble.wav",
       "duration": 0.65,
       "filter": "highpass=f=60,lowpass=f=10500",
       "target20Db": -19
-    },
-    "fall-water": {
-      "source": "CC-CK Body Fall Water Shallow 01.wav",
-      "duration": 0.8,
-      "filter": "highpass=f=100,lowpass=f=10500",
-      "target20Db": -18
     },
     "gear": {
       "source": "OBJBag_Tactical Gear Vest Walk Sequence_B00M_ONE.wav",
@@ -528,36 +451,6 @@
       "start": 6.985,
       "level": 0.5097328364601412,
       "sha256": "fe4d276e2e4e07dc70efaa314c0befac5d0674352a55568ee3f5f303012bec16"
-    },
-    "impact-water-1": {
-      "start": 8.094999999999999,
-      "level": 0.3988461558883076,
-      "sha256": "0e740227961268109675ffe29c2037491715332bff219c83ce8304c409956c76"
-    },
-    "impact-water-2": {
-      "start": 12.094999999999999,
-      "level": 0.406085023735924,
-      "sha256": "2cf23e24b3cf5f3af30ad41f5c90d20b03e56c4faa16aa37e7bb3c6098f71361"
-    },
-    "impact-water-3": {
-      "start": 28.1,
-      "level": 0.39727332669321014,
-      "sha256": "166b459ca567700be009d0f23d74ed021b092230004dc071973cef118af25306"
-    },
-    "impact-foliage-1": {
-      "start": 3.095,
-      "level": 0.9514450279561437,
-      "sha256": "1088dae46956f98a9a0e3e1e615d1a7ab8be6eef1af4680ca42b650a539dae87"
-    },
-    "impact-foliage-2": {
-      "start": 4.595000000000001,
-      "level": 0.7282373926225802,
-      "sha256": "1b4e7547afe39b1bca3ce6a195eac1cceae43b9ca1ea82f0690c6083e588129a"
-    },
-    "impact-foliage-3": {
-      "start": 6.1000000000000005,
-      "level": 0.4838846082421572,
-      "sha256": "5f19998bffca04e6a9fed4b57ef551abc8100bdb3d86dbf56bdf113659809a47"
     },
     "impact-fabric-1": {
       "start": 1.3,
@@ -789,46 +682,6 @@
       "level": 1.2036910921080555,
       "sha256": "2de38f6f8fc9dd67d3da2680f8013cc1a8366433a58bf3828d60827d18bcbc25"
     },
-    "step-grass-walk-1": {
-      "start": 2.0100000000000002,
-      "level": 0.883527071181578,
-      "sha256": "f802f3a0d4bea7b53f2007aeb307436c5a1b9a29d0109dfc84358c17768bcc70"
-    },
-    "step-grass-walk-2": {
-      "start": 9.139999999999999,
-      "level": 0.7161001517138942,
-      "sha256": "535e0d20edbe136db947bfb34a091f585cb24e084384fadeeabd830539b423a2"
-    },
-    "step-grass-walk-3": {
-      "start": 14.32,
-      "level": 0.7975951040708686,
-      "sha256": "fc9dc4f6af3271feb2609a99ffc4399bf88884634ee1bc5d7d380f4cead256ed"
-    },
-    "step-grass-walk-4": {
-      "start": 18.020000000000003,
-      "level": 0.8008766607048876,
-      "sha256": "d13c3850fbebf0441a8a633bad31a2bfd8ad91878aeca6beac8c6b7db882290a"
-    },
-    "step-grass-run-1": {
-      "start": 1.8750000000000002,
-      "level": 0.9631345773856915,
-      "sha256": "31b8d8963c29317e2c77d14ec6aaa98bd4268d25c570c0d5bb75fce9e4481779"
-    },
-    "step-grass-run-2": {
-      "start": 3.43,
-      "level": 0.7462304287020052,
-      "sha256": "2ff17c91af488720658971107828df5e6c47b54c65824739ef8f0bf79776eaf1"
-    },
-    "step-grass-run-3": {
-      "start": 9.865,
-      "level": 0.7708674255879353,
-      "sha256": "2861e52a600b2fbbba8d269191c1f93fe357167ecde97eb5958eccefda32f5b1"
-    },
-    "step-grass-run-4": {
-      "start": 25.445,
-      "level": 0.7559639753795033,
-      "sha256": "de18469cd4711ceaebce942a05166f0b3b2ef5d71f703b15b876c3315c3b8d42"
-    },
     "step-fabric-walk-1": {
       "start": 1.3900000000000001,
       "level": 0.878855097527093,
@@ -909,21 +762,6 @@
       "level": 0.5140899664532739,
       "sha256": "388975332e98f5035c1aa244c64cfffaa01996bf75e42a147463600fcfd344ea"
     },
-    "splash-1": {
-      "start": 3.9050000000000002,
-      "level": 0.2686424716909657,
-      "sha256": "78585f53bcb7e4ddc2cc0daa140bea01b94f76f2dcf4059b9225010b3a1da590"
-    },
-    "splash-2": {
-      "start": 6.62,
-      "level": 0.31738337086926316,
-      "sha256": "4936aee6ad7e1ab8131ceb4755434e858cff2f024e3b8b2bd85c8802721fa9f2"
-    },
-    "splash-3": {
-      "start": 9.325,
-      "level": 0.24721182600953842,
-      "sha256": "8e62ef1b8c9eca03614b7ac103369c0e4a119293cb5c42cbb86ab77d2803c78c"
-    },
     "fall-hard-1": {
       "start": 0.005,
       "level": 0.2701492256540103,
@@ -969,21 +807,6 @@
       "level": 0.26745010480780806,
       "sha256": "32a8d4bef2323c56c4283ea8cece68fc146094c8f976f1e61d10aca4ab26fe79"
     },
-    "fall-grass-1": {
-      "start": 1.62,
-      "level": 0.2426902431784014,
-      "sha256": "ea5c65bdb0196847e34d951d8fcd4872320b8e32910d11b85ab43bc554d99afa"
-    },
-    "fall-grass-2": {
-      "start": 3.3200000000000003,
-      "level": 0.2454585749302734,
-      "sha256": "8c1965b7d27f8e6df6ecd479fffe3fd11dad238c55d43f5aadccc786b877be56"
-    },
-    "fall-grass-3": {
-      "start": 5.08,
-      "level": 0.22977413429536742,
-      "sha256": "2c619cfb60645c47510301d46868caf2d2c47bd6a7537df0c8c85d66066da503"
-    },
     "fall-soft-1": {
       "start": 0.205,
       "level": 0.20776319052741865,
@@ -998,21 +821,6 @@
       "start": 8.194999999999999,
       "level": 0.2149442210343455,
       "sha256": "0966d8d896ca0bb76f0a5592173872b30b5ebad4c81dcf079d8c13f139b971fe"
-    },
-    "fall-water-1": {
-      "start": 0.02,
-      "level": 0.35748135004434123,
-      "sha256": "d8f2a8fdeb0dd685422972dbbe8bbe3e5b676c563c7a299929f0d6cfb644630c"
-    },
-    "fall-water-2": {
-      "start": 4.91,
-      "level": 0.3051110921453923,
-      "sha256": "6ce3ee1b4173343bc86f2bc2a0b8c7fea1798731d6e63aeef9e881455aa4b0f5"
-    },
-    "fall-water-3": {
-      "start": 7.48,
-      "level": 0.35327371934089447,
-      "sha256": "4535ffccb7999b0f40e8687d679ab75d2b5c28ed063c913aef20edc90a1c9f61"
     },
     "gear-1": {
       "start": 31.885,

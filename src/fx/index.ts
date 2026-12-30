@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 import { UNITS } from '../core/config.ts';
 import type { EngineContext, EngineSystems, SystemId } from '../core/context.ts';
-import type { EngineEventMap, EngineEventName, EventWeapon } from '../core/events.ts';
+import type { EngineEventMap, EngineEventName } from '../core/events.ts';
 import { clamp } from '../core/math.ts';
 import type { Rng } from '../core/rng.ts';
 import { SCENE_LUX } from '../sky/atmosphere.ts';
@@ -22,7 +22,7 @@ import {
   setSpawnColorRamp,
   setSpawnPosition,
   setSpawnVelocity,
-  SP,
+  type SP,
 } from './particles.ts';
 import { type ShellOptions, ShellSystem } from './shells.ts';
 import { strikeDebris } from './strike.ts';
@@ -30,46 +30,23 @@ import { cone, V } from './util.ts';
 
 /** Bounded GPU particle/decal rings, instanced casings and haze; quality settings set hard caps.
  * Forward transparent FX stay out of the opaque prepass. Soft FX borrow positive view-depth
- * in metres with screenUV; absent depth disables softness.
+ * in metres with screenUV; first-person layers have no depth, so they stay hard-edged.
  * Render draws haze's private half-resolution RG target, then warps the resolved world texture
  * before the first-person composite and bloom. The warp needs a texture, not a colour expression.
  */
-type FxEventMap = EngineEventMap;
-export type FxContext = Pick<
-  EngineContext,
-  | 'scene'
-  | 'viewScene'
-  | 'camera'
-  | 'viewCamera'
-  | 'config'
-  | 'time'
-  | 'rng'
-  | 'events'
-  | 'get'
-  | 'peek'
->;
 type DecalOptions = Parameters<DecalSystem['add']>[0];
 /** Projection inputs and world/time bookkeeping belong to FX, not its callers. */
-export type FxDecalOptions = Partial<
-  Omit<DecalOptions, 'point' | 'normal' | 'world' | 'now' | 'mask'>
-> & {
+type FxDecalOptions = Partial<Omit<DecalOptions, 'point' | 'normal' | 'world' | 'now' | 'mask'>> & {
   primaryImpact?: boolean;
 };
 export class FxSystem {
-  declare ctx: FxContext;
+  declare ctx: EngineContext;
   declare rng: Rng;
   declare render: EngineSystems['render'];
   declare physics: EngineSystems['physics'];
   declare _audio: EngineSystems['audio'];
   now: number = 0;
-  declare _atlas: { texture: THREE.Texture; cols: number; size: number };
-  declare _decalAtlas: {
-    albedo: THREE.Texture;
-    normal: THREE.Texture;
-    orm: THREE.Texture;
-    cols: number;
-    size: number;
-  };
+  declare _atlases: Awaited<ReturnType<typeof loadFxAtlases>>;
   declare pScale: number;
   declare lit: ParticleLayer;
   declare add: ParticleLayer;
@@ -77,6 +54,7 @@ export class FxSystem {
   declare layers: ParticleLayer[];
   declare viewAdd: ParticleLayer;
   declare viewLit: ParticleLayer;
+  declare litLayers: ParticleLayer[];
   declare decals: DecalSystem;
   declare hazeSys: HazeSystem;
   declare lights: LightPool;
@@ -84,20 +62,11 @@ export class FxSystem {
   declare viewLights: LightPool;
   declare shells: ShellSystem;
   declare ambience: Ambience;
-  // Lighting inputs, set from the active sun by _syncLighting().
-  _ambTop: THREE.Vector3 = new THREE.Vector3();
-  _ambBot: THREE.Vector3 = new THREE.Vector3();
-  _sunCol: THREE.Vector3 = new THREE.Vector3();
-  _sunView: THREE.Vector3 = new THREE.Vector3();
-  _upView: THREE.Vector3 = new THREE.Vector3();
-  // Scratch.
+  // Decal input and scratch.
   _p: THREE.Vector3 = new THREE.Vector3();
   _n: THREE.Vector3 = new THREE.Vector3();
-  _p2: THREE.Vector3 = new THREE.Vector3();
-  _d2: THREE.Vector3 = new THREE.Vector3();
   _tmpA: THREE.Vector3 = new THREE.Vector3();
   _tmpB: THREE.Vector3 = new THREE.Vector3();
-  _camPos: THREE.Vector3 = new THREE.Vector3();
   declare _decalOpts: DecalOptions;
   _off: Array<() => void> = [];
   /** Capture staging installed by `src/dev/`; null in normal play. */
@@ -107,7 +76,7 @@ export class FxSystem {
   static readonly id = 'fx';
   static readonly deps: SystemId[] = ['render', 'materials', 'physics'];
 
-  async init(ctx: FxContext): Promise<void> {
+  async init(ctx: EngineContext): Promise<void> {
     this.ctx = ctx;
     this.rng = ctx.rng.fork();
     this.render = ctx.get('render');
@@ -123,9 +92,8 @@ export class FxSystem {
     // Preserve seeded FX substreams after retiring the runtime atlas bake.
     this.rng.fork();
     this.rng.fork();
-    const { particles: particleAtlas, decals: decalAtlas } = await loadFxAtlases(atlasSize);
-    this._atlas = particleAtlas;
-    this._decalAtlas = decalAtlas;
+    this._atlases = await loadFxAtlases(atlasSize);
+    const { particles: atlas, decals } = this._atlases;
     const bakeMs = performance.now() - t0;
 
     const mote = clampI(Math.round(budget * 0.06), 96, 600);
@@ -139,18 +107,8 @@ export class FxSystem {
     /** Particles spawned per impact scale with the budget. */
     this.pScale = clamp(budget / 12000, 0.4, 1.25);
 
-    const mk = (
-      capacity: number,
-      modeName: 'lit' | 'additive',
-      renderOrder: number
-    ): ParticleLayer =>
-      new ParticleLayer({
-        capacity,
-        mode: modeName,
-        atlas: particleAtlas.texture,
-        cols: particleAtlas.cols,
-        renderOrder,
-      });
+    const mk = (capacity: number, mode: 'lit' | 'additive', renderOrder: number): ParticleLayer =>
+      new ParticleLayer({ capacity, mode, atlas, renderOrder });
 
     this.lit = mk(litCap, 'lit', 10);
     this.add = mk(addCap, 'additive', 12);
@@ -161,24 +119,13 @@ export class FxSystem {
     // Viewmodel-space layers.
     this.viewAdd = mk(viewAdd, 'additive', 12);
     this.viewLit = mk(viewLit, 'lit', 10);
-    this.viewAdd.uniforms.uSoftEnable.value.x = 0;
-    this.viewLit.uniforms.uSoftEnable.value.x = 0;
+    this.litLayers = [this.lit, this.viewLit];
     ctx.viewScene.add(this.viewAdd.mesh, this.viewLit.mesh);
 
-    this.decals = new DecalSystem({
-      capacity: q.decalBudget,
-      albedo: decalAtlas.albedo,
-      normal: decalAtlas.normal,
-      orm: decalAtlas.orm,
-      cols: decalAtlas.cols,
-    });
+    this.decals = new DecalSystem({ capacity: q.decalBudget, ...decals });
     ctx.scene.add(this.decals.mesh);
 
-    this.hazeSys = new HazeSystem({
-      capacity: hazeCap,
-      atlas: particleAtlas.texture,
-      cols: particleAtlas.cols,
-    });
+    this.hazeSys = new HazeSystem({ capacity: hazeCap, atlas });
 
     this.lights = new LightPool(ctx.scene, 4);
     // viewScene cannot see world punctual lights. Its two pooled lights stay
@@ -189,9 +136,7 @@ export class FxSystem {
     this.shells = new ShellSystem(this);
     ctx.scene.add(this.shells.mesh, this.shells.hullMesh);
 
-    this.ambience = new Ambience(this, {
-      motes: mote,
-    });
+    this.ambience = new Ambience(this, mote);
 
     this._decalOpts = {
       point: this._p,
@@ -211,7 +156,10 @@ export class FxSystem {
     };
 
     // events
-    const on = <K extends EngineEventName>(type: K, fn: (event: FxEventMap[K]) => void): void => {
+    const on = <K extends EngineEventName>(
+      type: K,
+      fn: (event: EngineEventMap[K]) => void
+    ): void => {
       const off = ctx.events.on(type, fn);
       this._off.push(off);
     };
@@ -262,13 +210,13 @@ export class FxSystem {
   }
 
   /** Electrical arcs from the exposed cache controller, also on completion. */
-  onIntelSpark(e: FxEventMap['intel:spark']): void {
+  onIntelSpark(e: EngineEventMap['intel:spark']): void {
     this.now = this.ctx.time.elapsed;
     spawnIntelSparks(this, e.position);
   }
 
   /** Handle a `bullet:impact` payload. */
-  onImpact(e: FxEventMap['bullet:impact']): void {
+  onImpact(e: EngineEventMap['bullet:impact']): void {
     this.now = this.ctx.time.elapsed;
     let energy = clamp(0.7 + e.damage / 55, 0.7, 1.7);
     if (e.exit) energy *= 0.75;
@@ -276,97 +224,14 @@ export class FxSystem {
     spawn(this, e.point, e.normal, e.incident, e.surface, energy);
   }
 
-  onWeaponFire(e: FxEventMap['weapon:fire']): void {
+  onWeaponFire(e: EngineEventMap['weapon:fire']): void {
     this.now = this.ctx.time.elapsed;
-    this._camPos.setFromMatrixPosition(this.ctx.camera.matrixWorld);
-    const firstPerson = this._camPos.distanceToSquared(e.origin) < 2.25;
-    this.muzzleFlash({
-      position: e.origin,
-      direction: e.dir,
-      weapon: e.weapon,
-      view: firstPerson,
-      intensity: e.intensity,
-      light: e.light,
-      scale: e.flashScale,
-    });
-  }
-
-  /**
-   * Muzzle flash + barrel smoke + light + heat haze.
-   * `view: true` emits into the viewmodel scene (converted through the two
-   * cameras) so the flash composites over the weapon rather than under it.
-   */
-  muzzleFlash(o: {
-    position: THREE.Vector3;
-    direction: THREE.Vector3;
-    weapon?: EventWeapon;
-    view?: boolean;
-    intensity?: number | undefined;
-    light?: number | undefined;
-    scale?: number | undefined;
-  }): ReturnType<typeof muzzleFlash> {
-    this.now = this.ctx.time.elapsed;
-    let pos = o.position;
-    let dir = o.direction;
-    if (o.view) {
-      this._toView(pos, dir);
-      pos = this._p2;
-      dir = this._d2;
-    }
-    this._flashArg.position = pos;
-    this._flashArg.direction = dir;
-    // The light always lives in the world, even when the sprites are drawn in
-    // viewmodel space, because it is the world it has to illuminate.
-    this._flashArg.lightPos = o.position;
-    this._flashArg.weapon = o.weapon ?? undefined;
-    this._flashArg.intensity = o.intensity;
-    this._flashArg.light = o.light;
-    this._flashArg.scale = o.scale;
-    this._flashArg.view = o.view === true;
-    return muzzleFlash(this, this._flashArg);
-  }
-
-  _flashArg: Parameters<typeof muzzleFlash>[1] = {
-    position: new THREE.Vector3(),
-    direction: new THREE.Vector3(),
-    lightPos: new THREE.Vector3(),
-    weapon: undefined,
-    intensity: 1,
-    light: 1,
-    scale: undefined,
-    view: false,
-  };
-
-  /** Viewmodel-scene point -> world space. */
-  _fromView(pos: THREE.Vector3Like): THREE.Vector3 {
-    const cam = this.ctx.camera;
-    const vcam = this.ctx.viewCamera;
-    cam.updateMatrixWorld();
-    vcam.updateMatrixWorld();
-    this._p2.copy(pos);
-    vcam.worldToLocal(this._p2);
-    cam.localToWorld(this._p2);
-    return this._p2;
-  }
-
-  /** Convert a world-space point+dir into viewmodel-scene space. */
-  _toView(pos: THREE.Vector3, dir: THREE.Vector3): void {
-    const cam = this.ctx.camera;
-    const vcam = this.ctx.viewCamera;
-    cam.updateMatrixWorld();
-    vcam.updateMatrixWorld();
-    this._p2.copy(pos);
-    cam.worldToLocal(this._p2);
-    vcam.localToWorld(this._p2);
-    this._d2
-      .copy(dir)
-      .transformDirection(cam.matrixWorldInverse)
-      .transformDirection(vcam.matrixWorld);
-    this._d2.normalize();
+    const camPos = this._tmpA.setFromMatrixPosition(this.ctx.camera.matrixWorld);
+    muzzleFlash(this, e, camPos.distanceToSquared(e.origin) < 2.25);
   }
 
   /** Full explosion: fireball, shockwave, debris, smoke column, light, scorch. */
-  explosion(e: FxEventMap['explosion']): void {
+  explosion(e: EngineEventMap['explosion']): void {
     this.now = this.ctx.time.elapsed;
     explode(this, e);
     if (e.kind === 'bomb') strikeDebris(this, e.position, e.radius);
@@ -390,8 +255,8 @@ export class FxSystem {
   }
 
   /** Project a decal onto the static world. */
-  addDecal(point: THREE.Vector3Like, normal: THREE.Vector3Like, opts: FxDecalOptions): boolean {
-    if (this._suppressDecals) return false;
+  addDecal(point: THREE.Vector3Like, normal: THREE.Vector3Like, opts: FxDecalOptions): void {
+    if (this._suppressDecals) return;
     const o = this._decalOpts;
     this._p.copy(point);
     this._n.copy(normal);
@@ -411,32 +276,23 @@ export class FxSystem {
     o.depth = opts.depth ?? Math.max(0.04, o.size * 0.32);
     o.flip = opts.flip ?? this.rng.float() < 0.5;
     o.now = this.now;
-    return this.decals.add(o);
+    this.decals.add(o);
   }
 
   /** Soot ring under an explosion. */
   scorch(x: number, y: number, z: number, radius: number): void {
     const ph = this.physics;
-    this._tmpA.set(x, y + 0.4, z);
-    this._tmpB.set(0, -1, 0);
-    let px = x;
-    let py = y;
-    let pz = z;
-    let nx = 0;
-    let ny = 1;
-    let nz = 0;
-    const hit = ph.raycast(this._tmpA, this._tmpB, radius * 1.5 + 1, ph.MASK.WORLD);
+    const point = this._tmpA.set(x, y + 0.4, z);
+    const normal = this._tmpB.set(0, -1, 0);
+    const hit = ph.raycast(point, normal, radius * 1.5 + 1, ph.MASK.WORLD);
     if (hit.hit) {
-      px = hit.point.x;
-      py = hit.point.y;
-      pz = hit.point.z;
-      nx = hit.normal.x;
-      ny = hit.normal.y;
-      nz = hit.normal.z;
+      point.copy(hit.point);
+      normal.copy(hit.normal);
+    } else {
+      point.set(x, y, z);
+      normal.set(0, 1, 0);
     }
-    this._tmpA.set(px, py, pz);
-    this._tmpB.set(nx, ny, nz);
-    this.addDecal(this._tmpA, this._tmpB, {
+    this.addDecal(point, normal, {
       tile: D.SCORCH,
       size: radius * 1.05,
       life: 120,
@@ -486,29 +342,12 @@ export class FxSystem {
     this.hazeSys.emit(this.now, x, y, z, radius, grow, life, strength, tile, this.rng.float());
   }
 
-  /** Expanding shockwave ring in the refraction buffer. */
-  hazeRing(
-    x: number,
-    y: number,
-    z: number,
-    radius: number,
-    grow: number,
-    life: number,
-    strength: number
-  ): void {
-    this.hazeSys.emit(this.now, x, y, z, radius, grow, life, strength, P.RING, this.rng.float());
-  }
-
-  addSmokeColumn(x: number, y: number, z: number, o: object): void {
-    this.ambience.addColumn(x, y, z, o);
-  }
-
   audioPing(x: number, y: number, z: number, gain: number): void {
     this._tmpA.set(x, y, z);
     this._audio.playShell(this._tmpA, gain);
   }
 
-  onActorDeath(e: FxEventMap['actor:death']): void {
+  onActorDeath(e: EngineEventMap['actor:death']): void {
     this.now = this.ctx.time.elapsed;
     const rng = this.rng;
     // a heavier burst of mist than a body shot, plus spatter on the ground
@@ -547,7 +386,7 @@ export class FxSystem {
     }
   }
 
-  onLand(e: FxEventMap['player:land']): void {
+  onLand(e: EngineEventMap['player:land']): void {
     const v = Math.abs(e.velocity);
     if (v < 3.2) return;
     this.now = this.ctx.time.elapsed;
@@ -584,7 +423,7 @@ export class FxSystem {
     }
   }
 
-  onFootstep(e: FxEventMap['player:footstep']): void {
+  onFootstep(e: EngineEventMap['player:footstep']): void {
     if (!e.running) return;
     if (this.rng.float() > 0.55) return;
     this.now = this.ctx.time.elapsed;
@@ -611,23 +450,21 @@ export class FxSystem {
     this.emitLit(s);
   }
 
-  update(dt: number, ctx: FxContext): void {
+  update(dt: number, ctx: EngineContext): void {
     this.now = ctx.time.elapsed;
     this._syncLighting(ctx);
     this.lights.update(dt);
     this.viewLights.update(dt);
     this._debugTick?.(dt);
-    this.ambience.sunFactor = this._sunFactor;
-    this.ambience.update(dt, ctx.camera);
+    this.ambience.update(dt, ctx.camera, this._sunFactor);
   }
 
-  lateUpdate(dt: number, ctx: FxContext): void {
+  lateUpdate(dt: number, ctx: EngineContext): void {
     this.now = ctx.time.elapsed;
     this.shells.update(dt);
     const depth = this.render.depthTexture;
     for (const l of this.layers) {
       l.setDepth(depth);
-      l.uniforms.uSoftEnable.value.x = depth ? 1 : 0;
       l.flush(this.now);
     }
     this.viewAdd.flush(this.now);
@@ -636,42 +473,23 @@ export class FxSystem {
     this.hazeSys.update(this.now, depth);
   }
 
-  _syncLighting(ctx: FxContext): void {
+  _syncLighting(ctx: EngineContext): void {
     const { keyLight, keyDirection } = ctx.get('sky');
-    this._sunView.copy(keyDirection).transformDirection(ctx.camera.matrixWorldInverse).normalize();
     const { color, intensity: sunI } = keyLight;
-    this._sunCol.set(color.r * sunI, color.g * sunI, color.b * sunI);
     this._sunFactor = clamp(sunI / (107500 / SCENE_LUX), 0, 1.6);
 
     // Clear-sky irradiance is roughly a fifth of direct sun, blue above and
     // bounced-warm below.
     const a = Math.min(sunI * 0.22, 75000 / SCENE_LUX);
-    this._ambTop.set(a * 0.78, a * 0.92, a * 1.25);
-    this._ambBot.set(a * 0.5, a * 0.44, a * 0.38);
-    this._upView.set(0, 1, 0).transformDirection(ctx.camera.matrixWorldInverse).normalize();
-
-    for (const l of this.layers) this._pushLighting(l);
-    // The viewmodel camera has its own basis; recompute against it.
-    const vcam = this.ctx.viewCamera;
-    this._pushLighting(this.viewAdd);
-    this._pushLighting(this.viewLit);
-    this.viewLit.uniforms.uSunDir.value
-      .copy(keyDirection)
-      .transformDirection(vcam.matrixWorldInverse)
-      .normalize();
-    this.viewAdd.uniforms.uSunDir.value.copy(this.viewLit.uniforms.uSunDir.value);
-    this.viewLit.uniforms.uUpView.value
-      .set(0, 1, 0)
-      .transformDirection(vcam.matrixWorldInverse)
-      .normalize();
-  }
-
-  _pushLighting(l: ParticleLayer): void {
-    l.uniforms.uSunDir.value.copy(this._sunView);
-    l.uniforms.uSunCol.value.copy(this._sunCol);
-    l.uniforms.uAmbTop.value.copy(this._ambTop);
-    l.uniforms.uAmbBot.value.copy(this._ambBot);
-    l.uniforms.uUpView.value.copy(this._upView);
+    // The view camera shares the gameplay camera's pose, so one basis lights both layers.
+    const { matrixWorldInverse } = ctx.camera;
+    for (const { uniforms } of this.litLayers) {
+      uniforms.uSunDir.value.copy(keyDirection).transformDirection(matrixWorldInverse);
+      uniforms.uUpView.value.set(0, 1, 0).transformDirection(matrixWorldInverse);
+      uniforms.uSunCol.value.set(color.r * sunI, color.g * sunI, color.b * sunI);
+      uniforms.uAmbTop.value.set(a * 0.78, a * 0.92, a * 1.25);
+      uniforms.uAmbBot.value.set(a * 0.5, a * 0.44, a * 0.38);
+    }
   }
 
   dispose(): void {
@@ -688,10 +506,8 @@ export class FxSystem {
     this.hazeSys.dispose();
     this.lights.dispose();
     this.viewLights.dispose();
-    this._atlas.texture.dispose();
-    this._decalAtlas.albedo.dispose();
-    this._decalAtlas.normal.dispose();
-    this._decalAtlas.orm.dispose();
+    const { particles, decals } = this._atlases;
+    for (const texture of [particles, ...Object.values(decals)]) texture.dispose();
     disposeQuadSource();
   }
 }

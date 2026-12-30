@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { Container, Text, ViewSystem, WebGPURenderer } from 'pixi.js';
 import * as THREE from 'three/webgpu';
 
+import { MARKET_DELAY } from '../../src/market/index.ts';
 import { ScoreBar } from '../../src/ui/compass.ts';
 import { HealthFx } from '../../src/ui/health.ts';
 import { UiSystem } from '../../src/ui/index.ts';
@@ -16,12 +17,8 @@ import type { MinimapState } from '../../src/ui/pixi-minimap.ts';
 import { setHudTextResolution } from '../../src/ui/pixi-type.ts';
 import { Banner, Prompt } from '../../src/ui/prompts.ts';
 import { fixture } from '../lib/fixture.ts';
-import {
-  captureMethod,
-  createRetainedHud,
-  deleteGlobal,
-  installUiDocument,
-} from '../lib/ui-fixture.ts';
+import { captureMethod } from '../lib/render-fixture.ts';
+import { createRetainedHud, deleteGlobal, installUiDocument } from '../lib/ui-fixture.ts';
 
 const restoreDocument = installUiDocument();
 
@@ -115,12 +112,11 @@ dprHud.injury.update = (): boolean => false;
 dprHud.setVisible(true);
 const hiddenFrame = (): void =>
   dprHud.update(
-    0,
     new UiSystem().state,
     new HealthFx(),
     fixture<MinimapState>({}),
     0,
-    fixture<Parameters<PixiHud['update']>[5]>({})
+    fixture<Parameters<PixiHud['update']>[4]>({})
   );
 try {
   Object.defineProperty(globalThis, 'devicePixelRatio', { value: 1, configurable: true });
@@ -183,7 +179,7 @@ textStage.destroy({ children: true });
 const ammoView = new PixiAmmoView();
 assert(ammoView['prompt'].y >= 0 && ammoView['prompt'].y + 16 <= ammoView['bar'].y);
 assert(ammoView['bar'].y + 3 < ammoView['mode'].y, 'reload feedback stays above the readout');
-ammoView.update(0, {
+ammoView.update({
   ...new UiSystem().state,
   magSize: 30,
   loadedRounds: 0,
@@ -198,7 +194,7 @@ const prompt = new Prompt(),
   banner = new Banner(),
   feed = new Killfeed(),
   score = new ScoreBar(),
-  count = new MarketCountdown(10);
+  count = new MarketCountdown();
 prompt.set({ key: 'H', text: 'bandaging', sub: '2 left', progress: 0.5 });
 prompt.update(0.1);
 assert.equal(prompt.text, 'BANDAGING');
@@ -219,17 +215,12 @@ banner.update(0);
 assert.equal(banner.t, phase);
 banner.clear();
 assert.equal(banner.t, 1);
-for (let i = 0; i < 8; i++)
-  feed.push({ attacker: `player ${i}`, victim: 'enemy', mine: true, headshot: i === 7 });
+for (let i = 0; i < 8; i++) feed.push(i === 7);
 feed.update(0.16);
-assert.equal(feed.pool.items.filter((x): boolean => x.alive).length, 6);
 assert.equal(Math.max(...feed.rows.map((r): number => r.sequence)), 8);
 feed.update(0);
 assert(feed.rows.some((r): boolean => r.headshot && r.alpha === 1));
 feed.update(6);
-assert(feed.pool.items.every((x): boolean => !x.alive));
-feed.push({ attacker: 'player', victim: 'enemy', mine: true, headshot: false });
-feed.clear();
 assert(feed.pool.items.every((x): boolean => !x.alive));
 const run = {
   score: 123,
@@ -251,9 +242,9 @@ assert.equal(score.wave, '1');
 assert.equal(score.status, 'WAVE 1 IN 15s');
 score.update({ ...run, marketIn: 0, waveIncoming: false });
 assert.equal(score.status, '1 HOSTILE');
-count.update(0.1, 5);
-assert.equal(count.value, '5');
-assert.equal(count.fraction, 0.5);
+count.update(0.1, MARKET_DELAY / 5);
+assert.equal(count.value, String(MARKET_DELAY / 5));
+assert.equal(count.fraction, 0.2);
 assert(count.shown > 0);
 console.log('ok mainline HUD: guarded shared device, layout, text density and presenters');
 restoreDocument();

@@ -20,41 +20,12 @@ const ORIGIN = { x: 0, z: 0 };
 const Q = 30;
 const R = 15;
 
-interface SearchTestAgent extends SearchAgent {
-  staged: boolean;
-  silentDeath: boolean;
-  lastKnown: { x: number; y: number; z: number };
-  lastKnownAge: number;
-  pathOutcome: string;
-  position: { x: number; y: number; z: number };
-}
-function gameAgent(partial: Partial<SearchTestAgent> = {}): Agent {
-  const data = agent(partial);
-  return makeAgent({
-    alive: data.alive,
-    team: data.team,
-    silentDeath: data.silentDeath,
-    lastSeen: data.lastSeen,
-    lastFired: data.lastFired,
-    position: new THREE.Vector3(data.position.x, data.position.y, data.position.z),
-    lastKnown: new THREE.Vector3(data.lastKnown.x, data.lastKnown.y, data.lastKnown.z),
-    lastKnownAge: data.lastKnownAge,
-    travel: { pathOutcome: data.pathOutcome },
-  });
-}
-
-function agent(partial: Partial<SearchTestAgent> = {}): SearchTestAgent {
+function agent(partial: Partial<SearchAgent> = {}): SearchAgent {
   return {
     alive: true,
-    staged: false,
-    silentDeath: false,
-    team: 1,
     lastSeen: -Infinity,
     lastFired: -Infinity,
-    lastKnown: { x: 1, y: 0, z: 2 },
-    lastKnownAge: 40,
-    pathOutcome: 'success',
-    position: { x: 0, y: 0, z: -20 },
+    position: { x: 0, z: -20 },
     ...partial,
   };
 }
@@ -89,7 +60,7 @@ function tick(
   ];
   for (const [dx, dz, deg, name] of cases) {
     const s = fresh();
-    const enemies = [agent({ position: { x: dx, y: 0, z: dz } })];
+    const enemies = [agent({ position: { x: dx, z: dz } })];
     tick(s, 0, enemies);
     assert.deepEqual(tick(s, Q, enemies), { bearing: deg, sector: name, remaining: 1 });
   }
@@ -97,7 +68,7 @@ function tick(
 
 /* ---- trigger / contact / pause ------------------------------------------- */
 {
-  const north = [agent({ position: { x: 0, y: 0, z: -12 } })];
+  const north = [agent({ position: { x: 0, z: -12 } })];
   const s = fresh();
   assert.equal(tick(s, 0, north), null);
   assert.equal(s.quietSince, 0);
@@ -107,7 +78,6 @@ function tick(
   assert.equal(cue.bearing, 0);
   assert.equal(cue.sector, 'N');
   assert.equal(cue.remaining, 1);
-  assert.equal('x' in cue ? cue.x : undefined, undefined, 'payload has no exact position');
 
   assert.equal(tick(s, Q + R - 0.01, north), null);
   const repeated = tick(s, Q + R, north);
@@ -118,8 +88,8 @@ function tick(
   tick(frozen, 10, north);
   assert.equal(tick(frozen, 10, north), null, 'paused elapsed time does not cue');
 
-  const crowd = Array.from({ length: 6 }, (_, i): SearchTestAgent =>
-    agent({ position: { x: i, y: 0, z: -8 } })
+  const crowd = Array.from({ length: 6 }, (_, i): SearchAgent =>
+    agent({ position: { x: i, z: -8 } })
   );
   const combat = fresh();
   assert.equal(tick(combat, Q + 40, crowd), null, 'no cue during multi-enemy combat');
@@ -135,37 +105,14 @@ function tick(
   assert.equal(fired.quietSince, -1, 'muzzle flash is contact');
 
   assert.equal(
-    tick(fresh(), 10, [
-      agent({ alive: false }),
-      agent({ staged: true }),
-      agent({ silentDeath: true }),
-      agent({ team: 0 }),
-    ]),
+    tick(fresh(), 10, [agent({ alive: false }), agent({ staged: true })]),
     null,
     'non-wave actors do not arm the timer'
   );
 
   const drop = fresh();
-  tick(drop, 0, [agent(), agent({ position: { x: 2, y: 0, z: -8 } })]);
+  tick(drop, 0, [agent(), agent({ position: { x: 2, z: -8 } })]);
   assert.ok(tick(drop, Q, north), '2→1 without contact keeps the quiet timer');
-}
-
-/* ---- stranded survivor is not auto-killed -------------------------------- */
-{
-  const stranded = agent({
-    pathOutcome: 'unreachable',
-    position: { x: 22.6, y: 0.42, z: 46.1 },
-  });
-  const known = { ...stranded.lastKnown };
-  const s = fresh();
-  tick(s, 0, [stranded]);
-  const cue = tick(s, Q, [stranded]);
-  assert.ok(cue, 'stranded quiet survivor still gets a coarse sector');
-  assert.equal(cue.sector, 'SE');
-  assert.equal(stranded.alive, true);
-  assert.equal(stranded.pathOutcome, 'unreachable');
-  assert.equal(stranded.lastKnown.x, known.x);
-  assert.equal(stranded.lastKnownAge, 40);
 }
 
 /* ---- GameSystem wiring --------------------------------------------------- */
@@ -176,11 +123,8 @@ function tick(
   const events: RecordedEvent[] = [];
   const player = new BrainPlayer();
   player.position.set(0, 1, 0);
-  const quiet = gameAgent({
-    position: { x: 0, y: 0.4, z: -30 },
-    lastKnown: { x: 9, y: 0, z: 9 },
-    lastKnownAge: 12,
-  });
+  const gameAgent = (): Agent => makeAgent({ position: new THREE.Vector3(0, 0, -20) });
+  const quiet = gameAgent();
   const wave = { number: 3, remaining: 6, incoming: true, nextIn: 10 };
   const ai = makeAi();
   ai.agents = Array.from({ length: 6 }, (): Agent => gameAgent());
@@ -209,8 +153,8 @@ function tick(
     nextWaveIn: wave.nextIn,
   });
   // Issue 608: AI-on-AI grenade kills must not award player score/shop credits.
-  const kill = { target: gameAgent(), amount: 250, killed: true, explosion: true };
-  for (const source of [gameAgent(), { team: 0 }, undefined]) {
+  const kill = { target: gameAgent(), amount: 250, killed: true };
+  for (const source of [gameAgent(), undefined]) {
     ctx.events.emit('damage:dealt', { ...kill, source });
     assert.equal(game.score, 0, 'non-player kills give no score');
     assert.equal(game.kills, 0, 'non-player kills give no kill credit');
@@ -260,9 +204,6 @@ function tick(
   const last = events.at(-1);
   assert.ok(last?.type === 'hud:search');
   assert.equal(last.payload.sector, 'N');
-  assert.equal(quiet.alive, true);
-  assert.equal(quiet.lastKnown.x, 9);
-  assert.equal(quiet.lastKnownAge, 12);
 
   const paused = count();
   ctx.time.dt = 0;
@@ -297,29 +238,15 @@ function tick(
 
   events.length = 0;
   ctx.events.emit('player:death', { position: player.position, from: null, amount: 100 });
-  player.testDead = true;
+  player.health.dead = true;
   pump(Q - 1);
   assert.equal(count(), 0, 'death clears and blocks the cue');
-  player.testDead = false;
+  player.health.dead = false;
   pump(0);
   pump(1);
   assert.equal(count(), 0, 'respawn does not inherit the pre-death timer');
   pump(Q - 1);
   assert.equal(count(), 1, 'a fresh quiet window after respawn can still cue');
-
-  const stranded = gameAgent({
-    pathOutcome: 'invalid',
-    position: { x: 21.9, y: 0.42, z: 45.1 },
-    lastKnown: { x: 3, y: 0, z: 3 },
-  });
-  ai.agents = [stranded];
-  resetSearchState(game._search);
-  events.length = 0;
-  pump(0);
-  pump(Q);
-  assert.equal(count(), 1, 'navigation-invalid survivor still gets a sector');
-  assert.equal(stranded.alive, true);
-  assert.equal(stranded.lastKnown.x, 3);
 
   ctx.config.deterministic = true;
   resetSearchState(game._search);

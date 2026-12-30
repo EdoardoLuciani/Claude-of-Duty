@@ -2,9 +2,9 @@
 import numpy as np
 from cloth import settle
 from forms import Sculpt, Shape, ellipsoid, refine_with, tube
-from player_arms.sculpt import MM, curve, fbm, noise, smoothstep
+from player_arms.sculpt import MM, curve, fbm, noise, rounded, smoothstep
 from rig import J, sleeve, trunk, unit
-from surfaces import Dress, camouflage, rounded
+from surfaces import Dress, camouflage
 
 BOOT_TOP, WAIST, WRIST = .235, .995, .074
 LEG = np.array([(.092, .945, 0), (.095, .80, .004), (.097, .66, .012), (.098, .52, .020), (.100, .44, .008), (.101, .36, -.008),

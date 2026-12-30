@@ -80,18 +80,16 @@ export class IndirectLighting {
     material.addEventListener('dispose', restore);
     const renderer = this.renderer,
       viewCamera = this.ctx.viewCamera;
-    const wrapEnvironment = (node: Node, view: boolean): IndirectEnvironmentNode =>
-      new IndirectEnvironmentNode(node, this, view);
     // NodeMaterial's public lighting hook: preserve the actual environment
     // sampling and modify the indirect terms in the same PBR lighting context.
-    material.setupEnvironment = function (builder: NodeBuilder): EnvironmentNode | null {
+    material.setupEnvironment = (builder: NodeBuilder): EnvironmentNode | null => {
       const env = original.call(material, builder);
       // Other renderers (the market preview) share these materials but not
       // this device's lighting field.
       if (builder.renderer !== renderer) return env;
       // Shared library materials can appear in BOTH passes; the camera tells them apart.
       return env && env.envNode !== null
-        ? wrapEnvironment(env.envNode, builder.camera === viewCamera)
+        ? new IndirectEnvironmentNode(env.envNode, this, builder.camera === viewCamera)
         : env;
     };
     material.needsUpdate = true; // also correct materials compiled before they were registered

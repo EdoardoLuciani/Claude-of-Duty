@@ -1,11 +1,8 @@
 import * as THREE from 'three';
 
-import type { DecalSystem } from '../fx/decals.ts';
 import { spawnImpact } from '../fx/impacts.ts';
 import type { FxSystem } from '../fx/index.ts';
 import type { SurfaceName } from '../physics/surfaces.ts';
-
-type DecalWorld = NonNullable<Parameters<DecalSystem['add']>[0]['world']>;
 
 interface FxTargetFrame {
   point: THREE.Vector3;
@@ -13,7 +10,8 @@ interface FxTargetFrame {
   tangent: THREE.Vector3;
   bitangent: THREE.Vector3;
   surface: SurfaceName;
-  world: DecalWorld | null;
+  /** False when no wall was close enough: the burst uses a virtual plane without decals. */
+  hit: boolean;
   distance: number;
   spanU: number;
   spanV: number;
@@ -39,14 +37,13 @@ export function stopFxBurst(fx: FxSystem): void {
 class FxStage {
   private readonly script: Array<{ t: number; fn: () => void }> = [];
   private scriptTime = 0;
-  private targetSupport: number | undefined;
   private readonly target: FxTargetFrame = {
     point: new THREE.Vector3(),
     normal: new THREE.Vector3(),
     tangent: new THREE.Vector3(),
     bitangent: new THREE.Vector3(),
     surface: 'concrete',
-    world: null,
+    hit: false,
     distance: 0,
     spanU: 3,
     spanV: 1.2,
@@ -77,28 +74,22 @@ class FxStage {
 
     // 50 ms cadence against a 75 ms flash: strictly shorter than the flash
     // lifetime, so there is *always* a hot impact somewhere in the frame.
-    this.stageWallHits(at, target, 18, 0.0, 0.85);
+    this.stageWallHits(at, target);
     console.info(
       `[fx] burst target ${target.surface} at ${target.distance.toFixed(2)}m ` +
         `n=(${target.normal.x.toFixed(2)},${target.normal.y.toFixed(2)},${target.normal.z.toFixed(2)}) ` +
-        `support=${this.targetSupport ?? -1} span=${target.spanU.toFixed(2)}x${target.spanV.toFixed(2)}`
+        `span=${target.spanU.toFixed(2)}x${target.spanV.toFixed(2)}`
     );
     at(0.18, (): void => this.stageShell());
     at(0.52, (): void => this.stageShell());
   }
 
-  private stageWallHits(
-    at: (time: number, fn: () => void) => number,
-    target: FxTargetFrame,
-    count: number,
-    t0: number,
-    t1: number
-  ): void {
+  private stageWallHits(at: (time: number, fn: () => void) => number, target: FxTargetFrame): void {
     const fx = this.fx;
     const rng = fx.rng;
-    for (let i = 0; i < count; i++) {
-      const f = i / Math.max(1, count - 1);
-      const t = t0 + (t1 - t0) * f;
+    for (let i = 0; i < 18; i++) {
+      const f = i / 17;
+      const t = 0.85 * f;
       // A gunner walking rounds across the wall: a broad sweep with a wobble,
       // so the group reads as aimed fire rather than a scatter plot.
       const su = Math.min(1.35, target.spanU * 0.88);
@@ -123,7 +114,7 @@ class FxStage {
       .addScaledVector(target.tangent, u)
       .addScaledVector(target.bitangent, v);
     this.hitNormal.copy(target.normal);
-    if (target.world) {
+    if (target.hit) {
       // Re-trace so the hit sits on the real surface (and picks up its normal
       // and material) rather than on the plane through the first hit.
       this.tmpA.copy(this.hitPoint).addScaledVector(this.hitNormal, 1.2);
@@ -140,7 +131,7 @@ class FxStage {
     this.incoming.y -= 0.18;
     this.incoming.z += fx.rng.signed() * 0.35;
     this.incoming.normalize();
-    fx._suppressDecals = target.world === null;
+    fx._suppressDecals = !target.hit;
     spawnImpact(
       fx,
       this.hitPoint,
@@ -219,7 +210,6 @@ class FxStage {
         const score = pr[a + 7] - Math.min(support, 12) * 1.0;
         if (score < bestDist) {
           bestDist = score;
-          this.targetSupport = support;
           best = best ?? {
             point: new THREE.Vector3(),
             normal: new THREE.Vector3(),
@@ -239,7 +229,7 @@ class FxStage {
       t.point.copy(best.point);
       t.normal.copy(best.normal);
       t.surface = best.surface;
-      t.world = ph.staticWorld;
+      t.hit = true;
       t.distance = best.distance;
     } else {
       // Nothing close enough to shoot: stage the burst on a virtual plane in
@@ -248,7 +238,7 @@ class FxStage {
       t.point.copy(this.eye).addScaledVector(this.tmpB, 3.2);
       t.normal.copy(this.tmpB).multiplyScalar(-1);
       t.surface = 'concrete';
-      t.world = null;
+      t.hit = false;
       t.distance = 3.2;
     }
     // tangent frame on the surface, biased so 'up' on the wall is world up
@@ -261,7 +251,7 @@ class FxStage {
     // on the selected face rather than spraying past narrow pillars.
     t.spanU = 0.35;
     t.spanV = 0.25;
-    if (this.probeCount > 0 && t.world) {
+    if (this.probeCount > 0 && t.hit) {
       const pd = t.point.dot(t.normal);
       let uMin = 0;
       let uMax = 0;
@@ -288,16 +278,15 @@ class FxStage {
   }
 
   tick(dt: number): void {
-    const period = SCRIPT_PERIOD;
     const prev = this.scriptTime;
     let now = prev + dt;
-    if (now < period) {
+    if (now < SCRIPT_PERIOD) {
       this.fire(prev, now);
     } else {
       // Fire the tail of this loop and the head of the next one, so a wrap
       // never silently swallows the events that straddle it.
-      this.fire(prev, period);
-      now -= period;
+      this.fire(prev, SCRIPT_PERIOD);
+      now -= SCRIPT_PERIOD;
       this.fire(-1e-6, now);
     }
     this.scriptTime = now;

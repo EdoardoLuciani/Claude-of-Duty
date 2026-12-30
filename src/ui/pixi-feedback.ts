@@ -8,6 +8,8 @@ import type { MarketCountdown } from './market.ts';
 import {
   fitHudText,
   HUD_ACCENT,
+  HUD_INK,
+  HUD_MUTED,
   HUD_TYPE,
   hudText,
   poseHudNode,
@@ -33,12 +35,10 @@ interface FeedView {
   sequence: number;
   width: number;
 }
-const INK = 0xe7f2ef,
-  MUTED = 0xa9bac5;
 function label(
   value: string,
   size: number = HUD_TYPE.label,
-  color = INK,
+  color = HUD_INK,
   x = 0,
   y = 0
 ): BitmapText {
@@ -54,7 +54,7 @@ function rifle(): Graphics {
       9, 11, 8, 7, 6, 7, 6, 8, 2, 8,
     ])
     .rect(23, 2, 1, 2)
-    .fill(INK);
+    .fill(HUD_INK);
 }
 function skull(): Graphics {
   return new Graphics()
@@ -75,9 +75,9 @@ export class PixiFeedback {
   readonly banner = new Container();
   readonly countdown = new Container();
   readonly score = new Container();
-  private key = label('', HUD_TYPE.label, INK, -88, 0);
-  private verb = label('', HUD_TYPE.label, INK, -72, 0);
-  private sub = label('', HUD_TYPE.label, MUTED);
+  private key = label('', HUD_TYPE.label, HUD_INK, -88, 0);
+  private verb = label('', HUD_TYPE.label, HUD_INK, -72, 0);
+  private sub = label('', HUD_TYPE.label, HUD_MUTED);
   private progressTrack = rect(0xffffff, 0.16);
   private progressFill = rect(HUD_ACCENT);
   private title = label('', HUD_TYPE.value);
@@ -88,18 +88,19 @@ export class PixiFeedback {
   private countTrack = rect(0xffffff, 0.16);
   private countFill = rect(HUD_ACCENT);
   private scoreValue = label('', HUD_TYPE.secondary, HUD_ACCENT, 50, 0);
-  private waveValue = label('', HUD_TYPE.secondary, INK, 174, 0);
-  private creditValue = label('', HUD_TYPE.secondary, INK, 276, 0);
-  private status = label('', HUD_TYPE.label, MUTED, 368, 4);
+  private waveValue = label('', HUD_TYPE.secondary, HUD_INK, 174, 0);
+  private creditValue = label('', HUD_TYPE.secondary, HUD_INK, 276, 0);
+  private status = label('', HUD_TYPE.label, HUD_MUTED, 368, 4);
   readonly rows = Array.from({ length: KILLFEED_CAPACITY }, (): FeedView => {
     const node = new Container(),
-      back = rect(0xffffff),
-      edge = rect(0xffffff),
-      attacker = label('', HUD_TYPE.label, 0xffffff, 6, 3),
-      victim = label('', HUD_TYPE.label, 0xffffff, 0, 3),
+      back = rect(0x1a1103, 0.66),
+      edge = rect(HUD_ACCENT),
+      attacker = label('YOU', HUD_TYPE.label, 0xffffff, 6, 3),
+      victim = label('ENEMY', HUD_TYPE.label, 0xff7a63, 0, 3),
       gun = rifle(),
       head = skull();
     gun.scale.x = 31 / 28;
+    edge.scale.set(2, 22);
     node.addChild(back, edge, attacker, head, gun, victim);
     node.visible = false;
     return { node, back, edge, attacker, victim, rifle: gun, skull: head, sequence: -1, width: 0 };
@@ -135,11 +136,11 @@ export class PixiFeedback {
     this.countFill.scale.y = 2;
     this.countdown.pivot.x = 76;
     this.score.addChild(
-      label('SCORE', HUD_TYPE.label, MUTED, 0, 4),
+      label('SCORE', HUD_TYPE.label, HUD_MUTED, 0, 4),
       this.scoreValue,
-      label('WAVE', HUD_TYPE.label, MUTED, 128, 4),
+      label('WAVE', HUD_TYPE.label, HUD_MUTED, 128, 4),
       this.waveValue,
-      label('CREDITS', HUD_TYPE.label, MUTED, 212, 4),
+      label('CREDITS', HUD_TYPE.label, HUD_MUTED, 212, 4),
       this.creditValue,
       this.status
     );
@@ -237,22 +238,13 @@ export class PixiFeedback {
         entry = feed.rows[i],
         alive = feed.pool.items[i].alive;
       if (alive && (slot.sequence !== entry.sequence || this.layoutDirty)) {
-        writeHudText(slot.attacker, entry.attacker, 140);
-        writeHudText(slot.victim, entry.victim, 140);
-        slot.attacker.tint = entry.mine ? 0xffffff : 0x8fc8ff;
-        slot.victim.tint = 0xff7a63;
         slot.skull.visible = entry.headshot;
         slot.skull.position.set(slot.attacker.x + slot.attacker.width + 6, 5);
         slot.rifle.position.set(slot.skull.x + (entry.headshot ? 18 : 0), 5);
         slot.victim.x = slot.rifle.x + 37;
         slot.width = slot.victim.x + slot.victim.width + 6;
         slot.back.scale.set(slot.width, 22);
-        slot.back.tint = entry.mine ? 0x1a1103 : 0x05090c;
-        slot.back.alpha = entry.mine ? 0.66 : 0.58;
         slot.edge.position.set(slot.width - 2, 0);
-        slot.edge.scale.set(2, 22);
-        slot.edge.tint = entry.mine ? HUD_ACCENT : 0xffffff;
-        slot.edge.alpha = entry.mine ? 1 : 0.18;
         slot.sequence = entry.sequence;
         dirty = true;
       }

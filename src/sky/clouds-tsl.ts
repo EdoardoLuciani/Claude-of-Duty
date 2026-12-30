@@ -22,7 +22,7 @@ import {
 import type { ConstNode, Node, VarNode } from 'three/webgpu';
 
 import { SK_GROUND_R, SK_PI, skHG, skRaySphere } from './atmosphere-tsl.ts';
-import { fbm2, ridge2, skVal2 } from './noise.ts';
+import { fbm2, ridge2, rot2, skVal2 } from './noise.ts';
 
 /** Two cloud decks with compile-time octave counts for screen/environment quality.
  * sunLow/sunHigh are irradiance in scene light units; divide direct terms by pi
@@ -46,25 +46,20 @@ const skCloudMacro = Fn<[Node<'vec2'>], Node<'float'>>(([p]): Node<'float'> => {
  * anisotropic field stretched across the sky it is a pen stroke; `1 - (2v-1)^2`
  * has the same crest lines and a soft shoulder.
  */
-const smoothRidge2 = (octaves: number): FnNode<[Vector2 | Node<'vec2'>], Node<'float'>> =>
-  Fn<[Node<'vec2'>], Node<'float'>>(([p]): Node<'float'> => {
-    const a = float(0.62).toVar();
-    const s = float(0).toVar();
-    const n = float(0).toVar();
-    const q = p.toVar();
-    for (let i = 0; i < octaves; i++) {
-      const v = skVal2(q).mul(2).sub(1);
-      s.addAssign(a.mul(float(1).sub(v.mul(v))));
-      n.addAssign(a);
-      q.assign(
-        vec2(q.x.mul(0.8).sub(q.y.mul(0.6)), q.x.mul(0.6).add(q.y.mul(0.8)))
-          .mul(2.17)
-          .add(3.71)
-      );
-      a.mulAssign(0.45);
-    }
-    return s.div(max(n, 1e-4));
-  });
+const smoothRidge2 = Fn<[Node<'vec2'>], Node<'float'>>(([p]): Node<'float'> => {
+  const a = float(0.62).toVar();
+  const s = float(0).toVar();
+  const n = float(0).toVar();
+  const q = p.toVar();
+  for (let i = 0; i < 2; i++) {
+    const v = skVal2(q).mul(2).sub(1);
+    s.addAssign(a.mul(float(1).sub(v.mul(v))));
+    n.addAssign(a);
+    q.assign(rot2(q).mul(2.17).add(3.71));
+    a.mulAssign(0.45);
+  }
+  return s.div(max(n, 1e-4));
+});
 
 /**
  * One family of cirrus, p in kilometres on the deck.
@@ -74,60 +69,37 @@ const smoothRidge2 = (octaves: number): FnNode<[Vector2 | Node<'vec2'>], Node<'f
  * the patch. Two families (seeded differently, 75 degrees apart) guarantee the
  * frame never contains a single vanishing point.
  */
-const skCirrusBand = ({
-  octC,
-}: {
-  octC: number;
-}): FnNode<
+const skCirrusBand = Fn<
   [
-    Vector2 | Node<'vec2'>,
-    number | Node<'float'> | Node<'uint'>,
-    number | Node<'float'> | Node<'uint'>,
-    number | Node<'float'> | Node<'uint'>,
-    number | Node<'float'> | Node<'uint'>,
-    number | Node<'float'> | Node<'uint'>,
-    number | Node<'float'> | Node<'uint'>,
+    Node<'vec2'>,
+    Node<'float'>,
+    Node<'float'>,
+    Node<'float'>,
+    Node<'float'>,
+    Node<'float'>,
+    Node<'float'>,
   ],
   Node<'float'>
-> =>
-  Fn<
-    [
-      Node<'vec2'>,
-      Node<'float'>,
-      Node<'float'>,
-      Node<'float'>,
-      Node<'float'>,
-      Node<'float'>,
-      Node<'float'>,
-    ],
-    Node<'float'>
-  >(
-    ([p, cov, seed, base, rotKmInv, lenKM, aniso]): VarNode<
-      'float',
-      ConstNode<'float', number>
-    > => {
-      const d = float(0).toVar();
-      const w = vec2(skVal2(p.mul(0.3).add(seed)), skVal2(p.mul(0.3).add(seed).add(11.7))).sub(0.5);
-      const n = fbm2(octC + 1)(p.mul(0.78).add(w.mul(1.3)));
-      d.assign(smoothstep(float(1).sub(cov.mul(1.65)), float(1).sub(cov.mul(0.6)), n));
+>(([p, cov, seed, base, rotKmInv, lenKM, aniso]): VarNode<'float', ConstNode<'float', number>> => {
+  const d = float(0).toVar();
+  const w = vec2(skVal2(p.mul(0.3).add(seed)), skVal2(p.mul(0.3).add(seed).add(11.7))).sub(0.5);
+  const n = fbm2(3)(p.mul(0.78).add(w.mul(1.3)));
+  d.assign(smoothstep(float(1).sub(cov.mul(1.65)), float(1).sub(cov.mul(0.6)), n));
 
-      If(d.greaterThan(0.001), (): void => {
-        d.mulAssign(smoothstep(0.36, 0.66, skVal2(p.mul(0.12).add(seed.mul(0.5)))));
-        If(d.greaterThan(0.001), (): void => {
-          const ang = base.add(skVal2(p.mul(rotKmInv).add(seed)).sub(0.5).mul(1.1));
-          const ca = cos(ang);
-          const sa = sin(ang);
-          const pr = vec2(p.x.mul(ca).sub(p.y.mul(sa)), p.x.mul(sa).add(p.y.mul(ca)));
-          const fa = float(1).div(max(0.4, lenKM));
-          const q = vec2(pr.x.mul(fa), pr.y.mul(fa).mul(aniso));
-          d.mulAssign(
-            float(0.35).add(float(1.05).mul(smoothRidge2(octC)(q.add(vec2(seed, seed)))))
-          );
-        });
-      });
-      return d;
-    }
-  );
+  If(d.greaterThan(0.001), (): void => {
+    d.mulAssign(smoothstep(0.36, 0.66, skVal2(p.mul(0.12).add(seed.mul(0.5)))));
+    If(d.greaterThan(0.001), (): void => {
+      const ang = base.add(skVal2(p.mul(rotKmInv).add(seed)).sub(0.5).mul(1.1));
+      const ca = cos(ang);
+      const sa = sin(ang);
+      const pr = vec2(p.x.mul(ca).sub(p.y.mul(sa)), p.x.mul(sa).add(p.y.mul(ca)));
+      const fa = float(1).div(max(0.4, lenKM));
+      const q = vec2(pr.x.mul(fa), pr.y.mul(fa).mul(aniso));
+      d.mulAssign(float(0.35).add(float(1.05).mul(smoothRidge2(q.add(vec2(seed, seed))))));
+    });
+  });
+  return d;
+});
 
 /** Cumulus optical thickness at a point on the deck, p in kilometres. */
 interface CloudShaderUniforms {
@@ -198,28 +170,25 @@ const skCumulusLight = ({
  */
 export function createCloudNodes(
   shared: CloudShaderUniforms,
-  { detail = true, octC = 2 }: { detail?: boolean; octC?: number }
-): {
-  skClouds: FnNode<
-    [
-      Vector3 | Node<'vec3'>,
-      Vector3 | Node<'vec3'>,
-      Vector3 | Node<'vec3'>,
-      Vector3 | Node<'vec3'>,
-      Vector3 | Node<'vec3'>,
-      Vector3 | Node<'vec3'>,
-      Vector3 | Node<'vec3'>,
-      Vector3 | Node<'vec3'>,
-    ],
-    Node<'vec4'>
-  >;
-} {
+  detail: boolean
+): FnNode<
+  [
+    Vector3 | Node<'vec3'>,
+    Vector3 | Node<'vec3'>,
+    Vector3 | Node<'vec3'>,
+    Vector3 | Node<'vec3'>,
+    Vector3 | Node<'vec3'>,
+    Vector3 | Node<'vec3'>,
+    Vector3 | Node<'vec3'>,
+    Vector3 | Node<'vec3'>,
+  ],
+  Node<'vec4'>
+> {
   const { uViewPos, uCloudParams, uCloudParams2 } = shared;
   const density = skCumulusDensity({ uCloudParams, detail });
   const light = skCumulusLight({ uCloudParams, density });
-  const cirrusBand = skCirrusBand({ octC });
 
-  const skClouds = Fn<
+  return Fn<
     [
       Node<'vec3'>,
       Node<'vec3'>,
@@ -253,8 +222,8 @@ export function createCloudNodes(
           If(fade.greaterThan(0.004), (): void => {
             const p = vec3(uViewPos).add(rayDir.mul(tc)).xz.mul(1000).add(wind.mul(2.4));
             const cov = clamp(uCloudParams2.x, 0, 1);
-            const d1 = cirrusBand(p, cov, 0.0, 0.24, 0.135, 1.5, 4.0);
-            const d2 = cirrusBand(p.add(137.4), cov.mul(0.92), 4.7, 1.56, 0.098, 2.0, 3.4);
+            const d1 = skCirrusBand(p, cov, 0.0, 0.24, 0.135, 1.5, 4.0);
+            const d2 = skCirrusBand(p.add(137.4), cov.mul(0.92), 4.7, 1.56, 0.098, 2.0, 3.4);
             const d = float(1).sub(
               float(1)
                 .sub(d1)
@@ -325,6 +294,4 @@ export function createCloudNodes(
       return out;
     }
   );
-
-  return { skClouds };
 }

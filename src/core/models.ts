@@ -5,7 +5,6 @@ import type { SystemId } from './context.ts';
 import type { WorldManifest, WorldPrefetch } from './model-metadata.ts';
 import { DEFAULT_PLAYABLE_MAP } from './playable-maps.ts';
 import type { PlayableMap } from './playable-maps.ts';
-export type { WorldPrefetch } from './model-metadata.ts';
 
 const BASE = 'models';
 
@@ -35,15 +34,15 @@ export class ModelSystem {
     const manifest = await this._fetch(`${base}/level.json`, { cache: 'no-cache' });
     // oxlint-disable-next-line typescript/no-unsafe-assignment -- exporter validates the selected map bundle.
     const meta: WorldManifest = await manifest.json();
-    const { minimap, sky, nav, ...glb } = meta.assets;
+    const { assets } = meta;
     const minimapPng = watch(
-      this._fetch(`${base}/${minimap}`).then((r): Promise<Blob> => r.blob())
+      this._fetch(`${base}/${assets.minimap}`).then((r): Promise<Blob> => r.blob())
     );
     const [visual, collision, skyBytes, navBytes] = await Promise.all([
-      this._loadWorldGLB(`${base}/${glb.visual}`),
-      this._loadWorldGLB(`${base}/${glb.collision}`),
-      this._loadWorldBytes(`${base}/${sky}`),
-      nav ? this._loadWorldBytes(`${base}/${nav}`) : undefined,
+      this._loadWorldGLB(`${base}/${assets.visual}`),
+      this._loadWorldGLB(`${base}/${assets.collision}`),
+      this._loadWorldBytes(`${base}/${assets.sky}`),
+      assets.nav ? this._loadWorldBytes(`${base}/${assets.nav}`) : undefined,
     ]);
     return { meta, visual, collision, skyBytes, navBytes, minimapPng };
   }
@@ -55,15 +54,12 @@ export class ModelSystem {
   }
 
   async _loadWorldBytes(url: string): Promise<ArrayBuffer> {
-    const response = await fetch(url);
-    if (!response.ok || !response.body) {
-      throw new Error(`[models] failed to load ${url}: HTTP ${response.status}`);
-    }
+    const response = await this._fetch(url);
     const alreadyDecoded = response.headers.get('content-encoding')?.includes('gzip');
     return alreadyDecoded
       ? await response.arrayBuffer()
       : await new Response(
-          response.body.pipeThrough(new DecompressionStream('gzip'))
+          response.body!.pipeThrough(new DecompressionStream('gzip'))
         ).arrayBuffer();
   }
 

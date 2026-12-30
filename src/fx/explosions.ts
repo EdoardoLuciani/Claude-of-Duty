@@ -1,5 +1,4 @@
-import type { Vector3Like as Vec3Like } from 'three';
-
+import type { EngineEventMap } from '../core/events.ts';
 import { TAU } from '../core/math.ts';
 import { SCENE_LUX } from '../sky/atmosphere.ts';
 import { P } from './atlas.ts';
@@ -12,25 +11,6 @@ import {
   setSpawnVelocity,
 } from './particles.ts';
 import { cone, discOn, V, V2 } from './util.ts';
-
-interface ExplosionOptions {
-  kind: 'grenade' | 'bomb';
-  position: Vec3Like;
-  radius?: number;
-}
-const WORLD_UP: Vec3Like = { x: 0, y: 1, z: 0 };
-type ExplosionFx = Pick<
-  FxSystem,
-  | 'rng'
-  | 'pScale'
-  | 'render'
-  | 'emitAdd'
-  | 'emitLit'
-  | 'hazeRing'
-  | 'addSmokeColumn'
-  | 'lights'
-  | 'scorch'
->;
 
 /** Fireball, cd/m²: bright enough to read against sunlit walls. */
 const FIREBALL_LUMINANCE = 60_000;
@@ -52,12 +32,11 @@ const FIREBALL_DISPLAY_LIMIT = 6;
  *            has gone out, which is what makes the aftermath read
  */
 
-export function explode(fx: ExplosionFx, o: ExplosionOptions): void {
+export function explode(fx: FxSystem, o: EngineEventMap['explosion']): void {
   const rng = fx.rng;
   const q = fx.pScale;
   const p = o.position;
-  const R = Math.max(0.6, o.radius ?? 5);
-  const up = WORLD_UP;
+  const R = o.radius;
   const px = p.x;
   const py = p.y;
   const pz = p.z;
@@ -88,10 +67,10 @@ export function explode(fx: ExplosionFx, o: ExplosionOptions): void {
   // ---- fireball -----------------------------------------------------------
   const nFire = Math.round(12 * q) + 5;
   for (let i = 0; i < nFire; i++) {
-    cone(V, rng, up.x, up.y, up.z, 1.5, 0.6);
+    cone(V, rng, 0, 1, 0, 1.5, 0.6);
     const sp = rng.range(1.5, 5.5) * (R / 4);
     s = resetSpawn(rng.float());
-    discOn(V2, rng, up.x, up.y, up.z, R * 0.16);
+    discOn(V2, rng, 0, 1, 0, R * 0.16);
     setSpawnPosition(s, px + V2.x, py + V2.y + R * 0.05, pz + V2.z);
     setSpawnVelocity(s, V.x * sp, V.y * sp + 1.4, V.z * sp);
     s.tile = P.FIRE;
@@ -123,7 +102,7 @@ export function explode(fx: ExplosionFx, o: ExplosionOptions): void {
   // dark hot smoke boiling off the fireball immediately
   const nBoil = Math.round((heavy ? 26 : 9) * q) + 4;
   for (let i = 0; i < nBoil; i++) {
-    cone(V, rng, up.x, up.y, up.z, 1.4, 0.7);
+    cone(V, rng, 0, 1, 0, 1.4, 0.7);
     const sp = rng.range(1.2, 4) * (R / 4);
     s = resetSpawn(rng.float());
     setSpawnPosition(s, px + V.x * R * 0.12, py + R * 0.08, pz + V.z * R * 0.12);
@@ -148,7 +127,7 @@ export function explode(fx: ExplosionFx, o: ExplosionOptions): void {
   }
 
   // ---- shockwave ----------------------------------------------------------
-  fx.hazeRing(px, py, pz, R * 0.25, 9.0, 0.34, 2.2);
+  fx.haze(px, py, pz, R * 0.25, 9.0, 0.34, 2.2, P.RING);
   s = resetSpawn(rng.float());
   setSpawnPosition(s, px, py, pz);
   s.tile = P.RING;
@@ -195,7 +174,7 @@ export function explode(fx: ExplosionFx, o: ExplosionOptions): void {
   // ---- debris cone --------------------------------------------------------
   const nDeb = Math.round(26 * q) + 10;
   for (let i = 0; i < nDeb; i++) {
-    cone(V, rng, up.x, up.y, up.z, 1.35, 0.8);
+    cone(V, rng, 0, 1, 0, 1.35, 0.8);
     const sp = rng.range(6, 20) * (0.6 + R / 8);
     s = resetSpawn(rng.float());
     setSpawnPosition(s, px, py + 0.05, pz);
@@ -215,7 +194,7 @@ export function explode(fx: ExplosionFx, o: ExplosionOptions): void {
   }
   // embers riding the debris
   for (let i = 0; i < Math.round(14 * q) + 5; i++) {
-    cone(V, rng, up.x, up.y, up.z, 1.4, 0.9);
+    cone(V, rng, 0, 1, 0, 1.4, 0.9);
     const sp = rng.range(4, 14);
     s = resetSpawn(rng.float());
     setSpawnPosition(s, px, py + 0.05, pz);
@@ -237,7 +216,7 @@ export function explode(fx: ExplosionFx, o: ExplosionOptions): void {
   }
 
   // ---- lingering smoke column --------------------------------------------
-  fx.addSmokeColumn(px, py + R * 0.1, pz, {
+  fx.ambience.addColumn(px, py + R * 0.1, pz, {
     radius: R * 0.35,
     duration: 1.5,
     rate: 9,

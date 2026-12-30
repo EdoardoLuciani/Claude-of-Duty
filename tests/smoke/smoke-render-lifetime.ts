@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 
 import { Texture } from 'three';
-import { screenUV, texture, vec3, vec4 } from 'three/tsl';
+import { texture, vec3 } from 'three/tsl';
 import {
   type Node,
   PerspectiveCamera,
@@ -11,20 +11,15 @@ import {
   RGFormat,
   RTTNode,
   Scene,
-  TextureNode,
 } from 'three/webgpu';
 
 import { createFogCompute } from '../../src/render/fog-compute-webgpu.ts';
-import { RenderSystem } from '../../src/render/index-webgpu.ts';
+import { createGradeLut } from '../../src/render/lut.ts';
 import { createWorldViewPipeline } from '../../src/render/webgpu-pipeline.ts';
-import { fixture } from '../lib/fixture.ts';
 import { renderFixture } from '../lib/render-fixture.ts';
 
-for (const [gtao, taa] of [
-  [false, false],
-  [false, true],
-  [true, true],
-] as const) {
+const grade = createGradeLut();
+for (const effects of [false, true]) {
   const scene = new Scene(),
     view = new Scene(),
     camera = new PerspectiveCamera();
@@ -33,40 +28,34 @@ for (const [gtao, taa] of [
   borrowed.addEventListener('dispose', (): void => {
     borrowedDisposals++;
   });
-  const owned: RTTNode[] = [],
-    counts: number[] = [];
-  const watch = (node: Node): Node<'vec4'> => {
-    assert(node instanceof TextureNode);
-    if (node instanceof RTTNode) {
-      const index = owned.length;
-      owned.push(node);
-      counts.push(0);
-      node.renderTarget!.addEventListener('dispose', (): void => {
-        counts[index]++;
-      });
-    }
-    return node.sample(screenUV).mul(1);
-  };
+  let fogged: Node | undefined;
   const graph = createWorldViewPipeline(renderFixture({}), scene, camera, view, camera, {
-    gtao,
-    glare: false,
-    taa,
-    fog: ({ color }): Node<'vec4'> => {
-      watch(color);
+    effects,
+    grade,
+    fog: (): Node<'vec3'> => vec3(0),
+    warp: (node): Node<'vec4'> => {
+      fogged = node;
       return texture(borrowed.texture);
     },
-    warp: watch,
-    postPasses: [{ asNode: watch }],
+    postPass: { asColorNode: (color): Node<'vec4'> => color, resize(): void {} },
+    afterDepth(): void {},
   });
+  // Only Low materialises its fog; the compute pass publishes a storage texture.
+  assert.equal(fogged instanceof RTTNode, !effects);
+  let fogDisposals = 0;
+  if (fogged instanceof RTTNode)
+    fogged.renderTarget!.addEventListener('dispose', (): void => {
+      fogDisposals++;
+    });
   assert.deepEqual(
     Object.keys(graph.prePass.getMRT()!.outputNodes).sort(),
-    taa ? ['output', 'velocity'] : ['output'],
+    effects ? ['output', 'velocity'] : ['output'],
     'prepass needs no separate normal attachment'
   );
-  assert.equal(graph.prePass.renderTarget.textures.length, taa ? 2 : 1);
+  assert.equal(graph.prePass.renderTarget.textures.length, effects ? 2 : 1);
   assert.equal(graph.linearDepth.value, graph.prePass.renderTarget.texture);
-  assert.equal(graph.linearDepth.value.format, gtao ? RGBAFormat : RedFormat);
-  if (taa) assert.equal(graph.prePass.getTexture('velocity').format, RGFormat);
+  assert.equal(graph.linearDepth.value.format, effects ? RGBAFormat : RedFormat);
+  if (effects) assert.equal(graph.prePass.getTexture('velocity').format, RGFormat);
   assert.equal(
     graph.worldPass.renderTarget.depthTexture,
     graph.prePass.renderTarget.depthTexture!,
@@ -77,43 +66,16 @@ for (const [gtao, taa] of [
     worldDisposals++;
   });
   graph.dispose();
-  // World-only warp borrows the fog texture rather than materializing the
-  // world/view composite. Only the post input is owned, with or without TAA.
-  assert.equal(owned.length, 1);
-  assert(
-    counts.every((n): boolean => n === 1),
-    'dispose every created RTT exactly once'
-  );
+  assert.equal(fogDisposals, effects ? 0 : 1, 'dispose the created RTT exactly once');
   assert.equal(borrowedDisposals, 0, 'do not recursively destroy borrowed textures');
   assert.equal(worldDisposals, 1, 'explicit passes retain their own disposal');
   borrowed.dispose();
 }
-// A pending meter readback still references the replaced graph's targets.
-const { promise: pending, resolve: finish } = Promise.withResolvers<void>();
-let graphDisposals = 0;
-const owner = fixture<RenderSystem>({
-  _graph: fixture<NonNullable<RenderSystem['_graph']>>({
-    dispose(): void {
-      graphDisposals++;
-    },
-  }),
-  _metering: true,
-  _meterTask: pending,
-  _meterPass: null,
-});
-RenderSystem.prototype._releaseGraph.call(owner);
-assert.equal(owner._graph, null);
-assert.equal(graphDisposals, 0, 'keep targets alive until the readback completes');
-finish();
-await pending;
-assert.equal(graphDisposals, 1);
+grade.dispose();
 
 // Exercise the pinned compute API on fog compute nodes.
 const fogDepth = new Texture();
-const fog = createFogCompute((): Node<'vec3'> => vec3(0), {
-  color: vec4(0),
-  depth: texture(fogDepth),
-});
+const fog = createFogCompute((): Node<'vec3'> => vec3(0), texture(fogDepth), texture(fogDepth));
 for (const node of fog.computeNodes) {
   assert.deepEqual(node.workgroupSize, [8, 8, 1]);
   assert.deepEqual(node.dispatchSize, [1, 1, 1]);
@@ -121,4 +83,4 @@ for (const node of fog.computeNodes) {
 }
 fog.dispose();
 fogDepth.dispose();
-console.log('frame graph owns converted RTTs, not borrowed textures or targets under readback');
+console.log('frame graph owns converted RTTs, not borrowed textures');

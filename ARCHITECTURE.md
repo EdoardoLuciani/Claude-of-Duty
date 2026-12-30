@@ -111,9 +111,9 @@ uses a share of the depth its surface lets the round defeat and costs that share
 speed, so layers add up like one wall of their total depth. Player rounds are timed: they
 resume from the pooled `continuation` across fixed ticks and publish each actor contact once
 the round passes it.
-AI damage publishes immediately. Include PLAYER in bullet masks and exclude the shooter by
-owner, not layer. `emit: false` defers effects; `physics.publishBullet(result)` publishes
-that result before the next shot.
+Include PLAYER in bullet masks and exclude the shooter by owner, not layer. Nothing is
+emitted until `physics.publishBullet(result)`, which must run before the next shot and also
+publishes AI damage.
 
 Collision `surface` is the impact finish; optional `ballisticSurface` sets penetration.
 Only explicit `sheetThickness` allows single-sided penetration; a missing exit stops the
@@ -159,9 +159,9 @@ active route intact.
 
 ## Render
 
-Public surface: `renderer`, `registerPass({ order, asNode, resize, dispose })`,
-`warmGraph()`, `screenSize`, `depthTexture` (positive view-space metres). Post passes take
-textures through `asNode`; `asColorNode` must not sample neighbouring pixels. The graph
+Public surface: `renderer`, `registerPass({ asColorNode, resize })`,
+`warmGraph()`, `screenSize`, `depthTexture` (positive view-space metres). There is
+one post pass; its `asColorNode` must not sample neighbouring pixels. The graph
 owns only the render targets it creates.
 
 Graph order: depth/normal/velocity prepass → GTAO and world lighting → temporal resolve →
@@ -228,9 +228,8 @@ GLBs and `tools/build-assets.ts` rebuilds stale ones during dev and build.
   `WeaponId`; narrow external strings with `isWeaponId`.
 - All seven weapons use generated GLBs with adapters in `src/weapons/`, Blender-authored
   wrist and finger controls, and runtime upper-arm IK.
-- `weapons.ammo` returns a complete snapshot: `mag` includes the chamber, `inMag` excludes
-  it. Reloads commit at `magin` and keep a non-empty old magazine; shotguns load at
-  `shellin`.
+- `WeaponState.mag` excludes the chambered round. Reloads commit at `magin` and keep a
+  non-empty old magazine; shotguns load at `shellin`.
 - `src/weapons/hand-equipment.ts` owns exclusive hand states (weapon, bandage, radio,
   grenade). Only the hand state can authorize a grenade launch. Restart discards held
   equipment without launching it.
@@ -252,7 +251,7 @@ GLBs and `tools/build-assets.ts` rebuilds stale ones during dev and build.
 - `src/weapons/attachment-rules.ts` owns the catalog, compatibility and
   `buildDef(id, config)`; `src/weapons/attachments.ts` owns loading and mounting;
   `src/market/attachments.ts` owns prices only.
-- `isAttachmentConfig()` is the one compatibility rule for gameplay, URLs and
+- `isAttachmentConfig()` is the one compatibility rule for gameplay and
   `tools/capture.ts`. Reject unverified fits; never silently change them.
 - `WeaponDef.fits` enables each verified fit per slot. Seating follows the
   [Picatinny interface](tools/blender/README.md#common-picatinny-interface).

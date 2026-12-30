@@ -12,12 +12,10 @@ interface RunSummary {
   wave: number;
 }
 export class GameOverScreen {
-  declare onRestart: () => void;
-  declare root: HTMLDialogElement;
-  declare title: HTMLElement;
-  declare summary: HTMLElement;
-  declare button: HTMLButtonElement;
-  _click: () => void = (): void => this.restart();
+  readonly root: HTMLDialogElement;
+  readonly title: HTMLElement;
+  readonly summary: HTMLElement;
+  readonly button: HTMLButtonElement;
   active: boolean = false;
   elapsed: number = 0;
   shown: number = 0;
@@ -26,9 +24,8 @@ export class GameOverScreen {
   constructor(
     parent: HTMLElement,
     private readonly input: Input,
-    onRestart: () => void
+    private readonly onRestart: () => void
   ) {
-    this.onRestart = onRestart;
     this.root = el('dialog', 'ow-gameover ow-dialog', parent);
     this.root.setAttribute('aria-labelledby', 'ow-gameover-title');
     this.root.setAttribute('closedby', 'none'); // Only NEW GAME leaves this screen.
@@ -42,8 +39,7 @@ export class GameOverScreen {
     this.button = el('button', 'ow-btn primary', panel, 'NEW GAME');
     this.button.type = 'button';
     this.button.autofocus = true;
-
-    this.button.addEventListener('click', this._click);
+    this.button.onclick = (): void => this.restart();
     setStyle(this.root, 'display', 'none');
   }
 
@@ -68,7 +64,6 @@ export class GameOverScreen {
     this.shown = 0;
     this.root.close();
     setStyle(this.root, 'display', 'none');
-    setStyle(this.root, 'pointer-events', 'none');
   }
 
   restart(): void {
@@ -83,7 +78,6 @@ export class GameOverScreen {
     this.shown = damp(this.shown, ready ? 1 : 0, ready ? 5.5 : 12, rawDt);
     if (this.shown < 0.004) {
       setStyle(this.root, 'display', 'none');
-      setStyle(this.root, 'pointer-events', 'none');
       return;
     }
     setStyle(this.root, 'display', '');
@@ -98,7 +92,6 @@ export class GameOverScreen {
   }
 
   dispose(): void {
-    this.button.removeEventListener('click', this._click);
     this.root.remove();
   }
 }

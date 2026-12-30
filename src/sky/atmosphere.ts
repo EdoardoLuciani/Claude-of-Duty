@@ -49,7 +49,7 @@ const _ext: RGB = [0, 0, 0];
 
 /**
  * Per-channel transmittance from the viewer to space along a direction whose
- * cosine with the local zenith is `mu`. Same integral as the GPU LUT bake, so
+ * cosine with the local zenith is `mu` > 0. Same integral as the GPU LUT bake, so
  * the sun's DirectionalLight colour and the sky it hangs in cannot disagree.
  * Runs ~48 steps; called only when the sun actually moves.
  */
@@ -57,18 +57,7 @@ export function transmittanceToSpace(mu: number, mieScale: number, out: RGB): RG
   const R = ATMO.groundRadiusMM + ATMO.viewAltitudeMM;
   const top = ATMO.atmosphereRadiusMM;
   // Ray from (0,R,0) with vertical component mu. Path length to the top shell.
-  const disc = R * R * mu * mu - R * R + top * top;
-  if (disc <= 0) {
-    out[0] = out[1] = out[2] = 0;
-    return out;
-  }
-  const tTop = -R * mu + Math.sqrt(disc);
-  // Below the horizon the ground blocks us entirely.
-  const gDisc = R * R * mu * mu - R * R + ATMO.groundRadiusMM * ATMO.groundRadiusMM;
-  if (mu < 0 && gDisc > 0) {
-    out[0] = out[1] = out[2] = 0;
-    return out;
-  }
+  const tTop = -R * mu + Math.sqrt(R * R * mu * mu - R * R + top * top);
   const N = 48;
   const dt = tTop / N;
   let od0 = 0;
@@ -79,7 +68,7 @@ export function transmittanceToSpace(mu: number, mieScale: number, out: RGB): RG
     // |(0,R,0) + t*dir| with dir.y = mu
     const h = Math.sqrt(R * R + t * t + 2 * R * t * mu);
     const altKM = (h - ATMO.groundRadiusMM) * 1000;
-    mediumJs(Math.max(0, altKM), mieScale, _ext);
+    mediumJs(altKM, mieScale, _ext);
     od0 += _ext[0] * dt;
     od1 += _ext[1] * dt;
     od2 += _ext[2] * dt;

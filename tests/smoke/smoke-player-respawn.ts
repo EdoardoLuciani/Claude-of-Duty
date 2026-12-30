@@ -22,9 +22,9 @@ interface RespawnFixture {
   populate: () => number;
 }
 function fixture(dead: boolean, stance: PlayerStance): RespawnFixture {
-  const spawn = { position: new THREE.Vector3(12, 2, 20), yaw: 0.7, tag: 'test' };
+  const spawn = { position: new THREE.Vector3(12, 2, 20), yaw: 0.7 };
   const world = flatWorld();
-  world.spawnPoints = [spawn, { position: new THREE.Vector3(-60, 2, -40), yaw: 0, tag: 'test' }];
+  world.spawnPoints = [spawn, { position: new THREE.Vector3(-60, 2, -40), yaw: 0 }];
   const events = new EventBus();
   const physics = new PhysicsSystem();
   physics.groundHeight = (): number => 2;

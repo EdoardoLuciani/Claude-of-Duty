@@ -20,7 +20,7 @@ import { WEAPON_DEFS, type WeaponId } from '../weapons/defs.ts';
 import type { WeaponSystem } from '../weapons/index.ts';
 import { ATTACHMENT_CATALOG, ATTACHMENT_OFFERS } from './attachments.ts';
 
-type MarketItemId = WeaponId | 'ammo' | 'grenade' | 'armour' | 'bandage' | 'strike';
+export type MarketItemId = WeaponId | 'ammo' | 'grenade' | 'armour' | 'bandage' | 'strike';
 type MarketSlot = 'kit' | 'secondary' | 'primary' | 'strike';
 type MarketAction = 'buy' | 'equipped' | 'max';
 interface HudItem {
@@ -59,7 +59,7 @@ interface HudState {
 }
 
 /** Looting time after a wave clear, before the shop pauses the wave countdown. */
-const MARKET_DELAY = 15;
+export const MARKET_DELAY = 15;
 
 /** Catalog order is the shop layout. Kits/strikes BUY (MAX at cap);
  *  guns are bought as builds (`beginBuild`/`confirmBuild`), EQUIPPED when owned. */
@@ -170,11 +170,9 @@ export class MarketSystem {
   declare health: Health;
   declare credits: number;
   open: boolean = false;
-  delay: number = MARKET_DELAY;
   declare _marketAt: number;
   declare _pendingWave: number;
   _pending: { id: WeaponId; config: AttachmentConfig } | null = null;
-  _candidate = { ...BASE_ATTACHMENTS };
   _buildHud: HudBuild = {
     id: 'rifle',
     config: BASE_ATTACHMENTS,
@@ -351,21 +349,15 @@ export class MarketSystem {
     h.affordable = this.credits >= h.total;
     h.canConfirm = this.open && h.changed && h.available && h.affordable;
     for (const offer of this._hud.attachments) {
-      this._candidate.optic = config.optic;
-      this._candidate.muzzle = config.muzzle;
-      this._candidate.rail = config.rail;
-      this._candidate.foregrip = config.foregrip;
-      // Keep slot/id correlation explicit without allocating candidate objects per frame.
-      if (offer.slot === 'optic') this._candidate.optic = offer.id;
-      else if (offer.slot === 'muzzle') this._candidate.muzzle = offer.id;
-      else if (offer.slot === 'rail') this._candidate.rail = offer.id;
-      else this._candidate.foregrip = offer.id;
-      offer.compatible = isAttachmentConfig(this._candidate, id);
-      offer.available = offer.compatible && this.weapons.canConfigure(id, this._candidate);
+      // Allocates only while a draft is open, when the shop has paused the game.
+      const candidate: unknown = { ...config, [offer.slot]: offer.id };
+      offer.compatible = isAttachmentConfig(candidate, id);
+      offer.available =
+        isAttachmentConfig(candidate, id) && this.weapons.canConfigure(id, candidate);
     }
   }
 
-  /** Stable, allocation-free snapshot polled by the HUD and the shop overlay. */
+  /** Stable snapshot polled by the HUD and the shop overlay. */
   getHudState(): HudState {
     const h = this._hud;
     h.credits = this.credits;

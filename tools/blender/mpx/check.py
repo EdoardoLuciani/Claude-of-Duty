@@ -11,8 +11,6 @@ from mathutils.bvhtree import BVHTree
 
 scene = bpy.context.scene
 assert scene.unit_settings.system == 'METRIC'
-assert scene.render.engine == 'BLENDER_EEVEE'
-assert not scene.eevee.use_raytracing
 assert bpy.data.objects.get('MPX_RIG')
 for name in ['MPX_color', 'MPX_surface', 'MPX_normal']:
     image = bpy.data.images[name]

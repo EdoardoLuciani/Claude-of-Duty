@@ -13,15 +13,16 @@ import { ParticleLayer, resetSpawn, setSpawnPosition } from './particles.ts';
 interface HazeOptions {
   capacity: number;
   atlas: THREE.Texture;
-  cols: number;
 }
+/** Peak refraction, in screen UV per unit of sprite strength. */
+const STRENGTH = 0.013;
+
 export class HazeSystem {
   scene: THREE.Scene = new THREE.Scene();
   declare layer: InstanceType<typeof ParticleLayer>;
-  uStrength: ReturnType<typeof uniform<'vec2'>> = uniform(new THREE.Vector2(0.013, 0));
   uActive: ReturnType<typeof uniform<'float'>> = uniform(0);
   declare _live: boolean;
-  distortTexNode: ReturnType<typeof uniformTexture> = uniformTexture(_placeholder());
+  distortTexNode: ReturnType<typeof uniformTexture> = uniformTexture(new THREE.Texture());
 
   rt: THREE.RenderTarget | null = null;
   size: THREE.Vector2 = new THREE.Vector2(1, 1);
@@ -33,7 +34,7 @@ export class HazeSystem {
       capacity: o.capacity,
       mode: 'distort',
       atlas: o.atlas,
-      cols: o.cols,
+      renderOrder: 0,
     });
     // The distortion fragment does its own occlusion test against the scene
     // depth, so hardware depth-testing is off and the mesh is never culled.
@@ -119,9 +120,8 @@ export class HazeSystem {
     this.layer.emit(s, now);
   }
 
-  update(now: number, depthTexture: THREE.Texture | null): void {
+  update(now: number, depthTexture: THREE.Texture): void {
     this.layer.setDepth(depthTexture);
-    this.layer.uniforms.uSoftEnable.value.x = depthTexture ? 1 : 0;
     this.layer.flush(now);
     const live = this.layer.mesh.visible;
     this.layer.mesh.visible = true; // culling is by instanceCount, not visibility
@@ -133,10 +133,10 @@ export class HazeSystem {
 
   /**
    * Draw the offset sprites into the half-resolution target. Called by the render
-   * graph after its current prepass, with the main camera. Returns false when idle.
+   * graph after its current prepass, with the main camera. Skips idle frames.
    */
-  render(renderer: Renderer, camera: THREE.Camera): boolean {
-    if (!this._live || !this.rt) return false;
+  render(renderer: Renderer, camera: THREE.Camera): void {
+    if (!this._live || !this.rt) return;
     const prevTarget = renderer.getRenderTarget();
     const prev = renderer.getClearColor(_col);
     const prevAlpha = renderer.getClearAlpha();
@@ -145,7 +145,6 @@ export class HazeSystem {
       renderer.setClearColor(0x000000, 0);
       renderer.clear(true, false, false);
       renderer.render(this.scene, camera);
-      return true;
     } finally {
       renderer.setClearColor(prev, prevAlpha);
       renderer.setRenderTarget(prevTarget);
@@ -155,11 +154,10 @@ export class HazeSystem {
   /** Warp a resolved colour texture; build once at pipeline assembly, not per frame. */
   warpNode(colorNode: TextureNode): Node<'vec4'> {
     const distort = this.distortTexNode;
-    const strength = this.uStrength;
     const active = this.uActive;
     return Fn((): JoinNode<'vec4'> => {
       // Particle offsets are camera-space (Y up); native texture UVs point down.
-      const raw = distort.sample(screenUV).xy.mul(vec2(1, -1)).mul(strength.x).mul(active);
+      const raw = distort.sample(screenUV).xy.mul(vec2(1, -1)).mul(STRENGTH).mul(active);
       const d = clamp(raw, vec2(-0.03), vec2(0.03));
       // Chromatic split across the refraction so the smear reads as air, not blur.
       const r = colorNode.sample(screenUV.add(d.mul(1.08))).r;
@@ -177,20 +175,3 @@ export class HazeSystem {
 }
 
 const _col = new THREE.Color();
-
-let placeholderTexture: THREE.DataTexture | null = null;
-
-function _placeholder(): THREE.DataTexture {
-  if (!placeholderTexture) {
-    placeholderTexture = new THREE.DataTexture(
-      new Float32Array([0, 0, 0, 0]),
-      1,
-      1,
-      THREE.RGBAFormat,
-      THREE.FloatType
-    );
-    placeholderTexture.name = 'fx-distort-empty';
-    placeholderTexture.needsUpdate = true;
-  }
-  return placeholderTexture;
-}

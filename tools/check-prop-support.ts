@@ -31,7 +31,6 @@ const candidates = new Set([
   'barrel_rust',
   'barrel_wood',
   'block_big',
-  'block_small',
   'bottle',
   'box_card_a',
   'box_card_b',
@@ -81,7 +80,7 @@ const ids = new Map(
   PLACEMENTS.map(({ prototype, id, position }): [string, string] => [key(prototype, position), id])
 );
 const material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
-const assembler = new Assembler({ materials: { get: (): THREE.Material => material } });
+const assembler = new Assembler();
 const visible = new THREE.Group();
 const canonical = new THREE.Group();
 buildWorld(assembler);
@@ -176,6 +175,4 @@ else {
     `${results.length} possible floats out of ${props.length} solid props (gap ≥ ${minGap} m)`
   );
 }
-assembler.dispose();
-material.dispose();
 if (values.check && results.length) process.exitCode = 1;

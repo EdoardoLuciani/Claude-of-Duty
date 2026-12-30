@@ -8,13 +8,17 @@ import { WeaponSampleBank } from '../../src/audio/samples.ts';
 import type { SpatialField } from '../../src/audio/spatial.ts';
 import { EventBus } from '../../src/core/registry.ts';
 import { Rng } from '../../src/core/rng.ts';
-import { audioFixture } from '../lib/audio-banks.ts';
-import { at, FixtureAudioBuffer, fixtureBuffer, fixtureEntries } from '../lib/audio-fixture.ts';
+import {
+  at,
+  audioFixture,
+  FixtureAudioBuffer,
+  fixtureBuffer,
+  fixtureEntries,
+} from '../lib/audio-fixture.ts';
 import { createTestContext } from '../lib/context.ts';
 import { fixture } from '../lib/fixture.ts';
 
 const { actx, sources } = audioFixture();
-actx.state = 'running';
 const rng = new Rng(497),
   bank = new WeaponSampleBank(actx);
 const voices = ['orus', 'algenib', 'alnilam', 'iapetus'];
@@ -42,9 +46,7 @@ for (let actor = 0; actor < 20; actor++) {
       assert.equal(source.playbackRate.value, 1);
       assert.equal(source.when, 3);
       assert.equal(recorded.end, 4.52);
-      recorded.stop();
-      recorded.stop();
-      assert(source.stopped && source.disconnected);
+      assert.equal(recorded.source, source, 'the player can stop a line early');
     }
   }
 }
@@ -86,7 +88,6 @@ const field = fixture<SpatialField>({
     record.node = node;
     record.end = end;
   },
-  dispose(): void {},
 });
 const player = new CalloutPlayer(actx, field, bank, rng);
 const pos = new Vector3(3, 0, 4);
@@ -141,7 +142,7 @@ audio.rng = rng;
 audio._callouts = player;
 audio.ctx = createTestContext({ events, rng });
 audio._wireEvents(audio.ctx);
-const bark = (): boolean => audio.bark('spot', pos, { voice: 0 });
+const bark = (): boolean => audio._callout('spot', pos, 0);
 assert(bark());
 events.emit('ui:pause', { paused: true });
 assert(at(sources, -1).stopped);
@@ -165,12 +166,9 @@ events.emit('engine:error', { system: 'test', method: 'update', message: 'termin
 assert(at(sources, -1).stopped);
 events.emit('game:restart', {});
 assert.equal(bark(), false, 'terminal failure cannot be undone by a restart event');
-actx.close = async (): Promise<void> => {
-  actx.state = 'closed';
-};
 audio.dispose();
 assert.equal(audio._callouts, null);
-audio.bark = (): never => {
+audio._callout = (): never => {
   throw Error('disposed audio retained its listener');
 };
 events.emit('ai:bark', { kind: 'spot', position: pos, voice: 1 });

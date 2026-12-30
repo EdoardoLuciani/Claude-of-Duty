@@ -27,7 +27,7 @@ export type SpaceWeights = Record<SpaceName, number>;
  */
 
 /** The blendable space names, in a fixed order. */
-const SPACE_KEYS = [
+export const SPACE_KEYS = [
   'tight',
   'room',
   'street',
@@ -35,8 +35,8 @@ const SPACE_KEYS = [
   'open',
 ] as const satisfies readonly SpaceName[];
 
-/** Scratch for the median probe; classifySpace runs every 0.45 s, allocation-free. */
-const SORT = new Float64Array(16);
+/** Scratch for the median of the eight horizontal probes; classifySpace is allocation-free. */
+const SORT = new Float64Array(8);
 
 /** The five spaces the probe can blend between. */
 export const IR_SPECS = {
@@ -218,39 +218,28 @@ function normalise(buf: AudioBuffer, target: number): void {
  * Classify the space around the listener from a set of raycast distances and
  * turn it into blend weights over IR_SPECS.
  *
- * `hits` is a flat array of ray distances (Infinity/maxDist when nothing was
- * hit), in the order produced by PROBE_DIRS: 8 around the horizon, 1 up.
+ * `hits` is a flat array of ray distances (maxDist when nothing was hit): 8
+ * around the horizon, 1 up.
  */
-export function classifySpace(hits: ArrayLike<number>, maxDist: number, w: SpaceWeights): void {
-  const horiz = hits.length - 1;
-  if (!Number.isInteger(horiz) || horiz < 1 || horiz > SORT.length)
-    throw new RangeError('[audio] space probes require 1–16 horizontal distances and one ceiling');
+export function classifySpace(hits: Float64Array, maxDist: number, w: SpaceWeights): void {
+  const horiz = SORT.length;
   let close = 0,
     minD = maxDist,
     maxD = 0;
   for (let i = 0; i < horiz; i++) {
-    const d = Math.min(hits[i], maxDist);
+    const d = (SORT[i] = hits[i]);
     if (d < 12) close++;
     minD = Math.min(minD, d);
     maxD = Math.max(maxD, d);
   }
-  const ceil = Math.min(hits[horiz], maxDist);
+  const ceil = hits[horiz];
   const closeSides = close / horiz;
 
   // Median horizontal distance: the characteristic size of the space. The mean
   // is useless here because a single ray escaping through a doorway drags it
   // from 3 m to 8 m and a small room stops reading as small.
-  for (let i = 0; i < horiz; i++) SORT[i] = Math.min(hits[i], maxDist);
-  for (let i = 1; i < horiz; i++) {
-    const v = SORT[i];
-    let j = i - 1;
-    while (j >= 0 && SORT[j] > v) {
-      SORT[j + 1] = SORT[j];
-      j--;
-    }
-    SORT[j + 1] = v;
-  }
-  const median = horiz & 1 ? SORT[horiz >> 1] : (SORT[horiz / 2 - 1] + SORT[horiz / 2]) * 0.5;
+  SORT.sort();
+  const median = (SORT[horiz / 2 - 1] + SORT[horiz / 2]) * 0.5;
 
   // A ceiling within a few metres is the single most reliable indoor signal:
   // outdoors that ray goes to the sky. Everything else only decides *which*
@@ -277,9 +266,5 @@ export function classifySpace(hits: ArrayLike<number>, maxDist: number, w: Space
 
   let tot = 0;
   for (const k of SPACE_KEYS) tot += w[k];
-  if (tot < 1e-4) {
-    w.open = 1;
-    tot = 1;
-  }
   for (const k of SPACE_KEYS) w[k] /= tot;
 }

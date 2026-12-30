@@ -47,7 +47,7 @@ export class LightPool {
     decay: number,
     distance: number,
     priority: number
-  ): LightEntry | null {
+  ): void {
     let best: LightEntry | null = null;
     let bestScore = -Infinity;
     for (const e of this.lights) {
@@ -58,8 +58,7 @@ export class LightPool {
         best = e;
       }
     }
-    if (!best) return null;
-    if (bestScore < 1e5 && best.priority > priority) return null;
+    if (!best || (bestScore < 1e5 && best.priority > priority)) return;
     best.light.position.set(x, y, z);
     best.light.color.setRGB(r, g, b);
     best.light.distance = distance;
@@ -69,7 +68,6 @@ export class LightPool {
     best.decay = decay;
     best.priority = priority;
     best.light.intensity = peak;
-    return best;
   }
 
   update(dt: number): void {

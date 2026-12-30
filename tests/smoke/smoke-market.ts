@@ -11,6 +11,7 @@ import {
 import type { WeaponEntry } from '../../src/weapons/runtime-types.ts';
 import type { Viewmodel } from '../../src/weapons/viewmodel.ts';
 import { fixture } from '../lib/fixture.ts';
+import { flatWorld, initializePlayer } from '../lib/player-fixture.ts';
 import {
   laserLightAsset,
   mountableWeapon,
@@ -34,27 +35,20 @@ import type { WeaponId } from '../../src/weapons/defs.ts';
 import { WeaponSystem } from '../../src/weapons/index.ts';
 import { createTestContext } from '../lib/context.ts';
 import type { TestProviders } from '../lib/context.ts';
-import { captureMethod, UiPlayer } from '../lib/ui-fixture.ts';
+import { captureMethod } from '../lib/render-fixture.ts';
 
-let failures = 0;
-const check = (name: string, cond: unknown): void => {
-  if (cond) console.log(`  ok  ${name}`);
-  else {
-    failures++;
-    console.error(`FAIL  ${name}`);
-  }
-};
+const check = (name: string, cond: unknown): void => assert(cond, name);
 
 // ---- real providers -------------------------------------------------------
-const providers: TestProviders = {};
+const providers: TestProviders = { world: flatWorld() };
 const context = createTestContext({ providers });
-const player = new UiPlayer(context);
+const player = initializePlayer(context);
+player.health.armour = 0; // spawning issues a plate
 const weapons = new WeaponSystem();
 weapons.ctx = context;
 weapons.player = player;
 weapons._hasMesh = (): boolean => true;
 weapons.setWeaponImmediate = (): boolean => true;
-for (const id of WEAPON_IDS) weapons.states.set(id, weapons._makeState(id));
 providers.weapons = weapons;
 providers.player = player;
 
@@ -164,11 +158,11 @@ check('closed purchases fail', !market.buy('grenade'));
 
 // ---- dead player blocks the auto-open ------------------------------------
 context.events.emit('wave:complete', { wave: 2, nextWave: 3, delay: ai.waveDelay }); // arm the timer
-player.dead = true;
+player.health.dead = true;
 context.time.elapsed += market.getHudState().marketIn;
 market.update();
 check('no open over the death screen', market.open === false);
-player.dead = false;
+player.health.dead = false;
 market.update();
 check('opens once alive again', market.open === true);
 market.closeShop();
@@ -194,7 +188,7 @@ while (player.bandages < 4) {
 check('bandages cap at 4', player.bandages === 4);
 check(
   'bandage buy at cap rejected without charging',
-  market.buy('bandage') === false && market.credits === bandageCredits - 100
+  market.buy('bandage') === false && market.credits === bandageCredits - 200
 );
 
 // ---- primary weapon purchases (buy M4, swap to LMG, and back) ------------
@@ -797,5 +791,4 @@ check('restart force-closes an open shop', market.open === false);
 earn(100);
 check('earns again after restart', market.credits === 100);
 
-console.log(failures === 0 ? '\nALL PASS' : `\n${failures} FAILURES`);
-process.exit(failures === 0 ? 0 : 1);
+console.log('ok  smoke-market');

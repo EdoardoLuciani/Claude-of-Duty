@@ -10,22 +10,18 @@ from mathutils import Matrix, Vector, Quaternion
 ROOT=Path(__file__).resolve().parents[3];OUT=ROOT/'.cache/blender/weapons/fn-evolys-762'
 sys.path.insert(0,str(ROOT/'tools/blender'))
 import attachment_source
+import picatinny
+from common import select_clip
 from evolys.geometry import LOWER_RAIL, RAIL_TOP
+from weapon_kit.solids import C
 manifest=json.loads((OUT/'manifest.json').read_text());scene=bpy.context.scene
-C=Matrix(((1,0,0),(0,0,-1),(0,1,0)));CI=C.inverted()
+CI=C.inverted()
 asset=bpy.data.collections['EVOLYS | authored components']
 def parts(parent):
     found=[o for o in asset.objects if o.type=='MESH' and o.parent.name==parent]
     assert found,(parent,'has no meshes');return found
 
-def sample(name,time):
-    for o in bpy.data.objects:
-        if o.animation_data:
-            o.animation_data.action=None
-            for t in o.animation_data.nla_tracks:t.mute=t.name!=name
-    scene.frame_set(int(time*120),subframe=time*120-int(time*120));bpy.context.view_layer.update()
-
-sample('Idle',0);triangles=0
+select_clip('Idle');triangles=0
 for o in asset.objects:
     if o.type!='MESH':continue
     assert len(o.data.vertices)>0 and len(o.data.polygons)>0,o.name
@@ -50,7 +46,6 @@ for z in (manifest['dimensions']['barrelFace'],manifest['dimensions']['barrelCro
     assert len(near)>=8,('barrel endpoint not in geometry',z,len(near))
 assert abs(manifest['dimensions']['barrelFace']-manifest['dimensions']['barrelCrown']-.406)<1e-8
 # Cross-sections expose actual full-depth triangular vents; no dark decals.
-import picatinny
 bvh=game_tree(hg)
 for z,y in [(-354,102),(-306,102),(-258,102),(-379,98),(-331,98),(-282,98)]:
     hit=bvh.ray_cast(Vector((-.06,y*.001,z*.001)),Vector((1,0,0)),.12);assert hit[0] is None,('closed handguard opening',z)
@@ -113,13 +108,13 @@ for x in (-.00265,.00265):
     for z in (-.363725-.0021,-.363725+.0021):
         hit=bvh.ray_cast(Vector((x,lower_y-.01,z)),Vector((0,1,0)),.02)[0]
         assert hit is not None and abs(hit.y-(lower_y+picatinny.SLOT_DEPTH))<1e-6,'recoil key is not over a supported rail slot'
-belt=bpy.data.objects['belt_rig'];sample('Fire',0)
-start=belt.pose.bones['belt_3'].matrix.translation.copy();sample('Fire',.060)
+belt=bpy.data.objects['belt_rig'];select_clip('Fire',0)
+start=belt.pose.bones['belt_3'].matrix.translation.copy();select_clip('Fire',.060)
 end=belt.pose.bones['belt_3'].matrix.translation.copy();assert abs((end-start).length-.0127)<.0002
 # Actual deformed belt triangles must not cross the lid, cloth, receiver,
 # fixed feed guides or closed cover at any sampled firing phase.
 for k in range(13):
-    sample('Fire',manifest['clips']['Fire']['duration']*k/12)
+    select_clip('Fire',manifest['clips']['Fire']['duration']*k/12)
     skin_bvh=attachment_source.surface([bpy.data.objects['belt_mesh']])
     for name in ('receiver','feed_cover','pouch'):
         collisions=skin_bvh.overlap(attachment_source.surface(parts(name)))
@@ -132,7 +127,7 @@ for k in range(13):
 clips=json.loads(scene['clips']);assert set(clips)=={'Idle','Fire','Last_Shot','Reload_Tactical','Reload_Empty','Inspect','Draw','Holster'}
 for name,info in clips.items():
     for k in range(25):
-        sample(name,info['duration']*k/24)
+        select_clip(name,info['duration']*k/24)
         for side,prefix in [('left','L'),('right','R')]:
             control=bpy.data.objects['hand_'+prefix]
             assert all(math.isfinite(v) for v in control.matrix_world.translation)
@@ -144,7 +139,7 @@ for name,info in clips.items():
     for o in asset.objects:
         if o.animation_data:assert any(t.name==name for t in o.animation_data.nla_tracks),(o.name,name)
 for name in ('Reload_Tactical','Reload_Empty'):
-    sample(name,clips[name]['duration']);assert abs(bpy.data.objects['feed_cover'].rotation_quaternion.angle)<.0001
+    select_clip(name,clips[name]['duration']);assert abs(bpy.data.objects['feed_cover'].rotation_quaternion.angle)<.0001
 # The calibrated hands ride the parts they carry, every finger control held:
 # the left cups each pouch, the right hooks the charging handle through its stroke.
 calibration=json.loads((ROOT/'src/weapons/authored/fn-evolys-762/hand-reference.json').read_text())
@@ -157,7 +152,7 @@ for clip,(first,last,part,contact,side) in ((name,window) for name in ('Reload_T
     fingers=[o for o in asset.objects if o.name.startswith((prefix+'_finger',prefix+'_thumb'))];held=None;packed=None
     # Pouches and handle all rest at the rig origin.
     for frame in range(math.ceil(first*120),math.floor(last*120)+1):
-        sample(clip,frame/120)
+        select_clip(clip,frame/120)
         expected=Matrix.LocRotScale(carried.location,carried.rotation_quaternion.normalized(),None)@grip
         assert (wrist.location-expected.translation).length<1e-5,(clip,contact,frame,'hand leaves the part it carries')
         assert abs(wrist.rotation_quaternion.normalized().dot(expected.to_quaternion()))>1-1e-6,(clip,contact,frame,'wrist turns off the part')
@@ -171,7 +166,7 @@ for clip,(first,last,part,contact,side) in ((name,window) for name in ('Reload_T
 print('EVOLYS_CARRY_CONTACT_OK: both pouches and the charging handle move with a held hand')
 # Load the actual shared authoring products, never proxy boxes. These immutable
 # trees stay in weapon-rig space while each moving surface follows its clip.
-sample('Idle',0)
+select_clip('Idle')
 rig=bpy.data.objects['EVOLYS_RIG']
 def rig_tree(objects):
     return attachment_source.surface(objects,rig.matrix_world.inverted())
@@ -247,7 +242,7 @@ for name,fractions,contact in (
     ('Draw',(.40,.515,.65),None),('Holster',(.35,.475,.62),None),
 ):
     for f in fractions:
-        sample(name,f*clips[name]['duration'])
+        select_clip(name,f*clips[name]['duration'])
         receiver=rig_tree(parts('receiver'));trigger_tree=rig_tree(blade)
         evaluated=right_glove.evaluated_get(bpy.context.evaluated_depsgraph_get())
         transform=rig.matrix_world.inverted()@evaluated.matrix_world
@@ -266,7 +261,7 @@ for name,fractions,contact in (
 print('EVOLYS_FIRING_HOLD_OK: fitted finger pads, trigger travel and indexed transitions')
 for name,info in clips.items():
     for frame in range(math.ceil(info['duration']*120)+1):
-        time=min(frame/120,info['duration']);sample(name,time);poses+=1
+        time=min(frame/120,info['duration']);select_clip(name,time);poses+=1
         # Exclude intentional pouch grips and inherited early feed-approach contact.
         free_hand=name in ('Draw','Holster','Inspect') or (name.startswith('Reload_') and (time<=.10*info['duration'] or time>=.90*info['duration']))
         pouch_trees=[]
@@ -286,6 +281,5 @@ print(f'EVOLYS_ATTACHMENT_CLEARANCE_OK: {poses} native poses, railway/acog with 
 print('EVOLYS_CHECK_OK: mesh envelope, barrel, vents, packed maps, aligned removable irons, closed stock joints, one-pitch native feed, belt/solid clearance, enclosed tail and synchronized DCC wrists/skins')
 
 # Actual shared rail attachment, independent of the optic catalog.
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from rail_modules import check_rail_modules
 check_rail_modules('evolys')

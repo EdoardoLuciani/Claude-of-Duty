@@ -10,6 +10,7 @@ import * as THREE from 'three';
 
 import { AttachmentQueries, NAV_CANCELLED, NAV_PENDING } from './attachment-queries.ts';
 import { INFANTRY, vaultPoint } from './capabilities.ts';
+import type { FailedPosition } from './firing-positions.ts';
 import type { LadderDescriptor, LadderDirection } from './ladder.ts';
 import {
   type BakedCoverPoint,
@@ -29,59 +30,34 @@ const MAX_NODES = 24000,
 import type { PhysicsSystem } from '../physics/index.ts';
 import { canStand, checkAttachment, WALK_STEP } from './attachment.ts';
 type NavController = ReturnType<PhysicsSystem['createCharacter']>;
-type NavPhysics = Pick<
-  PhysicsSystem,
-  | 'staticWorld'
-  | 'MASK'
-  | 'gravity'
-  | 'createCharacter'
-  | 'removeCharacter'
-  | 'checkCapsule'
-  | 'groundHeight'
-  | 'lineOfSight'
->;
-type NavCoverPoint = BakedCoverPoint;
 interface NavMeta {
   ladders: readonly LadderDescriptor[];
   bounds?: { min: number[]; max: number[] };
-}
-interface NavStats {
-  queries: number;
 }
 export interface NavCache {
   nav: SurfaceNav | null;
   position: THREE.Vector3;
   point: THREE.Vector3;
   ref: number;
-  radius?: number;
-  height?: number;
-  proofRadius?: number;
-  proofHeight?: number;
-  goal?: boolean;
+  radius: number;
+  height: number;
 }
 interface NavCoordinate {
   x: number;
   y: number;
   z: number;
 }
-interface CoverFailedPoint {
-  x: number;
-  y: number;
-  z: number;
-  until: number;
-  threat: THREE.Vector3;
-}
 interface CoverPickOptions {
   minRange?: number;
   maxRange?: number;
-  id?: number;
-  squad?: { id: number; alive: boolean; position: THREE.Vector3 }[];
-  maxTravel?: number;
+  id: number;
+  squad: readonly { id: number; alive: boolean; position: THREE.Vector3 }[];
+  maxTravel: number;
   elevated?: boolean;
-  failed?: CoverFailedPoint[];
-  now?: number;
+  failed: readonly FailedPosition[];
+  now: number;
   avoid?: { x: number; z: number; r: number } | null;
-  eyeHeight?: number;
+  eyeHeight: number;
 }
 export interface NavActor {
   navStart?: NavCache | null;
@@ -105,12 +81,12 @@ interface LadderLink {
 
 /** One offline-baked surface authority. No grid, online bake or fallback solver. */
 export class SurfaceNav {
-  physics!: NavPhysics;
+  physics!: PhysicsSystem;
   mesh!: ReturnType<typeof importNavMesh>['navMesh'];
   components!: Map<number, number>;
   meta!: NavMeta;
   query!: NavMeshQuery;
-  stats!: NavStats;
+  readonly stats = { queries: 0 };
   _probe!: NavController | null;
   readonly ladders: readonly LadderDescriptor[];
   readonly ladderLinks = new Map<number, LadderLink>();
@@ -118,7 +94,6 @@ export class SurfaceNav {
   readonly routeFilter: QueryFilter;
   private readonly staged: NavRoute = { points: [], ladderSteps: [] };
   worker: AttachmentQueries | null = null;
-  repeatState = true;
   private static initPromise: Promise<void> | undefined;
 
   private static ready(): Promise<void> {
@@ -135,7 +110,7 @@ export class SurfaceNav {
 
   static async load(
     buffer: ArrayBuffer | ArrayBufferView,
-    physics: NavPhysics
+    physics: PhysicsSystem
   ): Promise<SurfaceNav> {
     const bake = unpackNav(buffer);
     await this.ready();
@@ -156,7 +131,7 @@ export class SurfaceNav {
     }
   }
 
-  coverPoints: NavCoverPoint[] = [];
+  coverPoints: BakedCoverPoint[] = [];
   lastOutcome: PathSolveOutcome = 'invalid';
   lastReason: string | null = null;
   startSurface: number = 0;
@@ -171,7 +146,7 @@ export class SurfaceNav {
   _source: THREE.Vector3 = new THREE.Vector3();
 
   constructor(
-    physics: NavPhysics,
+    physics: PhysicsSystem,
     mesh: ReturnType<typeof importNavMesh>['navMesh'],
     componentRecords: DataView,
     walkingComponents: Map<number, number>,
@@ -187,9 +162,6 @@ export class SurfaceNav {
     this.ladders = meta.ladders;
     this.bindLadders();
     this.components = mergeLadderComponents(componentRecords, walkingComponents, this.ladderLinks);
-    this.stats = {
-      queries: 0,
-    };
     // Reuse one real controller for short attachment checks, never a per-request
     // character allocation or a simulation of the entire route. Not a game actor.
     this._probe = physics.createCharacter({
@@ -198,7 +170,6 @@ export class SurfaceNav {
       stepHeight: INFANTRY.stepHeight,
       slopeLimit: INFANTRY.slopeRadians,
     });
-    physics.removeCharacter(this._probe);
   }
 
   // Native import reconnects tiles. Resolve the live ground refs for route execution.
@@ -227,13 +198,7 @@ export class SurfaceNav {
   }
 
   // Read-only diagnostics: nearest baked surface, not a physical attachment.
-  inspect(p: THREE.Vector3): {
-    success: boolean;
-    status: number;
-    nearestRef: number;
-    nearestPoint: { x: number; y: number; z: number };
-    isOverPoly: boolean;
-  } {
+  inspect(p: THREE.Vector3): ReturnType<NavMeshQuery['findNearestPoly']> {
     return this.query.findNearestPoly(p, { halfExtents: EXTENTS });
   }
 
@@ -342,13 +307,7 @@ export class SurfaceNav {
       return 0;
     const radius = cache?.radius ?? NAV_PROFILE.radius,
       height = cache?.height ?? NAV_PROFILE.height;
-    if (
-      cache?.nav === this &&
-      cache.proofRadius === radius &&
-      cache.proofHeight === height &&
-      cache.goal === goal &&
-      cache.position.distanceToSquared(p) < 1e-10
-    ) {
+    if (cache?.nav === this && cache.position.distanceToSquared(p) < 1e-10) {
       out.set(cache.point.x, cache.point.y, cache.point.z);
       return cache.ref;
     }
@@ -384,9 +343,6 @@ export class SurfaceNav {
       cache.position.copy(p);
       cache.point.set(out.x, out.y, out.z);
       cache.ref = ref;
-      cache.proofRadius = radius;
-      cache.proofHeight = height;
-      cache.goal = goal;
     }
     return ref;
   }
@@ -537,7 +493,8 @@ export class SurfaceNav {
                       direction,
                       a,
                       { segment: 0, distance: 0, moves: 0, pendingTime: 0 },
-                      { radius, height }
+                      radius,
+                      height
                     ) ||
                     !this.canAttach(b, end, radius, height) ||
                     !walkingLeg(start, i)
@@ -622,19 +579,19 @@ export class SurfaceNav {
 /** Live scoring/claims are retained; every baked point owns a surface/component. */
 export class CoverMap {
   grid: SurfaceNav;
-  physics: NavPhysics;
-  points: NavCoverPoint[];
-  _candidates: (NavCoverPoint | null)[] = new Array<NavCoverPoint | null>(
+  physics: PhysicsSystem;
+  points: BakedCoverPoint[];
+  _candidates: (BakedCoverPoint | null)[] = new Array<BakedCoverPoint | null>(
     TACTICS.coverCandidates
   ).fill(null);
-  byComponent: Map<number, NavCoverPoint[]> = new Map();
+  byComponent: Map<number, BakedCoverPoint[]> = new Map();
   _v: THREE.Vector3 = new THREE.Vector3();
   _v2: THREE.Vector3 = new THREE.Vector3();
   _v3: THREE.Vector3 = new THREE.Vector3();
   _scores: Float64Array = new Float64Array(TACTICS.coverCandidates);
   lastReject: string | null = null;
 
-  constructor(nav: SurfaceNav, physics: NavPhysics) {
+  constructor(nav: SurfaceNav, physics: PhysicsSystem) {
     this.grid = nav;
     this.physics = physics;
     this.points = nav.coverPoints;
@@ -649,11 +606,11 @@ export class CoverMap {
     pos: THREE.Vector3,
     threat: THREE.Vector3,
     opts: CoverPickOptions
-  ): NavCoverPoint | null | typeof NAV_PENDING | typeof NAV_CANCELLED {
+  ): BakedCoverPoint | null | typeof NAV_PENDING | typeof NAV_CANCELLED {
     const { worker } = this.grid;
     const result = worker
       ? worker.run(
-          opts.id ?? -1,
+          opts.id,
           opts.elevated ? 'elevation' : 'cover',
           (): BakedCoverPoint | null => this._pick(pos, threat, opts),
           pos
@@ -663,13 +620,11 @@ export class CoverMap {
     if (result === NAV_CANCELLED) this.lastReject = 'superseded';
     return result;
   }
-  _pick(pos: THREE.Vector3, threat: THREE.Vector3, opts: CoverPickOptions): NavCoverPoint | null {
+  _pick(pos: THREE.Vector3, threat: THREE.Vector3, opts: CoverPickOptions): BakedCoverPoint | null {
     const { grid } = this;
     const wantMin = opts.minRange ?? 6,
       wantMax = opts.maxRange ?? 26;
-    const claimId = opts.id ?? -1,
-      squad = opts.squad ?? null,
-      maxTravel = opts.maxTravel ?? 22;
+    const { id: claimId, maxTravel } = opts;
     const yRef = opts.elevated ? null : pos.y,
       yTol = 1.6;
     const ref = grid.project(pos, this._v3),
@@ -684,19 +639,17 @@ export class CoverMap {
       if (p.claimed >= 0 && p.claimed !== claimId) continue;
       if (opts.elevated && p.y < TACTICS.elevatedMinHeight) continue;
       let failed = false;
-      if (opts.failed)
-        for (const f of opts.failed) {
-          if (
-            opts.now !== undefined &&
-            f.until > opts.now &&
-            Math.abs(f.y - p.y) < 0.5 &&
-            Math.hypot(f.x - p.x, f.z - p.z) < TACTICS.failedCoverRadius &&
-            f.threat.distanceToSquared(threat) < TACTICS.failedThreatMove ** 2
-          ) {
-            failed = true;
-            break;
-          }
+      for (const f of opts.failed) {
+        if (
+          f.until > opts.now &&
+          Math.abs(f.y - p.y) < 0.5 &&
+          Math.hypot(f.x - p.x, f.z - p.z) < TACTICS.failedCoverRadius &&
+          f.threat.distanceToSquared(threat) < TACTICS.failedThreatMove ** 2
+        ) {
+          failed = true;
+          break;
         }
+      }
       if (failed) continue;
       const toThreatX = threat.x - p.x,
         toThreatZ = threat.z - p.z,
@@ -717,13 +670,12 @@ export class CoverMap {
           ar = opts.avoid.r;
         if (ad < ar) score -= (ar - ad) * 2.4 + 6;
       }
-      if (squad)
-        for (const other of squad) {
-          if (other.id === claimId || !other.alive || Math.abs(other.position.y - p.y) > 1.6)
-            continue;
-          const distance = Math.hypot(other.position.x - p.x, other.position.z - p.z);
-          if (distance < 3.2) score -= (3.2 - distance) * 1.4;
-        }
+      for (const other of opts.squad) {
+        if (other.id === claimId || !other.alive || Math.abs(other.position.y - p.y) > 1.6)
+          continue;
+        const distance = Math.hypot(other.position.x - p.x, other.position.z - p.z);
+        if (distance < 3.2) score -= (3.2 - distance) * 1.4;
+      }
       // Keep a spatially diverse, fixed-size shortlist. Expensive physical
       // exposure checks must not run for thousands of points in one decision.
       let slot = 0;
@@ -767,15 +719,13 @@ export class CoverMap {
         this.lastReject = 'attachment';
         continue;
       }
-      if (this.peekOffset(p, threat, opts.eyeHeight ?? 1.5, this._v3) === null) {
+      if (this.peekOffset(p, threat, opts.eyeHeight, this._v3) === null) {
         this.lastReject = 'no-firing-peek';
         continue;
       }
       if (grid.worker?.pending) return null;
-      if (claimId >= 0) {
-        this.release(claimId);
-        p.claimed = claimId;
-      }
+      this.release(claimId);
+      p.claimed = claimId;
       this.lastReject = null;
       return p;
     }
@@ -799,7 +749,7 @@ export class CoverMap {
     for (const p of this.points) p.claimed = -1;
   }
   peekOffset(
-    cover: NavCoverPoint,
+    cover: BakedCoverPoint,
     threat: THREE.Vector3,
     eyeH: number,
     out: THREE.Vector3,

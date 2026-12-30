@@ -29,13 +29,8 @@ export async function loadProp(
   const { scene } = await loadGLTF(renderer, url);
   const finishes = convertWeaponScene(scene);
   const meshes = names.map((name): unknown => scene.getObjectByName(name)).filter(isMesh);
-  if (scene.children.length !== names.length || meshes.length !== names.length) {
-    scene.traverse((node): void => {
-      if (isMesh(node)) node.geometry.dispose();
-    });
-    disposeMaterials(finishes);
+  if (scene.children.length !== names.length || meshes.length !== names.length)
     throw new Error(`[weapons] ${url}: expected only ${names.join(' and ')}`);
-  }
   const [{ geometry, material, name }, ...extras] = meshes;
   return {
     extras,

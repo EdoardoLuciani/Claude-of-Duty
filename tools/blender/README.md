@@ -66,13 +66,13 @@ blender -b -t 2 .cache/blender/weapons/ax338/ax338.blend --python-exit-code 1 \
 - Publish canonical products with `bun tools/build-assets.ts`: it rebuilds only stale steps
   (including missing `.blend` files) and records their hashes. Call `build.py` and
   `build/models.ts` directly only for `--output` scratch builds; a hand-built canonical
-  product is rebuilt again on the next run. `--quick` only lowers preview quality.
+  product is rebuilt again on the next run. `--quick` bakes a coarse half-size atlas.
 - Weapon exports sample actions on a 120 Hz lattice (`sampled_actions.py`). Preserve each
   weapon's clips, events, sockets, STEP visibility, explicit TRS resets and ammo accounting.
 - `world_props` and `world_architecture` also feed the world export, which runs Blender
   itself when either recipe changes.
-- Review arms (`review_hands.py`) and hand calibration are read-only inputs. Wrap glTF
-  export in `without_review_hands()`. Refit calibration only on purpose.
+- Review arms (`review_hands.py`) and hand calibration are read-only inputs. Export guns
+  with `weapon_kit/export.py`, which leaves the arms out. Refit calibration only on purpose.
 - Build detailed small props with [`prop_kit/`](prop_kit/README.md) and weapons with
   [`weapon_kit/`](weapon_kit/README.md).
 - Wire a color/ORM/normal set on one UV layer with `texture_maps.map_textures`.

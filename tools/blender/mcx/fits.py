@@ -2,11 +2,14 @@
 
 Finite 120 Hz source samples, not continuous collision or human visual acceptance.
 """
+import json
+import math
+
 import bpy
 from mathutils import Vector
-from mcx.review_hands import review_tracks, select_review_clip
 
 import attachment_source
+from common import select_clip
 
 
 def points(obj, inverse):
@@ -21,9 +24,7 @@ def check_attachment_fits():
     scene = bpy.context.scene
     rig = bpy.data.objects['MCX_RIG']
     asset = bpy.data.collections['MCX VIRTUS | authored components']
-    select_review_clip('Idle')
-    scene.frame_set(0)
-    bpy.context.view_layer.update()
+    select_clip('Idle')
     inverse = rig.matrix_world.inverted()
     installed = bpy.data.objects['IRON_sights']
     folded = bpy.data.objects['IRON_sights_removed']
@@ -87,9 +88,10 @@ def check_attachment_fits():
     count = 0
     checked = set()
     try:
-        for track in review_tracks():
-            select_review_clip(track['name'])
-            for time in track['times']:
+        for name, clip in json.loads(scene['clips']).items():
+            select_clip(name)
+            for sample in range(math.ceil(clip['duration']*120)+1):
+                time = min(sample/120, clip['duration'])
                 frame = time*60
                 scene.frame_set(int(frame),subframe=frame%1)
                 inverse = rig.matrix_world.inverted()
@@ -100,13 +102,13 @@ def check_attachment_fits():
                     checked.add(state)
                     mechanism = attachment_source.surface(moving,inverse)
                     for id,surface in attachments:
-                        assert not surface.overlap(mechanism), (track['name'],time,id,'mechanism collision')
+                        assert not surface.overlap(mechanism), (name,time,id,'mechanism collision')
                 skin = attachment_source.surface(hands,inverse)
                 for id,surface in attachments:
-                    assert not surface.overlap(skin), (track['name'],time,id,'review hand collision')
+                    assert not surface.overlap(skin), (name,time,id,'review hand collision')
                 count += 1
     finally:
         for obj in loaded:
             bpy.data.objects.remove(obj,do_unlink=True)
-        select_review_clip('Idle')
+        select_clip('Idle')
     print('MCX_ATTACHMENT_FITS_OK:',count,'120Hz poses; Railway/ACOG installed irons, PM II folded irons; all optics + suppressor; mechanisms and both review arms')

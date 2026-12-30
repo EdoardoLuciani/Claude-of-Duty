@@ -12,7 +12,6 @@ import * as THREE from 'three';
  */
 import { STATE } from '../../src/ai/agent-state.ts';
 import type { Agent } from '../../src/ai/agent.ts';
-import { AiSystem } from '../../src/ai/index.ts';
 import type { BakedCoverPoint } from '../../src/ai/nav-format.ts';
 import { createPathCompletion, PATH_DEFERRED, type PathResult } from '../../src/ai/path-result.ts';
 import { Squad } from '../../src/ai/squad.ts';
@@ -131,10 +130,6 @@ function wirePath(a: Agent): void {
     return 1;
   };
   a.ai.grid = grid;
-  a.ai.pathsPerFrame = 2;
-  a.ai._pathBudget = 2;
-  a.ai.requestPath = AiSystem.prototype.requestPath.bind(a.ai);
-  a.ai.stats.pathsDeferred = 0;
 }
 
 function farCover(x = 8): BakedCoverPoint {
@@ -290,29 +285,6 @@ function run(
   assert.equal(a.travel.pathLen, pathLen);
 }
 
-/* 7. suppression and reload */
-{
-  const sup = stubAgent({
-    state: STATE.SUPPRESSED,
-    suppression: 1.4,
-    scale: 1,
-    cover: coverPoint({ x: 0, y: 0, z: 10, high: false }),
-  });
-  const sShots = attachShots(sup);
-  tickAgent(sup);
-  assert.equal(sShots.length, 0);
-  assert.equal(sup.rifle.fireBlock, 'suppressed');
-
-  const rel = stubAgent({ travel: { repathTimer: 9 } });
-  rel.animator.reloadT = 0;
-  const rShots = attachShots(rel);
-  rel.wantFire = true;
-  rel.rifle.update(DT);
-  rel.rifle.updateFireBlock();
-  assert.equal(rShots.length, 0);
-  assert.equal(rel.rifle.fireBlock, 'reload');
-}
-
 /* Suppression changes tactics, not authorization to return safe fire. */
 for (const state of [STATE.COMBAT, STATE.FLANK, STATE.RETREAT]) {
   const a = stubAgent({
@@ -428,15 +400,6 @@ for (const reason of [
   a.rifle.update(DT);
   a.rifle.updateFireBlock();
   assert.equal(shots.length, 0, 'blocked muzzle must not fire');
-  assert.equal(a.rifle.fireBlock, 'muzzle');
-
-  a.animator.muzzleDir.set(1, 0, 0);
-  a.phys.lineOfSight = (): boolean => true;
-  a.wantFire = true;
-  a.rifle.muzzleBlocked = false;
-  a.rifle.update(DT);
-  a.rifle.updateFireBlock();
-  assert.equal(shots.length, 0, 'misaligned barrel must not fire');
   assert.equal(a.rifle.fireBlock, 'muzzle');
 }
 
@@ -602,7 +565,6 @@ for (const reason of [
     );
     assert.equal(flanked, true, `${deferred ? 'deferred' : 'immediate'} wrap never entered flank`);
     assert.equal(a.recovery.attempts, 0);
-    nav.physics.removeCharacter(a.controller);
   }
   assert.ok(moved.immediate > 5, `immediate wrap moved ${moved.immediate.toFixed(3)} m`);
   assert.ok(

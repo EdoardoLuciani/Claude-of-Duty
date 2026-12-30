@@ -12,7 +12,6 @@ class Graph:
 
     def __init__(self, name):
         self.mat = bpy.data.materials.new(name)
-        self.mat.use_nodes = True
         self.tree = self.mat.node_tree
         self.tree.nodes.clear()
 
@@ -34,6 +33,9 @@ class Graph:
 
     def attribute(self, name, out='Vector'):
         return self.node('ShaderNodeAttribute', out=out, attribute_name=name)
+
+    def combine(self, x, y, z):
+        return self.node('ShaderNodeCombineXYZ', {0: x, 1: y, 2: z})
 
     def math(self, op, *args, clamp=False):
         return self.node('ShaderNodeMath', dict(enumerate(args)), operation=op, use_clamp=clamp)
@@ -131,9 +133,6 @@ class Surface(Graph):
                                    samples=SAMPLES * 2)
         self.cavity = self.step(self.node('ShaderNodeAmbientOcclusion', {'Distance': .035},
                                           out='AO', samples=SAMPLES * 2), .95, .35)
-
-    def combine(self, x, y, z):
-        return self.node('ShaderNodeCombineXYZ', {0: x, 1: y, 2: z})
 
     def stretch(self, sx, sy, sz):
         return self.vector('MULTIPLY', self.p, (sx, sy, sz))

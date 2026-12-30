@@ -78,7 +78,7 @@ export function probeMap(ctx: EngineContext): Record<string, unknown> {
 function buildingId(world: World, point: THREE.Vector3): string | null {
   const p = world.worldToLevel(point.x, 0, point.z, v);
   for (const { spec: b } of world.buildings ?? []) {
-    if (Math.abs(p.x - b.x) < b.w / 2 && Math.abs(p.z - b.z) < b.d / 2) return stringField(b, 'id');
+    if (Math.abs(p.x - b.x) < b.w / 2 && Math.abs(p.z - b.z) < b.d / 2) return b.id;
   }
   return null;
 }

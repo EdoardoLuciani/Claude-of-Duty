@@ -3,13 +3,12 @@ import type { Vector3Like } from 'three';
 
 import { CharacterController } from '../physics/character.ts';
 import { restoreSnapshot } from '../physics/query-snapshot.ts';
-import { instrument } from './attachment-types.ts';
+import { MASK } from '../physics/surfaces.ts';
 import type {
   AttachmentOracle,
   ClientMessage,
   LadderQuery,
-  QueryCosts,
-  QueuedQuery,
+  QueryRequest,
   WorkerMessage,
 } from './attachment-types.ts';
 
@@ -20,7 +19,6 @@ import { LADDER, LadderMotor } from './ladder.ts';
 
 let nav: AttachmentOracle | undefined;
 let scheduled = false,
-  profiling = false,
   failed = false;
 let ladderController: CharacterController | undefined;
 function failure(error: unknown): void {
@@ -36,12 +34,6 @@ function checkLadder(query: LadderQuery): boolean {
   const c = ladderController!;
   c.radius = query.radius;
   c.height = query.height;
-  c.stepHeight = query.stepHeight;
-  c.snapDistance = query.snapDistance;
-  c.slopeLimit = query.slopeLimit;
-  c.maxIterations = query.maxIterations;
-  c.mask = query.mask;
-  c.enabled = query.enabled;
   c.setPosition(query.foot.x, query.foot.y, query.foot.z);
   c.velocity.x = c.velocity.y = c.velocity.z = 0;
   c.grounded = false;
@@ -53,17 +45,13 @@ function checkLadder(query: LadderQuery): boolean {
     motor.cancel();
   }
 }
-const queues = new Map<number, QueuedQuery[]>();
+const queues = new Map<number, QueryRequest[]>();
 const actors: number[] = [];
-function newQueue(actor: number): QueuedQuery[] {
+function newQueue(actor: number): QueryRequest[] {
   actors.push(actor);
   return [];
 }
 const channel = new MessageChannel();
-const costs: QueryCosts = {};
-function timedCost(key: string): { calls: number; ms: number } {
-  return (costs[key] = { calls: 0, ms: 0 });
-}
 function schedule(): void {
   if (!failed && !scheduled && actors.length) {
     scheduled = true;
@@ -83,8 +71,6 @@ channel.port1.onmessage = (): void => {
   else queues.delete(actor);
   try {
     const k = job.key;
-    const start = performance.now(),
-      before = costs.move.calls;
     const value = Array.isArray(k)
       ? checkAttachment.call(
           nav,
@@ -96,17 +82,7 @@ channel.port1.onmessage = (): void => {
         )
       : checkLadder(k);
     if (value === null) throw new Error('[ai worker] incomplete full query');
-    const ended = performance.now();
-    const result = {
-      type: 'result' as const,
-      id: job.id,
-      value,
-      ms: ended - start,
-      moves: costs.move.calls - before,
-      queueMs: start - job.queuedAt,
-      costs: profiling ? costs : null,
-    };
-    post(result);
+    post({ type: 'result', id: job.id, value });
   } catch (error) {
     failure(error);
   }
@@ -118,58 +94,24 @@ self.onmessage = ({ data }: MessageEvent<ClientMessage>): void => {
     if (data.type === 'init') {
       const world = restoreSnapshot(data.world);
       const controller = new CharacterController(world, data.controller);
-      controller.enabled = data.controller.enabled;
-      ladderController = new CharacterController(world);
+      ladderController = new CharacterController(world, data.controller);
       const physics = {
         staticWorld: world,
         gravity: data.gravity,
-        MASK: data.mask,
+        MASK,
         checkCapsule: (a: Vector3Like, b: Vector3Like, r: number, mask: number): boolean =>
           world.overlapCapsule(a.x, a.y, a.z, b.x, b.y, b.z, r, mask) === 0,
       };
       nav = {
         physics,
-        repeatState: data.repeatState,
         _probe: controller,
         _p0: new THREE.Vector3(),
         _p1: new THREE.Vector3(),
         canStand,
       };
-      profiling = data.profile;
-      const move = controller.move.bind(controller);
-      costs.move = { calls: 0, ms: null };
-      controller.move = function (x, y, z): number {
-        costs.move.calls++;
-        return move.call(this, x, y, z);
-      };
-      const ladderMove = ladderController.move.bind(ladderController);
-      ladderController.move = function (x, y, z): number {
-        costs.move.calls++;
-        return ladderMove(x, y, z);
-      };
-      if (profiling) {
-        world.queryAabb = instrument(world.queryAabb.bind(world), timedCost('queryAabb'));
-        world.sweepCapsule = instrument(world.sweepCapsule.bind(world), timedCost('sweepCapsule'));
-        world.overlapCapsule = instrument(
-          world.overlapCapsule.bind(world),
-          timedCost('overlapCapsule')
-        );
-        controller.depenetrate = instrument(
-          controller.depenetrate.bind(controller),
-          timedCost('depenetrate')
-        );
-        controller.probeGround = instrument(
-          controller.probeGround.bind(controller),
-          timedCost('probeGround')
-        );
-      }
       post({ type: 'ready' });
     } else if (data.type === 'queries') {
-      for (const job of data.jobs) {
-        queues
-          .getOrInsertComputed(job.actor, newQueue)
-          .push({ ...job, queuedAt: performance.now() });
-      }
+      for (const job of data.jobs) queues.getOrInsertComputed(job.actor, newQueue).push(job);
       schedule();
     } else {
       const ids = new Set(data.ids);

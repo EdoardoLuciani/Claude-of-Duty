@@ -3,10 +3,9 @@ import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 
-import { isRecord } from '../../src/core/guards.ts';
 import { type BounceCodec, shapeDecoder } from '../../src/core/sky-transfer-bounce.ts';
 import { chartKey, decodeScatter, HOURS, SCATTER_BINS } from '../../src/core/sky-transfer-grid.ts';
-import { parseWorldManifest } from '../../tools/lib/model-metadata-parse.ts';
+import { readWorldManifest } from '../../tools/lib/model-metadata-parse.ts';
 import {
   transferInputs,
   validateTransfer,
@@ -16,16 +15,9 @@ import { fitTransfer } from '../../tools/worldgen/transfer-codec.ts';
 
 const root = resolve(import.meta.dirname, '../..');
 const directory = join(root, 'public/models/world/training');
-const manifest: unknown = JSON.parse(readFileSync(join(directory, 'level.json'), 'utf8'));
-assert(isRecord(manifest) && isRecord(manifest.assets) && typeof manifest.assets.sky === 'string');
-const meta = parseWorldManifest(manifest);
-const expected = transferInputs(
-  root,
-  meta.assets.collision,
-  meta.transform,
-  manifest.skyConfigHash
-);
-const bytes = gunzipSync(readFileSync(join(directory, manifest.assets.sky)));
+const meta = readWorldManifest(join(directory, 'level.json'));
+const expected = transferInputs(root, meta.assets.collision, meta.transform, meta.skyConfigHash);
+const bytes = gunzipSync(readFileSync(join(directory, meta.assets.sky)));
 const t = validateTransfer(bytes, expected);
 assert.deepEqual(writeTransfer(t), bytes, 'sided charts and clock payload round-trip');
 const padded = Buffer.alloc(bytes.length + 1);

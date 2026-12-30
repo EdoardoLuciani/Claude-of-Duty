@@ -31,7 +31,7 @@ Placements carry no color; author finishes in the palette or the prop recipe.
 **Determinism.** Procedural detail draws only from `keyedRng(...)` streams named after the
 owning element (building, facade, room, set piece), so an edit re-rolls only that element.
 Never share a stream across elements, and seed from authored identities, not computed
-coordinates. `smoke-world-locality.ts` and `smoke-world-seed-stability.ts` enforce this.
+coordinates. `smoke-world-locality.ts` enforces this.
 
 **Collision.** Support, collision and navigation use canonical geometry. Mark visual-only
 pieces at assembly so they never enter collision or navigation. Never author separate

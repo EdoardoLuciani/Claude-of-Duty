@@ -14,9 +14,7 @@ type BufferKey =
   | 'triBounds';
 
 /** Query-only copy of a StaticWorld, sent to the AI attachment worker. */
-export type QuerySnapshot = Pick<StaticWorld, BufferKey | 'nodeCount' | 'triCount'> & {
-  stackSize: number;
-};
+export type QuerySnapshot = Pick<StaticWorld, BufferKey | 'nodeCount' | 'triCount'>;
 
 export async function querySnapshot(
   world: StaticWorld,
@@ -70,7 +68,6 @@ export async function querySnapshot(
     snapshot: {
       nodeCount,
       triCount,
-      stackSize: world._stackNode.length,
       pos,
       nrm,
       surface,
@@ -144,19 +141,5 @@ class SnapshotWorld extends StaticWorld {
 
 /** Rebuild a query-only world from a snapshot; its traversal scratch is the caller's own. */
 export function restoreSnapshot(snapshot: QuerySnapshot): StaticWorld {
-  const world = new SnapshotWorld();
-  world.nodeCount = snapshot.nodeCount;
-  world.triCount = snapshot.triCount;
-  world.pos = snapshot.pos;
-  world.nrm = snapshot.nrm;
-  world.surface = snapshot.surface;
-  world.mask = snapshot.mask;
-  world.object = snapshot.object;
-  world.triIndex = snapshot.triIndex;
-  world.nodeBounds = snapshot.nodeBounds;
-  world.nodeMeta = snapshot.nodeMeta;
-  world.triBounds = snapshot.triBounds;
-  world._stackNode = new Int32Array(snapshot.stackSize);
-  world._stackT = new Float32Array(snapshot.stackSize);
-  return world;
+  return Object.assign(new SnapshotWorld(), snapshot);
 }

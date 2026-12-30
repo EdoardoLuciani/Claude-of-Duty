@@ -28,12 +28,10 @@ const STRIKE = {
 const ELEVATIONS = [45, 60, 75].map((a): number => a * DEG);
 const TURNS = [0, 30, -30, 60, -60, 100, -100, 140, -140, 180].map((a): number => a * DEG);
 
-type RadioContext = Pick<EngineContext, 'scene' | 'get' | 'events'>;
-
 export class RadioSystem {
   static readonly id = 'radio';
   static readonly deps: SystemId[] = ['weapons', 'physics'];
-  declare ctx: RadioContext;
+  declare ctx: EngineContext;
   /** One retained missile: only one flies at a time. */
   readonly missile: THREE.Group = new THREE.Group();
   declare _physics: EngineSystems['physics'];
@@ -48,7 +46,7 @@ export class RadioSystem {
   _voice: ReturnType<EngineSystems['audio']['startMissile']> = null;
   _off: (() => void)[] = [];
 
-  async init(ctx: RadioContext): Promise<void> {
+  async init(ctx: EngineContext): Promise<void> {
     this.ctx = ctx;
     this._physics = ctx.get('physics');
     const mesh = ctx.get('weapons').createMissile();

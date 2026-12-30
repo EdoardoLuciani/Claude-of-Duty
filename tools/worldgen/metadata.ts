@@ -7,17 +7,38 @@ import type {
   WorldManifest,
 } from '../../src/core/model-metadata.ts';
 import type { Assembler } from './builder.ts';
-import type { BuildingInfo } from './buildings.ts';
+import type { BuildingInfo, BuildingSpec } from './buildings.ts';
 import { SPAWNS } from './level/config.ts';
 import { INTEL_POINTS } from './level/intel.ts';
 import { STREET } from './level/layout.ts';
 import { placed } from './placement.ts';
 
+/** A building as the map tools and tests see it. */
+interface BakedBuilding extends Pick<BuildingInfo, 'floorY' | 'roofY' | 'traversable'> {
+  spec: Pick<
+    BuildingSpec,
+    | 'id'
+    | 'x'
+    | 'z'
+    | 'w'
+    | 'd'
+    | 'enterable'
+    | 'interiorFloors'
+    | 'stairFlights'
+    | 'exteriorStairs'
+  >;
+}
+/** All of level.json; the game reads the `WorldManifest` part. */
+export type BakedManifest = Omit<WorldManifest, 'buildings' | 'spawns'> & {
+  skyConfigHash: string;
+  spawns: (WorldManifest['spawns'][number] & { id: string })[];
+  buildings?: BakedBuilding[];
+};
 /** Manifest fields a map builder authors; the exporter adds the bundle header and products. */
 export type BuildMetadata = Omit<
-  WorldManifest,
-  'version' | 'sourceHash' | 'assets' | 'minimap' | 'navigation' | 'stats' | 'mapId' | 'buildings'
-> & { buildings?: Pick<BuildingInfo, 'spec' | 'floorY' | 'roofY' | 'top' | 'traversable'>[] };
+  BakedManifest,
+  'version' | 'sourceHash' | 'assets' | 'navigation' | 'stats' | 'mapId' | 'skyConfigHash'
+>;
 
 export const COURTYARD_LOCAL_BOUNDS = new THREE.Box3(
   new THREE.Vector3(-62, -2, -62),
@@ -38,9 +59,9 @@ export function worldMetadata(A: Assembler, buildings: BuildingInfo[]): BuildMet
   const matrix = A.xform.clone();
   const bounds = COURTYARD_LOCAL_BOUNDS.clone().applyMatrix4(matrix);
 
-  const spawns: (WorldManifest['spawns'][number] & { id: string; team: string })[] = SPAWNS.map(
+  const spawns: (BuildMetadata['spawns'][number] & { team: string })[] = SPAWNS.map(
     ([x, z, yaw, tag]): (typeof spawns)[number] => {
-      const worldYaw = yaw + A.ry!;
+      const worldYaw = yaw + A.ry;
       return {
         id: tag.replaceAll(' ', '_'),
         position: new THREE.Vector3(x, 0, z).applyMatrix4(matrix).toArray(),
@@ -81,23 +102,30 @@ export function worldMetadata(A: Assembler, buildings: BuildingInfo[]): BuildMet
     transform: matrix.toArray(),
     bounds: { min: bounds.min.toArray(), max: bounds.max.toArray() },
     spawns,
-    buildings: buildings.map(
-      ({
-        spec,
+    buildings: buildings.map(({ spec, floorY, roofY, traversable }): BakedBuilding => {
+      const { id, x, z, w, d, enterable, interiorFloors, stairFlights, exteriorStairs } = spec;
+      return {
+        spec: { id, x, z, w, d, enterable, interiorFloors, stairFlights, exteriorStairs },
         floorY,
         roofY,
-        top,
         traversable,
-      }): NonNullable<BuildMetadata['buildings']>[number] => ({
-        spec,
-        floorY,
-        roofY,
-        top,
-        traversable,
-      })
-    ),
+      };
+    }),
+    minimap: {
+      labels: buildings.map(({ spec }): BakedManifest['minimap']['labels'][number] => {
+        const [x, , z] = worldPosition(A, { x: spec.x, y: 0, z: spec.z });
+        const kind = spec.ruin ? 'ruin' : spec.rooms?.[0].furnish[0].id;
+        return {
+          x,
+          z,
+          w: spec.w * Math.abs(matrix.elements[0]) + spec.d * Math.abs(matrix.elements[8]),
+          code: spec.id,
+          text: kind?.toUpperCase() ?? null,
+        };
+      }),
+    },
     volumes: buildings.flatMap((building): WorldLadder[] =>
-      (building.ladders ?? []).map((ld): WorldLadder => {
+      building.ladders.map((ld): WorldLadder => {
         const foot = worldPosition(A, { x: ld.x, y: ld.y0, z: ld.z });
         point.set(ld.nx, 0, ld.nz).transformDirection(A.xform);
         return {

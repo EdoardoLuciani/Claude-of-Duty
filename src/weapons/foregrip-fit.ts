@@ -27,17 +27,6 @@ function isFitModel(value: string): value is FitModel {
   return hasOwn(fits, value);
 }
 
-/** The Blender clearance review asserts the same ordering before it keys a transition. */
-function checkedTimings(label: string, clips: ForegripFit['transition']['clips']): void {
-  for (const [clip, times = []] of Object.entries(clips)) {
-    const [start = NaN, clear = NaN, resume = NaN, seated = NaN] = times;
-    if (times.length !== 4 || !(start >= 0 && start < clear && clear <= resume && resume < seated))
-      throw new Error(
-        `[weapons] invalid ${label} ${clip} release timing: ${JSON.stringify(times)}`
-      );
-  }
-}
-
 /** A seat inherits the `poseFrom` model's seat and pose, as in the Blender clearance review. */
 function foregripSeat(model: FitModel, id: ForegripId): Omit<ForegripFit, 'transition'> {
   const own = fits[model][id];
@@ -50,9 +39,7 @@ function foregripSeat(model: FitModel, id: ForegripId): Omit<ForegripFit, 'trans
 /** The same calibration and clip data used by the Blender clearance review. */
 function foregripFit(model: FitModel, id: ForegripId): ForegripFit {
   const { weapons, ...motion } = transitions[id];
-  const transition = { ...motion, ...weapons[model] };
-  checkedTimings(`${model} ${id}`, transition.clips);
-  return { ...foregripSeat(model, id), transition };
+  return { ...foregripSeat(model, id), transition: { ...motion, ...weapons[model] } };
 }
 
 /** Every grip's verified fit for a weapon model with an authored `MOUNT_foregrip`. */

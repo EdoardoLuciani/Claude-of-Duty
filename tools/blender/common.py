@@ -1,4 +1,6 @@
 """Small Blender helpers shared by recipes."""
+import math
+
 import bpy
 
 
@@ -14,6 +16,19 @@ def fcurves(action):
         for strip in layer.strips:
             for bag in strip.channelbags:
                 yield from bag.fcurves
+
+
+def select_clip(name, time=0):
+    """Play only the NLA tracks of clip `name`, or none for `None`, `time` seconds in."""
+    scene = bpy.context.scene
+    for obj in scene.objects:
+        if obj.animation_data:
+            obj.animation_data.action = None
+            for track in obj.animation_data.nla_tracks:
+                track.mute = track.name != name
+    frame = time * scene.render.fps
+    scene.frame_set(math.floor(frame), subframe=frame % 1)
+    bpy.context.view_layer.update()
 
 
 def ease(t):

@@ -13,7 +13,7 @@ import {
   vec4,
 } from 'three/tsl';
 import { Vector2, Vector3 } from 'three/webgpu';
-import type { JoinNode, Node as TslNode, TextureNode, UniformNode } from 'three/webgpu';
+import type { JoinNode, Node as TslNode, UniformNode } from 'three/webgpu';
 
 interface HealthEffect {
   effect: number;
@@ -24,8 +24,6 @@ interface HealthEffect {
 export class LowHealthPass {
   state: UniformNode<'vec3', Vector3>;
   aspect: UniformNode<'vec2', Vector2>;
-  name: string = 'player:lowhealth';
-  order: number = 40;
 
   constructor() {
     this.state = uniform(new Vector3());
@@ -33,11 +31,6 @@ export class LowHealthPass {
   }
 
   /** Compile once; the uniform zero state is an exact healthy-player no-op. */
-  asNode(colorTexture: TextureNode): TslNode<'vec4'> {
-    return this.asColorNode(colorTexture.sample(screenUV));
-  }
-
-  /** Pointwise input preserves any upstream sample's coordinates. */
   asColorNode(colorNode: TslNode<'vec4'>): TslNode<'vec4'> {
     return Fn((): JoinNode<'vec4'> => {
       const color = colorNode.toVar();

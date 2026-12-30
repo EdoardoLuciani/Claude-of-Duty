@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 
-import { BoxGeometry, Mesh, MeshBasicMaterial, Scene } from 'three';
+import { type Mesh, Scene } from 'three';
 
 import { INFANTRY } from '../../src/ai/capabilities.ts';
 import type { LadderCursor, LadderDescriptor, LadderDirection } from '../../src/ai/ladder.ts';
@@ -17,6 +17,7 @@ import {
   segmentSpan,
 } from '../lib/ladder-fixture.ts';
 import { loadMap, physicsFor } from '../lib/nav240/fixtures.ts';
+import { boxMesh } from '../lib/static-world.ts';
 
 const f = await loadMap();
 assert(f.meta.volumes);
@@ -38,10 +39,9 @@ function run(
     moves = 0,
     maxMove = 0;
   const radius = c.radius,
-    height = c.height,
-    mask = c.mask;
+    height = c.height;
   // Initialization above is the only fixture positioning. No motor teleport,
-  // capsule resize or mask change can hide a failed physical passage.
+  // capsule resize can hide a failed physical passage.
   c.setPosition =
     c.teleport =
     c.setHeight =
@@ -49,15 +49,13 @@ function run(
         throw new Error('relocation/resize forbidden');
       };
   const native = c.move.bind(c);
-  c.move = (dx, dy, dz): number => {
+  c.move = (dx, dy, dz): void => {
     assert.equal(c.radius, radius);
     assert.equal(c.height, height);
-    assert.equal(c.mask, mask);
     assert.equal(c.stepHeight, 0);
     assert.equal(c.snapDistance, 0);
     const before = { ...c.position };
-    const value = native(dx, dy, dz);
-    assert.equal(c.mask, mask);
+    native(dx, dy, dz);
     assert.equal(c.radius, radius);
     assert.equal(c.height, height);
     const distance = Math.hypot(
@@ -67,7 +65,6 @@ function run(
     );
     maxMove = Math.max(maxMove, distance);
     moves++;
-    return value;
   };
   while (motor.status === 'active' && calls++ < 1000) {
     const before = moves;
@@ -94,7 +91,6 @@ function run(
   assert.equal(c.grounded, true);
   const end = d.points[direction === 'up' ? 3 : 0];
   assert.ok(Math.hypot(c.position.x - end.x, c.position.y - end.y, c.position.z - end.z) < 1e-6);
-  assert.ok(Math.abs(motor.verticalTravel - (d.points[2].y - d.points[1].y)) < 1e-6);
 }
 for (const d of descriptors)
   for (const profile of profiles)
@@ -156,10 +152,10 @@ for (const descriptor of descriptors)
           const c = controller(f.physics.staticWorld, descriptor, direction, profile);
           let nativeMoves = 0;
           const nativeMove = c.move.bind(c);
-          c.move = (...args): number => {
+          c.move = (...args): void => {
             nativeMoves++;
             assert.ok(args.every(Number.isFinite));
-            return nativeMove(...args);
+            nativeMove(...args);
           };
           c.setPosition =
             c.teleport =
@@ -244,31 +240,17 @@ for (const change of [{ nx: 2 }, { y1: 0 }, { radius: -1 }]) {
   assert.throws((): unknown => checkedLadderDescriptors([{ ...volume, ...change }]));
 }
 const d = checkedLadderDescriptors([volume])[0];
-function box(
-  scene: Scene,
-  x: number,
-  y: number,
-  z: number,
-  w: number,
-  h: number,
-  depth: number
-): Mesh<BoxGeometry, MeshBasicMaterial> {
-  const mesh = new Mesh(new BoxGeometry(w, h, depth), new MeshBasicMaterial());
-  mesh.position.set(x, y, z);
-  scene.add(mesh);
-  return mesh;
-}
 function fixture(
-  extra?: (scene: Scene) => void,
+  extra?: Mesh,
   omit?: 'floor' | 'top'
 ): {
   physics: ReturnType<typeof physicsFor>;
   c: CharacterController;
 } {
   const scene = new Scene();
-  if (omit !== 'floor') box(scene, 0, -0.2, 0, 8, 0.4, 8);
-  if (omit !== 'top') box(scene, 2.75, 2.8, 0, 4.5, 0.4, 8);
-  extra?.(scene);
+  if (omit !== 'floor') scene.add(boxMesh(0, -0.2, 0, 8, 0.4, 8));
+  if (omit !== 'top') scene.add(boxMesh(2.75, 2.8, 0, 4.5, 0.4, 8));
+  if (extra) scene.add(extra);
   const physics = physicsFor(scene),
     c = controller(physics.staticWorld, d, 'up', profiles[0]);
   return { physics, c };
@@ -291,9 +273,9 @@ for (const direction of ['up', 'down'] as const) {
   });
   let moves = 0;
   const nativeMove = c.move.bind(c);
-  c.move = (...args): number => {
+  c.move = (...args): void => {
     moves++;
-    return nativeMove(...args);
+    nativeMove(...args);
   };
   assert.equal(m.status, 'active');
   m.advance(1 / 120);
@@ -304,9 +286,7 @@ for (const direction of ['up', 'down'] as const) {
   restored(c);
 }
 {
-  const { c } = fixture((scene): Mesh<BoxGeometry, MeshBasicMaterial> =>
-    box(scene, 0.605, 1, 0, 0.2, 2, 2)
-  );
+  const { c } = fixture(boxMesh(0.605, 1, 0, 0.2, 2, 2));
   const before = { ...c.position },
     m = new LadderMotor(c, d, 'up');
   assert.equal(m.failure, 'overlap');
@@ -314,16 +294,14 @@ for (const direction of ['up', 'down'] as const) {
   restored(c);
 }
 {
-  const { c } = fixture((scene): Mesh<BoxGeometry, MeshBasicMaterial> =>
-    box(scene, 0, 2.2, 0, 0.3, 0.15, 2)
-  );
+  const { c } = fixture(boxMesh(0, 2.2, 0, 0.3, 0.15, 2));
   const m = new LadderMotor(c, d, 'up');
   for (let i = 0; i < 200 && m.status === 'active'; i++) m.advance(1 / 60);
   assert.equal(m.status, 'failed');
   assert.equal(m.failure, 'trajectory');
   restored(c);
 }
-for (const reason of ['support', 'trajectory', 'entry', 'controller', 'initial-support'] as const) {
+for (const reason of ['support', 'trajectory', 'entry', 'initial-support'] as const) {
   // 'support' has a supported entry but no upper platform: no projected-roof success.
   const { c } = fixture(
     undefined,
@@ -332,7 +310,6 @@ for (const reason of ['support', 'trajectory', 'entry', 'controller', 'initial-s
   if (reason === 'entry') c.position.x += 0.01;
   const m = new LadderMotor(c, d, 'up');
   if (reason === 'trajectory') c.position.z += 0.01;
-  if (reason === 'controller') c.enabled = false;
   for (let i = 0; i < 300 && m.status === 'active'; i++) m.advance(1 / 60);
   const expected = reason === 'initial-support' ? 'support' : reason;
   assert.equal(m.status, 'failed');

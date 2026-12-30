@@ -1,6 +1,7 @@
 """Exact MCX exterior primitives."""
 import math
 import bpy
+from common import active
 from prop_kit.shapes import circle
 from weapon_kit.shapes import chamfered
 
@@ -8,22 +9,11 @@ def create_primitives(asset, body, materials):
     anodized = materials['anodized']
     steel = materials['steel']
 
-    def move_to(obj, collection=asset):
-        for c in list(obj.users_collection):
-            c.objects.unlink(obj)
-        collection.objects.link(obj)
-        return obj
-
-
-    def active(obj):
-        bpy.ops.object.select_all(action='DESELECT')
-        obj.select_set(True)
-        bpy.context.view_layer.objects.active = obj
-
-
     def finish(obj, name, mat, parent=body, bevel=.0006):
         obj.name = name
-        move_to(obj)
+        for c in list(obj.users_collection):
+            c.objects.unlink(obj)
+        asset.objects.link(obj)
         if mat:
             obj.data.materials.append(mat)
         # Shapes are authored in asset coordinates; keep world pose under each pivot.

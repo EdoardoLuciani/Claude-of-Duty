@@ -29,7 +29,7 @@ def dial(r, height, ticks, tick, marks, low):
     return canvas
 
 
-def target(canvas, r=4.6):
+def target(canvas, r):
     """The maker's ring and dot."""
     canvas.disc(0, 0, r)
     canvas.disc(0, 0, r * .90, 0)
@@ -131,8 +131,8 @@ if __name__ == '__main__':
     a.add('Parallax knob', revolve([(22.6, 18.6), (33.6, 18.6), (33.9, 19.4), (39.4, 19.4), (40, 18.9)], 40, LEFT, CENTRE), 'turret')
     a.knurl('Parallax knob', 34.1, 39.2, 19.4, 100, .3, LEFT, CENTRE)
     canvas = Canvas(tau * 18.6, 9.4, 24)
-    for i, label in enumerate(('10', '15', '20', '30', '50', '100', '200', '500', '∞')):
-        canvas.text(label if label != '∞' else 'INF', (i - 4) * 9.2, 0, 2.7, 'sans', turn=90)
+    for i, label in enumerate(('10', '15', '20', '30', '50', '100', '200', '500', 'INF')):
+        canvas.text(label, (i - 4) * 9.2, 0, 2.7, 'sans', turn=90)
     a.wrap('Parallax knob', canvas, (-28, TURRETS, AXIS), BACK, RIGHT, 18.6, WHITE, depth=-.3, worn=.05)
     a.art('Parallax knob', target(Canvas(16, 16, 24), 5.6), (-40, TURRETS, AXIS), LEFT, UP, WHITE, depth=.1, worn=.1)
     for name, x, r in (('Windage drum', 36.4, 19), ('Parallax knob', -36.6, 19.4)):

@@ -4,7 +4,6 @@ Every clip is sampled once at 120 Hz in weapon-rig space, with both grips seated
 arm posed the way src/weapons/foregrip-fit.ts makes the game pose it."""
 import argparse
 import json
-import math
 from pathlib import Path
 import sys
 
@@ -16,13 +15,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import attachment_source
 import picatinny
 from attachment_source import FOREGRIP_ADAPTER_SURFACES, bounds, geometry, tree
-from common import ease
+from common import ease, select_clip
 from weapon_kit.actions import C, quat, set_hand_pose
-from m4.animations import select_clip
 from mcx.hands import C as MCX_BASIS
 from mpx.actions import C as MPX_BASIS
 from review_hands import author_review_hands, eq, turn
-from rail_modules import MODULES as RAIL_MODULES, PROFILES
+from rail_modules import MODULES as RAIL_MODULES, PROFILES, frames, seek
 
 # Hand basis, underside rail parts (teeth first) and catalog muzzle props.
 WEAPONS = {
@@ -35,23 +33,11 @@ WEAPONS = {
 }
 PALM_AND_PADS = ('hand', 'thumb_1', *(f'finger_{i}_2' for i in range(4)))
 CAPTURE_CLIPS = ('Idle', 'Pump', 'Bolt_Cycle')
-SAMPLE_HZ = 120
 STILL = 1e-6    # metres: matrix round trips through a moving rig jitter below this
 # Shared with the game: src/weapons/foregrip-fit.ts reads the same authored data.
 DATA = attachment_source.ROOT / 'src/weapons/authored/foregrips'
 TRANSITIONS = json.loads((DATA / 'transitions.json').read_text())
 FITS = json.loads((DATA / 'fit-review.json').read_text())
-
-
-def frames(scene, clip):
-    # Sample at a common rate even when a scene stores keys at a lower FPS.
-    duration = clip['duration']
-    for sample in range(math.ceil(duration * SAMPLE_HZ) + 1):
-        yield min(sample / SAMPLE_HZ, duration) * scene.render.fps
-
-
-def seek(scene, frame):
-    scene.frame_set(math.floor(frame), subframe=frame % 1)
 
 
 def parents(obj):
@@ -136,7 +122,7 @@ def draft_arm(label, name, clip, fit, motion, controls, rig, carrier, home, basi
             obj.rotation_quaternion = released.slerp(stock_q, away)
             obj.keyframe_insert('rotation_quaternion', frame=frame)
     arm = author_review_hands(attachment_source.ROOT, rig, {'left': controls}, [], {name: clip}, basis=basis, label=label,
-                              frame_step=scene.render.fps / SAMPLE_HZ if moves else max(1, clip['frames'][1]))
+                              frame_step=scene.render.fps / 120 if moves else max(1, clip['frames'][1]))
     for obj in joints:
         action, obj.animation_data.action = obj.animation_data.action, None
         bpy.data.actions.remove(action)
@@ -209,7 +195,7 @@ def main(weapon, renders):
         bends = [*(angle for digit in fit['pose']['fingers'] for angle in digit), *fit['pose']['thumb']]
         assert min(bends) > -.3, (id, 'joint bends backwards', min(bends))
 
-    select_clip(parts, stock_arms, clips, 'Idle')
+    select_clip('Idle')
     seat = lambda id, socket: attachment_source.seat(id, bpy.data.objects[socket], weapon)
     sockets = {**dict.fromkeys(RAIL_MODULES, 'MOUNT_rail'), **dict.fromkeys(attachment_source.OPTICS, 'MOUNT_optic'),
                **dict.fromkeys(muzzle_props, 'MOUNT_muzzle')}
@@ -252,11 +238,11 @@ def main(weapon, renders):
     for name, clip in clips.items():
         arms, gloves, gaps = {}, {}, dict.fromkeys(fits, 0)
         for id, fit in fits.items():
-            select_clip(parts, stock_arms, clips, name)
+            select_clip(name)
             arms[id] = draft_arm(f'{id}-{name}', name, clip, fit, motions[id], controls, rig, carrier, home, basis)
             glove = next(o for o in arms[id] if o.type == 'MESH' and 'Glove' in o.name)
             gloves[id] = glove, contact_patches(glove)
-        select_clip(parts, [*stock_arms, *(o for arm in arms.values() for o in arm)], clips, name)
+        select_clip(name)
         skins = {id: Body(arm) for id, arm in arms.items()}
         for frame in frames(scene, clip):
             seek(scene, frame)

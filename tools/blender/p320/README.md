@@ -6,6 +6,7 @@ Nitron Full-Size with fixed SIGLITE irons and a flush magazine. No optic fits (n
 bun tools/build-assets.ts   # rebuild and stamp if stale
 blender -b .cache/blender/weapons/p320-full-size/p320-full-size.blend --python-exit-code 1 \
   --python tools/blender/p320/check.py
+bun tools/blender/p320/hand-reference.ts   # refit hands, only on purpose
 ```
 
 Scratch review: `build.py -- --output DIR` (add `--quick` for a coarse bake), then `bun build/models.ts p320 DIR`.

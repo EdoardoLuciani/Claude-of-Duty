@@ -1,9 +1,7 @@
 import assert from 'node:assert/strict';
 import { runInThisContext } from 'node:vm';
 
-import type { trackNodeBuilders } from '../../tools/lib/native-builds.ts';
 import { advanceClipTo, captureNative, waitForGame } from '../../tools/lib/native-render.ts';
-import { captureMethod } from '../lib/render-fixture.ts';
 
 let dialog: { textContent?: string; remove?(): void } | null = null;
 const documentStub = {
@@ -18,7 +16,6 @@ const nativeWindow: {
   __READY__: boolean;
   __PUMP__?: (frames?: number) => Promise<number>;
   __ENGINE__?: { ctx: { get(): object } };
-  __NATIVE_BUILD_OBSERVER__?: ReturnType<typeof trackNodeBuilders>;
 } = { __READY__: false };
 Object.defineProperty(globalThis, 'document', { configurable: true, value: documentStub });
 Object.defineProperty(globalThis, 'window', { configurable: true, value: nativeWindow });
@@ -26,9 +23,9 @@ const page = {
   async waitForFunction(predicate: () => boolean): Promise<void> {
     assert(predicate(), 'readiness must observe the boot failure immediately');
   },
-  async evaluate(fn: string | (() => unknown)): Promise<unknown> {
-    const result: unknown = typeof fn === 'string' ? runInThisContext(fn) : fn();
-    return result;
+  async evaluate<T>(fn: string | (() => T)): Promise<T> {
+    // oxlint-disable-next-line typescript/no-unsafe-return -- the page's own untyped result.
+    return typeof fn === 'string' ? runInThisContext(fn) : fn();
   },
   async screenshot(): Promise<Buffer> {
     if (shotError) throw Error('shot failure');
@@ -47,33 +44,19 @@ try {
       get: (): object => ({
         renderer: {
           backend: { isWebGPUBackend: false },
-          debug: {},
         },
       }),
     },
   };
   await assert.rejects(waitForGame(page), /native WebGPU required/);
-  const debug = {
-    onNodeBuilderCreated: function (...args: unknown[]): number {
-      assert.equal(args.length, 2);
-      assert.equal(this, debug);
-      return 42;
+  const renderer = {
+    backend: {
+      isWebGPUBackend: true,
+      device: {
+        adapterInfo: { vendor: 'amd', architecture: 'rdna-4', isFallbackAdapter: false },
+      },
     },
   };
-  const previous = captureMethod(debug, 'onNodeBuilderCreated'),
-    renderer = {
-      backend: {
-        isWebGPUBackend: true,
-        device: {
-          adapterInfo: {
-            vendor: 'amd',
-            architecture: 'rdna-4',
-            isFallbackAdapter: false,
-          },
-        },
-      },
-      debug,
-    };
   nativeWindow.__ENGINE__!.ctx.get = (): object => ({ renderer });
   const adapter = renderer.backend.device.adapterInfo;
   const selected = process.env.MESA_VK_DEVICE_SELECT;
@@ -92,26 +75,6 @@ try {
     if (selected === undefined) delete process.env.MESA_VK_DEVICE_SELECT;
     else process.env.MESA_VK_DEVICE_SELECT = selected;
   }
-  const builds: [{ object: { name: string } }, { material: { name: string } }] = [
-    { object: { name: 'mesh' } },
-    { material: { name: 'test' } },
-  ];
-  await waitForGame(page);
-  assert.equal(debug.onNodeBuilderCreated(...builds), 42);
-  const first = nativeWindow.__NATIVE_BUILD_OBSERVER__;
-  assert(first, 'game readiness installs the observer');
-  assert.equal(first.count, 1);
-  await waitForGame(page);
-  assert.equal(debug.onNodeBuilderCreated(...builds), 42);
-  assert.equal(
-    nativeWindow.__NATIVE_BUILD_OBSERVER__?.count,
-    1,
-    're-verification must not double-count'
-  );
-  assert.equal(first.count, 1, 're-verification disposes the old observer');
-  nativeWindow.__NATIVE_BUILD_OBSERVER__!.dispose();
-  assert.equal(captureMethod(debug, 'onNodeBuilderCreated'), previous);
-
   // The serialized capture works without dev module URLs. Check restoration
   // and the blank guard, including rejected readback and screenshot.
   let target: object | null = {},

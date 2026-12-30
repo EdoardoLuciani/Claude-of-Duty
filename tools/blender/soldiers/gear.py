@@ -1,9 +1,9 @@
 """Load-bearing kit: carriers, chest rigs, pouches, belts, pads and holsters."""
 import numpy as np
 from forms import Sculpt, Shape, box, cylinder, ellipsoid, shell, spline, tube, yaw
-from player_arms.sculpt import MM, Surface, noise, smoothstep
+from player_arms.sculpt import MM, Surface, noise, rounded, smoothstep
 from rig import J, NAMES, chain, rigid, sleeve, spine, unit
-from surfaces import Dress, rounded
+from surfaces import Dress
 
 
 def at_centre(weights, centre):
@@ -22,7 +22,7 @@ def molle(d, u, v, live):
     d.groove(row - .001, .8 * MM * live, .0012)
 
 
-def pouch(name, centre, half, look, seed, axes=np.eye(3), style='flap', triangles=120, color=None, inserts=0):
+def pouch(name, centre, half, look, seed, axes=np.eye(3), style='flap', triangles=120, color=None, magazine=False):
     """One pouch. Styles: `flap` closes with a strap, `open` shows magazines, `zip` has a zipper."""
     centre, half = np.asarray(centre, float), np.asarray(half, float)
 
@@ -58,8 +58,8 @@ def pouch(name, centre, half, look, seed, axes=np.eye(3), style='flap', triangle
     d.crumple(s.v, .040, 2.2 * MM, seed + 1)
     d.finish().wear(seed + 2, .45, .32, scale=.0010, rounds=4).dust(seed + 3, look['dust'])
     parts = [d.part(name, at_centre(spine, centre), triangles)]
-    for i in range(inserts):
-        parts.append(magazine_top(f'{name}_mag{i}', at(0, half[1] + .010, (i - (inserts - 1) / 2) * .024), axes, look, seed + 5 + i, at_centre(spine, centre)))
+    if magazine:
+        parts.append(magazine_top(f'{name}_mag', at(0, half[1] + .010, 0), axes, look, seed + 5, at_centre(spine, centre)))
     return parts
 
 

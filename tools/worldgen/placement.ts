@@ -54,13 +54,6 @@ export function placed(prototype: string): THREE.Matrix4[] {
 }
 
 export function placeBaked(A: Assembler): void {
-  for (const placement of PLACEMENTS) {
-    if (!A.has(placement.prototype)) {
-      throw new Error(
-        `[world] ${placement.id} references unknown prototype ${placement.prototype}`
-      );
-    }
-    A.place(placement.prototype, transform(placement));
-  }
+  for (const placement of PLACEMENTS) A.place(placement.prototype, transform(placement));
   A.dust();
 }

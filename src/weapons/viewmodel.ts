@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-import type { EngineSystems } from '../core/context.ts';
+import type { EngineContext, EngineSystems } from '../core/context.ts';
 import { clamp, clamp01, damp, lerp, smootherstep } from '../core/math.ts';
 import { isMesh } from '../core/three-guards.ts';
 import { MASK } from '../physics/surfaces.ts';
@@ -25,13 +25,7 @@ import { Arm } from './hands.ts';
 import { HeldBandage } from './held-bandage.ts';
 import { HeldGrenade } from './held-grenade.ts';
 import { HeldRadio } from './held-radio.ts';
-import type { ReticleMaterials } from './materials-tsl.ts';
-import type {
-  ViewmodelContext,
-  ViewState,
-  WeaponEntry,
-  WeaponModelRecord,
-} from './runtime-types.ts';
+import type { ViewState, WeaponEntry, WeaponModelRecord } from './runtime-types.ts';
 import { Sights } from './sights.ts';
 import { Sway, type ViewOffset } from './sway.ts';
 import { ViewRecoil } from './view-recoil.ts';
@@ -114,35 +108,20 @@ export function sampleMountedEmitter(
 }
 
 export class Viewmodel {
-  declare ctx: ViewmodelContext;
+  declare ctx: EngineContext;
   anchor: THREE.Object3D = new THREE.Object3D();
   rig: THREE.Object3D = new THREE.Object3D();
   declare armAsset: import('./arm-asset.ts').ArmAsset;
-  // ---- arms -------------------------------------------------------------
-  // Camera-space viewmodel stance: the firing shoulder sits farther back;
-  // the support shoulder stays forward so it can reach the rear handguard.
-  // A firing shoulder almost at the eye left too little shoulder/wrist
-  // distance for these bone lengths and folded the wrist backwards.
-  armR: Arm = new Arm(1, {
-    scale: 1,
-    shoulderX: 0.205,
-    shoulderY: -0.2,
-    shoulderZ: 0.28,
-    pose: 'grip',
-  });
-  // Keep the support grip within reach instead of stretching the forearm.
-  // The pistol supplies a less-bladed support shoulder in its definition.
-  armL: Arm = new Arm(-1, {
-    scale: 0.97,
-    shoulderX: 0.2,
-    shoulderY: -0.22,
-    shoulderZ: 0.02,
-    pose: 'clamp',
-  });
-  active: WeaponEntry | null = null;
   // Blender supplies the arms' UV PBR maps and local self-occlusion bake.
+  armR: Arm = new Arm(1);
+  armL: Arm = new Arm(-1, { scale: 0.97 });
+  active: WeaponEntry | null = null;
   // Body-fixed shoulders, expressed in camera space and re-based into rig
   // space every frame so the elbows do not swing when the gun moves.
+  // The firing shoulder sits farther back: almost at the eye, it left too little
+  // shoulder/wrist distance for these bone lengths and folded the wrist backwards.
+  // The support shoulder stays forward to reach the handguard without stretching;
+  // the pistol supplies a less-bladed one in its definition.
   shoulderR: THREE.Vector3 = new THREE.Vector3(0.205, -0.2, 0.28);
   shoulderL: THREE.Vector3 = new THREE.Vector3(-0.2, -0.22, 0.02);
   _adsPos: THREE.Vector3 = new THREE.Vector3();
@@ -177,7 +156,7 @@ export class Viewmodel {
   onClipEvent: ((name: string, clipName: string) => void) | null = null;
   sprintT: number = 0;
 
-  constructor(ctx: ViewmodelContext, mats: ReticleMaterials) {
+  constructor(ctx: EngineContext) {
     this.ctx = ctx;
 
     this.anchor.name = 'ow-viewmodel-anchor';
@@ -190,7 +169,7 @@ export class Viewmodel {
     this.heldGrenade = new HeldGrenade(this);
     this.heldRadio = new HeldRadio(this);
     this.heldBandage = new HeldBandage(this);
-    this.sights = new Sights(this, mats);
+    this.sights = new Sights(this);
     this.sway = new Sway(ctx.rng.fork());
     this.recoil = new ViewRecoil();
   }
@@ -207,19 +186,15 @@ export class Viewmodel {
     config: AttachmentConfig,
     assets: AttachmentAssets
   ): WeaponEntry {
-    let tris = 0;
     const meshes: THREE.Mesh[] = [];
-    const animation = createWeaponAnimation(model, def);
+    const animation = createWeaponAnimation(model);
     const group = new WeaponGroup(this);
     group.name = `weapon-${model.id}`;
     group.visible = false;
     this.rig.add(group);
     group.add(model.scene);
     model.scene.traverse((node: THREE.Object3D): void => {
-      if (!isMesh(node)) return;
-      meshes.push(node);
-      const index = node.geometry.getIndex();
-      tris += (index ? index.count : node.geometry.getAttribute('position').count) / 3;
+      if (isMesh(node)) meshes.push(node);
     });
     // Before fitting a muzzle device: its exit shares this name under MOUNT_muzzle.
     const muzzleSocket = requiredNode(model.root, 'SOCKET_muzzle');
@@ -244,14 +219,12 @@ export class Viewmodel {
       model,
       group,
       meshes,
-      tris,
       animation,
       clips: model.clips(),
       // the sight point and its axis, in weapon space
       sight: new THREE.Vector3().fromArray(model.nodes.sight),
       eyeRelief: def.eyeRelief,
       ejectDir: new THREE.Vector3().fromArray(model.nodes.ejectDir).normalize(),
-      shell: model.shell,
       lhandPose: `support:${model.id}`,
       rhandPose: `grip:${model.id}`,
     };
@@ -606,5 +579,3 @@ export class Viewmodel {
     this.anchor.removeFromParent();
   }
 }
-
-export type ViewModel = Viewmodel;

@@ -1,13 +1,5 @@
 import assert from 'node:assert/strict';
 
-import * as THREE from 'three';
-
-import type { EngineContext } from '../../src/core/context.ts';
-import { Input } from '../../src/core/input.ts';
-import { HealController } from '../../src/player/heal.ts';
-import { Health } from '../../src/player/health.ts';
-import { PlayerSystem } from '../../src/player/index.ts';
-import { Movement } from '../../src/player/movement.ts';
 import { PixiHud } from '../../src/ui/pixi-hud.ts';
 import { fixture } from './fixture.ts';
 
@@ -23,7 +15,6 @@ function elementStyle(): CSSStyleDeclaration {
     width: '',
     height: '',
     cssText: '',
-    touchAction: '',
     setProperty(): void {},
   });
 }
@@ -72,13 +63,6 @@ function uiElement(tag: string, ownerDocument: Document): HTMLElement {
       item(index: number): Element | null {
         return children[index] ?? null;
       },
-      namedItem(name: string): Element | null {
-        return (
-          children.find(
-            (child): boolean => child.id === name || child.getAttribute('name') === name
-          ) ?? null
-        );
-      },
       [Symbol.iterator](): ArrayIterator<Element> {
         return children.values();
       },
@@ -90,9 +74,6 @@ function uiElement(tag: string, ownerDocument: Document): HTMLElement {
       item(index: number): Attr | null {
         return [...attributes.values()][index] ?? null;
       },
-      getNamedItem(name: string): Attr | null {
-        return attributes.get(name) ?? null;
-      },
       [Symbol.iterator](): MapIterator<Attr> {
         return attributes.values();
       },
@@ -102,14 +83,15 @@ function uiElement(tag: string, ownerDocument: Document): HTMLElement {
       children.push(child);
       return child;
     },
+    onclick: null,
+    onpointerover: null,
+    append(): void {},
+    prepend(): void {},
     setAttribute(name: string, value: string): void {
       attributes.set(name, fixture<Attr>({ name, value }));
     },
     getAttribute(name: string): string | null {
       return attributes.get(name)?.value ?? null;
-    },
-    getRootNode(): Document {
-      return ownerDocument;
     },
     addEventListener(): void {},
     removeEventListener(): void {},
@@ -183,6 +165,8 @@ export function installUiDocument(): () => void {
   const documentFixture: Document = fixture<Document>({
     createElement,
     pointerLockElement: null,
+    fullscreenEnabled: false,
+    body: fixture<HTMLElement>({ append(): void {} }),
     exitPointerLock(): void {},
     getElementById: (): null => null,
     addEventListener(): void {},
@@ -235,67 +219,3 @@ export function createRetainedHud(): PixiHud {
   assert(hud instanceof PixiHud);
   return hud;
 }
-
-/** Writable eligibility/pose controls on a real provider, without initializing physics. */
-export class UiPlayer extends PlayerSystem {
-  private readonly feet = new THREE.Vector3();
-  private readonly eye = new THREE.Vector3(0, 1.65, 0);
-  private horizontal = 0;
-  private inAir = false;
-  private mantle = false;
-  constructor(ctx: EngineContext) {
-    super();
-    this.ctx = ctx;
-    this.movement = new Movement(ctx);
-    this.health = new Health(ctx, null);
-    this.healCtrl = new HealController(this);
-  }
-  override get feetPosition(): THREE.Vector3 {
-    return this.feet;
-  }
-  override get eyePosition(): THREE.Vector3 {
-    return this.eye;
-  }
-  override get horizontalSpeed(): number {
-    return this.horizontal;
-  }
-  override set horizontalSpeed(value: number) {
-    this.horizontal = value;
-  }
-  override get airborne(): boolean {
-    return this.inAir;
-  }
-  override set airborne(value: boolean) {
-    this.inAir = value;
-  }
-  override get mantling(): boolean {
-    return this.mantle;
-  }
-  override set mantling(value: boolean) {
-    this.mantle = value;
-  }
-  override get dead(): boolean {
-    return this.health.dead;
-  }
-  override set dead(value: boolean) {
-    this.health.dead = value;
-  }
-  override setControlEnabled(value: boolean): void {
-    this.controlEnabled = value;
-  }
-}
-
-export class UiInput extends Input {
-  constructor() {
-    super(fixture<HTMLCanvasElement>({}), { sensitivity: 0.002, invertY: false });
-  }
-  get use(): boolean {
-    return this.down.has('KeyT');
-  }
-  set use(value: boolean) {
-    if (value) this.down.add('KeyT');
-    else this.down.delete('KeyT');
-  }
-}
-
-export { captureMethod } from './render-fixture.ts';

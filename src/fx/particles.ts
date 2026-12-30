@@ -38,6 +38,7 @@ import type { Node, TextureNode, UniformNode } from 'three/webgpu';
 
 import { packHdr } from '../render/pre-gain.ts';
 import { SCENE_LUX } from '../sky/atmosphere.ts';
+import { ATLAS_COLS } from './atlas.ts';
 
 /** Instanced GPU particles: dv/dt=-kv+g, integrated analytically in the vertex stage.
  * x(t)=x0+(v0-g/k)(1-exp(-kt))/k+gt/k, plus per-particle turbulence.
@@ -172,8 +173,7 @@ interface ParticleOptions {
   capacity: number;
   mode: 'additive' | 'lit' | 'distort';
   atlas: THREE.Texture;
-  cols: number;
-  renderOrder?: number;
+  renderOrder: number;
 }
 
 let farDepthTexture: THREE.DataTexture | null = null;
@@ -212,7 +212,6 @@ function buildParticleMaterial(o: ParticleOptions): {
   material: MeshBasicNodeMaterial;
   uniforms: {
     uTime: UniformNode<'float', number>;
-    uAtlas: UniformNode<'vec2', THREE.Vector2>;
     uSprite: TextureNode;
     uDepth: TextureNode;
     uSoftEnable: UniformNode<'vec2', THREE.Vector2>;
@@ -228,7 +227,6 @@ function buildParticleMaterial(o: ParticleOptions): {
 
   const uniforms = {
     uTime: uniform(0),
-    uAtlas: uniform(new THREE.Vector2(o.cols, 1 / o.cols)),
     uSprite: uniformTexture(o.atlas),
     uDepth: uniformTexture(farDepth()),
     uSoftEnable: uniform(new THREE.Vector2(0, 0)),
@@ -323,8 +321,8 @@ function buildParticleMaterial(o: ParticleOptions): {
     vSoft.assign(max(aMisc.y, 0.002));
     vQ.assign(off.div(max(size, 1e-4)).mul(2.0));
 
-    const tuv = vec2(mod(aMisc.x, uniforms.uAtlas.x), floor(aMisc.x.mul(uniforms.uAtlas.y)));
-    vUv.assign(uv().add(tuv).mul(uniforms.uAtlas.y));
+    const tuv = vec2(mod(aMisc.x, ATLAS_COLS), floor(aMisc.x.div(ATLAS_COLS)));
+    vUv.assign(uv().add(tuv).div(ATLAS_COLS));
 
     const col = mix(aCol0.xyz, aCol1.xyz, n);
     let inten = mix(aCol0.w, aCol1.w, n.mul(n));
@@ -429,7 +427,6 @@ function buildParticleMaterial(o: ParticleOptions): {
  */
 export class ParticleLayer {
   declare capacity: number;
-  declare mode: ParticleOptions['mode'];
   declare array: Float32Array;
   declare ibuf: THREE.InstancedInterleavedBuffer;
   declare geometry: THREE.InstancedBufferGeometry;
@@ -441,12 +438,10 @@ export class ParticleLayer {
   expireAt: number = -1;
   _dirtyLo: number = Infinity;
   _dirtyHi: number = -Infinity;
-  _wrapped: boolean = false;
 
-  /** Capacity is a hard cap from config.q.particleBudget; cols counts atlas columns. */
+  /** Capacity is a hard cap from config.q.particleBudget. */
   constructor(o: ParticleOptions) {
     this.capacity = Math.max(16, o.capacity | 0);
-    this.mode = o.mode;
 
     this.array = new Float32Array(this.capacity * STRIDE);
     this.ibuf = new THREE.InstancedInterleavedBuffer(this.array, STRIDE, 1);
@@ -483,7 +478,7 @@ export class ParticleLayer {
     this.mesh = new THREE.Mesh(geo, this.material);
     this.mesh.frustumCulled = false;
     this.mesh.matrixAutoUpdate = false;
-    this.mesh.renderOrder = o.renderOrder ?? (this.mode === 'additive' ? 12 : 10);
+    this.mesh.renderOrder = o.renderOrder;
     this.mesh.visible = false;
     this.mesh.name = `fx-particles-${o.mode}`;
     // FX are not level content: keep development scene scanners' "is the world empty?"
@@ -491,17 +486,10 @@ export class ParticleLayer {
     this.mesh.castShadow = false;
   }
 
-  /** True while anything might still be alive. */
-  get active(): boolean {
-    return this.mesh.visible;
-  }
-
-  /**
-   * Point the soft-depth test at the renderer's linear view depth. `null`
-   * leaves the 1x1 far-depth stand-in bound and `uSoftEnable` gates the branch.
-   */
-  setDepth(texture: THREE.Texture | null): void {
-    this.uniforms.uDepth.value = texture ?? farDepth();
+  /** Fade sprites against the renderer's linear view depth. */
+  setDepth(texture: THREE.Texture): void {
+    this.uniforms.uDepth.value = texture;
+    this.uniforms.uSoftEnable.value.x = 1;
   }
 
   /**
@@ -510,11 +498,7 @@ export class ParticleLayer {
    */
   emit(s: typeof SP, now: number, minLife = 0.016): number {
     const i = this.cursor;
-    this.cursor = i + 1;
-    if (this.cursor >= this.capacity) {
-      this.cursor = 0;
-      this._wrapped = true;
-    }
+    this.cursor = (i + 1) % this.capacity;
     if (i + 1 > this.highWater) this.highWater = i + 1;
 
     const a = this.array;
@@ -580,7 +564,7 @@ export class ParticleLayer {
       this._dirtyHi = -Infinity;
     }
     this.uniforms.uTime.value = now;
-    this.geometry.instanceCount = this._wrapped ? this.capacity : this.highWater;
+    this.geometry.instanceCount = this.highWater;
     this.mesh.visible = now < this.expireAt && this.geometry.instanceCount > 0;
   }
 

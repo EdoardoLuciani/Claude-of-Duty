@@ -34,7 +34,7 @@ import {
 import { BakePass, floatTarget, hdrTarget } from './bake.ts';
 
 /** Three atmosphere LUTs and a 2x1 ambient probe. Transmittance and multiscatter
- * bake at boot or on turbidity changes; sky-view and ambient follow lighting changes.
+ * bake at boot; sky-view and ambient follow lighting changes.
  */
 
 const MS_STEPS = 20;
@@ -243,28 +243,29 @@ export class SkyLuts {
 
   /** Create the bake materials once the bound lookups exist. */
   build({
-    uMieScale,
     skTransmittance,
     skRaymarchSky,
     skSkyView,
   }: {
-    uMieScale: Node<'float'>;
     skTransmittance: Vec3Fn;
     skRaymarchSky: RaymarchFn;
     skSkyView: Vec3Fn;
   }): void {
     // QuadMesh UVs already match native render-target sampling.
     const vUv = uv();
-    this.transmittancePass = new BakePass('sky-transmittance', transmittanceNode(uMieScale)(vUv));
+    this.transmittancePass = new BakePass(
+      'sky-transmittance',
+      transmittanceNode(this.shared.uMieScale)(vUv)
+    );
     this.multiScatterPass = new BakePass(
       'sky-multiscatter',
-      multiScatterNode(uMieScale, skTransmittance)(vUv)
+      multiScatterNode(this.shared.uMieScale, skTransmittance)(vUv)
     );
     this.skyViewPass = new BakePass('sky-view', skyViewNode(this.shared, skRaymarchSky)(vUv));
     this.ambientPass = new BakePass('sky-ambient', ambientNode(this.shared, skSkyView)(vUv));
   }
 
-  /** Altitude/aerosol dependent only — baked at boot, and if turbidity changes. */
+  /** Altitude/aerosol dependent only: baked once at boot. */
   bakeStatic(renderer: Renderer): void {
     this.transmittancePass.render(renderer, this.transmittanceRt);
     this.multiScatterPass.render(renderer, this.multiScatterRt);

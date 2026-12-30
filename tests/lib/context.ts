@@ -9,7 +9,7 @@ import { Rng } from '../../src/core/rng.ts';
 import { fixture } from './fixture.ts';
 
 export type TestProviders = Partial<EngineSystems>;
-export type TestContextOptions = Partial<Omit<EngineContext, 'get' | 'peek' | 'has'>> & {
+export type TestContextOptions = Partial<Omit<EngineContext, 'get' | 'peek'>> & {
   providers?: TestProviders;
 };
 
@@ -41,9 +41,6 @@ export function createTestContext(options: TestContextOptions = {}): EngineConte
     },
     peek<K extends SystemId>(id: K): EngineSystems[K] | null {
       return providers[id] ?? null;
-    },
-    has(id: SystemId): boolean {
-      return providers[id] !== undefined;
     },
     ...overrides,
   };

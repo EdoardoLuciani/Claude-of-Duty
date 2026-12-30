@@ -27,10 +27,6 @@ export function defaultVolumes(): VolumeSettings {
   };
 }
 
-function clampVolume(percent: number): number {
-  return Math.round(clamp(percent, 0, 100));
-}
-
 /** Linear gain for a validated percentage. */
 export function volumeGain(percent: number): number {
   return Math.pow(percent / 100, LOUDNESS_EXPONENT);
@@ -42,7 +38,7 @@ export function loadVolumes(): VolumeSettings {
 
 /** Store one percentage; false when it was already set. */
 export function storeVolume(volumes: VolumeSettings, key: VolumeKey, percent: number): boolean {
-  const value = clampVolume(percent);
+  const value = Math.round(clamp(percent, 0, 100));
   if (volumes[key] === value) return false;
   volumes[key] = value;
   return true;

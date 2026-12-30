@@ -5,9 +5,9 @@ export const BLENDER_VERSION = '5.3.1';
 export const BLENDER = process.env.BLENDER ?? 'blender';
 
 /** Run one recipe script to completion; a failure throws with Blender's output. */
-export function runBlender(script: string, args: string[], blender = BLENDER): void {
+export function runBlender(script: string, args: string[]): void {
   const { error, status, stdout, stderr } = spawnSync(
-    blender,
+    BLENDER,
     [
       ...['-b', '--factory-startup', '-t', '2', '--python-exit-code', '1'],
       ...['--python', script, '--', ...args],

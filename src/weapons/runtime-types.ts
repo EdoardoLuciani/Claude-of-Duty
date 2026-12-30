@@ -1,6 +1,5 @@
 import type * as THREE from 'three';
 
-import type { EngineContext, EngineSystems } from '../core/context.ts';
 import type {
   AttachmentConfig,
   BuiltWeaponDef,
@@ -28,7 +27,6 @@ export interface WeaponState {
   /** Nonempty spare magazines, belts, or shell bundles (see `ammoPack`), fullest first. */
   readonly spares: number[];
   mode: WeaponMode;
-  modeIndex: number;
 }
 export type WeaponModelRecord = { [K in WeaponId]: AuthoredWeapon<K> }[WeaponId];
 export interface WeaponEntry {
@@ -53,14 +51,12 @@ export interface WeaponEntry {
   model: WeaponModelRecord;
   group: THREE.Object3D;
   meshes: THREE.Mesh[];
-  tris: number;
   animation: WeaponAnimation;
   clips: Record<string, Clip>;
   sight: THREE.Vector3;
   /** ADS eye distance for the mounted optic, else the authored iron-sight value. */
   eyeRelief: number;
   ejectDir: THREE.Vector3;
-  shell?: { caseLen: number; rimR: number };
   lhandPose: string;
   rhandPose: string;
 }
@@ -75,8 +71,8 @@ export interface WeaponAnimation {
     clipName: string | null,
     clipT: number,
     empty: boolean,
-    magazineLoaded?: boolean,
-    remainingRounds?: number
+    magazineLoaded: boolean,
+    remainingRounds: number
   ): void;
   fire(): void;
   dispose(): void;
@@ -93,8 +89,8 @@ export interface ViewState {
   speed: number;
   airborne: boolean;
   empty: boolean;
-  magazineLoaded?: boolean;
-  remainingRounds?: number;
+  magazineLoaded: boolean;
+  remainingRounds: number;
   /** Stance/movement factor on sway. */
   steadiness: number;
 }
@@ -108,9 +104,3 @@ export interface ViewPoseKey {
   lback: number[];
   rpose?: string;
 }
-export type ViewmodelContext = Pick<
-  EngineContext,
-  'scene' | 'camera' | 'viewScene' | 'viewCamera' | 'rng'
-> & {
-  get(id: 'render'): Pick<EngineSystems['render'], 'screenSize'>;
-};

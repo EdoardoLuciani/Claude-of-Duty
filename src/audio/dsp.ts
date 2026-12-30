@@ -3,12 +3,9 @@
  */
 
 import { clamp } from '../core/math.ts';
+import type { Rng } from '../core/rng.ts';
 
 type NoiseKind = 'white' | 'pink';
-interface AudioRandom {
-  signed(): number;
-  range(min: number, max: number): number;
-}
 interface NoiseSource {
   node: AudioBufferSourceNode;
   offset: number;
@@ -19,7 +16,7 @@ interface NoiseSource {
  *  white  — flat spectrum, the raw material of cracks and hiss
  *  pink   — -3 dB/oct (Paul Kellet's economy filter), city beds, tails
  */
-function fillNoise(out: Float32Array, kind: NoiseKind, rng: AudioRandom): Float32Array {
+function fillNoise(out: Float32Array, kind: NoiseKind, rng: Rng): void {
   const n = out.length;
   switch (kind) {
     case 'pink': {
@@ -46,7 +43,6 @@ function fillNoise(out: Float32Array, kind: NoiseKind, rng: AudioRandom): Float3
     default:
       for (let i = 0; i < n; i++) out[i] = rng.signed();
   }
-  return out;
 }
 
 /**
@@ -56,50 +52,39 @@ function fillNoise(out: Float32Array, kind: NoiseKind, rng: AudioRandom): Float3
  */
 export class NoiseBank {
   actx: BaseAudioContext;
-  buffers: Partial<Record<NoiseKind, AudioBuffer>> = {};
+  buffers: Record<NoiseKind, AudioBuffer>;
 
-  constructor(actx: BaseAudioContext, rng: AudioRandom, seconds: number) {
+  constructor(actx: BaseAudioContext, rng: Rng, seconds: number) {
     this.actx = actx;
-    const kinds: NoiseKind[] = ['white', 'pink'];
-    for (const kind of kinds) {
-      const len = Math.max(1, Math.floor(actx.sampleRate * seconds));
-      const buf = actx.createBuffer(2, len, actx.sampleRate);
+    const make = (kind: NoiseKind): AudioBuffer => {
+      const buf = actx.createBuffer(2, Math.floor(actx.sampleRate * seconds), actx.sampleRate);
       // Two decorrelated channels so wide beds get real stereo width.
       fillNoise(buf.getChannelData(0), kind, rng);
       fillNoise(buf.getChannelData(1), kind, rng);
-      this.buffers[kind] = buf;
-    }
+      return buf;
+    };
+    this.buffers = { white: make('white'), pink: make('pink') };
   }
 
   /** A one-shot source reading from a random offset. Caller starts/stops it. */
-  source(kind: NoiseKind, rng: AudioRandom | null, rate: number, loop = false): NoiseSource {
+  source(kind: NoiseKind, rng: Rng, rate: number, loop = false): NoiseSource {
     const node = this.actx.createBufferSource();
-    const buf = this.buffers[kind] ?? this.buffers.white;
-    if (!buf) throw new Error('[audio] noise bank is disposed');
+    const buf = this.buffers[kind];
     node.buffer = buf;
     node.playbackRate.value = rate;
     node.loop = loop;
-    if (loop) {
-      node.loopStart = 0;
-      node.loopEnd = buf.duration;
-    }
-    return { node, offset: rng ? rng.range(0, buf.duration * 0.7) : 0 };
-  }
-
-  dispose(): void {
-    this.buffers = {};
+    return { node, offset: rng.range(0, buf.duration * 0.7) };
   }
 }
 
 const FLOOR = 1e-4;
 
 /** Instant-attack exponential decay — the workhorse for transients. */
-export function hit(param: AudioParam, t0: number, peak: number, decay: number): number {
+export function hit(param: AudioParam, t0: number, peak: number, decay: number): void {
   const p = Math.max(peak, FLOOR * 4);
   param.setValueAtTime(p, t0);
   param.exponentialRampToValueAtTime(FLOOR, t0 + decay);
   param.setValueAtTime(0, t0 + decay + 0.002);
-  return t0 + decay + 0.002;
 }
 
 /** Attack/decay with an exponential contour on both halves. */
@@ -109,41 +94,38 @@ export function ad(
   peak: number,
   attack: number,
   decay: number
-): number {
+): void {
   const p = Math.max(peak, FLOOR * 4);
   param.setValueAtTime(FLOOR, t0);
   if (attack > 0.0008) param.exponentialRampToValueAtTime(p, t0 + attack);
   else param.setValueAtTime(p, t0 + 0.0004);
   param.exponentialRampToValueAtTime(FLOOR, t0 + attack + decay);
   param.setValueAtTime(0, t0 + attack + decay + 0.002);
-  return t0 + attack + decay + 0.002;
+}
+
+/** Stop all automation at `time`, keeping the value reached so far, so a new envelope never jumps. */
+export function holdParam(param: AudioParam, time: number): void {
+  const value = param.value;
+  param.cancelScheduledValues(time);
+  param.setValueAtTime(value, time);
 }
 
 /** Exponential parameter sweep, guarded against zero/negative targets. */
-export function sweep(
-  param: AudioParam,
-  t0: number,
-  from: number,
-  to: number,
-  dur: number
-): number {
+export function sweep(param: AudioParam, t0: number, from: number, to: number, dur: number): void {
   param.setValueAtTime(Math.max(from, 1e-3), t0);
   param.exponentialRampToValueAtTime(Math.max(to, 1e-3), t0 + Math.max(dur, 0.001));
-  return t0 + dur;
 }
 
 export function biquad(
   actx: BaseAudioContext,
   type: BiquadFilterType,
   freq: number,
-  Q = Math.SQRT1_2,
-  gainDb = 0
+  Q = Math.SQRT1_2
 ): BiquadFilterNode {
   const f = actx.createBiquadFilter();
   f.type = type;
   f.frequency.value = clamp(freq, 10, Math.min(20000, actx.sampleRate * 0.48));
   f.Q.value = Q;
-  f.gain.value = gainDb;
   return f;
 }
 

@@ -8,17 +8,15 @@ import { RADIO_URLS } from '../../src/audio/radio.ts';
 import { REACTION_URLS } from '../../src/audio/reactions.ts';
 import { RELOAD_URLS } from '../../src/audio/reloads.ts';
 
-// Runtime banks and independently pinned expected recording counts.
-export const AUDIO_BANKS: ReadonlyArray<readonly [Record<string, readonly string[]>, number]> = [
-  [CALLOUT_URLS, 36],
-  [ENVIRONMENT_URLS, 14],
-  [EXPLOSION_URLS, 24],
-  [FOLEY_URLS, 124],
-  [HIT_URLS, 10],
-  [RADIO_URLS, 6],
-  [REACTION_URLS, 12],
-  [RELOAD_URLS, 57],
-  [COMBAT_URLS, 43],
+/** Every bank of recordings besides the firearm reports and the heartbeat. */
+export const AUDIO_BANKS: ReadonlyArray<Record<string, readonly string[]>> = [
+  CALLOUT_URLS,
+  ENVIRONMENT_URLS,
+  EXPLOSION_URLS,
+  FOLEY_URLS,
+  HIT_URLS,
+  RADIO_URLS,
+  REACTION_URLS,
+  RELOAD_URLS,
+  COMBAT_URLS,
 ];
-
-export { audioFixture } from './audio-fixture.ts';

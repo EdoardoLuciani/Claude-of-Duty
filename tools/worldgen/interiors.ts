@@ -1,11 +1,12 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
-import type { Assembler, AssemblyOptions } from './builder.ts';
+import type { Assembler } from './builder.ts';
 import type { BuildingInfo } from './buildings.ts';
-import { BOX, IDENT, LL, mergeSimple, rubbleMound } from './kit.ts';
-import type { CounterFootprint, RoomFixture, RoomProp } from './level/room-fixtures.ts';
+import { BOX, IDENT, LL, rubbleMound } from './kit.ts';
+import type { CounterFootprint, RoomProp } from './level/room-fixtures.ts';
 import { ROOM_FIXTURES } from './level/room-fixtures.ts';
-import type { RectXZ } from './util.ts';
+import type { AssemblyOptions, RectXZ } from './util.ts';
 import { keyedRng } from './util.ts';
 
 /** Room rects run to the centre line of a partition, not its face. */
@@ -18,10 +19,10 @@ interface RoomSpec extends RectXZ {
   envelope: RectXZ;
   facadeOpenings: BuildingInfo['facadeOpenings'];
   partitions: RectXZ[];
-  voids?: (RectXZ | undefined)[];
+  voids: RectXZ[];
 }
 
-function inDoorway(r: Pick<RoomSpec, 'doors'>, x: number, z: number, rad = 1.25): boolean {
+function inDoorway(r: RoomSpec, x: number, z: number, rad = 1.25): boolean {
   for (const d of r.doors) {
     const dx = x - d.x;
     const dz = z - d.z;
@@ -36,53 +37,35 @@ const overlap = (a0: number, a1: number, b0: number, b1: number): number =>
     Math.min(Math.max(a0, a1), Math.max(b0, b1)) - Math.max(Math.min(a0, a1), Math.min(b0, b1))
   );
 
-function inVoid(r: Pick<RoomSpec, 'voids'>, x: number, z: number): boolean {
-  for (const v of r.voids ?? []) {
-    if (x >= v!.x0 && x <= v!.x1 && z >= v!.z0 && z <= v!.z1) return true;
-  }
-  return false;
+function inVoid(r: RoomSpec, x: number, z: number): boolean {
+  return r.voids.some((v): boolean => x >= v.x0 && x <= v.x1 && z >= v.z0 && z <= v.z1);
 }
 
-function beamHitsVoid(
-  r: Pick<RoomSpec, 'voids'>,
-  alongX: boolean,
-  jx: number,
-  jz: number,
-  span: number
-): boolean {
+function beamHitsVoid(r: RoomSpec, alongX: boolean, jx: number, jz: number, span: number): boolean {
   const h = span / 2;
-  for (const v of r.voids ?? []) {
-    if (alongX) {
-      if (jz >= v!.z0 && jz <= v!.z1 && jx - h < v!.x1 && jx + h > v!.x0) return true;
-    } else if (jx >= v!.x0 && jx <= v!.x1 && jz - h < v!.z1 && jz + h > v!.z0) return true;
-  }
-  return false;
+  return r.voids.some((v): boolean =>
+    alongX
+      ? jz >= v.z0 && jz <= v.z1 && jx - h < v.x1 && jx + h > v.x0
+      : jx >= v.x0 && jx <= v.x1 && jz - h < v.z1 && jz + h > v.z0
+  );
 }
 
-function onEnvelope(
-  r: Pick<RoomSpec, 'x0' | 'x1' | 'z0' | 'z1' | 'envelope'>,
-  side: number
-): boolean {
+function onEnvelope(r: RoomSpec, side: number): boolean {
   const edge = (['z0', 'x1', 'z1', 'x0'] as const)[side];
   return Math.abs(r[edge] - r.envelope[edge]) < 0.3;
 }
 
 /** True when the full footprint is backed by wall, excluding openings. */
 function wallBacking(
-  r: Pick<
-    RoomSpec,
-    'x0' | 'x1' | 'z0' | 'z1' | 'y' | 'envelope' | 'facadeOpenings' | 'partitions' | 'doors'
-  >,
+  r: RoomSpec,
   side: number,
-  t0: number,
-  t1: number,
+  c0: number,
+  c1: number,
   y0: number,
   y1: number
 ): boolean {
   const horizontal = side === 0 || side === 2;
   const edge = side === 0 ? r.z0 : side === 2 ? r.z1 : side === 3 ? r.x0 : r.x1;
-  const c0 = Math.min(t0, t1);
-  const c1 = Math.max(t0, t1);
 
   if (onEnvelope(r, side)) {
     for (const opening of r.facadeOpenings) {
@@ -157,7 +140,6 @@ function setProp(
   y: number,
   z: number
 ): void {
-  if (!A.has(name)) throw new Error(`[world] unknown room prop prototype ${name}`);
   A.put(name, x + dx, y + dy, z + dz, yaw, scale);
 }
 
@@ -192,30 +174,22 @@ function miteredConduit(run: number, drop: number): THREE.BufferGeometry {
     }
     return leg;
   });
-  const geometry = mergeSimple(legs);
-  for (const leg of legs) leg.dispose();
-  return geometry;
+  return mergeGeometries(legs);
 }
-
-const ROOM_FIXTURE_MAP = new Map<string, RoomFixture[]>(
-  Object.entries(ROOM_FIXTURES).filter(
-    (entry): entry is [string, RoomFixture[]] => entry[1] !== undefined
-  )
-);
 
 /** Build kit geometry from a room's authored fixtures. Goods follow the
  * surface they sit on; the furniture does not depend on any cosmetic draws. */
 export function furnishRoom(A: Assembler, id: string, r: RoomSpec): void {
-  const fixtures = ROOM_FIXTURE_MAP.get(id);
+  const fixtures = ROOM_FIXTURES[id];
   if (!fixtures) throw new Error(`[world] missing authored fixtures for room ${id}`);
   const { x0, x1, z0, z1, y, h } = r;
   const cx = (x0 + x1) / 2;
   const cz = (z0 + z1) / 2;
   const sides = [
-    { x: cx, z: z0, tx: 1, tz: 0, nx: 0, nz: 1, yaw: 0 },
-    { x: x1, z: cz, tx: 0, tz: 1, nx: -1, nz: 0, yaw: Math.PI / 2 },
-    { x: cx, z: z1, tx: 1, tz: 0, nx: 0, nz: -1, yaw: 0 },
-    { x: x0, z: cz, tx: 0, tz: -1, nx: 1, nz: 0, yaw: Math.PI / 2 },
+    { x: cx, z: z0, tx: 1, tz: 0, nx: 0, nz: 1 },
+    { x: x1, z: cz, tx: 0, tz: 1, nx: -1, nz: 0 },
+    { x: cx, z: z1, tx: 1, tz: 0, nx: 0, nz: -1 },
+    { x: x0, z: cz, tx: 0, tz: -1, nx: 1, nz: 0 },
   ];
   const point = (side: number, along: number, offset: number): [number, number] => {
     const s = sides[side];
@@ -286,7 +260,7 @@ export function furnishRoom(A: Assembler, id: string, r: RoomSpec): void {
         if ((drop !== from && drop !== to) || Math.min(run, rise) <= CONDUIT_RADIUS)
           throw new Error(`[world] ${id} conduit needs an endpoint drop and room for its miter`);
         const direction = Math.sign(drop - (drop === from ? to : from));
-        A.addOnce(
+        A.add(
           'metal_dark',
           miteredConduit(run, rise),
           LL(IDENT, dx, y + height, dz, Math.atan2(-tz * direction, tx * direction)),

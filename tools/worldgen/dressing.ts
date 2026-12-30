@@ -7,8 +7,8 @@ import { addModule, addRun, BED, BOX, IDENT, LL, rubbleMound, stripedCloth } fro
 import { GATE, SET_PIECES, STREET } from './level/layout.ts';
 import { ROOF_AERIALS } from './level/roof-aerials.ts';
 import { placed } from './placement.ts';
-import { groundY } from './queries.ts';
-import { Accum, catenaryTube, keyedRng, overlapsRect } from './util.ts';
+import { Accum, catenaryTube, keyedRng } from './util.ts';
+import type { AssemblyOptions } from './util.ts';
 
 /**
  * WORLD — set dressing.
@@ -18,9 +18,6 @@ import { Accum, catenaryTube, keyedRng, overlapsRect } from './util.ts';
  * explicitly authored props in level/placements/. Everything is authored in LEVEL
  * space and batched through the Assembler.
  */
-
-const _m = new THREE.Matrix4();
-const _box = new THREE.Box3();
 
 // ================================================================== street ==
 export function dressStreet(A: Assembler): void {
@@ -67,21 +64,18 @@ function marketStalls(A: Assembler): void {
 // --- cables ---------------------------------------------------------------------
 function overheadLines(A: Assembler): void {
   for (const [x0, y0, z0, x1, y1, z1, sag] of SET_PIECES.cables) {
-    const t = catenaryTube([x0, y0, z0], [x1, y1, z1], sag, 0.022, {
-      seg: 14,
-      radial: 4,
-      jitter: 0.05,
-    });
-    A.addOnce('metal_dark', t, null, { masks: [0.4, 0.7, 0.2] });
+    // A centimetre cable is not cover; simplified, it collapses into a sheet.
+    const finish: AssemblyOptions = { masks: [0.4, 0.7, 0.2], visualOnly: true };
+    A.add('metal_dark', catenaryTube([x0, y0, z0], [x1, y1, z1], sag, 0.022, 0.05), null, finish);
     // a second, thinner line running with it — never one lonely wire
     const t2 = catenaryTube(
       [x0, y0 - 0.22, z0 + 0.18],
       [x1, y1 - 0.18, z1 + 0.2],
       sag * 1.12,
       0.014,
-      { seg: 14, radial: 4, jitter: 0.06 }
+      0.06
     );
-    A.addOnce('metal_dark', t2, null, { masks: [0.4, 0.7, 0.2] });
+    A.add('metal_dark', t2, null, finish);
     A.put('insulator', x0, y0 + 0.06, z0);
     A.put('insulator', x1, y1 + 0.06, z1);
     // The paired lower span needs its own wall-mounted terminations too.
@@ -92,11 +86,8 @@ function overheadLines(A: Assembler): void {
 
 // --- rubble -----------------------------------------------------------------
 function rubbleDust(A: Assembler): void {
-  for (const [x, z, radius] of SET_PIECES.rubble) {
-    const rng = keyedRng('rubble', x, z);
-    const y = groundY(x, z);
-    rubbleMound(A, rng, x, y, z, radius);
-  }
+  for (const [x, y, z, radius] of SET_PIECES.rubble)
+    rubbleMound(A, keyedRng('rubble', x, z), x, y, z, radius);
 }
 
 // =============================================================== buildings ==
@@ -105,28 +96,25 @@ function rubbleDust(A: Assembler): void {
  * returned while it was being generated.
  */
 export function dressBuildings(A: Assembler, infos: BuildingInfo[]): void {
-  for (const info of infos) dressBuilding(A, info);
-}
-
-function dressBuilding(A: Assembler, info: BuildingInfo): void {
-  const spec = info.spec;
-
-  // Fixtures follow the roof plate, including any setback.
-  const aerials = ROOF_AERIALS[spec.id];
-  if (!aerials) return;
-  const rs = info.roofSpec ?? spec;
-  const roofY = info.roofY + 0.02;
-  const hole = spec.stairHoles?.[info.floorY.length];
-  for (const [x, z, h, yaw] of aerials) {
-    const px = rs.x + x;
-    const pz = rs.z + z;
-    _box.min.set(px - 0.5, roofY, pz - 0.5);
-    _box.max.set(px + 0.5, roofY, pz + 0.5);
-    if (hole && overlapsRect(_box, hole, 1.2))
-      throw new Error(`[world] ${spec.id} roof aerial blocks stair access`);
-    A.putS('aerial_mast', px, roofY, pz, 0, 1, h, 1);
-    A.put('aerial_head', px, roofY + h - 0.12, pz, yaw);
-    if (h > 2) A.put('aerial_head', px, roofY + h * 0.66, pz, yaw + 1.9, 0.75);
+  for (const { spec, roofSpec, roofY: top } of infos) {
+    const roofY = top + 0.02;
+    const hole = spec.stairHoles?.[spec.floors];
+    for (const [x, z, h, yaw] of ROOF_AERIALS[spec.id] ?? []) {
+      const px = roofSpec.x + x;
+      const pz = roofSpec.z + z;
+      const clear = 1.7; // half an aerial, and room to climb out past it
+      if (
+        hole &&
+        px + clear > hole.x0 &&
+        px - clear < hole.x1 &&
+        pz + clear > hole.z0 &&
+        pz - clear < hole.z1
+      )
+        throw new Error(`[world] ${spec.id} roof aerial blocks stair access`);
+      A.putS('aerial_mast', px, roofY, pz, 0, 1, h, 1);
+      A.put('aerial_head', px, roofY + h - 0.12, pz, yaw);
+      if (h > 2) A.put('aerial_head', px, roofY + h * 0.66, pz, yaw + 1.9, 0.75);
+    }
   }
 }
 
@@ -159,7 +147,7 @@ export function buildVista(A: Assembler): void {
   const batches = new Map<string, Accum>();
   const place = (name: string, matrix: THREE.Matrix4): void => {
     for (const { key, geo } of kitModule(name).parts)
-      batches.getOrInsertComputed(key, (): Accum => new Accum(key)).add(geo, matrix);
+      batches.getOrInsertComputed(key, (): Accum => new Accum()).add(geo, matrix);
   };
   for (const [name, x, z, yaw, scale] of TOWN)
     place(name, LL(IDENT, x, -0.4, z, yaw, scale, scale, scale));

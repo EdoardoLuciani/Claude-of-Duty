@@ -6,7 +6,7 @@ import { TACTICS } from './tuning.ts';
 
 export const SEARCH_CANDIDATES = 3;
 
-interface FailedPosition {
+export interface FailedPosition {
   x: number;
   y: number;
   z: number;
@@ -53,13 +53,15 @@ export class FiringPositions {
 
   // One bounded scan, no path solves. Actual routes still pass through Travel.goTo
   // and the shared two-solves/frame scheduler. Never consult the live player.
-  pick(target: THREE.Vector3, local: boolean): void | typeof NAV_PENDING | typeof NAV_CANCELLED {
+  pick(
+    target: THREE.Vector3,
+    from: THREE.Vector3
+  ): void | typeof NAV_PENDING | typeof NAV_CANCELLED {
     const { agent } = this;
-    const grid = agent.ai.grid;
-    const from = local ? (agent.reposition.plan?.center ?? agent.position) : agent.position;
-    return grid.worker
-      ? grid.worker.run(agent.id, 'observation', (): void => this.scan(target, local, from), from)
-      : this.scan(target, local, from);
+    const { worker } = agent.ai.grid;
+    return worker
+      ? worker.run(agent.id, 'observation', (): void => this.scan(target, true, from), from)
+      : this.scan(target, true, from);
   }
 
   scan(target: THREE.Vector3, local: boolean, from: THREE.Vector3): void {

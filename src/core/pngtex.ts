@@ -1,15 +1,9 @@
 import * as THREE from 'three';
 
-type TextureWrapping = typeof THREE.RepeatWrapping | typeof THREE.ClampToEdgeWrapping;
-interface PngTextureOptions {
-  srgb?: boolean;
-  aniso?: number;
-  wrap?: TextureWrapping;
-}
-
+/** Load a clamped, mipmapped atlas PNG. */
 export async function loadPngTexture(
   url: string,
-  { srgb = false, aniso = 8, wrap = THREE.RepeatWrapping }: PngTextureOptions
+  colorSpace: THREE.ColorSpace
 ): Promise<THREE.Texture> {
   const response = await fetch(url);
   if (!response.ok) throw new Error(`[pngtex] ${url}: HTTP ${response.status}`);
@@ -18,12 +12,12 @@ export async function loadPngTexture(
     colorSpaceConversion: 'none',
   });
   const texture = new THREE.Texture(bitmap);
-  texture.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-  texture.wrapS = texture.wrapT = wrap;
+  texture.colorSpace = colorSpace;
+  texture.wrapS = texture.wrapT = THREE.ClampToEdgeWrapping;
   texture.generateMipmaps = true;
   texture.minFilter = THREE.LinearMipmapLinearFilter;
   texture.magFilter = THREE.LinearFilter;
-  texture.anisotropy = aniso;
+  texture.anisotropy = 4;
   texture.flipY = false;
   texture.needsUpdate = true;
   return texture;

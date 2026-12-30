@@ -11,7 +11,7 @@ import {
   BANDAGE_SEGMENTS,
   BANDAGE_WIDTH,
 } from './bandage-path.ts';
-import { handBasis } from './hands.ts';
+import { aimBone, handBasis } from './hands.ts';
 import type { Viewmodel } from './viewmodel.ts';
 
 /** Camera-space utility staging, independent of the equipped weapon's hip
@@ -34,6 +34,8 @@ const _handR = new THREE.Vector3();
 const _handQuatR = new THREE.Quaternion();
 const _handL = new THREE.Vector3();
 const _handQuatL = new THREE.Quaternion();
+const _finger = new THREE.Vector3();
+const _back = new THREE.Vector3();
 const _v = new THREE.Vector3();
 const _v2 = new THREE.Vector3();
 const _v3 = new THREE.Vector3();
@@ -45,8 +47,6 @@ export class HeldBandage {
   asset: Awaited<ReturnType<typeof loadBandage>> | null = null;
   state: number = 0;
   progress: number = 0;
-  private finger: Float32Array = new Float32Array(3);
-  private back: Float32Array = new Float32Array(3);
   private elbowL: THREE.Vector3 = new THREE.Vector3();
   private elbowR: THREE.Vector3 = new THREE.Vector3();
 
@@ -140,19 +140,9 @@ export class HeldBandage {
     vm.armL.forePivot.getWorldQuaternion(_q2);
     vm.rig.getWorldQuaternion(_q).invert();
     _q2.premultiply(_q);
-    const finger = this.finger;
-    const back = this.back;
-    _v.copy(_handR).sub(this.elbowR).normalize();
-    finger[0] = _v.x;
-    finger[1] = _v.y;
-    finger[2] = _v.z;
-    _v.set(lerp(a[6], b[6], f), lerp(a[7], b[7], f), lerp(a[8], b[8], f))
-      .applyQuaternion(_q2)
-      .normalize();
-    back[0] = _v.x;
-    back[1] = _v.y;
-    back[2] = _v.z;
-    handBasis(_handQuatR, finger, back);
+    _finger.copy(_handR).sub(this.elbowR);
+    _back.set(lerp(a[6], b[6], f), lerp(a[7], b[7], f), lerp(a[8], b[8], f)).applyQuaternion(_q2);
+    aimBone(_handQuatR, _finger, _back);
     const pose = p < 0.15 || p > 0.9 ? 'bandageLoose' : 'bandage';
     if (vm.armR.pose !== pose) vm.armR.setPose(pose, 0.12);
     if (p >= 0.12) {

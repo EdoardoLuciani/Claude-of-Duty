@@ -1,6 +1,5 @@
 """Check the fitted M4-72 game prop on an editable weapon, through its clips."""
 import json
-import math
 import sys
 from pathlib import Path
 
@@ -9,7 +8,8 @@ from mathutils import Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import attachment_source
-from rail_modules import PROFILES
+from common import select_clip
+from rail_modules import PROFILES, frames, overlaps_bounds, seek
 
 # The open editable weapon is the one whose rig is in the scene.
 host, = (id for id, (rig, *_) in PROFILES.items() if rig in bpy.data.objects)
@@ -30,16 +30,7 @@ assert weapon and hands
 forward = Vector((0, 1, 0))
 
 
-def select_clip(name):
-    for obj in scene.objects:
-        if obj.animation_data:
-            obj.animation_data.action = None
-            for track in obj.animation_data.nla_tracks:
-                track.mute = track.name != name
-
-
 select_clip('Idle')
-scene.frame_set(0)
 objects = attachment_source.seat('m4_72', mount, host)
 brake_exit = attachment_source.named(objects, 'SOCKET_muzzle')
 shell, = [o for o in objects if o.type == 'MESH']
@@ -57,26 +48,19 @@ for sight in (bpy.data.objects['SOCKET_sight'], bpy.data.objects.get('SOCKET_fro
 count = 0
 for name, clip in json.loads(scene['clips']).items():
     select_clip(name)
-    duration = clip['duration']
-    for sample in range(math.ceil(duration * 120) + 1):
-        frame = min(sample / 120, duration) * scene.render.fps
-        scene.frame_set(math.floor(frame), subframe=frame % 1)
+    for frame in frames(scene, clip):
+        seek(scene, frame)
         inverse = mount.matrix_world.inverted()
         depsgraph = bpy.context.evaluated_depsgraph_get()
         for obj in weapon + hands:
             if min(obj.scale) < .001:
                 continue  # authored STEP-hidden parts
-            ref = obj.evaluated_get(depsgraph)
-            transform = inverse @ ref.matrix_world
-            bounds = [transform @ Vector(p) for p in ref.bound_box]
+            corners = attachment_source.bounds([obj.evaluated_get(depsgraph)], inverse)
             # A barrel ending at the seating plane may touch the rear rim, but not cross it.
-            if max(p.y for p in bounds) <= low[1]+1e-6:
-                continue
-            if any(max(p[i] for p in bounds) < low[i] or min(p[i] for p in bounds) > high[i]
-                   for i in range(3)):
+            if max(p.y for p in corners) <= low[1]+1e-6 or not overlaps_bounds(corners, low, high):
                 continue
             target = attachment_source.surface([obj], inverse)
-            assert not surface.overlap(target), (name, sample, obj.name, 'intersects brake')
+            assert not surface.overlap(target), (name, frame, obj.name, 'intersects brake')
         count += 1
 print('M4_72_FIT_OK:', host, count,
       '120 Hz poses, aligned prop exit, clear sightline and no body/hand intersections')

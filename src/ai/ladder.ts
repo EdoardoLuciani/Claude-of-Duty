@@ -1,6 +1,7 @@
 // Shared by offline/worker proofs and live execution; never a walking shortcut.
 import type { CharacterController } from '../physics/character.ts';
 import { makeHitRecord } from '../physics/math.ts';
+import { MASK } from '../physics/surfaces.ts';
 
 export const LADDER_MOTOR_VERSION = 1;
 export const LADDER = Object.freeze({
@@ -31,8 +32,7 @@ export interface LadderCursor {
   moves: number;
 }
 export type LadderStatus = 'active' | 'complete' | 'failed' | 'cancelled';
-export type LadderFailure =
-  'entry' | 'overlap' | 'support' | 'trajectory' | 'budget' | 'controller';
+export type LadderFailure = 'entry' | 'overlap' | 'support' | 'trajectory' | 'budget';
 
 function length(a: Point, b: Point): number {
   return Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
@@ -80,7 +80,6 @@ export class LadderMotor {
   private readonly maxMoves: number;
   status: LadderStatus = 'active';
   failure: LadderFailure | null = null;
-  verticalTravel = 0;
   private readonly stepHeight: number;
   private readonly snapDistance: number;
   private readonly hit = makeHitRecord();
@@ -99,10 +98,6 @@ export class LadderMotor {
     this.stepHeight = c.stepHeight;
     this.snapDistance = c.snapDistance;
     this.state = cursor ? { ...cursor } : { segment: 0, distance: 0, pendingTime: 0, moves: 0 };
-    if (!this.validController()) {
-      this.finish('failed', 'controller');
-      return;
-    }
     if (!(this.pathError() <= EPS)) {
       this.finish('failed', 'entry');
       return;
@@ -127,14 +122,10 @@ export class LadderMotor {
   private get target(): Point {
     return ladderTraversalPoint(this.descriptor, this.direction, this.cursor.segment + 1);
   }
-  private validController(): boolean {
-    const c = this.controller;
-    return c.enabled && c.world.nodeCount > 0;
-  }
   private fits(): boolean {
     const c = this.controller,
       p = c.position;
-    return c.world.overlapCapsule(p.x, c.p0y, p.z, p.x, c.p1y, p.z, c.radius, c.mask) === 0;
+    return c.world.overlapCapsule(p.x, c.p0y, p.z, p.x, c.p1y, p.z, c.radius, MASK.CHARACTER) === 0;
   }
   private supported(): boolean {
     const c = this.controller,
@@ -152,7 +143,7 @@ export class LadderMotor {
         -1,
         0,
         LADDER.supportDistance,
-        c.mask,
+        MASK.CHARACTER,
         this.hit
       ) && this.hit.ny >= c.cosSlope
     );
@@ -185,7 +176,6 @@ export class LadderMotor {
     if (this.status !== 'active') return this.status;
     const c = this.controller,
       s = this.state;
-    if (!this.validController()) return this.finish('failed', 'controller');
     if (dt <= 0) return this.status;
     s.pendingTime += dt;
     // Three forward-only phases bound empty boundary transitions separately
@@ -218,7 +208,6 @@ export class LadderMotor {
         if (!(Math.hypot(p.x - x - dx, p.y - y - dy, p.z - z - dz) <= EPS))
           return this.finish('failed', 'trajectory');
         // Record actual swept progress, never a timer-interpolated position.
-        this.verticalTravel += Math.abs(p.y - y);
         s.distance +=
           ((p.x - x) * (b.x - a.x) + (p.y - y) * (b.y - a.y) + (p.z - z) * (b.z - a.z)) / span;
         if (!(this.pathError() <= EPS) || !this.fits()) return this.finish('failed', 'trajectory');

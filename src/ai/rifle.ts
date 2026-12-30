@@ -251,7 +251,7 @@ export class Rifle {
     let blocked = false;
     for (let i = 0; i < agents.length; i++) {
       const o = agents[i];
-      if (o === agent || !o.alive || o.team !== agent.team || o.silentDeath) continue;
+      if (o === agent || !o.alive) continue;
       const px = o.position.x - origin.x;
       const py = o.position.y + 0.95 - origin.y;
       const pz = o.position.z - origin.z;

@@ -1,28 +1,20 @@
 import assert from 'node:assert/strict';
 
-import { BoxGeometry, Mesh, MeshBasicMaterial, Vector3 } from 'three';
+import { Vector3 } from 'three';
 
 import { INFANTRY } from '../../src/ai/capabilities.ts';
 import { CoverMap, type SurfaceNav } from '../../src/ai/nav.ts';
 import { PhysicsSystem } from '../../src/physics/index.ts';
 import { makeWalker } from '../lib/nav240/harness.ts';
+import { addBox } from '../lib/static-world.ts';
 import { testNav } from '../lib/test-nav.ts';
 
-type Box = readonly [x: number, y: number, z: number, w: number, h: number, d: number];
-function box(phys: PhysicsSystem, [x, y, z, w, h, d]: Box): void {
-  const mesh = new Mesh(new BoxGeometry(w, h, d), new MeshBasicMaterial());
-  mesh.position.set(x, y, z);
-  mesh.updateMatrixWorld(true);
-  phys.addStatic(mesh, 'concrete');
-  phys.rebuildStatic();
-  mesh.geometry.dispose();
-  mesh.material.dispose();
-}
+type Box = Parameters<typeof addBox>[1];
 async function obstructed(...boxes: Box[]): Promise<{ nav: SurfaceNav; phys: PhysicsSystem }> {
   const nav = await testNav(),
     phys = nav.physics;
   assert(phys instanceof PhysicsSystem);
-  for (const b of boxes) box(phys, b);
+  for (const box of boxes) addBox(phys, box);
   return { nav, phys };
 }
 const { nav, phys } = await obstructed();
@@ -64,7 +56,7 @@ assert.equal(occupied.canVault(from, to, next), false, 'occupied landing rejecte
 for (const n of [low, walled, farWalled, occupied]) n.dispose();
 
 const a = makeWalker({ grid: nav, physics: phys }, from, 1);
-box(phys, [1.7, 0.2, 1, 0.1, 0.4, 2]);
+addBox(phys, [1.7, 0.2, 1, 0.1, 0.4, 2]);
 for (const waypoint of [next, new Vector3(6, 0, 1)]) {
   a.controller.setPosition(from.x, from.y, from.z);
   a.position.copy(from);
@@ -82,7 +74,7 @@ for (const waypoint of [next, new Vector3(6, 0, 1)]) {
 }
 
 // Collision stops a vault whose arc is not clear, wherever the soldier got to.
-box(phys, [2.2, 1, 1, 0.1, 2, 2]);
+addBox(phys, [2.2, 1, 1, 0.1, 2, 2]);
 a.controller.setPosition(from.x, from.y, from.z);
 a.position.copy(from);
 a.controller.probeGround();
@@ -95,11 +87,10 @@ assert.ok(
   'cancellation cannot snap to either endpoint'
 );
 assert.equal(a.recoveries.length, 0);
-phys.removeCharacter(a.controller);
 
 // A low wall protects a crouched soldier, but not a standing one or a soldier
 // fired down on from above. Baked horizontal normals cannot establish this.
-box(phys, [6, 0.6, 5, 0.2, 1.2, 4]);
+addBox(phys, [6, 0.6, 5, 0.2, 1.2, 4]);
 const cover = new CoverMap(nav, phys),
   hide = new Vector3(5, 0, 5);
 const threat = new Vector3(9, 0.8, 5);

@@ -1,5 +1,7 @@
+import type { Vector3Like } from 'three';
+
 import type { Rng } from '../core/rng.ts';
-import { biquad, gain, type NoiseBank, series } from './dsp.ts';
+import { biquad, gain, holdParam, type NoiseBank, series } from './dsp.ts';
 import type { SpatialField } from './spatial.ts';
 
 export const MISSILE_MIX = {
@@ -13,11 +15,6 @@ export const MISSILE_MIX = {
   pauseFade: 0.08,
   positionSmooth: 0.035,
 } as const;
-export interface MissilePosition {
-  x: number;
-  y: number;
-  z: number;
-}
 type MissileEmitter = NonNullable<ReturnType<SpatialField['acquire']>>;
 
 /** One rocket-motor roar in the existing tracked spatial pool. No timers/fetches. */
@@ -55,7 +52,7 @@ export class MissileVoice {
     source.start(when, offset);
   }
 
-  move(position: MissilePosition, paused: boolean): void {
+  move(position: Vector3Like, paused: boolean): void {
     if (this.stopping || this.ended) return;
     this.emitter.moveTo(position.x, position.y, position.z, MISSILE_MIX.positionSmooth);
     this.setPaused(paused);
@@ -70,8 +67,7 @@ export class MissileVoice {
   _fade(level: number, seconds: number): void {
     const now = this.actx.currentTime;
     const current = this.node.gain.value;
-    this.node.gain.cancelScheduledValues(now);
-    this.node.gain.setValueAtTime(current, now);
+    holdParam(this.node.gain, now);
     const start = level > 0 ? Math.max(now, this.startTime) : now;
     if (start > now) this.node.gain.setValueAtTime(current, start);
     this.node.gain.linearRampToValueAtTime(level, start + seconds);

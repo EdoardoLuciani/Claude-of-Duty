@@ -5,16 +5,13 @@ No bipod exists in this source: this does not certify a future bipod fit.
 """
 import json
 import math
-import sys
-from pathlib import Path
 
 import bpy
 from mathutils import Vector
 
-# Also runnable standalone on the saved AX338 scene.
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import attachment_source
 from attachment_source import surface
+from common import select_clip
 
 
 def check_muzzle():
@@ -30,22 +27,12 @@ def check_muzzle():
     assert mount.rotation_euler.to_quaternion().angle < 1e-7
     assert (mount.scale-Vector((1, 1, 1))).length < 1e-7
 
-    def select(clip, time):
-        for obj in bpy.data.objects:
-            if obj.animation_data:
-                obj.animation_data.action = None
-                for track in obj.animation_data.nla_tracks:
-                    track.mute = track.name != clip
-        frame = time*120
-        scene.frame_set(int(frame), subframe=frame-int(frame))
-        bpy.context.view_layer.update()
-
     def attachment(id, weapon_mount):
         objects, base = attachment_source.load(id)
         transform = rig.matrix_world.inverted() @ weapon_mount.matrix_world @ base.matrix_world.inverted()
         return surface([obj for obj in objects if obj.type == 'MESH'], transform)
 
-    select('Idle', 0)
+    select_clip('Idle')
     can = attachment('suppressor338', mount)
     fixed_targets = []
     for optic in attachment_source.OPTICS:
@@ -78,7 +65,7 @@ def check_muzzle():
     poses = 0
     for clip, info in json.loads(scene['clips']).items():
         for frame in range(math.ceil(info['duration']*120)+1):
-            select(clip, min(frame/120, info['duration']))
+            select_clip(clip, min(frame/120, info['duration']))
             inverse = rig.matrix_world.inverted()
             for obj in body+hands:
                 target = surface([obj], inverse)
@@ -88,9 +75,5 @@ def check_muzzle():
                 if obj.name != '27 inch barrel':
                     assert not adapter_tree.overlap(target), (clip, frame, obj.name, 'adapter crosses actual surface')
             poses += 1
-    select('Idle', 0)
+    select_clip('Idle')
     print('AX338_MUZZLE_CLEARANCE_OK:', poses, '120 Hz poses; all existing surfaces and evaluated hands; Railway/ACOG/PM II/TOR Mini; 10.6 mm adapter gauge; no bipod present')
-
-
-if __name__ == '__main__':
-    check_muzzle()

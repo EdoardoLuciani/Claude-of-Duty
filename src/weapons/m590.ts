@@ -15,7 +15,6 @@ export const M590: AuthoredWeaponSpec<'shotgun'> = {
   hands: handReference,
   ejectDir: manifest.ejectionDirection,
   shell: manifest.shell,
-  fxClass: manifest.fxClass,
 };
 
 /** Provisional native 89 mm pump travel belongs to the asset, not the adapter.

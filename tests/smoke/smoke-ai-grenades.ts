@@ -7,17 +7,17 @@ import { GRENADE } from '../../src/ai/tuning.ts';
 import { WorldSystem } from '../../src/world/index.ts';
 /** Issue #356: height-aware lob, cooked 3D arc clearance and live launch parity. */
 import type { EngineEventMap } from '../../src/core/events.ts';
-import { GRENADE_BODY, GRENADE_FUSE } from '../../src/core/grenades.ts';
+import { GRENADE_BODY, GRENADE_FUSE, updateGrenades } from '../../src/core/grenades.ts';
 import { PhysicsSystem } from '../../src/physics/index.ts';
 import { WeaponSystem } from '../../src/weapons/index.ts';
 import { makeAgent } from '../lib/agent-fixture.ts';
 import { brainAnimator } from '../lib/ai-brain-fixture.ts';
 import { createTestContext } from '../lib/context.ts';
+import { addBox } from '../lib/static-world.ts';
 
 function fixture(): {
   ai: AiSystem;
   phys: PhysicsSystem;
-  addBox: (x: number, y: number, z: number, w: number, h: number, d: number) => void;
 } {
   const phys = new PhysicsSystem(),
     ai = new AiSystem();
@@ -27,20 +27,8 @@ function fixture(): {
   const world = new WorldSystem();
   world.groundHeight = (): number => 0;
   ai.ctx = createTestContext({ providers: { weapons, world } });
-  ai.root = new THREE.Group();
-  ai._grenadeArc = { dx: 0, dz: 0, dist: 0, vy: 0, vh: 0, tAir: 0, y: 0, valid: false };
-  ai._grenadePoint = new THREE.Vector3();
-  ai._grenadeStep = new THREE.Vector3();
-  ai.agents = [];
-  const addBox = (x: number, y: number, z: number, w: number, h: number, d: number): void => {
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d));
-    mesh.position.set(x, y, z);
-    mesh.updateMatrixWorld(true);
-    phys.addStatic(mesh, 'concrete');
-    phys.rebuildStatic();
-  };
-  addBox(0, -0.1, 0, 100, 0.2, 100);
-  return { ai, phys, addBox };
+  addBox(phys, [0, -0.1, 0, 100, 0.2, 100]);
+  return { ai, phys };
 }
 function measureFlight(
   phys: PhysicsSystem,
@@ -78,7 +66,7 @@ endpoint(flat, from);
 
 // The landing floor must be selected at the target's height, even above the
 // old thrower-relative ground probe. Same horizontal coordinates, different arc.
-f.addBox(12, 3.9, 0, 4, 0.2, 8);
+addBox(f.phys, [12, 3.9, 0, 4, 0.2, 8]);
 const upstairs = new THREE.Vector3(12, 5.2, 0);
 assert.equal(f.ai.predictGrenadeLand(from, upstairs, land), 12);
 assert(Math.abs(land.y - 4 - GRENADE_BODY.radius) < 1e-5);
@@ -97,7 +85,7 @@ assert.equal(
   -1,
   'out of range'
 );
-f.addBox(12, 39.9, 0, 4, 0.2, 8);
+addBox(f.phys, [12, 39.9, 0, 4, 0.2, 8]);
 assert.equal(
   f.ai.predictGrenadeLand(from, new THREE.Vector3(12, 41.2, 0), land),
   -1,
@@ -108,8 +96,8 @@ assert.equal(
 // thin ceiling still has an obstructed lob. A high wall is also refused.
 for (const obstruction of ['ceiling', 'wall']) {
   const blocked = fixture();
-  if (obstruction === 'ceiling') blocked.addBox(6, 2.3, 0, 16, 0.02, 8);
-  else blocked.addBox(6, 3, 0, 0.02, 6, 8);
+  if (obstruction === 'ceiling') addBox(blocked.phys, [6, 2.3, 0, 16, 0.02, 8]);
+  else addBox(blocked.phys, [6, 3, 0, 0.02, 6, 8]);
   if (obstruction === 'ceiling') assert(blocked.phys.lineOfSight(from, target));
   assert.equal(blocked.ai.predictGrenadeLand(from, target, land), -1, obstruction);
   const agent = makeAgent({
@@ -120,7 +108,7 @@ for (const obstruction of ['ceiling', 'wall']) {
   assert(agent.grenade.unsafe(target), 'unsafe arc holds the grenade');
 }
 const lowWall = fixture();
-lowWall.addBox(6, 0.4, 0, 0.1, 0.8, 8);
+addBox(lowWall.phys, [6, 0.4, 0, 0.1, 0.8, 8]);
 assert.equal(
   lowWall.ai.predictGrenadeLand(from, target, land),
   12,
@@ -140,7 +128,7 @@ const { closest } = measureFlight(live.phys, body, land, arc.tAir + 0.1);
 assert(closest < GRENADE.landingTolerance, `live landing agrees with safety arc: ${closest} m`);
 const detonations: EngineEventMap['explosion'][] = [];
 live.ai.ctx.events.on('explosion', (payload): number => detonations.push(payload));
-live.ai._updateGrenades(GRENADE_FUSE);
+updateGrenades(live.ai._grenades, GRENADE_FUSE, live.ai.ctx, live.phys);
 assert.equal(detonations.length, 1);
 assert.equal(detonations[0].kind, 'grenade', 'AI grenade selects the recorded grenade bank');
 assert.equal(detonations[0].source, thrower, 'the blast is credited to the thrower');
@@ -149,7 +137,7 @@ assert(!live.phys.bodies.bodies.includes(body) && mesh.parent === null, 'detonat
 // Grazing sides: a 60 mm gap clears a 50 mm sphere, but a 40 mm gap blocks it.
 for (const gap of [0.06, 0.04]) {
   const side = fixture();
-  side.addBox(6, 4, gap + 0.1, 1, 8, 0.2);
+  addBox(side.phys, [6, 4, gap + 0.1, 1, 8, 0.2]);
   const blocked = gap < GRENADE_BODY.radius;
   assert.equal(side.ai.predictGrenadeLand(from, target, land), blocked ? -1 : 12);
   const agent = makeAgent({
@@ -174,7 +162,7 @@ const top = fixture(),
   topArc = top.ai._grenadeLob(from, target),
   midpoint = 6 / topArc.vh;
 const height = from.y + topArc.vy * midpoint + 0.5 * top.phys.gravity * midpoint ** 2 - 0.075;
-top.addBox(6, height / 2, 0, 0.02, height, 8);
+addBox(top.phys, [6, height / 2, 0, 0.02, height, 8]);
 assert.equal(top.ai.predictGrenadeLand(from, target, land), -1, 'near-clearance wall top');
 assert(
   makeAgent({

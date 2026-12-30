@@ -135,9 +135,3 @@ class Dress:
                     np.clip(self.rough, .05, 1).astype(np.float32), np.clip(self.metal, 0, 1).astype(np.float32), source,
                     weights(v).astype(np.float32), pieces and np.asarray(pieces(v)).astype(np.int32), hide and hide(v),
                     triangles, density, mirrored, held)
-
-
-def rounded(u, v, half_u, half_v, radius):
-    """Signed distance to a rounded rectangle."""
-    a, b = np.abs(u) - half_u + radius, np.abs(v) - half_v + radius
-    return np.hypot(np.maximum(a, 0), np.maximum(b, 0)) + np.minimum(np.maximum(a, b), 0) - radius

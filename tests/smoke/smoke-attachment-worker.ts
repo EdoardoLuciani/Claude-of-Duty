@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { querySnapshot, restoreSnapshot } from '#query-snapshot';
 
 import { AttachmentQueries, NAV_CANCELLED, NAV_PENDING } from '../../src/ai/attachment-queries.ts';
-import { canStand, checkAttachment } from '../../src/ai/attachment.ts';
+import { checkAttachment } from '../../src/ai/attachment.ts';
 import type { BakedCoverPoint } from '../../src/ai/nav-format.ts';
 import type { NavCache } from '../../src/ai/nav.ts';
 import { CoverMap, SurfaceNav } from '../../src/ai/nav.ts';
@@ -17,6 +17,7 @@ import { LAYER, MASK } from '../../src/physics/surfaces.ts';
 import { MovementWorker } from '../lib/attachment-worker-fixture.ts';
 import { fixture } from '../lib/fixture.ts';
 import { addTriangles, FLOOR } from '../lib/static-world.ts';
+import { testNav } from '../lib/test-nav.ts';
 
 const world = new StaticWorld(),
   controller = new CharacterController(world);
@@ -27,7 +28,6 @@ const nav = fixture<SurfaceNav>({
     MASK,
   }),
   _probe: controller,
-  repeatState: true,
 });
 const worker = new MovementWorker();
 const service = new AttachmentQueries(nav, { workerFactory: (): MovementWorker => worker });
@@ -42,8 +42,7 @@ const run = (
   steps = 80
 ): boolean | typeof NAV_PENDING | typeof NAV_CANCELLED =>
   service.run(1, 'path', (): boolean => service.request(a, to, radius, height, steps));
-const result = (id: number, value: boolean): void =>
-  service.receive({ type: 'result', id, value, ms: 1, moves: 80 });
+const result = (id: number, value: boolean): void => service.receive({ type: 'result', id, value });
 assert.equal(run(), NAV_PENDING, 'unknown is pending, never an unreachable path');
 assert.equal(run(), NAV_PENDING);
 assert.equal(service.jobs.size, 1, 'one in-flight proof per exact key');
@@ -51,29 +50,6 @@ const id = [...service.jobs.keys()][0];
 result(id, false);
 assert.equal(run(), false, 'only a completed native false may publish failure');
 assert.equal(service.jobs.size, 0);
-assert.equal(service.samples.length, 0, 'detailed recording is opt-in; counters still advance');
-assert.equal(service.stats.completed, 1);
-assert.equal(service.stats.decisions, 1);
-service.collectSamples = true;
-const recordedTarget = new THREE.Vector3(2, 0, 0);
-assert.equal(run(recordedTarget), NAV_PENDING);
-result([...service.jobs.keys()][0], true);
-assert.equal(run(recordedTarget), true);
-assert.deepEqual(
-  service.samples.map((s): string => s.type),
-  ['query', 'decision'],
-  'profiling keeps query and admission samples'
-);
-assert.equal(
-  service.samples[0].type === 'query' ? service.samples[0].key : undefined,
-  undefined,
-  'collecting samples alone does not enable detailed worker instrumentation'
-);
-assert.equal(
-  new AttachmentQueries(nav, { profile: true }).collectSamples,
-  true,
-  'worker profiling enables collection'
-);
 assert.equal(run(new THREE.Vector3(1 + 1e-12, 0, 0)), NAV_PENDING, 'no coordinate quantization');
 assert.equal(run(b, 0.37), NAV_PENDING);
 assert.equal(run(b, 0.36, 1.9), NAV_PENDING);
@@ -107,7 +83,6 @@ assert.equal(
   ),
   NAV_CANCELLED
 );
-assert.equal(service.stats.superseded, 1);
 assert(movingId !== undefined);
 assert.ok(!service.jobs.has(movingId));
 assert.equal(moving(), NAV_PENDING, 'a later intent can retry the new exact origin');
@@ -131,7 +106,6 @@ service.run(1, 'limits', (): void => {
     service.request(new THREE.Vector3(i * 1e-4, 0, 0), b, 0.36, 1.8, 80);
 });
 assert.equal(service.jobs.size, 256);
-assert.equal(service.stats.maxPending, 256);
 service.clear();
 for (let i = 0; i < 600; i++) service.remember(`bounded-${i}`, true);
 assert.equal(service.proofs.size, 512);
@@ -192,20 +166,17 @@ assert.deepEqual(
 const cancellation = messages[beforePruning];
 assert(cancellation.type === 'cancel');
 assert.deepEqual(cancellation.ids, [firstId, thirdId], 'cancel in submission order');
-assert.equal(pruning.stats.cancelled, 2);
 assert.equal(pruning.jobs.size, 3);
-pruning.receive({ type: 'result', id: keptId, value: true, ms: 0, moves: 0 });
+pruning.receive({ type: 'result', id: keptId, value: true });
 const proofCount = pruning.proofs.size;
 pruning.cancel('7:path');
 assert.deepEqual(messages.at(-1), { type: 'cancel', ids: [newId] });
 assert.deepEqual([...pruning.jobs.keys()], [otherId], 'unrelated actor work survives');
 assert.equal(pruning.scopes.has('7:path'), false);
-assert.equal(pruning.stats.cancelled, 3);
 assert.equal(pruning.jobs.size, 1);
 assert.equal(pruning.proofs.size, proofCount, 'scope cancellation retains completed static proofs');
-pruning.receive({ type: 'result', id: newId, value: true, ms: 0, moves: 0 });
+pruning.receive({ type: 'result', id: newId, value: true });
 assert.equal(pruning.proofs.size, proofCount, 'cancelled results cannot enter the proof cache');
-assert.equal(pruning.stats.stale, 1);
 pruning.dispose();
 assert.equal(pruning.jobs.size, 0);
 
@@ -236,7 +207,14 @@ const cover = new CoverMap(grid, fixture<PhysicsSystem>({}));
 cover.protects = (): true => true;
 cover.peekOffset = (): number => 0;
 const pick = (): ReturnType<CoverMap['pick']> =>
-  cover.pick(new THREE.Vector3(0, 0, -1), new THREE.Vector3(0, 0, 10), { id: 1 });
+  cover.pick(new THREE.Vector3(0, 0, -1), new THREE.Vector3(0, 0, 10), {
+    id: 1,
+    squad: [],
+    maxTravel: 22,
+    eyeHeight: 1.5,
+    failed: [],
+    now: 0,
+  });
 assert.equal(pick(), NAV_PENDING);
 const jobs = [...service.jobs.values()];
 assert.equal(jobs.length, 2);
@@ -255,70 +233,10 @@ assert(worker.terminated);
 
 // Endpoint caches must share the worker generation, including cached failures.
 {
-  const w = new StaticWorld();
-  addTriangles(w, FLOOR, 'concrete');
-  w.build();
-  const physics = fixture<PhysicsSystem>({
-    staticWorld: w,
-    gravity: -20,
-    MASK,
-    checkCapsule(a, b, r, m): boolean {
-      return (
-        physics.staticWorld.overlapCapsule(
-          a.x,
-          a.y,
-          a.z,
-          b.x,
-          b.y,
-          b.z,
-          r,
-          m ?? physics.MASK.CHARACTER
-        ) === 0
-      );
-    },
-  });
-  const endpoint = new THREE.Vector3(0.5, 0.008, 0),
-    source = new THREE.Vector3(0, 0.008, 0),
+  const grid = await testNav(),
+    // Outside the baked edge, so the endpoint differs from the live foot.
+    source = new THREE.Vector3(-2.4, 0.008, 0.5),
     output = new THREE.Vector3();
-  const grid = fixture<SurfaceNav>({
-    project(...args): ReturnType<SurfaceNav['project']> {
-      return SurfaceNav.prototype.project.apply(this, args);
-    },
-    canStand(...args): ReturnType<SurfaceNav['canStand']> {
-      return SurfaceNav.prototype.canStand.apply(this, args);
-    },
-    canAttach(...args): ReturnType<SurfaceNav['canAttach']> {
-      return SurfaceNav.prototype.canAttach.apply(this, args);
-    },
-    _checkAttachment(...args): ReturnType<SurfaceNav['_checkAttachment']> {
-      return SurfaceNav.prototype._checkAttachment.apply(this, args);
-    },
-    worker: null,
-    repeatState: true,
-    physics,
-    _probe: new CharacterController(physics.staticWorld),
-    _p0: new THREE.Vector3(),
-    _p1: new THREE.Vector3(),
-    _source: new THREE.Vector3(),
-    meta: { ladders: [] },
-    components: new Map([[1, 1]]),
-    walkingComponents: new Map([[1, 1]]),
-    query: fixture<SurfaceNav['query']>({
-      findNearestPoly: (): ReturnType<SurfaceNav['query']['findNearestPoly']> => ({
-        success: true,
-        status: 0,
-        nearestRef: 1,
-        nearestPoint: endpoint,
-        isOverPoly: true,
-      }),
-      closestPointOnPoly: (): ReturnType<SurfaceNav['query']['closestPointOnPoly']> => ({
-        success: true,
-        status: 0,
-        isPointOverPoly: true,
-        closestPoint: endpoint,
-      }),
-    }),
-  });
   grid.worker = new AttachmentQueries(grid, {
     workerFactory: (): MovementWorker => new MovementWorker(),
   });
@@ -328,8 +246,12 @@ assert(worker.terminated);
     position: new THREE.Vector3(),
     point: new THREE.Vector3(),
     ref: 0,
+    radius: 0.36,
+    height: 1.8,
   };
-  assert.equal(grid.project(source, output, cache), 1);
+  const ref = grid.project(source, output, cache);
+  assert(ref);
+  assert(!output.equals(source));
   const attach = grid.canAttach.bind(grid);
   let checks = 0,
     endpoints: [THREE.Vector3, THREE.Vector3] | undefined;
@@ -338,19 +260,14 @@ assert(worker.terminated);
     endpoints = [args[0].clone(), args[1].clone()];
     return attach.apply(this, args);
   };
-  assert.equal(grid.project(source, output, cache), 1);
+  assert.equal(grid.project(source, output, cache), ref);
   assert.equal(checks, 0);
-  cache.radius = 0.37;
-  grid.project(source, output, cache);
-  assert.equal(checks, 1, 'radius invalidates endpoint reuse');
-  cache.height = 1.7;
-  grid.project(source, output, cache);
-  assert.equal(checks, 2, 'height invalidates endpoint reuse');
+  cache.position.x += 1;
   grid.project(source, output, cache, true);
-  assert.equal(checks, 3, 'direction invalidates endpoint reuse');
+  assert.equal(checks, 1, 'a moved endpoint is proven again');
   assert(endpoints);
-  assert(endpoints[0].equals(endpoint) && endpoints[1].equals(source));
-  grid.worker.dispose();
+  assert(endpoints[0].equals(output) && endpoints[1].equals(source));
+  grid.dispose();
 }
 
 // Teardown while init waits must settle without leaving the deadline timer.
@@ -364,36 +281,16 @@ await start;
 assert.equal(stalled.ready, false);
 // Bounded live-origin prefixes are the same motor oracle, not a shorter
 // rejection budget. Any undecided walk must be delegated, including successes.
-const floor = new StaticWorld();
-addTriangles(floor, FLOOR, 'concrete');
-floor.build();
-const physics = fixture<PhysicsSystem>({
-  staticWorld: floor,
-  gravity: -20,
-  MASK,
-  checkCapsule: (a, b, r, m): boolean =>
-    floor.overlapCapsule(a.x, a.y, a.z, b.x, b.y, b.z, r, m ?? MASK.CHARACTER) === 0,
-});
-const probe = fixture<SurfaceNav>({
-  physics,
-  _probe: new CharacterController(floor),
-  _p0: new THREE.Vector3(),
-  _p1: new THREE.Vector3(),
-  canStand,
-  repeatState: true,
-  canAttach(...args): ReturnType<SurfaceNav['canAttach']> {
-    return SurfaceNav.prototype.canAttach.apply(this, args);
-  },
-});
+const probe = await testNav();
 let moves = 0,
   unknown = 0,
   fast = 0;
 let delegated: boolean;
 assert(probe._probe);
 const move = probe._probe.move.bind(probe._probe);
-probe._probe.move = function (...args): number {
+probe._probe.move = function (...args): void {
   moves++;
-  return move.apply(this, args);
+  move.apply(this, args);
 };
 probe.worker = fixture<AttachmentQueries>({
   active: true,
@@ -415,7 +312,7 @@ for (const x of [0, 0.0001, 0.1199999, 0.12, 0.1200001, 0.2, 1])
       if (prefix === null) unknown++;
       else assert.equal(prefix, native, 'prefix must prove the full-budget result');
       delegated = false;
-      const immediate = SurfaceNav.prototype.canAttach.call(probe, from, to, 0.32, 1.78, steps);
+      const immediate = probe.canAttach(from, to, 0.32, 1.78, steps);
       if (!delegated) {
         fast++;
         assert.equal(immediate, native, 'zero-move shortcut must match native oracle');

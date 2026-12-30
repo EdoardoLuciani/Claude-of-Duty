@@ -65,13 +65,13 @@ const timber = (tint: number, opts: MaterialOptions = {}): Finish => ({
   opts: { vertexMasks: true, tint, ...opts },
 });
 /** Household gloss on softwood, worn through at the edges. */
-const joinery = (tint: number, amount = 0.3): Finish => ({
+const joinery = (tint: number): Finish => ({
   name: 'paint',
   surface: 'wood',
   opts: {
     vertexMasks: true,
     tint,
-    under: { name: 'planks', amount, by: [0.3, 0.3, 0.25], tint: 0xb9ab98 },
+    under: { name: 'planks', amount: 0.3, by: [0.3, 0.3, 0.25], tint: 0xb9ab98 },
   },
 });
 const cloth = (tint: number): Finish => ({
@@ -125,7 +125,7 @@ export const PALETTE = {
   limestone: {
     name: 'concrete',
     surface: 'concrete',
-    opts: { vertexMasks: true, tint: 0xf6e3c2, scale: 0.6, parallax: 0 },
+    opts: { vertexMasks: true, tint: 0xf6e3c2, scale: 0.6 },
   },
   concrete: { name: 'concrete', surface: 'concrete', opts: { vertexMasks: true, tint: 0xf2ebdf } },
   concrete_prop: {
@@ -162,25 +162,23 @@ export const PALETTE = {
   road_dust: {
     name: 'cobble',
     surface: 'dirt',
-    opts: { vertexMasks: true, tint: 0xf5e8d2, wear: [0, 0.4, 0.4, 0], under: drift(0.43) },
+    opts: { vertexMasks: true, tint: 0xf5e8d2, wear: [0, 0.4, 0.4], under: drift(0.43) },
   },
   paving: {
     name: 'paving',
     surface: 'concrete',
-    opts: { vertexMasks: true, tint: 0xf4ead8, wear: [0.3, 0.4, 0.4, 0], under: drift(0.34) },
+    opts: { vertexMasks: true, tint: 0xf4ead8, wear: [0.3, 0.4, 0.4], under: drift(0.34) },
   },
-  sand: { name: 'sand', surface: 'sand', opts: { vertexMasks: true, wear: [0, 0.3, 0.4, 0] } },
   dirt: {
     name: 'dirt',
     surface: 'dirt',
-    opts: { vertexMasks: true, tint: 0xf5e9d6, wear: [0, 0.4, 0.4, 0], under: drift(0.36, 0.4) },
+    opts: { vertexMasks: true, tint: 0xf5e9d6, wear: [0, 0.4, 0.4], under: drift(0.36, 0.4) },
   },
-  gravel: { name: 'gravel', surface: 'dirt', opts: { vertexMasks: true, wear: [0, 0.4, 0.4, 0] } },
   /** Contact grit (Assembler.dust) piled round the foot of a prop. */
   dust_skirt: {
     name: 'gravel',
     surface: 'dirt',
-    opts: { vertexMasks: true, tint: 0xe8dcc4, parallax: 0, wear: [0, 0.7, 0.6, 0] },
+    opts: { vertexMasks: true, tint: 0xe8dcc4, parallax: 0, wear: [0, 0.7, 0.6] },
   },
 
   /** The country between the last houses and the horizon, then the mountains round it. */
@@ -202,7 +200,7 @@ export const PALETTE = {
       vertexMasks: true,
       tint: 0xf2e6da,
       scale: 16,
-      wear: [0, 0, 0.7, 0],
+      wear: [0, 0, 0.7],
       under: { ...drift(0, 0.15), by: [0.15, 0, 1.6], scale: 5, soft: 0.3 },
     },
   },
@@ -223,12 +221,6 @@ export const PALETTE = {
     surface: 'metal',
     opts: { vertexMasks: true, tint: 0xc4c6c8, metalness: 0.95, roughness: [0.7, 0, 0.2] },
   },
-  corrugated: {
-    name: 'corrugated',
-    surface: 'metal',
-    sheetThickness: 0.002,
-    opts: { vertexMasks: true },
-  },
 
   // organic
   wood: timber(0xe8dccb),
@@ -246,7 +238,7 @@ export const PALETTE = {
 
   // apertures
   /** Dark plaster backing 15-25 cm behind glass provides reveal shadows and parallax. */
-  window_void: flat(0x474441, { vertexMasks: true, scale: 0.6, parallax: 0 }),
+  window_void: flat(0x474441, { vertexMasks: true, scale: 0.6 }),
   /** Non-enterable interior, a stop above window_void for readable doors and breaches. */
   interior_shell: {
     ...flat(0x7a736a, { vertexMasks: true, weather: [0.25, 0.5, 0.3, 0.12] }),
@@ -266,7 +258,7 @@ export const PALETTE = {
   training_gravel: {
     name: 'gravel',
     surface: 'dirt',
-    opts: { vertexMasks: true, tint: 0xccc8c6, wear: [0, 0.5, 0.45, 0] },
+    opts: { vertexMasks: true, tint: 0xccc8c6, wear: [0, 0.5, 0.45] },
   },
   training_yard_asphalt: {
     name: 'asphalt',
@@ -293,7 +285,7 @@ export const PALETTE = {
       tint: 0xe0cfbe,
       macro: [0.012, 0.35, 0.1, 0.35],
       weather: [0.15, 0.4, 0.4, 0.1],
-      wear: [0.2, 0.2, 0.3, 0],
+      wear: [0.2, 0.2, 0.3],
     },
   },
   training_scrub: { name: 'scrub', surface: 'foliage', opts: { vertexMasks: true } },
@@ -330,14 +322,14 @@ export const PALETTE = {
   /** Bare interior bulb. Tiny surface, so it needs real radiance to read. */
   emissive_warm: {
     ...flat(0xfff0d8, {
-      three: { emissive: 0xffd39a, emissiveIntensity: 10000 / SCENE_LUX, toneMapped: true },
+      three: { emissive: 0xffd39a, emissiveIntensity: 10000 / SCENE_LUX },
     }),
     surface: 'glass',
   },
   /** Whole-room glow is dimmer than the bulb; just lift the opening above window_void. */
   window_glow: flat(0x6a5a45, {
     vertexMasks: true,
-    three: { emissive: 0xffb066, emissiveIntensity: 1.5 / SCENE_LUX, toneMapped: true },
+    three: { emissive: 0xffb066, emissiveIntensity: 1.5 / SCENE_LUX },
   }),
   /** Street-lamp diffuser. Emission is driven by time of day at runtime. */
   lamp_lens: {

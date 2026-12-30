@@ -1,7 +1,7 @@
 # Player arms and bandage
 
-Blender owns the gloves, sleeves, maps and finger poses; gameplay owns trajectories, IK,
-healing and events.
+Blender owns the gloves, sleeves and maps; gameplay owns finger poses
+(`src/weapons/hand-poses.ts`), trajectories, IK, healing and events.
 
 ```sh
 blender -b --python-exit-code 1 --python tools/blender/player_arms/build.py
@@ -33,7 +33,7 @@ runtime `public/models/player/arms.glb`. Weapon builds load the arms scene for t
 5. `detail.py`: tileable fabric slopes, two fabrics per texture.
 6. `build.py`: retopology, UVs, maps projected from the sculpts by `../project.py`, materials and
    export.
-7. `rig.py`: weights. `poses.py`: per-digit closing curves and the generated hand poses.
+7. `rig.py`: armature and weights.
 
 ## Runtime contract
 
@@ -50,5 +50,4 @@ runtime `public/models/player/arms.glb`. Weapon builds load the arms scene for t
 - `pinHook` threads the M67 pull ring; the left wrist in `GRENADE_HOLD` is solved from it.
   `grenade` closes the right hand on the ball at the held scale.
 
-Only `pose-reference.json` and the generated `src/weapons/` pose and bandage-path files are
-committed. Keep the bandage's support joints, helix timing, clearance and cancellation.
+Only the generated `src/weapons/bandage-path.ts` is committed. Keep the bandage's support joints, helix timing, clearance and cancellation.

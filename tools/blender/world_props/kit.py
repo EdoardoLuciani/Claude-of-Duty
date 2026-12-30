@@ -1,5 +1,6 @@
 """Modelling kit: every part yields a closed low-poly mesh with metre-true UV charts and a
 detailed high-poly twin for the bake. Blender axes: X right, -Y front, Z up, metres."""
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from math import ceil, cos, pi, sin, tau
 
@@ -55,9 +56,12 @@ class Prop:
     stack: list = field(default_factory=lambda: [Matrix()])
 
     # ------------------------------------------------------------ placement
+    @contextmanager
     def at(self, loc=(0, 0, 0), rot=(0, 0, 0), scale=1):
-        """Context manager: nest a local frame. Rotations are XYZ Euler radians."""
-        return _Frame(self, frame(loc, rot, scale))
+        """Nest a local frame. Rotations are XYZ Euler radians."""
+        self.stack.append(self.stack[-1] @ frame(loc, rot, scale))
+        yield
+        self.stack.pop()
 
     def add(self, low, high, mat, loc=(0, 0, 0), rot=(0, 0, 0), share=None, density=1,
             decal=False):
@@ -264,18 +268,6 @@ class Prop:
         # Only the baked blade needs a high twin; the crown must not occlude it.
         self.add(mesh, (mesh.verts, faces, [(x, y, 0) for x, y in flat], True) if first else None,
                  mat, share=share)
-
-
-class _Frame:
-    def __init__(self, prop, matrix):
-        self.prop, self.matrix = prop, matrix
-
-    def __enter__(self):
-        self.prop.stack.append(self.prop.stack[-1] @ self.matrix)
-        return self.prop
-
-    def __exit__(self, *_):
-        self.prop.stack.pop()
 
 
 def frame(loc=(0, 0, 0), rot=(0, 0, 0), scale=1):
@@ -766,7 +758,7 @@ def convex(points):
     return verts, faces
 
 
-def boulder(rng, size, points=14, flat=.35):
+def boulder(rng, size, points):
     """Angular broken lump: hull of jittered sphere samples, flattened underneath."""
     out = []
     for i in range(points):
@@ -775,9 +767,47 @@ def boulder(rng, size, points=14, flat=.35):
         r = (1 - z * z) ** .5
         k = rng.uniform(.74, 1.08)
         p = np.array((r * cos(a), r * sin(a), z)) * k
-        p[2] = max(p[2], -flat)
+        p[2] = max(p[2], -.72)
         out.append(p * np.array(size) / 2)
     return convex(out)
+
+
+def pack(sizes, width, height):
+    """Skyline bottom-left packing: (x, y, turned) per size, or None if it overflows."""
+    sky, out = [(0, 0, width)], [None] * len(sizes)
+    for i in sorted(range(len(sizes)), key=lambda i: -max(sizes[i])):
+        best = None
+        for turn in (False, True):
+            w, h = sizes[i][::-1] if turn else sizes[i]
+            for k, (x, _, _) in enumerate(sky):
+                if x + w > width:
+                    break
+                y, m = 0, k
+                while m < len(sky) and sky[m][0] < x + w:
+                    y = max(y, sky[m][1])
+                    m += 1
+                if y + h <= height and (best is None or (y + h, x) < best[0]):
+                    best = (y + h, x), x, y, w, h, turn
+        if best is None:
+            return None
+        _, x, y, w, h, turn = best
+        out[i] = x, y, turn
+        fresh = [(x, y + h, w)]
+        for sx, sy, sw in sky:
+            if sx < x:
+                fresh.append((sx, sy, min(sw, x - sx)))
+            if sx + sw > x + w:
+                left = max(sx, x + w)
+                fresh.append((left, sy, sx + sw - left))
+        sky = sorted(fresh)
+        merged = [sky[0]]
+        for a, b, c in sky[1:]:
+            if b == merged[-1][1]:
+                merged[-1] = (merged[-1][0], b, merged[-1][2] + c)
+            else:
+                merged.append((a, b, c))
+        sky = merged
+    return out
 
 
 def corner_normals(mesh):

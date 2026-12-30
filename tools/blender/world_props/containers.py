@@ -30,9 +30,9 @@ def planks(p, axis, span, run, face, n, mat, thick=.016, gap=.004, rng=None, at=
         p.carve(size, loc, mat, tuple(rot))
 
 
-def nails(p, points, normal, r=.0042, mat=None):
+def nails(p, points, normal, r=.0042):
     for q in points:
-        p.stud(q, r, .0022, mat or NAIL, normal, sides=10)
+        p.stud(q, r, .0022, NAIL, normal, sides=10)
 
 
 def crate_a():

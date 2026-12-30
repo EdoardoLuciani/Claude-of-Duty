@@ -26,7 +26,7 @@ interface FrameOptions {
   steps?: number;
   dt?: number;
 }
-type HealEvent = EngineEventMap['player:heal'] & { name: 'player:heal' };
+type HealEvent = EngineEventMap['player:heal'];
 interface PlayerFixture {
   input: Input;
   player: PlayerSystem;
@@ -61,18 +61,15 @@ function fixture(): PlayerFixture {
   ctx.config.adsSensScale = 0.7;
   ctx.time.dt = 1 / 60;
   ctx.time.alpha = 1;
-  ctx.events.on('player:heal', (payload): void => {
-    events.push({ name: 'player:heal', ...payload });
-  });
+  ctx.events.on('player:heal', (payload): number => events.push({ ...payload }));
   const player = initializePlayer(ctx);
   providers.player = weapons.player = player;
   weapons.ctx = ctx;
-  assert(player.movement.probe);
   player.movement.probe.probe = (): typeof LEDGE_NONE => LEDGE_NONE;
   const character = new CharacterController(new StaticWorld());
   character.grounded = true;
   character.canFit = (): boolean => true;
-  character.move = (x, y, z): number => {
+  character.move = (x, y, z): void => {
     character.position.x += x;
     character.position.y += y;
     character.position.z += z;
@@ -81,7 +78,6 @@ function fixture(): PlayerFixture {
       character.position.y = 0;
       character.velocity.y = 0;
     }
-    return Math.hypot(x, y, z);
   };
   player.movement.character = character;
   function frame({ down = [], up = [], steps = 2, dt = 1 / 60 }: FrameOptions = {}): void {
@@ -230,10 +226,7 @@ function sprintThenCoast(frames: number): PlayerFixture {
     'walking hold completes exactly once'
   );
   for (let i = 0; i < 10; i++) frame();
-  assert.equal(
-    events.filter((e): boolean => e.name === 'player:heal' && e.phase === 'complete').length,
-    1
-  );
+  assert.equal(events.filter((e): boolean => e.phase === 'complete').length, 1);
   assert.deepEqual(
     [player.health.value, player.bandages],
     [90, 1],
@@ -253,7 +246,7 @@ for (const request of ['KeyI', 'Digit1', 'Digit2', 'wheel-up', 'wheel-down']) {
     `${request} interrupts completion from the real snapshot`
   );
   assert.deepEqual([player.health.value, player.bandages], [40, 2]);
-  assert.equal(events.findLast((e): boolean => e.name === 'player:heal')?.reason, 'interrupt');
+  assert.equal(events.at(-1)?.reason, 'interrupt');
 }
 for (const motion of ['sprint', 'jump']) {
   const { player, events, frame } = fixture();
@@ -268,7 +261,7 @@ for (const motion of ['sprint', 'jump']) {
     `${motion} interrupts after fixed movement, before completion`
   );
   assert.deepEqual([player.health.value, player.bandages], [40, 2]);
-  assert.equal(events.findLast((e): boolean => e.name === 'player:heal')?.reason, 'move');
+  assert.equal(events.at(-1)?.reason, 'move');
   if (motion === 'jump') {
     assert.equal(player.movement.jumped, false, 'update drains the jump event before heal');
     assert.equal(player.airborne, true, 'airborne guard still prevents final-frame healing');

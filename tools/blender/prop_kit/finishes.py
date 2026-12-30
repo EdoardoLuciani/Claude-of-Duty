@@ -168,9 +168,6 @@ class Finish(Graph):
         self.mid = self.noise(self.p, 1 / 9, 5, .62)
         self.fine = self.noise(self.p, 1 / 1.1, 4, .6)
 
-    def combine(self, x, y, z):
-        return self.node('ShaderNodeCombineXYZ', {0: x, 1: y, 2: z})
-
     def scratches(self, amount):
         """Fine straight scuffs in three directions, gathered into patches."""
         out = 0

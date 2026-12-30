@@ -14,17 +14,16 @@ export class DamageArcs {
     (): { rotation: number; scale: number; alpha: number } => ({ rotation: 0, scale: 1, alpha: 0 })
   );
   readonly pool = new Pool(6);
-  life = 2;
 
   /**
    * @param {number} dx world X of the direction player -> source (need not be unit)
    * @param {number} dz world Z of that direction
    * @param {number} intensity 0..1, scales opacity and the spawn punch
    */
-  spawn(dx: number, dz: number, intensity = 1): PoolRecord {
+  spawn(dx: number, dz: number, intensity: number): PoolRecord {
     const len = Math.hypot(dx, dz) || 1;
     const it = this.pool.acquire();
-    it.life = this.life;
+    it.life = 2;
     it.a = dx / len;
     it.b = dz / len;
     it.c = clamp01(intensity);

@@ -21,7 +21,7 @@ interface MaskSample {
 }
 export type MaskPainter = (vertex: MaskSample) => void;
 export interface AssemblyOptions {
-  /** Render-only; defaults to the geometry's `userData.visualOnly` mark. */
+  /** Render-only: left out of the collision bake. */
   visualOnly?: boolean;
   masks?: [wear: number, grime: number, ao: number];
   paint?: MaskPainter;
@@ -32,21 +32,26 @@ export interface WallOpening {
   w: number;
   h: number;
   arch?: number;
-  sill?: number;
   ragged?: number;
 }
-export interface ClothOptions {
-  segX?: number;
-  segY?: number;
-  sag?: number;
-  wrinkle?: number;
+interface ClothOptions {
+  segX: number;
+  segY: number;
+  sag: number;
+  wrinkle: number;
+  /** Phase of the ripples and creases. */
+  seed: number;
   twist?: number;
-  rng?: Rng | null;
   bulge?: number;
-  uRange?: [number, number] | null;
-  seed?: number | null;
+  /**
+   * Cut a spanwise slice [u0,u1] out of the cloth while keeping the parent's
+   * catenary, so an awning can be built from alternating colour strips that
+   * still share one continuous surface.
+   */
+  uRange?: [number, number];
+  /** Cloth gauge in metres: canvas ~2 mm, a rug or tarp ~3 mm. */
   thickness?: number;
-  hem?: number;
+  /** Ragged / scalloped bottom edge amplitude, in metres. */
   fray?: number;
 }
 
@@ -59,7 +64,7 @@ export interface ClothOptions {
  *
  * Two conventions that the rest of the world compiler relies on:
  *
- *  1. Every geometry carries a `color` attribute used as a *mask*, matching the
+ *  1. A geometry's `color` attribute is a *mask* (zero when absent), matching the
  *     materials contract: r = edge wear, g = grime, b = extra AO. Builders
  *     author these analytically (chamfer strips get wear, undersides and
  *     reveals get grime + AO) because curvature detection cannot know that the
@@ -105,16 +110,6 @@ function stableSeed(value: string): number {
  */
 export function keyedRng(...parts: (string | number)[]): Rng {
   return new Rng(stableSeed(parts.join(':')));
-}
-
-/** True when a box's X/Z footprint overlaps `rect` {x0, x1, z0, z1} grown by `pad`. */
-export function overlapsRect(box: THREE.Box3, rect: RectXZ, pad: number): boolean {
-  return (
-    box.max.x > rect.x0 - pad &&
-    box.min.x < rect.x1 + pad &&
-    box.max.z > rect.z0 - pad &&
-    box.min.z < rect.z1 + pad
-  );
 }
 
 // ------------------------------------------------------------------ noise --
@@ -198,7 +193,6 @@ export function trs(
  * grain and brushed metal follow the member, shifted so no two pieces match. */
 function alongGrain(geo: THREE.BufferGeometry, matrix: THREE.Matrix4 | null): THREE.BufferGeometry {
   const flat = geo.index ? geo.toNonIndexed() : geo.clone();
-  flat.userData = geo.userData;
   flat.computeBoundingBox();
   const size = flat.boundingBox!.getSize(new THREE.Vector3());
   const scale = matrix
@@ -235,64 +229,32 @@ function alongGrain(geo: THREE.BufferGeometry, matrix: THREE.Matrix4 | null): TH
  * Attributes: position, normal, uv, color(masks).
  */
 export class Accum {
-  // build(false) consumes these buffers; add/build callers own that one-shot lifetime.
-  declare name: string;
-  declare solidCount: number;
-  declare verts: number;
-  declare tris: number;
-  declare pos: number[] | null;
-  declare nrm: number[] | null;
-  declare uv: number[] | null;
-  declare col: number[] | null;
-  declare solid: number[] | null;
-  declare idx: number[] | null;
+  pos: number[] = [];
+  nrm: number[] = [];
+  uv: number[] = [];
+  col: number[] = [];
+  solid: number[] = [];
+  solidCount = 0;
+  idx: number[] = [];
   readonly visualRanges: [start: number, end: number][] = [];
   /** `timber` batches get metre UVs whose u follows each piece's longest side. */
-  constructor(
-    name = 'merged',
-    readonly timber = false
-  ) {
-    this.name = name;
-    this.pos = [];
-    this.nrm = [];
-    this.uv = [];
-    this.col = [];
-    this.solid = [];
-    this.solidCount = 0;
-    this.idx = [];
-    this.verts = 0;
-    this.tris = 0;
-  }
+  constructor(readonly timber = false) {}
 
-  get empty(): boolean {
-    return this.tris === 0;
-  }
-
-  /**
-   * @param {THREE.BufferGeometry} geo
-   * @param {THREE.Matrix4|null} matrix
-   * @param {object} opts  { masks:[w,g,ao], paint(vertex), mulMasks }
-   */
   add(
     geo: THREE.BufferGeometry,
     matrix: THREE.Matrix4 | null = null,
     opts: AssemblyOptions | null = null
-  ): this {
+  ): void {
     if (this.timber && !geo.userData.metreUVs) geo = alongGrain(geo, matrix);
     const pa = geo.getAttribute('position');
-    if (!pa) return this;
-    let na = geo.getAttribute('normal');
-    if (!na) {
-      geo.computeVertexNormals();
-      na = geo.getAttribute('normal');
-    }
+    const na = geo.getAttribute('normal');
     const ua = geo.getAttribute('uv');
     const ca = geo.getAttribute('color');
     const sa = geo.getAttribute('_solid');
     const solidBase = this.solidCount;
     let solidCount = 1;
     const index = geo.getIndex();
-    const base = this.verts;
+    const base = this.pos.length / 3;
     const masks = opts?.masks ?? null;
     const paint = opts?.paint ?? null;
     const out = _sample.out;
@@ -304,9 +266,9 @@ export class Accum {
       if (matrix) _v0.applyMatrix4(matrix);
       _n.fromBufferAttribute(na, i);
       if (matrix) _n.applyMatrix3(_nm).normalize();
-      this.pos!.push(_v0.x, _v0.y, _v0.z);
-      this.nrm!.push(_n.x, _n.y, _n.z);
-      this.uv!.push(ua ? ua.getX(i) : 0, ua ? ua.getY(i) : 0);
+      this.pos.push(_v0.x, _v0.y, _v0.z);
+      this.nrm.push(_n.x, _n.y, _n.z);
+      this.uv.push(ua.getX(i), ua.getY(i));
 
       let r = ca ? ca.getX(i) : 0;
       let g = ca ? ca.getY(i) : 0;
@@ -325,51 +287,38 @@ export class Accum {
         g = out[1];
         b = out[2];
       }
-      this.col!.push(r, g, b);
+      this.col.push(r, g, b);
       const solid = sa ? sa.getX(i) : 0;
       solidCount = Math.max(solidCount, solid + 1);
-      this.solid!.push(solidBase + solid);
-      this.verts++;
+      this.solid.push(solidBase + solid);
     }
 
     this.solidCount += solidCount;
-    const start = this.idx!.length;
-    if (index) {
-      const a = index.array;
-      for (let i = 0; i < a.length; i++) this.idx!.push(base + a[i]);
-      this.tris += a.length / 3;
-    } else {
-      for (let i = 0; i < pa.count; i++) this.idx!.push(base + i);
-      this.tris += pa.count / 3;
-    }
-    const end = this.idx!.length;
-    if ((opts?.visualOnly ?? geo.userData.visualOnly === true) && end > start) {
+    const start = this.idx.length;
+    if (index) for (const i of index.array) this.idx.push(base + i);
+    else for (let i = 0; i < pa.count; i++) this.idx.push(base + i);
+    const end = this.idx.length;
+    if (opts?.visualOnly) {
       const last = this.visualRanges.at(-1);
       if (last?.[1] === start) last[1] = end;
       else this.visualRanges.push([start, end]);
     }
-    return this;
   }
 
   build(): THREE.BufferGeometry {
     const g = new THREE.BufferGeometry();
-    g.name = this.name;
-    g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos!, 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nrm!, 3));
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv!, 2));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(this.col!, 3));
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nrm, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
     // Keep each submitted kit solid identifiable after material batching, even
     // when face warping separates seams. Compound Accums retain their IDs.
-    g.setAttribute('_solid', new THREE.Float32BufferAttribute(this.solid!, 1));
+    g.setAttribute('_solid', new THREE.Float32BufferAttribute(this.solid, 1));
     g.setIndex(
-      this.verts > 65535
-        ? new THREE.Uint32BufferAttribute(this.idx!, 1)
-        : new THREE.Uint16BufferAttribute(this.idx!, 1)
+      this.pos.length / 3 > 65535
+        ? new THREE.Uint32BufferAttribute(this.idx, 1)
+        : new THREE.Uint16BufferAttribute(this.idx, 1)
     );
-    g.computeBoundingSphere();
-    g.computeBoundingBox();
-    // Free the JS-side scratch: these arrays are megabytes.
-    this.pos = this.nrm = this.uv = this.col = this.solid = this.idx = null;
     return g;
   }
 }
@@ -378,11 +327,7 @@ export class Accum {
 /** Rewrite a geometry's mask attribute from a callback. Local space. */
 export function paintMasks(geo: THREE.BufferGeometry, fn: MaskPainter): THREE.BufferGeometry {
   const pa = geo.getAttribute('position');
-  let na = geo.getAttribute('normal');
-  if (!na) {
-    geo.computeVertexNormals();
-    na = geo.getAttribute('normal');
-  }
+  const na = geo.getAttribute('normal');
   let ca = geo.getAttribute('color');
   if (!ca) {
     ca = new THREE.Float32BufferAttribute(new Float32Array(pa.count * 3), 3);
@@ -396,7 +341,6 @@ export function paintMasks(geo: THREE.BufferGeometry, fn: MaskPainter): THREE.Bu
     fn(sample(pa.getX(i), pa.getY(i), pa.getZ(i), na.getX(i), na.getY(i), na.getZ(i)));
     ca.setXYZ(i, out[0], out[1], out[2]);
   }
-  ca.needsUpdate = true;
   return geo;
 }
 
@@ -405,21 +349,14 @@ export function paintMasks(geo: THREE.BufferGeometry, fn: MaskPainter): THREE.Bu
  * A chamfered box. Real edges catch a specular highlight and give the vertex
  * masks somewhere to put edge wear; a stock BoxGeometry cannot.
  */
-export function chamferBox(
-  sx: number,
-  sy: number,
-  sz: number,
-  bevel: number
-): THREE.BufferGeometry {
-  const h = [sx * 0.5, sy * 0.5, sz * 0.5];
-  const b = Math.max(0.0005, Math.min(bevel, Math.min(sx, sy, sz) * 0.4));
+export function chamferBox(bevel: number): THREE.BufferGeometry {
   // vertex(cornerIndex, faceAxis) -> position
   const signs: number[][] = [];
   for (let i = 0; i < 8; i++) signs.push([i & 1 ? 1 : -1, i & 2 ? 1 : -1, i & 4 ? 1 : -1]);
   const vert = (ci: number, axis: number): number[] => {
     const s = signs[ci];
     const p = [0, 0, 0];
-    for (let a = 0; a < 3; a++) p[a] = s[a] * (a === axis ? h[a] : h[a] - b);
+    for (let a = 0; a < 3; a++) p[a] = s[a] * (a === axis ? 0.5 : 0.5 - bevel);
     return p;
   };
 
@@ -428,7 +365,7 @@ export function chamferBox(
   const uv: number[] = [];
   const col: number[] = [];
 
-  const addPoly = (pts: number[][], wear: number, grime: number): void => {
+  const addPoly = (pts: number[][], wear: number): void => {
     // Orient outward: the box is centred on the origin, so the centroid tells
     // us which way is out.
     _v0.set(pts[0][0], pts[0][1], pts[0][2]);
@@ -466,8 +403,7 @@ export function chamferBox(
               ? 1
               : 2;
         uv.push(ax === 0 ? p[2] : p[0], ax === 1 ? p[2] : p[1]);
-        const gr = _n.y < -0.5 ? grime + 0.35 : grime;
-        col.push(wear, Math.min(1, gr), _n.y < -0.4 ? 0.35 : 0);
+        col.push(wear, _n.y < -0.5 ? 0.35 : 0, _n.y < -0.4 ? 0.35 : 0);
       }
     }
   };
@@ -487,8 +423,7 @@ export function chamferBox(
       });
       addPoly(
         corners.map((ci): number[] => vert(ci, axis)),
-        0.06,
-        0.0
+        0.06
       );
     }
   }
@@ -500,54 +435,29 @@ export function chamferBox(
           const cs = [];
           for (let ci = 0; ci < 8; ci++)
             if (signs[ci][a] === sa && signs[ci][bx] === sb) cs.push(ci);
-          addPoly([vert(cs[0], a), vert(cs[0], bx), vert(cs[1], bx), vert(cs[1], a)], 1.0, 0.0);
+          addPoly([vert(cs[0], a), vert(cs[0], bx), vert(cs[1], bx), vert(cs[1], a)], 1.0);
         }
       }
     }
   }
   // 8 corner triangles
-  for (let ci = 0; ci < 8; ci++) addPoly([vert(ci, 0), vert(ci, 1), vert(ci, 2)], 1.0, 0.0);
+  for (let ci = 0; ci < 8; ci++) addPoly([vert(ci, 0), vert(ci, 1), vert(ci, 2)], 1.0);
 
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  g.computeBoundingBox();
-  g.computeBoundingSphere();
-  return g;
-}
-
-/**
- * A plain unit box: 12 triangles instead of the 44 a chamfered one costs.
- * Used for members thin enough that a 4 mm chamfer is invisible — window frame
- * rails, shutter slats, balusters, grille bars — of which the level has tens of
- * thousands, and which otherwise dominate the triangle budget.
- */
-export function plainBox(): THREE.BoxGeometry {
-  const g = new THREE.BoxGeometry(1, 1, 1);
-  const pa = g.getAttribute('position');
-  g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(pa.count * 3), 3));
-  g.computeBoundingBox();
-  g.computeBoundingSphere();
-  return g;
-}
-
-/** A single quad in the XY plane — window glass, thin panels. */
-export function quad(w: number, h: number): THREE.PlaneGeometry {
-  const g = new THREE.PlaneGeometry(w, h, 1, 1);
-  const pa = g.getAttribute('position');
-  g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(pa.count * 3), 3));
   return g;
 }
 
 // ------------------------------------------------------------ wall panels --
 /**
  * Rectangular hole spec for wallPanel:
- *   { x, y, w, h, arch?:0..1, sill?:number, ragged?:number }
+ *   { x, y, w, h, arch?:0..1, ragged?:number }
  * x/y is the hole centre in panel space (panel spans -w/2..w/2, 0..h).
  */
-function holePath(o: WallOpening, rng: Rng | null): THREE.Path {
+function holePath(o: WallOpening, rng: Rng): THREE.Path {
   const p = new THREE.Path();
   const x0 = o.x - o.w / 2;
   const x1 = o.x + o.w / 2;
@@ -568,7 +478,7 @@ function holePath(o: WallOpening, rng: Rng | null): THREE.Path {
       const c = Math.cos(t);
       const s = Math.sin(t);
       const k = 1 / Math.max(Math.abs(c), Math.abs(s)) ** 0.85;
-      const j = 1 + (rng ? rng.range(-R, R) : 0);
+      const j = 1 + rng.range(-R, R);
       pts.push([cx + c * k * rx * j, cy + s * k * ry * j]);
     }
     p.moveTo(pts[0][0], pts[0][1]);
@@ -672,7 +582,7 @@ export function wallPanel(
   h: number,
   t: number,
   openings: WallOpening[],
-  rng: Rng | null = null
+  rng: Rng
 ): THREE.ExtrudeGeometry {
   // A wider bevel simplifies into tilted collision slivers, which the light bake turns black.
   const bevel = 0.008;
@@ -706,7 +616,6 @@ export function wallPanel(
   geo.translate(0, 0, bevel);
   stitchWallCaps(geo);
   geo.computeVertexNormals();
-  geo.computeBoundingBox();
 
   // Masks: reveals (normals in the panel plane) get crevice grime + AO, the
   // bottom of the wall gets the dirt splash, chamfers get wear.
@@ -721,14 +630,9 @@ export function wallPanel(
   return geo;
 }
 
-/** Noise-deformed rock / masonry chunk. */
-export function rockGeometry(
-  rng: Rng,
-  size: number,
-  detail: number,
-  squash: number
-): THREE.IcosahedronGeometry {
-  const g = new THREE.IcosahedronGeometry(size * 0.5, detail);
+/** Noise-deformed rock / masonry chunk, a metre across. */
+export function rockGeometry(rng: Rng, detail: number, squash: number): THREE.IcosahedronGeometry {
+  const g = new THREE.IcosahedronGeometry(0.5, detail);
   const pa = g.getAttribute('position');
   const seed = rng.float() * 40;
   for (let i = 0; i < pa.count; i++) {
@@ -741,8 +645,6 @@ export function rockGeometry(
     pa.setXYZ(i, _v0.x, _v0.y, _v0.z);
   }
   g.computeVertexNormals();
-  g.computeBoundingBox();
-  g.computeBoundingSphere();
   return g;
 }
 
@@ -761,36 +663,26 @@ export function rockGeometry(
  * (a sine reads as jelly; cloth creases), with an optional frayed bottom edge.
  * Crease troughs and the hem get baked AO/grime so the surface is never flat.
  */
-export function clothGeometry(w: number, h: number, opts: ClothOptions): THREE.BufferGeometry {
-  const {
-    segX = 10,
-    segY = 8,
-    sag = 0.12,
-    wrinkle = 0.03,
-    twist = 0.0,
-    rng = null,
-    bulge = 0.0,
-    /**
-     * Cut a spanwise slice [u0,u1] out of the cloth while keeping the parent's
-     * catenary, so an awning can be built from alternating colour strips that
-     * still share one continuous surface.
-     */
-    uRange = null,
-    seed: seedIn = null,
-    /** Cloth gauge in metres: canvas ~2 mm, a rug or tarp ~3 mm. */
+export function clothGeometry(
+  w: number,
+  h: number,
+  {
+    segX,
+    segY,
+    sag,
+    wrinkle,
+    seed,
+    twist = 0,
+    bulge = 0,
+    uRange: [u0, u1] = [0, 1],
     thickness = 0.0022,
-    /** Rolled-hem strength at the free edges (0 = raw cut edge). */
-    hem = 1,
-    /** Ragged / scalloped bottom edge amplitude, in metres. */
-    fray = 0.0,
-  } = opts;
-  const u0 = uRange ? uRange[0] : 0;
-  const u1 = uRange ? uRange[1] : 1;
+    fray = 0,
+  }: ClothOptions
+): THREE.BufferGeometry {
   const sw = w * (u1 - u0); // slice width
   const nx = segX + 1;
   const ny = segY + 1;
   const nv = nx * ny;
-  const seed = seedIn ?? (rng ? rng.float() * 30 : 0);
 
   const P = new Float32Array(nv * 3);
   const N = new Float32Array(nv * 3);
@@ -841,7 +733,7 @@ export function clothGeometry(w: number, h: number, opts: ClothOptions): THREE.B
         Math.max(0, 1 - dBottom / 0.045),
         0.55 * Math.max(0, 1 - Math.min(dTop, dSide) / 0.03)
       );
-      HT[k] = thickness * 0.5 * (1 + hem * 2.8 * band * band);
+      HT[k] = thickness * 0.5 * (1 + 2.8 * band * band);
       AO[k] = Math.max(0, -cr) * 0.4 + band * 0.3;
     }
   }
@@ -991,8 +883,6 @@ export function clothGeometry(w: number, h: number, opts: ClothOptions): THREE.B
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   g.setIndex(idx);
-  g.computeBoundingBox();
-  g.computeBoundingSphere();
   g.userData.metreUVs = true;
   return g;
 }
@@ -1003,9 +893,9 @@ export function catenaryTube(
   to: number[],
   sagAmt: number,
   radius: number,
-  opts: { seg?: number; radial?: number; jitter?: number }
+  jitter: number
 ): THREE.TubeGeometry {
-  const { seg = 12, radial = 4, jitter = 0 } = opts;
+  const seg = 14;
   const pts = [];
   const K = Math.cosh(1.5) - 1;
   for (let i = 0; i <= seg; i++) {
@@ -1023,22 +913,5 @@ export function catenaryTube(
     );
   }
   const curve = new THREE.CatmullRomCurve3(pts);
-  const g = new THREE.TubeGeometry(curve, seg, radius, radial, false);
-  g.computeBoundingBox();
-  // A centimetre cable is not cover; simplified, it collapses into a sheet.
-  g.userData.visualOnly = true;
-  return g;
-}
-
-/** Straight tube along +Y, capped. Pipes, poles, rebar, palm trunks. */
-export function tubeY(
-  radius: number,
-  height: number,
-  opts: { radial?: number; taper?: number; open?: boolean; seg?: number }
-): THREE.CylinderGeometry {
-  const { radial = 8, taper = 1, open = false, seg = 1 } = opts;
-  const g = new THREE.CylinderGeometry(radius * taper, radius, height, radial, seg, open);
-  g.translate(0, height / 2, 0);
-  g.computeBoundingBox();
-  return g;
+  return new THREE.TubeGeometry(curve, seg, radius, 4, false);
 }

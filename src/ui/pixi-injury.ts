@@ -2,8 +2,7 @@ import { GpuProgram, Mesh, MeshGeometry, Shader, UniformGroup } from 'pixi.js';
 
 import type { HealthFx } from './health.ts';
 
-// Same CSS gradient stops, evaluated directly in display space. No animated
-// DOM gradients, fullscreen filters, per-frame Canvas2D bakes or texture uploads.
+// Gradients evaluated directly in display space, without texture uploads.
 const VERTEX = `
 struct GlobalUniforms {
   uProjectionMatrix: mat3x3f, uWorldTransformMatrix: mat3x3f,
@@ -30,13 +29,13 @@ fn spot(uv: vec2f, centre: vec2f, end: f32, rgb: vec3f, alpha: f32) -> vec4f {
   return rgba(rgb, alpha * clamp(1.0 - t / end, 0.0, 1.0));
 }
 @fragment fn mainFragment(@location(0) uv: vec2f, @location(1) color: vec4f) -> @location(0) vec4f {
-  // .ow-blood is inset -7%, then scaled about the centre by the heartbeat.
+  // Blood overhangs the screen by 7% and scales about the centre with the heartbeat.
   let bloodUV = (uv - 0.5) / (1.14 * injury.viewportBlood.w) + 0.5;
   let r = length((bloodUV - 0.5) / vec2f(0.78, 0.74));
   let mid = rgba(vec3f(122,14,10), 0.55);
   let edge = rgba(vec3f(74,8,5), 0.85);
   let base = select(mix(vec4f(0), mid, clamp((r - 0.62) / 0.24, 0.0, 1.0)), mix(mid, edge, clamp((r - 0.86) / 0.14, 0.0, 1.0)), r > 0.86);
-  // CSS backgrounds are listed front-to-back; bruise layer opacity is 0.5.
+  // Bruises front to back, at half opacity.
   var bruises = spot(bloodUV, vec2f(0.74,-0.02), 0.18, vec3f(88,10,8), 0.7);
   bruises = over(spot(bloodUV, vec2f(0.26,1.01), 0.19, vec3f(88,10,8), 0.75), bruises);
   bruises = over(spot(bloodUV, vec2f(0.99,0.58), 0.15, vec3f(96,10,8), 0.7), bruises);
@@ -69,7 +68,6 @@ export class PixiInjury {
     resources: { injury: this.uniforms },
   });
   readonly mesh = new Mesh({ geometry: this.geometry, shader: this.shader });
-  private disposed = false;
 
   resize(w: number, h: number, k: number): void {
     this.mesh.scale.set(w / k, h / k);
@@ -104,8 +102,6 @@ export class PixiInjury {
   }
 
   dispose(): void {
-    if (this.disposed) return;
-    this.disposed = true;
     this.mesh.destroy();
     this.geometry.destroy();
     this.shader.destroy(true);

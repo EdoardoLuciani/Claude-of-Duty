@@ -1,7 +1,5 @@
 import assert from 'node:assert/strict';
 
-import * as THREE from 'three';
-
 /**
  * Bun smoke test for enemy footsteps the player can hear — no browser.
  *
@@ -14,8 +12,7 @@ import * as THREE from 'three';
  *   bun test ./tests/smoke/smoke-ai-footsteps.ts
  */
 import type { Agent } from '../../src/ai/agent.ts';
-import { Animator } from '../../src/ai/animator.ts';
-import { RIG } from '../../src/ai/rig.ts';
+import type { Animator } from '../../src/ai/animator.ts';
 import type { EngineEventMap } from '../../src/core/events.ts';
 import { makeAgent } from '../lib/agent-fixture.ts';
 import { createTestContext } from '../lib/context.ts';
@@ -55,12 +52,6 @@ function soldier(lod = false): {
   animator: Animator;
   run: (seconds: number, speed: number, dt?: number) => Footstep[];
 } {
-  const group = new THREE.Group();
-  const { bones } = RIG.createSkeleton();
-  group.add(bones[0]);
-  group.updateMatrixWorld(true);
-
-  const animator = new Animator(RIG, bones, { scale: 1, probe: flatGround });
   const heard: Footstep[] = [];
   let elapsed = 0;
 
@@ -76,12 +67,12 @@ function soldier(lod = false): {
     });
   });
   const agent = makeAgent({
-    animator,
-    group,
     lodIrrelevant: lod,
     controller: fixture<NonNullable<Agent['controller']>>({ groundSurfaceName: SURFACE }),
     ctx,
   });
+  const { animator } = agent;
+  animator.probe = flatGround;
 
   /** `seconds` of 60 Hz frames at `speed`, returning what was emitted. */
   function run(seconds: number, speed: number, dt = 1 / 60): Footstep[] {
@@ -111,7 +102,7 @@ function soldier(lod = false): {
   let doubled = 0;
   let prev = false;
   for (let i = 0; i < 60 * 5; i++) {
-    animator.update(dt, i * dt);
+    animator.update(dt);
     const f = animator.footfall;
     if (f && prev) doubled++;
     if (f) pulses++;
@@ -125,20 +116,10 @@ function soldier(lod = false): {
   animator.setState({ clip: 'idle', speed: 0 });
   let idlePulses = 0;
   for (let i = 0; i < 60 * 5; i++) {
-    animator.update(dt, i * dt);
+    animator.update(dt);
     if (animator.footfall) idlePulses++;
   }
   assert.equal(idlePulses, 0, 'standing still plants nothing');
-
-  // a disabled animator must not hand the same plant out a second time
-  animator.setState({ clip: 'walk', speed: 1.42 });
-  let n = 0;
-  while (!animator.footfall && n++ < 600) animator.update(dt, n * dt);
-  assert.equal(animator.footfall, true, 'the plant arrives');
-  animator.enabled = false;
-  animator.update(dt, 99);
-  assert.equal(animator.footfall, false, 'disabling clears a plant the agent has not read yet');
-  animator.enabled = true;
 }
 
 /* ------------------------------------------------------------------ */

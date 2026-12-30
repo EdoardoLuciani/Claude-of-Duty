@@ -18,7 +18,7 @@ interface HudState {
   nextWaveIn: number;
 }
 
-type GameInputEvent = 'damage:dealt' | 'wave:complete' | 'player:death' | 'game:restart';
+type GameInputEvent = 'damage:dealt' | 'wave:complete' | 'game:restart';
 
 const SCORE = Object.freeze({
   elimination: 100,
@@ -69,11 +69,7 @@ export class GameSystem {
       )
         return;
       // Staged actors and the visual player corpse are not gameplay enemies.
-      if (
-        ('staged' in target && target.staged) ||
-        ('silentDeath' in target && target.silentDeath) ||
-        ('team' in target && target.team === 0)
-      )
+      if (('staged' in target && target.staged) || ('silentDeath' in target && target.silentDeath))
         return;
       const points = SCORE.elimination + (e.headshot ? SCORE.headshot : 0);
       this.kills++;
@@ -84,12 +80,11 @@ export class GameSystem {
       this.addScore(e.wave * SCORE.wave, 'wave');
     });
 
-    on('player:death', (): void => resetSearchState(this._search));
     on('game:restart', (): void => this.reset());
   }
 
-  addScore(points: number, reason: string): number {
-    if (points <= 0) return this.score;
+  addScore(points: number, reason: string): void {
+    if (points <= 0) return;
     this.score += points;
     this.ctx.events.emit('score:change', {
       score: this.score,
@@ -97,7 +92,6 @@ export class GameSystem {
       reason,
       kills: this.kills,
     });
-    return this.score;
   }
 
   reset(): void {
