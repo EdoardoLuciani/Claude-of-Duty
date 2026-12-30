@@ -6,8 +6,8 @@ export function sharedInt32(length: number): Int32Array {
 export function sharedUint8(length: number): Uint8Array {
   return new Uint8Array(new SharedArrayBuffer(length * Uint8Array.BYTES_PER_ELEMENT));
 }
-export function sharedFloat16(length: number): Float16Array {
-  return new Float16Array(new SharedArrayBuffer(length * Float16Array.BYTES_PER_ELEMENT));
+export function sharedUint32(length: number): Uint32Array {
+  return new Uint32Array(new SharedArrayBuffer(length * Uint32Array.BYTES_PER_ELEMENT));
 }
 export function sharedFloat32(length: number): Float32Array {
   return new Float32Array(new SharedArrayBuffer(length * Float32Array.BYTES_PER_ELEMENT));

@@ -1,4 +1,4 @@
-import { HOURS } from '../../src/core/sky-transfer-grid.ts';
+import { HOURS } from '../../src/core/sky-transfer.ts';
 import { Celestial } from '../../src/sky/celestial.ts';
 
 /** Samples of the authored sun path, concentrated near the two horizon crossings. */

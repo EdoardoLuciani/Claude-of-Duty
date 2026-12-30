@@ -47,8 +47,8 @@ rules that span subsystems; how one module works is documented beside its code.
   hook releases only what outlives both: workers, WASM memory, audio, DOM elements and
   listeners, other renderers, and module-level references to the session.
 - Market uses `ctx.get('weapons')`, never its own `WeaponSystem`.
-- Workers (AI attachment, local skylight) restore their own query worlds from snapshots
-  and never touch live physics buffers.
+- The AI attachment worker restores its own query world from a snapshot and never touches live
+  physics buffers.
 - Use `ctx.rng` or a retained fork, never `Math.random()`. Interpolate with `time.alpha`.
   Preallocate hot-path state. Dispose GPU resources that are replaced or dropped while a
   session runs, never borrowed ones.
@@ -148,9 +148,19 @@ answers a missing file with the start page, and the browser would keep that copy
 
 ### Baked sky transfer
 
-Each bundle publishes `assets.sky`: diffuse sky and solar-bounce transfer on surface
-charts, compressed with a small learned codec trained offline in Bun. It does not model
-specular or transmission.
+Each bundle publishes `assets.sky`: one volume of irradiance probes on a one-metre lattice,
+path traced in Bun against the collision mesh. Each probe holds the light on six axis faces as a
+linear response to sectors of the sky and to the sun through the day, so the runtime relights it
+with a small compute pass when either changes. It does not model specular or transmission.
+
+- Only probes in free space that something visible from the manifest's `playable` bounds would
+  read are stored.
+- Probes also store how far they see along each axis. A receiver ignores the probes behind a
+  wall, at any strip width, so geometry needs no lightmap charts and no alignment. Light can
+  still leak at the edge of a room from a probe diagonally outside it.
+- `probeLookup` in `tools/worldgen/transfer-trace.ts` and `volumeLight` in
+  `src/render/sky-transfer.ts` are the same lookup: change them together.
+
 `tools/capture.ts --indirect=<lux>` visualizes incident light.
 
 ## AI physical planning
@@ -200,8 +210,8 @@ fog/haze → first-person pass → low-health effects → exposure → glare →
   traces how far each lamp reaches across the lower hemisphere at load and attaches a
   storage-backed `light.shadow.shadowNode`; interior point lights stay clustered and ignore
   walls.
-- World diffuse comes from the baked transfer, not PMREM diffuse. Foreground and skinned
-  characters sample worker-traced irradiance probes, falling back to baked air irradiance.
+- World diffuse comes from the baked transfer, not PMREM diffuse. World, characters and weapon
+  read the same probe volume; the weapon reads it at the eye, as it can poke through walls.
 - Lighting is scene-linear in `SCENE_LUX` units (`src/sky/atmosphere.ts`). Practicals are
   authored in candela. In a capture, `window.__MEASURE_LUX__({ position })` measures lux
   after applying a shot.

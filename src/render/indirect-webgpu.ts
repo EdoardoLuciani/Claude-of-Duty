@@ -1,6 +1,12 @@
-import { type Material, SkinnedMesh } from 'three';
+import type { Material } from 'three';
 import type NodeBuilder from 'three/src/nodes/core/NodeBuilder.js';
-import { mix, negateOnBackSide, normalWorldGeometry, positionWorld } from 'three/tsl';
+import {
+  cameraPosition,
+  mix,
+  negateOnBackSide,
+  normalWorldGeometry,
+  positionWorld,
+} from 'three/tsl';
 import { EnvironmentNode, MeshStandardNodeMaterial, Node, type Renderer } from 'three/webgpu';
 
 import type { EngineContext } from '../core/context.ts';
@@ -26,17 +32,10 @@ class IndirectEnvironmentNode extends EnvironmentNode {
     const transfer = f.transfer;
     if (!transfer) throw new Error('[render] missing sky transfer');
     const n = negateOnBackSide(normalWorldGeometry);
-    // Skeletons distinguish shader variants in Three's cache.
-    const field = (
-      this.view || builder.object instanceof SkinnedMesh
-        ? transfer.local.sample(
-            positionWorld,
-            n,
-            context.irradiance,
-            this.view ? 'view' : undefined
-          )
-        : transfer.sample(positionWorld, n, context.irradiance)
-    ).toVar();
+    // The weapon can poke through a wall; the eye that holds it cannot.
+    const field = transfer
+      .sample(this.view ? cameraPosition : positionWorld, n, context.irradiance)
+      .toVar();
     context.irradiance.assign(field.rgb);
     const access = field.a,
       local = field.rgb.mul(1 / Math.PI);

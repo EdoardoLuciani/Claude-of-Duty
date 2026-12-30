@@ -6,8 +6,6 @@ import { fileURLToPath } from 'node:url';
 
 import { transferInputs } from '../../tools/lib/transfer-format.ts';
 import { worldSourceHash } from '../../tools/worldgen/source-hash.ts';
-import { traceKey } from '../../tools/worldgen/transfer-cache.ts';
-import { sunClock } from '../../tools/worldgen/transfer-clock.ts';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const directory = mkdtempSync(join(tmpdir(), 'cod-world-source-hash-'));
@@ -22,25 +20,7 @@ try {
     'tools/export-world.ts',
   ])
     cpSync(join(root, path), join(directory, path), { recursive: true });
-  const inputs = (): ReturnType<typeof transferInputs> =>
-    transferInputs(directory, 'collision', [], '0'.repeat(64));
-  const skyHash = (): string => inputs().bakeSourceHash;
-  const trace = (clock = sunClock()): string =>
-    traceKey(
-      directory,
-      inputs(),
-      {
-        bounds: [0, 0, 0, 2, 2, 2],
-        regions: [],
-      },
-      clock
-    );
-  for (const plane of ['hours', 'directions'] as const) {
-    const clock = sunClock(),
-      before = trace(clock);
-    clock[plane][0] += 0.01;
-    assert.notEqual(trace(clock), before, `changed clock ${plane} invalidate the trace`);
-  }
+  const skyHash = (): string => transferInputs(directory, 'collision', []).bakeSourceHash;
   // Direct, `#worldgen` alias, transitive, URL-loaded worker and Blender recipe inputs.
   for (const file of [
     'src/core/config.ts',
@@ -50,32 +30,23 @@ try {
     'src/core/math.ts',
     'src/ai/attachment-worker.ts',
     'src/sky/celestial.ts',
-    'tools/worldgen/transfer-cache.ts',
-    'tools/worldgen/transfer-codec.ts',
+    'tools/lib/transfer-format.ts',
     'tools/worldgen/transfer-worker.ts',
     'tools/blender/world_props/kit.py',
     'tools/blender/world_architecture/facade.py',
   ]) {
     const before = worldSourceHash(directory),
-      sky = skyHash(),
-      field = trace();
+      sky = skyHash();
     appendFileSync(join(directory, file), '\n');
     assert.notEqual(worldSourceHash(directory), before, `${file} invalidates the world bake`);
     if (file === 'tools/lib/export-glb.ts')
       assert.equal(skyHash(), sky, 'visual exporter does not invalidate transfer');
-    if (file === 'tools/worldgen/transfer-codec.ts') {
-      assert.equal(trace(), field, 'codec does not invalidate traced curves');
-      assert.notEqual(skyHash(), sky, 'published asset binds codec');
-    }
-    if (file === 'src/sky/celestial.ts')
-      assert.equal(trace(), field, 'identical clock samples reuse the trace');
     if (
-      file === 'tools/worldgen/transfer-worker.ts' ||
-      file === 'tools/worldgen/transfer-cache.ts'
-    ) {
+      file === 'src/sky/celestial.ts' ||
+      file === 'tools/lib/transfer-format.ts' ||
+      file === 'tools/worldgen/transfer-worker.ts'
+    )
       assert.notEqual(skyHash(), sky, `${file} invalidates transfer`);
-      assert.notEqual(trace(), field, `${file} invalidates traced curves`);
-    }
   }
   const before = worldSourceHash(directory);
   for (const file of [

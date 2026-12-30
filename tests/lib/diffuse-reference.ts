@@ -34,8 +34,8 @@ function radiance(l: IncidentLight, x: number, y: number, z: number): number {
     fy * ((1 - fx) * l.pixels[y1 + x0] + fx * l.pixels[y1 + x1])
   );
 }
-/** Independent backwards Lambert path tracer. No transfer lookup, shadow atlas,
- * chart bias, importance cache or codec. Integrates incident lux (no receiver
+/** Independent backwards Lambert path tracer. No transfer lookup or
+ * importance cache. Integrates incident lux (no receiver
  * albedo); omit ONLY the unreflected beam, which is the renderer's direct key.
  * Sample the live sun explicitly at every subsequent vertex. Russian roulette
  * bounds work, not transport order. Independent batch means estimate the error. */

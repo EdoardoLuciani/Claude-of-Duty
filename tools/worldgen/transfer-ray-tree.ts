@@ -3,7 +3,7 @@ import { BARY_EPS } from '../../src/physics/math.ts';
 import { MASK } from '../../src/physics/surfaces.ts';
 import { sharedFloat64, sharedInt32, sharedUint8 } from './transfer-shared.ts';
 
-/** A spatial kd tree for many rays from each chart point. Bounds are implicit in
+/** A spatial kd tree for many rays from each probe. Bounds are implicit in
  * the traversal interval: an interior node costs one split, not two box tests. */
 export interface RayTree {
   dimension: Int32Array;

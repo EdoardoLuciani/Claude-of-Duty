@@ -190,7 +190,6 @@ export function buildVista(A: Assembler): void {
 export function buildPerimeter(A: Assembler): void {
   const R = 58;
   const WALL = 3.4;
-  // Whole metres put every pier on a column of the light bake.
   const BAY = 8;
   const segs = [
     // [x0,z0,x1,z1] runs of compound wall

@@ -20,7 +20,7 @@ import { parseSurfaceName } from '../src/physics/surfaces.ts';
 import { exportGlb } from './lib/export-glb.ts';
 import { readWorldManifest } from './lib/model-metadata-parse.ts';
 import { NAV_VERSION } from './lib/nav-format.ts';
-import { skyConfigHash, transferInputs } from './lib/transfer-format.ts';
+import { transferInputs } from './lib/transfer-format.ts';
 import { writeAtomic } from './lib/write-atomic.ts';
 import { bakeMeshes } from './worldgen/blender-meshes.ts';
 import type { BakedManifest } from './worldgen/metadata.ts';
@@ -28,7 +28,6 @@ import { buildCollision } from './worldgen/pack.ts';
 import { PLAYABLE_MAP_BUILDERS } from './worldgen/playable-builds.ts';
 import { worldSourceHash } from './worldgen/source-hash.ts';
 import { bakeTransfer } from './worldgen/transfer-bake.ts';
-import { overheadRegions } from './worldgen/transfer-charts.ts';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const { values: args } = parseArgs({
@@ -70,7 +69,7 @@ async function compileWorld(
 ): Promise<void> {
   const started = performance.now();
   const A = new Assembler();
-  const { metadata, sky: authored } = PLAYABLE_MAP_BUILDERS[map.id](A);
+  const { metadata, playable } = PLAYABLE_MAP_BUILDERS[map.id](A);
   const visualRoot = new THREE.Group();
   visualRoot.name = 'world';
   // Keep collision/nav on the canonical buckets, independent of visual compaction.
@@ -109,18 +108,11 @@ async function compileWorld(
     : undefined;
   const navGzip = nav && gzipSync(Buffer.from(nav.buffer), { level: 9 });
   const navFile = navGzip && assetName('nav', navGzip, 'bin.gz');
-  const sky = {
-    ...authored,
-    regions: authored.regions(overheadRegions(phys.staticWorld, metadata.transform)),
-  };
-  const configHash = skyConfigHash(sky);
-  const inputs = transferInputs(ROOT, collisionFile, metadata.transform, configHash);
-  // --check re-encodes the sky; it only reuses the traced field.
   const skyGzip = await bakeTransfer(
     map.id,
     phys.staticWorld,
-    sky,
-    inputs,
+    transferInputs(ROOT, collisionFile, metadata.transform),
+    playable,
     !args.force && !args.check
   );
   const skyFile = assetName('sky', skyGzip, 'bin.gz');
@@ -129,7 +121,6 @@ async function compileWorld(
     sourceHash,
     ...metadata,
     mapId: map.id,
-    skyConfigHash: configHash,
     assets: {
       visual: visualFile,
       collision: collisionFile,

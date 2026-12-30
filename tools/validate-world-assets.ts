@@ -196,7 +196,7 @@ await attempt('sky transfer', (): void => {
   if (bytes.length > TRANSFER_GZIP_LIMIT) throw new Error('gzip budget');
   validateTransfer(
     gunzipSync(bytes, { maxOutputLength: TRANSFER_LIMIT }),
-    transferInputs(ROOT, meta.assets.collision, meta.transform, meta.skyConfigHash)
+    transferInputs(ROOT, meta.assets.collision, meta.transform)
   );
 });
 let navPolygons = 0;

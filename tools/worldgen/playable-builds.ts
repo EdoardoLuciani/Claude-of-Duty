@@ -1,18 +1,14 @@
 import type { PLAYABLE_MAPS } from '../../src/core/playable-maps.ts';
-import type { SkyConfig } from '../lib/transfer-format.ts';
 import { buildWorld } from './build.ts';
 import type { Assembler } from './builder.ts';
 import { LEVEL_TX, LEVEL_TZ, LEVEL_YAW } from './level/config.ts';
 import { buildTraining, trainingMetadata } from './level/training.ts';
 import { type BuildMetadata, COURTYARD_LOCAL_BOUNDS, worldMetadata } from './metadata.ts';
-import type { Region } from './transfer-charts.ts';
-import { openingRegions } from './transfer-charts.ts';
 
 interface PlayableBuild {
   metadata: BuildMetadata;
-  sky: Pick<SkyConfig, 'bounds'> & {
-    regions(overheads: Region[]): Region[];
-  };
+  /** Level-space corners of where players can stand. */
+  playable: readonly number[];
 }
 export const PLAYABLE_MAP_BUILDERS: Record<
   (typeof PLAYABLE_MAPS)[number]['id'],
@@ -22,13 +18,9 @@ export const PLAYABLE_MAP_BUILDERS: Record<
     A.setTransform(LEVEL_YAW, LEVEL_TX, LEVEL_TZ);
     const buildings = buildWorld(A);
     const { min, max } = COURTYARD_LOCAL_BOUNDS;
-    // Blanket overhead refinement includes whole storeys here; refine the authored reveals instead.
     return {
       metadata: worldMetadata(A, buildings),
-      sky: {
-        bounds: [min.x, min.y, min.z, max.x, max.y, max.z],
-        regions: (overheads): Region[] => openingRegions(buildings, overheads),
-      },
+      playable: [...min, ...max],
     };
   },
   'training-grounds'(A): PlayableBuild {
@@ -37,10 +29,7 @@ export const PLAYABLE_MAP_BUILDERS: Record<
       { min, max } = metadata.bounds;
     return {
       metadata,
-      sky: {
-        bounds: [...min, ...max],
-        regions: (overheads): Region[] => overheads,
-      },
+      playable: [...min, ...max],
     };
   },
 };
