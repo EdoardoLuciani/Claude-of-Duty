@@ -131,7 +131,6 @@ const PROPS: Record<string, PropSpec> = {
   /** Contact fillet dropped under grounded props with a skirt; a pixel wide past its range. */
   dust_skirt: { key: 'dust_skirt', ...SCATTER, maxDist: NEAR, visualOnly: true },
   /** Impact scar; callers scale its 3.2 cm radius by 0.5-1.5. */
-  pock: { key: 'concrete_dark', ...SCATTER, maxDist: MID, visualOnly: true },
 
   // vegetation
   palm_trunk: { ...WOOD, skirt: 0.57 },

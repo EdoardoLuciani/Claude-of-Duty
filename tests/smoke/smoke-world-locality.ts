@@ -86,11 +86,11 @@ function emitted(): { pieces: Map<string, Piece>; w2Openings: BuildingInfo['faca
 const spec = BUILDINGS.find((building): boolean => building.id === 'W2');
 assert(spec);
 const { pieces: before, w2Openings: beforeOpenings } = emitted();
-const damage = spec.damage;
-spec.damage = damage + 0.25; // changes the draw count of every W2 facade
+const { secondarySide = 0 } = spec;
+spec.secondarySide = 2; // changes the finish and the draw count of W2's side facades
 const { pieces: after, w2Openings: afterOpenings } = emitted();
-spec.damage = damage;
-assert.deepEqual(afterOpenings, beforeOpenings, 'weathering cannot change playable bays');
+spec.secondarySide = secondarySide;
+assert.deepEqual(afterOpenings, beforeOpenings, 'a finish cannot change playable bays');
 
 const near = ({ x, z }: Piece): boolean =>
   Math.abs(x - spec.x) < spec.w / 2 + 3 && Math.abs(z - spec.z) < spec.d / 2 + 3;

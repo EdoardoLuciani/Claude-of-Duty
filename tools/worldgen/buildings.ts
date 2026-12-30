@@ -11,6 +11,7 @@ import {
   balcony,
   BED,
   BOX,
+  BOX_THIN,
   doorUnit,
   drainpipe,
   facadeWall,
@@ -161,7 +162,7 @@ export interface BuildingInfo {
  * generator walks each side in ~3 m bays and picks a kit element per bay per
  * floor (shopfront, door, window, arched window, balcony door, blank), then
  * dresses it: plinth, string courses, sills, lintels, shutters, drainpipes,
- * spalled render, bullet damage, roof parapet and roof clutter anchors.
+ * spalled render, roof parapet and roof clutter anchors.
  *
  * Sides are indexed 0:-Z 1:+X 2:+Z 3:-X. Every side gets a panel matrix whose
  * local +Z points INTO the building, so kit elements can work in a single
@@ -176,13 +177,6 @@ const GROUND_H = 3.45;
 const UPPER_H = 3.05;
 const PLINTH_H = 0.42;
 const storeyH = (f: number): number => (f === 0 ? GROUND_H : UPPER_H);
-
-/** True when a point lies within `pad` of a facade opening. */
-function inOpening(x: number, y: number, openings: WallOpening[], pad: number): boolean {
-  return openings.some(
-    (o): boolean => Math.abs(x - o.x) < o.w / 2 + pad && Math.abs(y - o.y) < o.h / 2 + pad
-  );
-}
 
 function panelMatrix(
   spec: Pick<BuildingSpec, 'x' | 'z' | 'w' | 'd'>,
@@ -235,6 +229,7 @@ function openPlinth(A: Assembler, spec: BuildingSpec, info: BuildingInfo): void 
         opening.localX + opening.w / 2 + 0.08,
       ])
       .sort((a, b): number => a[0] - b[0]);
+    const thick = WALL + 0.14;
     let cursor = -len / 2;
     const segments = [];
     for (const hole of holes) {
@@ -245,11 +240,14 @@ function openPlinth(A: Assembler, spec: BuildingSpec, info: BuildingInfo): void 
     }
     if (cursor < len / 2 - 0.02) segments.push([cursor, len / 2]);
     const pm = panelMatrix(spec, side, 0);
-    for (const [a, b] of segments) {
+    for (const [from, to] of segments) {
+      // Two of the sides run on round the corners.
+      const a = side % 2 === 0 && from === -len / 2 ? from - thick / 2 : from;
+      const b = side % 2 === 0 && to === len / 2 ? to + thick / 2 : to;
       A.add(
         'ashlar',
         BOX,
-        LL(pm, (a + b) / 2, (PLINTH_H - BED) / 2, 0, 0, b - a, PLINTH_H + BED, WALL + 0.14),
+        LL(pm, (a + b) / 2, (PLINTH_H - BED) / 2, 0, 0, b - a, PLINTH_H + BED, thick),
         {
           masks: [0.2, 0.45, 0.25],
         }
@@ -416,7 +414,7 @@ export function buildBuilding(A: Assembler, spec: BuildingSpec): BuildingInfo {
  * Bay indices an exterior stair run occupies at this floor's height. A flight
  * runs diagonally along the facade, so without this its treads are drawn across
  * the windows and doors they pass. Only the run from 0.1 m above this floor to
- * the next counts, leaving the landing itself clear.
+ * the next counts, leaving the bay a flight lands at clear.
  */
 function stairReservedBays(
   spec: BuildingSpec,
@@ -441,12 +439,7 @@ function stairReservedBays(
     const xb = at(Math.min(g.toY, fyNext));
     const lo = Math.min(xa, xb);
     const hi = Math.max(xa, xb);
-    // A flight that starts on an upper floor lands on the flight below it: that
-    // bay keeps its door, so the first steps stand in the opening they are
-    // reached through rather than against a blank wall.
-    const startBay = (fl.fromFloor ?? 0) > 0 ? Math.floor((bottomX + len / 2) / bw) : -1;
     for (let b = 0; b < bays; b++) {
-      if (b === startBay) continue;
       const bx = -len / 2 + (b + 0.5) * bw;
       if (bx + bw / 2 > lo && bx - bw / 2 < hi) set.add(b);
     }
@@ -632,8 +625,9 @@ function buildFacade(
         const o = { x: bx, y: 1.12, w: ww, h: 2.24, reserved };
         openings.push(o);
         if (walkable && !reserved) {
-          // Floor the wall's thickness, running on under the slabs inside and outside.
-          A.add('floor_concrete', BOX, LL(pm, bx, -0.105, WALL * 0.5, 0, o.w, 0.2, WALL * 2), {
+          // Floor the wall's thickness, running on under the slabs inside and outside. Thin enough
+          // to stay above the arch of a window on the floor below.
+          A.add('floor_concrete', BOX, LL(pm, bx, -0.055, WALL * 0.5, 0, o.w, 0.1, WALL * 2), {
             masks: [0.3, 0.55, 0.35],
           });
         }
@@ -707,6 +701,7 @@ function buildFacade(
     openings: wallHoles,
     rng,
     warp: 0.02,
+    corners: true,
     paint: ({ x, y: wy, z, out }): void => {
       // extra grime toward the base of the ground floor and under the eaves
       const base = f === 0 ? Math.max(0, 1 - wy / 1.4) : 0;
@@ -735,29 +730,6 @@ function buildFacade(
     const rise = (top - base) / pairs;
     for (let i = 0; i < pairs; i++)
       addModule(A, 'quoin', LL(pm, half, base + i * rise, 0, 0, 1, rise / 0.62, 1));
-  }
-
-  // ---- bullet pocks, clustered where somebody took cover ----
-  const bursts = Math.round(damage * 6) + (openFace ? 2 : 0);
-  for (let i = 0; i < bursts; i++) {
-    const cx = rng.range(-len / 2 + 0.4, len / 2 - 0.4);
-    const cy = rng.range(0.5, Math.min(h - 0.4, 3.0));
-    const n = rng.int(3, 9);
-    for (let j = 0; j < n; j++) {
-      const px = cx + rng.gauss() * 0.45;
-      const py = cy + rng.gauss() * 0.32;
-      if (Math.abs(px) > len / 2 - 0.15) continue;
-      if (py < 0.15 || py > h - 0.15) continue;
-      // skip pocks that would land inside an opening
-      if (inOpening(px, py, wallHoles, 0.05)) continue;
-      // Just proud of the render. The pock is a raised-rim crater now, not a
-      // solid cone, so burying the origin 4 mm inside the wall (which is what
-      // hid the old cone's base) would sink the whole thing out of sight.
-      const wp = worldOf(pm, px, py, 0.0015);
-      const s = rng.range(0.55, 1.5);
-      A.putS('pock', wp[0], wp[1], wp[2], SIDE_YAW[side] + Math.PI, s, s, rng.range(0.5, 1.2));
-      rng.float(); // Keep the seeded placement sequence after removing the grime draw.
-    }
   }
 }
 
@@ -802,12 +774,13 @@ function interiorSlab(
       const d = bz - az;
       if (w < 0.05 || d < 0.05) continue;
       const [cx, cz] = [(ax + bx) / 2, (az + bz) / 2];
-      A.add(key, BOX, LL(IDENT, cx, top - height / 2, cz, 0, w, height, d), {
+      // Square-edged, so the pieces round a stairwell make one floor.
+      A.add(key, BOX_THIN, LL(IDENT, cx, top - height / 2, cz, 0, w, height, d), {
         masks: roof ? [0.45, 0.25, 0.12] : [0.3, 0.55, 0.35],
       });
       if (roof) continue;
       // the boards the joists carry, so a ceiling is not the floor above seen from below
-      A.add('wood', BOX, LL(IDENT, cx, y - thick - 0.006, cz, 0, w, 0.012, d), {
+      A.add('wood', BOX_THIN, LL(IDENT, cx, y - thick - 0.006, cz, 0, w, 0.012, d), {
         masks: [0.2, 0.5, 0.3],
         visualOnly: true,
       });
@@ -945,11 +918,21 @@ function buildInterior(A: Assembler, spec: BuildingSpec, info: BuildingInfo): vo
   const it = PARTITION_THICKNESS;
   const groundFloorY = spec.interiorFloors ? 0.16 : PLINTH_H;
 
-  // Share one floor datum between the slab, furnishing and traversal.
+  // Share one floor datum between the slab, furnishing and traversal. It stands on the ground:
+  // its edge is the step up from every door.
   A.add(
     'floor_concrete',
     BOX,
-    LL(IDENT, spec.x, groundFloorY - 0.07, spec.z, 0, spec.w - WALL * 2, 0.14, spec.d - WALL * 2),
+    LL(
+      IDENT,
+      spec.x,
+      (groundFloorY - BED) / 2,
+      spec.z,
+      0,
+      spec.w - WALL * 2,
+      groundFloorY + BED,
+      spec.d - WALL * 2
+    ),
     { masks: [0.3, 0.6, 0.4] }
   );
 
@@ -1069,6 +1052,7 @@ function buildInterior(A: Assembler, spec: BuildingSpec, info: BuildingInfo): vo
         openings: holes,
         rng,
         warp: 0.015,
+        corners: true,
       });
     }
     A.add('limestone', BOX, LL(IDENT, px, y + 2.6, pz, 0, 2.7, 0.2, 2.9), {
