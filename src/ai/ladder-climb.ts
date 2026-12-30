@@ -77,8 +77,12 @@ export class LadderClimb {
         dz = b.z - a.z;
       const span = Math.hypot(dx, dy, dz),
         p = c.position;
-      const distance = ((p.x - a.x) * dx + (p.y - a.y) * dy + (p.z - a.z) * dz) / span;
-      if (distance < 0 || distance > span) continue;
+      // Clamped, so rounding just past an end is held to the same tolerance as anywhere else.
+      const distance = THREE.MathUtils.clamp(
+        ((p.x - a.x) * dx + (p.y - a.y) * dy + (p.z - a.z) * dz) / span,
+        0,
+        span
+      );
       if (
         Math.hypot(
           p.x - a.x - (dx * distance) / span,
