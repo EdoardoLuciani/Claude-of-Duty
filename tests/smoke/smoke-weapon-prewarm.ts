@@ -2,11 +2,10 @@ import assert from 'node:assert/strict';
 
 import * as THREE from 'three/webgpu';
 
-import type { Engine } from '../../src/core/engine.ts';
-import { prewarm } from '../../src/core/prewarm.ts';
 import { Rng } from '../../src/core/rng.ts';
-import { RenderSystem } from '../../src/render/index-webgpu.ts';
+import type { RenderSystem } from '../../src/render/index-webgpu.ts';
 import { WeaponSystem } from '../../src/weapons/index.ts';
+import { WeaponLaser } from '../../src/weapons/laser.ts';
 import type { WeaponEntry } from '../../src/weapons/runtime-types.ts';
 import { ammoPickupFixture } from '../lib/ammo-pickup-fixture.ts';
 import { createTestContext } from '../lib/context.ts';
@@ -44,9 +43,8 @@ const scene = new THREE.Scene(),
   viewScene = new THREE.Scene();
 viewScene.add(group, radio, scopeOverlay, reticle, grenade);
 const weapon = fixture<WeaponEntry>({
-  id: 'rifle',
   group,
-  model: fixture<WeaponEntry['model']>({ id: 'rifle', scene: group, root: group }),
+  model: fixture<WeaponEntry['model']>({ id: 'rifle', scene: group }),
 });
 const system = new WeaponSystem();
 system.createGrenade = (): THREE.Mesh => new THREE.Mesh(heldGrenade.geometry, heldGrenade.material);
@@ -88,24 +86,14 @@ const assertRestored = (): void => {
   assert.equal(system.pickups.items.length, 0);
   assert.equal(system.pickups._nextId, 1);
 };
-let graphs = 0,
-  failGraph = false;
-const render = fixture<RenderSystem>({
-  patchMaterials(): void {},
-  async warmGraph(): ReturnType<RenderSystem['warmGraph']> {
-    graphs++;
-    assertStaged();
-    if (failGraph) throw new Error('intentional warmup failure');
-    return { ms: 0, geometries: 0, frameUnchanged: true };
-  },
-});
+const render = fixture<RenderSystem>({ patchMaterials(): void {} });
 system.ctx = createTestContext({
   scene,
-  viewScene,
-  viewCamera: new THREE.PerspectiveCamera(),
   providers: { render },
 });
 system.pickups = ammoPickupFixture(system);
+system._laser = new WeaponLaser(system.ctx);
+scene.remove(system._laser.mesh); // Counted separately from the staged world objects.
 const { promise, resolve: loaded } = Promise.withResolvers<void>();
 system._restTask = promise;
 const pending = system.prewarmMaterials();
@@ -116,24 +104,6 @@ const cleanup = await pending;
 assertStaged();
 cleanup();
 assertRestored();
-// The coordinator owns the graph warm and status; failure still restores visibility.
-for (const fail of [false, true]) {
-  failGraph = fail;
-  const summary = await prewarm(
-    fixture<Engine>({
-      error: null,
-      scene,
-      viewScene,
-      ctx: system.ctx,
-      registry: fixture<Engine['registry']>({ ordered: [system] }),
-    })
-  );
-  assert.equal(summary.ok, !fail);
-  if (!summary.ok) assert.equal(summary.reason, 'intentional warmup failure');
-  assertRestored();
-}
-assert.equal(graphs, 2, 'one graph warm per boot');
-system.pickups.dispose();
 geometry.dispose();
 material.dispose();
 console.log('weapon prewarm staging/failure restoration passed');

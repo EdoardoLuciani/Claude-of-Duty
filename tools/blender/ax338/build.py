@@ -1,9 +1,8 @@
 """Early AX338 game art from Python; Blender 5.3.1.
 blender -b -t 4 --python-exit-code 1 --python tools/blender/ax338/build.py
-Optional: -- --output /absolute/directory --render --quick
+Optional: -- --output /absolute/directory --quick
 Sources and datums: asset README.md.
 """
-import argparse
 import json
 import math
 import sys
@@ -15,14 +14,16 @@ from mathutils import Vector
 ROOT=Path(__file__).resolve().parents[3]
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import glb
-from review_hands import without_review_hands
+from common import select_clip
 from ax338.actions import author_actions
 from ax338.geometry import BORE, CROWN, GRIP_ROWS, GRIP_Z, HINGE, KNOB, LIGHT_Z, LOWER_RAIL, MUZZLE, PAD_BACK, RAIL_TOP, REAR_SIGHT, SIDE_RAIL, SIGHT_Y, SLOT_ONE, TRIGGER, build_geometry, cover_belly, grip_at
+from prop_kit.bake import output
 from prop_kit.shapes import circle
 from sampled_actions import prepare_export_actions
 from reflectance import STEEL
 from weapon_kit.bake import Workshop, join, spares
 from weapon_kit.detail import Detail
+from weapon_kit.export import export_glb
 from weapon_kit.finishes import BLACK, CUT, NYLON, bright as polished, cartridge, coated, moulded, rubber as rubbered, sight as matte
 from weapon_kit.solids import C, drive_heads, in_mm
 
@@ -91,9 +92,7 @@ def detail(d):
         d.screw('Tan forend cover', at(0, cover_belly(z), z), (0, -1, 0), 4.6, 'hex')
 
 
-def build(output,render=False,quick=False):
-    OUT=output
-    OUT.mkdir(parents=True,exist_ok=True)
+def build(out):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene=bpy.context.scene;scene.render.fps=120;scene.unit_settings.system='METRIC'
     asset=bpy.data.collections.new('AX338 | authored components');scene.collection.children.link(asset)
@@ -106,7 +105,7 @@ def build(output,render=False,quick=False):
     rigid={name:empty(name,pivots.get(name,(0,0,0)),rig) for name in ('receiver','handguard','stock','IRON_sights','MUZZLE_device','MUZZLE_device_removed','bolt','trigger','magazine','magazine_spare')}
     bolt,trigger,mag,spare=(rigid[name] for name in ('bolt','trigger','magazine','magazine_spare'))
     mag_rounds=empty('magazine_round',parent=mag);spare_rounds=empty('magazine_spare_round',parent=spare)
-    shop=Workshop('AX338',OUT/'textures',apart=('magazine','magazine_spare','magazine_round','magazine_spare_round','bolt','IRON_sights','MUZZLE_device','MUZZLE_device_removed'),density=TEXELS)
+    shop=Workshop('AX338',out/'textures',apart=('magazine','magazine_spare','magazine_round','magazine_spare_round','bolt','IRON_sights','MUZZLE_device','MUZZLE_device_removed'),density=TEXELS)
     mats={name:shop.finish(name,make) for name,make in FINISHES.items()}
     mounts={'MOUNT_foregrip':empty('MOUNT_foregrip',(0,LOWER_RAIL,GRIP_Z),rigid['handguard']),'MOUNT_rail':empty('MOUNT_rail',(SIDE_RAIL,BORE,LIGHT_Z),rig)}
     # The laser hangs below its seat: +Z points into this side rail.
@@ -122,31 +121,12 @@ def build(output,render=False,quick=False):
     # Keep editable component meshes in the source. Runtime consolidation does not
     # export review arms, and never changes the source file after this save.
     clips,controls=author_actions(ROOT,asset,rig,[rig,bolt,trigger,mag,spare],mag,spare,bolt,trigger)
-    for o in bpy.data.objects:
-        if o.animation_data:
-            o.animation_data.action=None
-            for t in o.animation_data.nla_tracks:t.mute=t.name!='Idle'
-    scene.frame_set(0);bpy.context.view_layer.update()
-    scene.world=bpy.data.worlds.new('AX338 studio');scene.world.use_nodes=True;scene.world.node_tree.nodes['Background'].inputs[0].default_value=(.24,.27,.32,1);scene.world.node_tree.nodes['Background'].inputs[1].default_value=.45
-    for name,loc,power,size in [('key',(1.2,1.7,.7),180,2),('fill',(-1,.8,-.6),110,2),('rim',(0,.4,-1.2),140,1.5)]:
-        d=bpy.data.lights.new(name,'AREA');d.energy=power;d.shape='DISK';d.size=size;o=bpy.data.objects.new(name,d);scene.collection.objects.link(o);o.location=xyz(loc);o.rotation_euler=(xyz((0,.04,-.245))-o.location).to_track_quat('-Z','Y').to_euler()
-    for name,direction in [('hero',(1,.35,1)),('left',(-1,0,0)),('right',(1,0,0)),('top',(0,1,.02))]:
-        d=bpy.data.cameras.new(name);o=bpy.data.objects.new(name,d);scene.collection.objects.link(o)
-        center=xyz((0,.035,-.245));rotation=xyz(direction).to_track_quat('Z','Y');o.rotation_euler=rotation.to_euler();o.location=center+rotation@Vector((0,0,2));d.type='ORTHO';d.ortho_scale=1.40
-        if name=='hero':scene.camera=o
-    scene.render.engine='BLENDER_EEVEE';scene.eevee.taa_render_samples=12 if quick else 48;scene.eevee.use_raytracing=False
-    scene.render.resolution_x=800 if quick else 1600;scene.render.resolution_y=450 if quick else 900;scene.render.resolution_percentage=100;scene.render.film_transparent=True;scene.view_settings.view_transform='AgX'
+    select_clip('Idle')
     scene['clips']=json.dumps(clips)
     bpy.data.texts.new('START HERE').write('EARLY AX338 / REMOVABLE RAIL IRONS / GENERATED REVIEW PREVIEW\nEdit tools/blender/ax338/, not this product.\nNot a scan or manufacturer CAD. Sources and datums: asset README.md.\nNine weapon/wrist/finger NLA clips; shared review skins are not exported.\nSelect matching NLA tracks on all controls and review arms. 120 fps.\nGeometry remains separate editable components; runtime export joins copies.\nRegeneration overwrites manual edits; no saved-weapon input or automatic hand refit.\n')
-    bpy.ops.wm.save_as_mainfile(filepath=str(OUT/'ax338.blend'),compress=True)
-    if render:
-        (OUT/'renders').mkdir(exist_ok=True)
-        for camera in [o for o in scene.objects if o.type=='CAMERA']:
-            scene.camera=camera;scene.render.filepath=str(OUT/'renders'/(camera.name+'.png'));bpy.ops.render.render(write_still=True)
-    for o in bpy.data.objects:
-        if o.animation_data:
-            for t in o.animation_data.nla_tracks:t.mute=True
-    scene.frame_set(0);mag.scale=(1,1,1);spare.scale=(1,1,1);bpy.context.view_layer.update()
+    bpy.ops.wm.save_as_mainfile(filepath=str(out/'ax338.blend'),compress=True)
+    select_clip(None)
+    mag.scale=(1,1,1);spare.scale=(1,1,1);bpy.context.view_layer.update()
     # Geometry-derived component envelopes survive material consolidation. Using
     # one steel primitive's AABB would fill empty space between body/ribs/feed lips.
     contact_boxes=[];inverse=mag.matrix_world.inverted()
@@ -160,27 +140,14 @@ def build(output,render=False,quick=False):
     prepare_export_actions([rig,bolt,trigger,mag,spare]+controls,clips,step_constant=True)
     # Retain ordinary per-parent meshes: only bolt/trigger move independently.
     # Removable irons and magazines retain independent assembly ownership.
-    bpy.ops.object.select_all(action='DESELECT')
-    for o in asset.objects:o.select_set(True)
-    bpy.context.view_layer.objects.active=rig
-    with without_review_hands():
-        bpy.ops.export_scene.gltf(filepath=str(OUT/'ax338.glb'),export_format='GLB',use_selection=True,export_animations=True,export_animation_mode='ACTIONS',export_merge_animation='NLA_TRACK',export_frame_range=False,export_force_sampling=False,export_optimize_animation_keep_anim_object=True,export_sampling_interpolation_fallback='LINEAR',export_tangents=True,export_extras=True,export_yup=True,export_cameras=False,export_lights=False)
-    doc,binary=glb.read(OUT/'ax338.glb');glb.check_clips(doc,binary,clips)
-    stats=glb.summary(OUT/'ax338.glb',doc)
-    manifest={'asset':'Early AX338 / Dark Earth furniture / factory brake / removable rail irons / no optional attachments','units':'metres','clips':clips,'stats':stats,'measured':glb.measure(OUT/'ax338.glb'),'textureResolution':shop.size[0],'contactGeometry':{'magazine':contact_boxes,'pistolGripSections':[[round(v*.001,6) for v in (y,(back+front)/2,half,(back-front)/2)] for y,back,front,half in GRIP_ROWS]},'source':'tools/blender/ax338/build.py + tools/blender/ax338/geometry.py + tools/blender/ax338/actions.py; calibration stage: tools/blender/ax338/hand-reference.ts'}
-    (OUT/'manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')
+    export_glb(out/'ax338.glb',asset)
+    doc,binary=glb.read(out/'ax338.glb');glb.check_clips(doc,binary,clips)
+    stats=glb.summary(out/'ax338.glb',doc)
+    manifest={'clips':clips,'measured':glb.measure(out/'ax338.glb'),'contactGeometry':{'magazine':contact_boxes,'pistolGripSections':[[round(v*.001,6) for v in (y,(back+front)/2,half,(back-front)/2)] for y,back,front,half in GRIP_ROWS]}}
+    (out/'manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')
     assert stats['triangles']<40000 and stats['primitives']==12 and stats['materials']==1 and stats['images']==3,stats
     print('AX338 export:',json.dumps(stats))
 
 
-def main():
-    parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--output',type=Path,default=ROOT/'.cache/blender/weapons/ax338')
-    parser.add_argument('--render',action='store_true')
-    parser.add_argument('--quick',action='store_true',help='Only reduce preview resolution/samples')
-    args=parser.parse_args(sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else [])
-    build(args.output.resolve(),args.render,args.quick)
-
-
-if __name__=='__main__':
-    main()
+if __name__ == '__main__':
+    build(output(ROOT / '.cache/blender/weapons/ax338'))

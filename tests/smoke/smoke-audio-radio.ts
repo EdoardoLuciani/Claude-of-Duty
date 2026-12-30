@@ -12,8 +12,12 @@ import { Rng } from '../../src/core/rng.ts';
 import { RadioSystem } from '../../src/radio/index.ts';
 import type { UiSystem } from '../../src/ui/index.ts';
 import { WeaponSystem } from '../../src/weapons/index.ts';
-import { audioFixture } from '../lib/audio-banks.ts';
-import { FixtureAudioBuffer, fixtureBuffer, fixtureEntries } from '../lib/audio-fixture.ts';
+import {
+  audioFixture,
+  FixtureAudioBuffer,
+  fixtureBuffer,
+  fixtureEntries,
+} from '../lib/audio-fixture.ts';
 import { createTestContext } from '../lib/context.ts';
 import { fixture } from '../lib/fixture.ts';
 import { presentationViewmodel } from '../lib/player-fixture.ts';
@@ -78,6 +82,7 @@ events.on('radio:strike', (): number => calls.push('radio_strike'));
 const w = new WeaponSystem();
 w.ctx = createTestContext({ events });
 w.viewmodel = presentationViewmodel(w.ctx);
+w._hideModuleEffects = (): void => {};
 w.radio.strikes = 2;
 assert(w.radio.equip());
 w.radioSys = new RadioSystem();

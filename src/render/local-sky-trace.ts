@@ -32,8 +32,7 @@ export class LocalSkyTrace {
     this.worker.onerror = (event): void => fail(new Error(`[local sky] ${event.message}`));
     void querySnapshot(world, (): boolean => !this.closed)
       .then((data): void => {
-        if (this.closed) return;
-        if (!data) throw Error('[local sky] cooked collision changed during load');
+        if (!data || this.closed) return;
         this.worker.postMessage(data.snapshot, data.transfer);
         this.loaded = true;
       })

@@ -36,8 +36,6 @@ import type {
   DirectionalLightShadow,
   Node,
   PerspectiveCamera,
-  TextureNode,
-  UniformNode,
   VarNode,
 } from 'three/webgpu';
 
@@ -191,7 +189,7 @@ const sampleShadowLayer = (
               : layer.depth.sample(tapUV).compare(receiver).toFloat()
           )();
         };
-        // Four Vogel taps, built in order 0..3 as before.
+        // Four Vogel taps, built in order 0..3.
         result.assign(tap(0).add(tap(1)).add(tap(2)).add(tap(3)).mul(0.25));
       }
     );
@@ -203,57 +201,39 @@ const sampleShadowLayer = (
 export function createCascadeReceiver(
   csm: CSMShadowNode,
   camera: PerspectiveCamera
-): {
-  visibility: FnNode<[Vector3 | Node<'vec3'>], Node<'float'>>;
-  dispose: () => void;
-} {
-  const placeholders: DepthTexture[] = [];
+): FnNode<[Vector3 | Node<'vec3'>], Node<'float'>> {
   const identity = new Matrix4();
-  const layers = Array.from(
-    { length: csm.cascades },
-    (
-      _,
-      index
-    ): {
-      matrix: UniformNode<'mat4', Matrix4>;
-      depth: TextureNode;
-      params: UniformNode<'vec2', Vector2>;
-      split: UniformNode<'float', number>;
-    } => {
-      // Texture uniforms are deduplicated by initial texture UUID. A distinct
-      // placeholder per cascade prevents three later maps sharing one binding.
-      const empty = new DepthTexture(1, 1);
-      empty.compareFunction = LessEqualCompare;
-      empty.minFilter = empty.magFilter = LinearFilter;
-      placeholders.push(empty);
-      const shadow = (): DirectionalLightShadow | undefined => csm.lights[index]?.shadow;
-      const matrix = uniform(identity)
-        .setGroup(renderGroup)
-        .onRenderUpdate((): Matrix4 => shadow()?.matrix ?? identity);
-      const depth = uniformTexture(empty).onRenderUpdate(
-        (): DepthTexture => shadow()?.map?.depthTexture ?? empty
-      );
-      const params = uniform(new Vector2())
-        .setGroup(renderGroup)
-        .onRenderUpdate((_frame, self): Vector2 => {
-          const s = shadow();
-          if (s)
-            self.value.set(
-              (2.2 * (s.camera.right - s.camera.left)) /
-                s.mapSize.x /
-                (s.camera.far - s.camera.near),
-              1.6 / s.mapSize.x
-            );
-          return self.value;
-        });
-      const split = uniform(0)
-        .setGroup(renderGroup)
-        .onRenderUpdate((): number => (csm.breaks[index] ?? 0) * Math.min(camera.far, csm.maxFar));
-      return { matrix, depth, params, split };
-    }
-  );
+  const layers = Array.from({ length: csm.cascades }, (_, index): ShadowLayer => {
+    // Texture uniforms are deduplicated by initial texture UUID. A distinct
+    // placeholder per cascade prevents three later maps sharing one binding.
+    const empty = new DepthTexture(1, 1);
+    empty.compareFunction = LessEqualCompare;
+    empty.minFilter = empty.magFilter = LinearFilter;
+    const shadow = (): DirectionalLightShadow | undefined => csm.lights[index]?.shadow;
+    const matrix = uniform(identity)
+      .setGroup(renderGroup)
+      .onRenderUpdate((): Matrix4 => shadow()?.matrix ?? identity);
+    const depth = uniformTexture(empty).onRenderUpdate(
+      (): DepthTexture => shadow()?.map?.depthTexture ?? empty
+    );
+    const params = uniform(new Vector2())
+      .setGroup(renderGroup)
+      .onRenderUpdate((_frame, self): Vector2 => {
+        const s = shadow();
+        if (s)
+          self.value.set(
+            (2.2 * (s.camera.right - s.camera.left)) / s.mapSize.x / (s.camera.far - s.camera.near),
+            1.6 / s.mapSize.x
+          );
+        return self.value;
+      });
+    const split = uniform(0)
+      .setGroup(renderGroup)
+      .onRenderUpdate((): number => (csm.breaks[index] ?? 0) * Math.min(camera.far, csm.maxFar));
+    return { matrix, depth, params, split };
+  });
   const view = uniform(camera.matrixWorldInverse).setGroup(renderGroup);
-  const visibility = Fn<[Node<'vec3'>], Node<'float'>>(
+  return Fn<[Node<'vec3'>], Node<'float'>>(
     ([point]): VarNode<'float', ConstNode<'float', number>> => {
       const distance = view.mul(vec4(point, 1)).z.negate().toVar();
       const result = float(1).toVar();
@@ -269,10 +249,4 @@ export function createCascadeReceiver(
       return result;
     }
   );
-  return {
-    visibility,
-    dispose: (): void => {
-      for (const empty of placeholders) empty.dispose();
-    },
-  };
 }

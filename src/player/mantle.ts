@@ -6,7 +6,8 @@
 import * as THREE from 'three';
 
 import { clamp01, DEG, smootherstep, smoothstep } from '../core/math.ts';
-import type { SurfaceName } from '../physics/surfaces.ts';
+import type { CharacterController } from '../physics/character.ts';
+import type { PhysicsSystem } from '../physics/index.ts';
 import { MOVE } from './tuning.ts';
 
 export const LEDGE_NONE = 0;
@@ -18,50 +19,13 @@ interface LedgeResult {
   fast: boolean;
   obstacleHeight: number;
   topY: number;
-  lipX: number;
-  lipZ: number;
   landX: number;
   landY: number;
   landZ: number;
   distance: number;
-  surface: SurfaceName;
 }
-interface LedgeHit {
-  hit: boolean;
-  distance: number;
-  point: THREE.Vector3;
-  normal: THREE.Vector3;
-  surface: SurfaceName;
-}
-interface LedgePhysics {
-  MASK: { CHARACTER: number; WORLD: number };
-  capsuleCast(
-    a: THREE.Vector3,
-    b: THREE.Vector3,
-    radius: number,
-    direction: THREE.Vector3,
-    maxDistance: number,
-    mask: number
-  ): LedgeHit;
-  raycastCoords(
-    x: number,
-    y: number,
-    z: number,
-    dx: number,
-    dy: number,
-    dz: number,
-    maxDistance: number,
-    mask: number
-  ): LedgeHit;
-}
-interface LedgeCharacter {
-  position: import('../physics/character.ts').CharacterController['position'];
-  radius: number;
-  checkCapsule(x: number, y: number, z: number, height: number): boolean;
-}
-
 export class LedgeProbe {
-  physics: LedgePhysics;
+  physics: PhysicsSystem;
   // Preallocated query scratch — nothing here allocates per probe.
   _p0: THREE.Vector3 = new THREE.Vector3();
   _p1: THREE.Vector3 = new THREE.Vector3();
@@ -72,16 +36,13 @@ export class LedgeProbe {
     fast: false,
     obstacleHeight: 0,
     topY: 0,
-    lipX: 0,
-    lipZ: 0,
     landX: 0,
     landY: 0,
     landZ: 0,
     distance: 0,
-    surface: 'concrete',
   };
 
-  constructor(physics: LedgePhysics) {
+  constructor(physics: PhysicsSystem) {
     this.physics = physics;
   }
 
@@ -92,7 +53,7 @@ export class LedgeProbe {
    * @param {number} standHeight height the player will occupy after the climb
    * @returns {number} LEDGE_NONE | LEDGE_VAULT | LEDGE_MANTLE
    */
-  probe(c: LedgeCharacter, fx: number, fz: number, standHeight: number): LedgeKind {
+  probe(c: CharacterController, fx: number, fz: number, standHeight: number): LedgeKind {
     const phys = this.physics;
     const m = MOVE.mantle;
     const r = this.result;
@@ -119,7 +80,6 @@ export class LedgeProbe {
     if (wall.normal.x * fx + wall.normal.z * fz > -0.3) return LEDGE_NONE;
 
     const wallDist = wall.distance;
-    r.surface = wall.surface;
 
     // ---- 2. find the lip ----------------------------------------------
     // Probe just past the face. 6 cm of bite is enough to land on the top slab
@@ -133,7 +93,6 @@ export class LedgeProbe {
     const topY = top.point.y;
     const obstacleHeight = topY - feetY;
     if (obstacleHeight < m.minHeight || obstacleHeight > m.maxHeight) return LEDGE_NONE;
-    r.surface = top.surface;
 
     // ---- 3. is the far side standable? --------------------------------
     // How deep is the top face? A thin obstacle (railing, window sill, low wall)
@@ -195,8 +154,6 @@ export class LedgeProbe {
     r.fast = obstacleHeight <= m.autoVaultMax;
     r.obstacleHeight = obstacleHeight;
     r.topY = topY;
-    r.lipX = lipX;
-    r.lipZ = lipZ;
     r.distance = wallDist;
     return kind;
   }
@@ -207,9 +164,6 @@ export class LedgeProbe {
  * that sells it: a dip as the hands go up, a roll onto the leading shoulder and
  * a pull toward the wall at the top.
  */
-interface MantleCharacter {
-  position: import('../physics/character.ts').CharacterController['position'];
-}
 export class MantleMotion {
   active: boolean = false;
   kind: LedgeKind = LEDGE_NONE;
@@ -225,9 +179,7 @@ export class MantleMotion {
   fx: number = 0;
   fz: number = 1;
   side: number = 1;
-  height: number = 0;
   exitSpeed: number = 0;
-  surface: SurfaceName = 'concrete';
   /** Output — written by `evaluate()`, read by the controller and camera. */
   px: number = 0;
   py: number = 0;
@@ -240,7 +192,7 @@ export class MantleMotion {
   /** @param {object} ledge a LedgeProbe.result */
   begin(
     ledge: LedgeResult,
-    c: MantleCharacter,
+    c: CharacterController,
     fx: number,
     fz: number,
     side: number,
@@ -257,8 +209,6 @@ export class MantleMotion {
     this.landX = ledge.landX;
     this.landY = ledge.landY;
     this.landZ = ledge.landZ;
-    this.height = ledge.obstacleHeight;
-    this.surface = ledge.surface;
     this.fx = fx;
     this.fz = fz;
     this.side = side;

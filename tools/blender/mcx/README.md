@@ -25,7 +25,7 @@ To review a clip in Blender's Python console:
 
 ```py
 import sys; sys.path.insert(0, '/path/to/checkout/tools/blender')
-from mcx.review_hands import select_review_clip; select_review_clip('Reload_Empty')
+from common import select_clip; select_clip('Reload_Empty')
 ```
 
 References: [SIG 2018 catalog p. 49](https://luxuscap.com/wp-content/uploads/2025/12/2018-SIG-SAUER-COMMERCIAL-CATALOG.pdf#page=51),

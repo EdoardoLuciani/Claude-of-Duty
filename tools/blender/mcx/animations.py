@@ -7,6 +7,8 @@ import math
 import bpy
 from mathutils import Vector
 
+from common import fcurves
+
 FPS = 60
 # Reload beats (frames) the support glove rides in hands.py.
 MAG_OUT = (20, 61)  # released magazine travels out; hidden from frame 63
@@ -44,26 +46,23 @@ def build_animations(parts):
     def end_clip(name,end):
         for obj in parts:
             ad=obj.animation_data;action=ad.action
-            for layer in action.layers:
-                for action_strip in layer.strips:
-                    for bag in action_strip.channelbags:
-                        for curve in bag.fcurves:
-                            if curve.data_path == 'scale':
-                                for point in curve.keyframe_points: point.interpolation='CONSTANT'
-                            else:
-                                if obj == case:
-                                    for point in curve.keyframe_points:
-                                        point.interpolation = 'LINEAR'
-                                values = [curve.evaluate(frame) for frame in range(end + 1)]
-                                curve.keyframe_points.clear()
-                                curve.keyframe_points.add(len(values))
-                                curve.keyframe_points.foreach_set('co', [
-                                    component for frame, value in enumerate(values)
-                                    for component in (frame, value)
-                                ])
-                                for point in curve.keyframe_points:
-                                    point.interpolation = 'LINEAR'
-                                curve.update()
+            for curve in fcurves(action):
+                if curve.data_path == 'scale':
+                    for point in curve.keyframe_points: point.interpolation='CONSTANT'
+                else:
+                    if obj == case:
+                        for point in curve.keyframe_points:
+                            point.interpolation = 'LINEAR'
+                    values = [curve.evaluate(frame) for frame in range(end + 1)]
+                    curve.keyframe_points.clear()
+                    curve.keyframe_points.add(len(values))
+                    curve.keyframe_points.foreach_set('co', [
+                        component for frame, value in enumerate(values)
+                        for component in (frame, value)
+                    ])
+                    for point in curve.keyframe_points:
+                        point.interpolation = 'LINEAR'
+                    curve.update()
             track=ad.nla_tracks.new();track.name=name
             strip=track.strips.new(name,0,action);strip.action_frame_start=0;strip.action_frame_end=end
             strip.extrapolation='NOTHING';strip.blend_type='REPLACE'
@@ -95,8 +94,9 @@ def build_animations(parts):
         if empty_reload:
             for f,x in [(0,-.068),(CHARGE[0],-.068),(145,-.075),(155,-.075),(161,0)]:key(bolt,f,(x,0,0))
             for f,x in [(CHARGE[0],0),(145,-.075),(151,-.075),(CHARGE[1],0)]:key(handle,f,(x,0,0))
-        clips[name]['events']=[{'time':29/60,'event':'magazine_out'},{'time':111/60,'event':'magazine_in'}]
-        if empty_reload:clips[name]['events'].append({'time':161/60,'event':'bolt_forward'})
+        clips[name]['events']=[{'time':0,'event':'start'},{'time':29/60,'event':'magout'},{'time':111/60,'event':'magin'}]
+        if empty_reload:clips[name]['events'].append({'time':161/60,'event':'boltrelease'})
+        clips[name]['events'].append({'time':end/60-.0001,'event':'end'})
         end_clip(name,end)
     start_clip('Inspect',270)
     # Lead with the flat receiver, then roll over to the ejection-port side.
@@ -114,20 +114,10 @@ def build_animations(parts):
         (243,(-.004,.022,.022),(-5.2,-6.9,10.1)),
         (261,(0,0,0),(0,0,0)),
     ]:key(rig,f,loc,rot)
+    clips['Inspect']['events']=[{'time':270/60-.0001,'event':'end'}]
     end_clip('Inspect',270)
 
     return rest, clips
-
-def select_clip(parts, clips, name, frame=0):
-    scene = bpy.context.scene
-    for obj in scene.objects:
-        if obj.animation_data:
-            obj.animation_data.action = None
-            for track in obj.animation_data.nla_tracks:
-                track.mute = track.name != name
-    scene.frame_start = 0
-    scene.frame_end = math.ceil(clips[name]["frames"][1])
-    scene.frame_set(frame)
 
 def restore_rest(parts, rest):
     for obj in parts:

@@ -154,7 +154,6 @@ for (const [offset, impacts] of [
     dragK: rifle.dragK,
     damage: rifle.damage,
     penetration: rifle.penetration,
-    emit: false,
   });
   assert.equal(shot.stopReason, 'blocked', 'the steel backing stops the rifle round');
   assert.deepEqual(
@@ -196,7 +195,7 @@ assert.equal(new LedgeProbe(physics).probe(player, 1, 0, UNITS.playerHeight), LE
 const world = new WorldSystem();
 world.bounds = new Box3(new Vector3(...meta.bounds.min), new Vector3(...meta.bounds.max));
 world.queries = queries;
-world.spawnPoints = [{ position: new Vector3(x, 0, z), yaw: 0, tag: 'line' }];
+world.spawnPoints = [{ position: new Vector3(x, 0, z), yaw: 0 }];
 const ctx = createTestContext({
   input: createTestInput(),
   providers: {
@@ -212,7 +211,7 @@ const ladder = queries.ladders[0];
 assert(ladder);
 const movement = runner.movement;
 movement.teleport(ladder.x, ladder.y0 + 0.01, ladder.z);
-movement.cmd.moveY = 1;
+movement.cmd.y = 1;
 movement.step(ctx.time.fixed);
 assert(movement.climbMotion.active);
 for (let i = 0; i < 500 && movement.climbMotion.active; i++) {

@@ -33,7 +33,7 @@ export class NativeWorker extends EventTarget implements Worker {
       globalThis.self = { postMessage: m => parentPort.postMessage(m) };
       import(${JSON.stringify(new URL('../../src/ai/attachment-worker.ts', import.meta.url).href)}).then(() => {
         parentPort.on('message', data => {
-          for (const message of data.__batch ?? [data]) self.onmessage({ data: message });
+          self.onmessage({ data });
         });
       });`,
       { eval: true, execArgv: [] }
@@ -67,9 +67,6 @@ export class NativeWorker extends EventTarget implements Worker {
     }
     if (this.record) this.messages.push(structuredClone(message));
     this.thread.postMessage(message, native);
-  }
-  batch(messages: ClientMessage[]): void {
-    this.thread.postMessage({ __batch: messages });
   }
   terminate(): void {
     void this.thread.terminate();

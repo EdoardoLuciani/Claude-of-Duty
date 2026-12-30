@@ -3,9 +3,7 @@ import assert from 'node:assert/strict';
 
 import { Vector3 } from 'three';
 
-import type { SurfaceNav } from '../../src/ai/nav.ts';
 import { PhysicsSystem } from '../../src/physics/index.ts';
-import { fixture } from '../lib/fixture.ts';
 import { makeWalker } from '../lib/nav240/harness.ts';
 import { testNav } from '../lib/test-nav.ts';
 
@@ -77,29 +75,18 @@ assert.equal(a.travel.hasMoveTarget, false);
 // A rejected start used to evade the watchdog because goTo cleared the target.
 a.recovery.wait = 0;
 a.speed = 0;
-a.travel.pathReason = 'disconnected';
+a.travel.completion.reason = 'disconnected';
 a.travel.pathObjective = 'patrol';
 a.recovery.update(3.1);
 assert.equal(a.recovery.attempts, 3, 'stationary failed routes get a bounded physical retry');
 assert.equal(a.recovery.outcome, 'moving');
 assert.equal(a.recoveries.length, 0);
 a.recovery.update(3.1);
-a.ai.grid = fixture<SurfaceNav>({
-  project(): number {
-    return 0;
-  },
-  sampleGround(): number {
-    return 0;
-  },
-  canAttach(): boolean {
-    return false;
-  },
-});
 a.travel.pathObjective = 'patrol';
 a.recovery.wait = 0;
 a.recovery.update(3.1);
 assert.equal(a.recovery.outcome, 'failed', 'exhausted recovery fails closed instead of looping');
-assert.equal(a.travel.pathReason, 'execution-blocked');
+assert.equal(a.travel.completion.reason, 'execution-blocked');
 assert.equal(a.travel.hasMoveTarget, false);
 assert.ok(a.position.distanceTo(stalledAt) < 1e-6);
 
@@ -133,7 +120,7 @@ a.desiredSpeed = 0;
 a.recovery.update(0.2);
 assert.equal(a.recovery.noProgressTime, 0, 'deliberate dwell is not a movement stall');
 a.recovery.noRouteTime = 2;
-a.travel.pathReason = 'start-attachment';
+a.travel.completion.reason = 'start-attachment';
 a.travel.pathObjective = 'patrol';
 a.travel.pathPending = true;
 a.recovery.update(0.2);
@@ -169,6 +156,5 @@ a.travel.stepTo(a.position, 'patrol');
 a.locomotion.update(0);
 assert.equal(a.recovery.count, 3, 'a local sidestep does not erase repeated objective failure');
 assert.equal(a.patrol.failStreak, 2, 'a recovery sidestep must not clear patrol failure history');
-walkerFixture.physics.removeCharacter(a.controller);
 grid.dispose();
 console.log('ok  physical stuck/no-progress/failed-start recovery, bounded and teleport-free');

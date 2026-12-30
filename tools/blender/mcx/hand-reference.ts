@@ -1,11 +1,8 @@
 #!/usr/bin/env bun
 // Explicit offline calibration for Blender-authored wrists/fingers, not a build stage.
-import { writeFileSync } from 'node:fs';
-
 import { HAND_POSES } from '../../../src/weapons/hand-poses.ts';
-import { Arm } from '../../../src/weapons/hands.ts';
 import {
-  basis,
+  armAt,
   fitGrip,
   fitToCylinder,
   type GripFrame,
@@ -13,6 +10,7 @@ import {
   handPose,
   type HandSideReference,
   type Side,
+  writeReference,
 } from '../hand-reference.ts';
 
 const grips: Record<Side, GripFrame> = {
@@ -21,11 +19,11 @@ const grips: Record<Side, GripFrame> = {
 };
 const sides: Partial<Record<Side, HandSideReference>> = {};
 for (const side of ['right', 'left'] as const) {
-  const grip = grips[side];
-  const arm = new Arm(side === 'left' ? -1 : 1, { scale: side === 'left' ? 0.97 : 1 });
   // Fit the curl at the bare handguard; the authored wrist sits lower to clear the rail.
-  arm.hand.position.fromArray(side === 'left' ? [-0.073, 0.048, -0.243] : grip.pos);
-  arm.hand.quaternion.copy(basis(grip.finger, grip.back));
+  const arm = armAt(
+    side,
+    side === 'left' ? { ...grips.left, pos: [-0.073, 0.048, -0.243] } : grips.right
+  );
   arm.setPose(side === 'right' ? 'gripRifle' : 'clamp');
   if (side === 'left') {
     fitToCylinder(arm, 'clamp', [0, 0.078, 0], [0, 0, 1], 0.026, 0.001);
@@ -41,8 +39,4 @@ for (const side of ['right', 'left'] as const) {
     grip: structuredClone(handPose(arm, 'mcx')),
   };
 }
-writeFileSync(
-  new URL('../../../src/weapons/authored/mcx-virtus/hand-reference.json', import.meta.url),
-  JSON.stringify({ grips, sides, pinch: HAND_POSES.pinch, open: HAND_POSES.open }, null, 2) + '\n'
-);
-console.log('MCX hand calibration written; rebuild Blender actions after editing.');
+writeReference('mcx-virtus', { grips, sides, pinch: HAND_POSES.pinch, open: HAND_POSES.open });

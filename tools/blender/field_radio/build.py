@@ -11,7 +11,6 @@ from prop_kit.bake import Asset, export, link, output
 from prop_kit.finishes import Canvas, Ink, glass, metal, paint, polymer, rubber
 from prop_kit.shapes import box, carve, extrude, fillet, knurl, lathe, loft, merge, rect
 
-OUT = HERE.parents[2] / '.cache/blender/props/field-radio'
 GREEN, BLACK, ORANGE = (.082, .085, .045), (.024, .025, .026), (.50, .115, .028)
 PALE, AMBER = (.52, .50, .40), (.50, .31, .06)
 # LCD aperture; its mesh is flat glass whose UVs span the runtime canvas.
@@ -224,7 +223,6 @@ def display():
         x, y = points[loop.vertex_index]
         layer.data[loop.index].uv = x / LCD['w'] + .5, y / LCD['h'] + .5
     mat = bpy.data.materials.new('LCD cover glass, live content at runtime')
-    mat.use_nodes = True
     mat.use_backface_culling = True
     shader = mat.node_tree.nodes['Principled BSDF']
     shader.inputs['Base Color'].default_value = (.009, .014, .011, 1)
@@ -234,4 +232,4 @@ def display():
 
 
 if __name__ == '__main__':
-    build(output(OUT))
+    build(output('props/field-radio'))

@@ -13,7 +13,7 @@ export function createHdrMeter(
   renderer: Renderer,
   colorTexture: Texture,
   depthTexture: Texture
-): { warm(): void; sample(): Promise<number | null>; dispose(): void } {
+): { warm(): void; sample(): Promise<number | null> } {
   const size = 64;
   const target = new RenderTarget(size, size, {
     type: HalfFloatType,
@@ -67,20 +67,13 @@ export function createHdrMeter(
         layoutWarned = true;
         return null;
       }
-      const row = size * 4;
       let weightedLog = 0,
         totalWeight = 0;
-      for (let y = 0; y < size; y++)
-        for (let x = 0; x < size; x++) {
-          const i = y * row + x * 4;
-          weightedLog += DataUtils.fromHalfFloat(pixels[i]);
-          totalWeight += DataUtils.fromHalfFloat(pixels[i + 1]);
-        }
+      for (let i = 0; i < pixels.length; i += 4) {
+        weightedLog += DataUtils.fromHalfFloat(pixels[i]);
+        totalWeight += DataUtils.fromHalfFloat(pixels[i + 1]);
+      }
       return totalWeight > 0 ? 2 ** (weightedLog / totalWeight) : null;
-    },
-    dispose(): void {
-      pipeline.dispose();
-      target.dispose();
     },
   };
 }

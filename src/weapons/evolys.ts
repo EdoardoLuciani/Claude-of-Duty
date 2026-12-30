@@ -7,20 +7,20 @@ import handReference from './authored/fn-evolys-762/hand-reference.json' with { 
 import manifest from './authored/fn-evolys-762/manifest.json' with { type: 'json' };
 import type { WeaponAnimation } from './runtime-types.ts';
 
-export const EVOLYS: AuthoredWeaponSpec<'lmg'> = {
-  id: 'lmg',
+export const EVOLYS: AuthoredWeaponSpec = {
   url: 'models/weapons/fn-evolys-762.runtime.glb',
   rig: 'EVOLYS_RIG',
   clips: manifest.clips,
   hands: handReference,
   ejectDir: [0.86, 0.44, 0.26],
   shell: { caseLen: 0.051, rimR: 0.005975 },
+  createAnimation: createEvolysAnimation,
 };
 
 /** Native Blender mechanism/belt/hand tracks, under shared ADS/sway/recoil.
  * Only ammunition-tail visibility is runtime-driven. No per-shot belt objects,
  * new textures, duplicate cases, frame allocations or second animation rig. */
-export function createEvolysAnimation(model: AuthoredWeapon<'lmg'>): WeaponAnimation {
+function createEvolysAnimation(model: AuthoredWeapon): WeaponAnimation {
   const rig = createAuthoredRig(model, {
     scaled: ['pouch', 'pouch_spare'],
   });
@@ -54,8 +54,8 @@ export function createEvolysAnimation(model: AuthoredWeapon<'lmg'>): WeaponAnima
       clipName: string,
       clipTime: number,
       empty: boolean,
-      magazineLoaded = !empty,
-      remainingRounds = magazineLoaded ? 100 : 0
+      _magazineLoaded: boolean,
+      remainingRounds: number
     ): void {
       lastRounds = remainingRounds;
       const gesture = sampleAuthoredFire(this, manifest.clips, dt, clipName, clipTime, empty);

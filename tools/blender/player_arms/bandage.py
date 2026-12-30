@@ -8,15 +8,14 @@ import json
 import math
 import sys
 from pathlib import Path
-from mathutils import Vector, Matrix
+from mathutils import Vector
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path[:0] = [str(Path(__file__).resolve().parent), str(ROOT / 'tools/blender')]
-from poses import key_pose, timing_curves
 from common import active, ease
 from detail import normal_map
 from textile import crepe
-from rig import TO_BLENDER, xyz
+from rig import xyz
 from sculpt import lerp
 from texture_maps import finish_image, map_textures
 
@@ -27,10 +26,9 @@ bpy.ops.wm.open_mainfile(filepath=str(ASSET))
 for obj in list(bpy.data.objects):
     if obj.name.startswith('Bandage_'):
         bpy.data.objects.remove(obj, do_unlink=True)
-for datablocks in [bpy.data.meshes, bpy.data.materials, bpy.data.images, bpy.data.actions]:
+for datablocks in [bpy.data.meshes, bpy.data.materials, bpy.data.images]:
     for block in list(datablocks):
-        if block.name.startswith('Bandage_') and (block.users == 0 or
-           (datablocks is bpy.data.actions and block.use_fake_user and block.users == 1)):
+        if block.name.startswith('Bandage_') and block.users == 0:
             datablocks.remove(block)
 
 def mesh(name, vertices, faces, uvs, mat):
@@ -51,9 +49,9 @@ def mesh(name, vertices, faces, uvs, mat):
 # One atlas dresses the strip, its loose tail and the roll: crepe across the first STRIP_U of
 # the width, the edges of the rolled-up layers across the rest. Both repeat along V.
 TILE = .112
-color, surface, height, STRIP_U, COIL_U = crepe(TILE)
+WIDTH = .044
+color, surface, height, STRIP_U, COIL_U = crepe(TILE, WIDTH)
 mat = bpy.data.materials.new('Bandage_crepe')
-mat.use_nodes = True
 map_textures(mat, finish_image('Bandage_color', color, ASSET.parent, color=True), finish_image('Bandage_surface', surface, ASSET.parent),
              finish_image('Bandage_normal', normal_map(height, 1), ASSET.parent))
 # Exported ribbon has a deliberately exposed underside during the wind.
@@ -64,7 +62,6 @@ mat.use_backface_culling = False
 # Each quad is two triangles in progression order, revealed continuously.
 SEGMENTS = 180
 TURNS = 3
-WIDTH = .044
 Z_CUFF, Z_FORE = -.232, -.172  # over the sleeve cuff; 20 mm advance per turn; 24 mm overlap
 ELBOW_R = (0.0, 0.0, -.515)  # fixed right elbow in left-forearm space
 FORE_LENGTH = .30
@@ -234,7 +231,8 @@ def grip_at(t):
     return GRIP_KEYS[-1][1]
 
 def guide_state(t):
-    """Straight wrist, fixed elbow, advancing roll, and a little forearm roll."""
+    """Hand position, back of the hand, feed and grip: straight wrist, fixed elbow, advancing
+    roll, and a little forearm roll. The fingers continue the line from the elbow."""
     feed = feed_at(t)
     ang, z = helix(feed)
     # Turn the palm partly into the task rather than presenting a stiff
@@ -253,65 +251,9 @@ def guide_state(t):
     back = ((radial * math.cos(theta) - axis * math.sin(theta)) * math.cos(pronation)
             + axis.cross(radial) * math.sin(pronation))
     pos = Vector(ELBOW_R) + finger * FORE_LENGTH
-    return tuple(pos), tuple(finger), tuple(back), feed, grip_at(t)
+    return [round(v, 6) for v in (*pos, *back, feed, grip_at(t))]
 
-guide = bpy.data.objects.new('Bandage_hand_guide', None)
-bpy.context.collection.objects.link(guide)
-guide.rotation_mode = 'QUATERNION'
-guide['feed'] = 0.0
-guide['grip'] = 0.0
-for frame in range(1, SEGMENTS + 2):
-    pos, finger, back, feed, grip = guide_state((frame - 1) / SEGMENTS)
-    guide.location = xyz(pos)
-    # Hand frame: local -Z points along the fingers, +Y out of the back of the
-    # hand, matching the runtime's handBasis() convention for weapon sockets.
-    z = -Vector(finger).normalized()
-    y = Vector(back)
-    y = (y - z * y.dot(z)).normalized()
-    x = y.cross(z)
-    logical = Matrix(((x.x, y.x, z.x), (x.y, y.y, z.y), (x.z, y.z, z.z)))
-    guide.rotation_quaternion = (TO_BLENDER @ logical @ TO_BLENDER.transposed()).to_quaternion()
-    guide['feed'] = float(feed)
-    guide['grip'] = float(grip)
-    guide.keyframe_insert(data_path='["grip"]', frame=frame)
-    guide.keyframe_insert(data_path='location', frame=frame)
-    guide.keyframe_insert(data_path='rotation_quaternion', frame=frame)
-    guide.keyframe_insert(data_path='["feed"]', frame=frame)
-scene = bpy.context.scene
-samples = []
-for i in range(0, SEGMENTS + 1, 2):
-    scene.frame_set(i + 1)
-    p = guide.location
-    q = guide.rotation_quaternion
-    def direction(v):
-        # The guide's local -Z is the finger axis and +Y the back of the hand,
-        # so the exported basis is read straight off the keyed object.
-        b = q @ Vector(xyz(v))
-        return [round(b.x, 6), round(b.z, 6), round(-b.y, 6)]
-    samples.append([round(p.x, 6), round(p.z, 6), round(-p.y, 6),
-                    *direction((0, 0, -1)), *direction((0, 1, 0)),
-                    round(guide['feed'], 6), round(guide['grip'], 6)])
-# The same Blender rig owns a roll-grip and a looser regrip action. Gameplay
-# rebinds these values to the live skin, as it does for the other arm poses.
-POSES = {
-    # Closed roll grip, softer presentation grip, and a dedicated support fist.
-    # The generic weapon 'wrap' pose is too open for a clenched support hand.
-    'bandage': {
-        'fingers': [[.85, 1.35, .75], [.90, 1.40, .80], [.95, 1.45, .85], [1.0, 1.45, .85]],
-        'thumb': [.85, .65], 'thumbBase': [.2, -.90, -.55],
-    },
-    'bandageLoose': {
-        'fingers': [[.65, 1.05, .65], [.75, 1.20, .70], [.85, 1.30, .75], [.90, 1.35, .80]],
-        'thumb': [.75, .55], 'thumbBase': [.2, -.92, -.50],
-    },
-    'bandageFist': {
-        'fingers': [[1.35, 1.55, .95], [1.4, 1.6, 1.0], [1.4, 1.6, 1.0], [1.45, 1.6, 1.0]],
-        'thumb': [.90, .75], 'thumbBase': [.2, -1.15, -.65],
-    },
-}
-timing = timing_curves(rig)
-for name, pose in POSES.items():
-    key_pose(rig, 'Bandage_' + name, pose, timing, fake_user=True)
+samples = [guide_state(i / SEGMENTS) for i in range(0, SEGMENTS + 1, 2)]
 GUIDE.write_text('// Generated by tools/blender/player_arms/bandage.py; forearm-pivot local.\n'
                  'export const BANDAGE_PATH = ' + json.dumps(samples, separators=(',', ':')) + ';\n'
                  f'export const BANDAGE_SEGMENTS = {SEGMENTS};\n'
@@ -321,21 +263,12 @@ GUIDE.write_text('// Generated by tools/blender/player_arms/bandage.py; forearm-
                  f'export const BANDAGE_STRIP_U = {STRIP_U};\n'
                  f'export const BANDAGE_TILE = {TILE};\n'
                  'export const BANDAGE_ELBOW_R = ' + json.dumps(ELBOW_R) + ';\n'
-                 'export const BANDAGE_CONTACT = ' + json.dumps([[round(v, 6) for v in point(i/SEGMENTS)] for i in range(SEGMENTS+1)], separators=(',', ':')) + ';\n'
-                 'export const BANDAGE_POSES = ' + json.dumps(POSES, separators=(',', ':')) + ';\n')
+                 'export const BANDAGE_CONTACT = ' + json.dumps([[round(v, 6) for v in point(i/SEGMENTS)] for i in range(SEGMENTS+1)], separators=(',', ':')) + ';\n')
 # Don't touch the existing arms GLB: this prop is loaded beside it. The blend
-# remains the single editable scene for the arm skin, cloth and guide action.
+# remains the single editable scene for the arm skin and cloth.
 active(wrap)
 roll.select_set(True)
 bpy.ops.export_scene.gltf(filepath=str(GLB), export_format='GLB', use_selection=True,
-                          export_animations=False, export_yup=True, export_image_format='WEBP', export_image_quality=88)
-# The export uses pivot-local coordinates. Move the editable review objects
-# onto the arm's neutral fore bone in the saved .blend (after exporting), so
-# opening the scene actually shows the dressing around the sleeve.
-display = bpy.data.objects.new('Bandage_fore_display', None)
-bpy.context.collection.objects.link(display)
-display.location = xyz((0, 0, .3))
-wrap.parent = display
-guide.parent = display
+                          export_animations=False, export_image_format='WEBP', export_image_quality=88)
 bpy.ops.wm.save_as_mainfile(filepath=str(ASSET))
 print(f'Bandage: {GLB}; {len(samples)} guide samples; {SEGMENTS} mesh sections')

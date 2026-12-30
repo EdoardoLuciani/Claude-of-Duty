@@ -13,7 +13,7 @@ interface MaterialDefinition {
 
 const MASONRY: Partial<SurfaceParams> = {
   macro: [0.085, 0.42, 0.16, 0.4],
-  macroBig: [2.05, 0.11, 0.027, 0],
+  macroBig: [2.05, 0.11, 0.027],
   weather: [0.42, 0.45, 0.6, 0.1],
 };
 const GROUND: Partial<SurfaceParams> = {
@@ -52,11 +52,11 @@ export const LIBRARY = {
       macro: [0.085, 0.3, 0.12, 0.45],
       weather: [0.3, 0.3, 0.4, 0.2],
       wearColor: 0xa88b62,
-      wearMaterial: [0.6, 0, 0, 0.5],
+      wearMaterial: [0.6, 0, 0.5],
     },
   },
   rust: { mat: { ...METAL, metalness: 0.35, wearColor: 0x8c8f93 } },
-  paint: { mat: { ...METAL, metalness: 0 } },
+  paint: { mat: METAL },
   corrugated: { mat: { ...METAL, uvMode: 'planar', parallax: 1, maskMetal: true } },
   canvas: {
     mat: {
@@ -88,7 +88,6 @@ export const LIBRARY = {
       side: THREE.DoubleSide,
       envMapIntensity: 1.6,
       ior: 1.52,
-      specularIntensity: 1,
       depthWrite: false,
     },
   },

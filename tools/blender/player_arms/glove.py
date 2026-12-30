@@ -1,7 +1,7 @@
 """Sculpt the gloved left hand: anatomy first, then sewn panels, moulded guards and creases."""
 import numpy as np
-from sculpt import (MM, Ellipsoid, Field, Limb, Nearest, Seam, Surface, fbm, lerp, ridge, smoothstep, stitch, surface_nets,
-                    trace)
+from sculpt import (MM, Ellipsoid, Field, Limb, Nearest, Seam, Surface, fbm, lerp, ridge, rounded, smoothstep, stitch,
+                    surface_nets, trace)
 from skeleton import (LENGTHS, ROOTS_X, THUMB_AXIS, THUMB_LENGTHS, THUMB_NAIL, THUMB_ROOT, finger_axis, finger_root)
 
 # Per-digit girth, index to little finger.
@@ -75,12 +75,6 @@ def anatomy(step):
     base = Surface(*surface_nets(field))
     base.relax(6)
     return base
-
-
-def box(u, v, half_u, half_v, radius):
-    """2D rounded-box distance (negative inside)."""
-    a, b = np.abs(u) - half_u + radius, np.abs(v) - half_v + radius
-    return np.hypot(np.maximum(a, 0), np.maximum(b, 0)) + np.minimum(np.maximum(a, b), 0) - radius
 
 
 def polygon(x, z, points, radius=0):
@@ -274,9 +268,9 @@ def dress(base):
     for i in range(4):
         u, w = x - ROOTS_X[i], z - KNUCKLE_Z
         taper = 1 - .10 * smoothstep(0, .010, w)
-        shield = np.where(top, box(u / taper, w, .0070, .0088, .0034), .02)
+        shield = np.where(top, rounded(u / taper, w, .0070, .0088, .0034), .02)
         rise = plateau(shield, 2.1 * MM, .0019)
-        inner = np.where(top, box(u / taper, w, .0042, .0062, .0020), .02)
+        inner = np.where(top, rounded(u / taper, w, .0042, .0062, .0020), .02)
         rise -= .75 * MM * smoothstep(.0004, -.0004, inner)
         ribs = np.abs(((w + .0062) / .0031) % 1 - .5) * .0031
         rise += .75 * MM * smoothstep(.0002, -.0005, inner) * smoothstep(.00115, .0007, ribs)
@@ -295,7 +289,7 @@ def dress(base):
         keep_h, keep_d = guard[on], rubber[on]
         for centre, half, wide, height in plates:
             u = t - centre
-            shape = np.where(face, box(a * (1 + .18 * u / half), u, wide, half, .0026), .02)
+            shape = np.where(face, rounded(a * (1 + .18 * u / half), u, wide, half, .0026), .02)
             rise = plateau(shape, height * MM, .0014)
             # Two flex cuts and a bevelled spine keep the plate from reading as a blob.
             for cut in (-.33, .33):
@@ -315,7 +309,7 @@ def dress(base):
     h += cuff * .30 * MM * ribs
     around = theta * .030
     band = np.abs(strap_z) - .0105
-    lap = box(around - .004, strap_z, .0215, .0118, .0050)
+    lap = rounded(around - .004, strap_z, .0215, .0118, .0050)
     strap = np.minimum(band, lap)
     lift = plateau(band, 1.25 * MM, .0006)
     lift = np.maximum(lift, np.where(lap < 0, 1.25 * MM + plateau(lap, 1.5 * MM, .0007), 0))
@@ -332,8 +326,8 @@ def dress(base):
     thread_d, hole_d = np.maximum(thread_d, thread_e), np.maximum(hole_d, hole_e)
     h += (.32 * thread_d - .22 * hole_d) * MM
     # Moulded pull tab at the strap end.
-    tab = box(around + .0135, strap_z, .0052, .0085, .0024)
-    h += plateau(tab, 1.0 * MM, .0008) - .55 * MM * smoothstep(.0002, -.0004, box(around + .0135, strap_z, .0036, .0066, .0014)) \
+    tab = rounded(around + .0135, strap_z, .0052, .0085, .0024)
+    h += plateau(tab, 1.0 * MM, .0008) - .55 * MM * smoothstep(.0002, -.0004, rounded(around + .0135, strap_z, .0036, .0066, .0014)) \
         * smoothstep(.0006, .0002, np.abs((strap_z / .0030) % 1 - .5) * .0030)
 
     fine.v = p + up * h[:, None]

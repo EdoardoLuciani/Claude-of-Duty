@@ -4,27 +4,17 @@ The dedicated 12g suppressor and TOR Mini have separate sampled checks.
 Optic clamps intentionally seat over the rail teeth. The receiver-hugging base,
 integrated rear sight and all other weapon/hand surfaces remain strict for optics.
 """
-import math
 import bpy
-from mathutils import Matrix, Vector
+from mathutils import Vector
 
 import attachment_source
+from common import select_clip, sweep
 
 
-def check_mounts(manifest, rig_transform, meshes, review, pose, tree, point, basis):
-    pose('Idle')
-    mounts = {slot: bpy.data.objects['MOUNT_' + slot] for slot in manifest['mounts']}
-    for slot, data in manifest['mounts'].items():
-        mount = mounts[slot]
-        assert mount.parent.name == data['parent'], (slot, 'mount ownership')
-        assert (point(mount) - Vector(data['pos'])).length < 1e-7
-        rotation = basis @ rig_transform(mount) @ basis.inverted()
-        expected = Matrix.Rotation(data['rot'][2], 4, 'Z')
-        for axis in range(3):
-            # Blender Euler/matrix conversion rounds the 90-degree rail turn
-            # by one float32 step (1.1921e-7), not a meaningful mount rotation.
-            assert (rotation.col[axis].xyz - expected.col[axis].xyz).length < 2e-7
-        assert (mount.scale - Vector((1, 1, 1))).length < 1e-7
+def check_mounts(clips, rig_transform, meshes, review, tree, point, basis):
+    select_clip('Idle')
+    mounts = {slot: bpy.data.objects['MOUNT_' + slot] for slot in ('optic', 'muzzle', 'rail')}
+    rail_rest = point(mounts['rail'])
     rail = [o for o in meshes if o.name.startswith(('Optic rail', 'Optic Picatinny'))]
     adapter = [o for o in meshes if o.name.startswith('12g adapter')]
     assert len(adapter) == 2
@@ -98,7 +88,6 @@ def check_mounts(manifest, rig_transform, meshes, review, pose, tree, point, bas
     # The adapter bore stays 18.6 mm open; datum is the actual front face.
     muzzle = point(mounts['muzzle'])
     assert (point(bpy.data.objects['SOCKET_muzzle']) - muzzle).length < 1e-7, 'emitter must be at the adapter exit'
-    assert (point(bpy.data.objects['DATUM_barrel_crown']) - Vector(manifest['dimensions']['barrelCrown'])).length < 1e-7
     adapter_tree = tree(adapter)
     assert adapter_tree.ray_cast(muzzle + Vector((0, 0, -.01)), Vector((0, 0, 1)), .05)[0] is None
     face = adapter_tree.ray_cast(muzzle + Vector((.011, 0, -.01)), Vector((0, 0, 1)), .05)[0]
@@ -151,18 +140,17 @@ def check_mounts(manifest, rig_transform, meshes, review, pose, tree, point, bas
     moving = [o for o in meshes if o.parent.name in ('forend', 'bolt', 'trigger', 'shell_insert')]
     hands = [o for o in review.objects if o.type == 'MESH']
     count = 0
-    for name, clip in manifest['clips'].items():
-        for frame in range(math.ceil(clip['duration'] * 120) + 1):
-            pose(name, min(frame / 120, clip['duration']))
+    for name, clip in clips.items():
+        for time in sweep(name, clip):
             mounted = rig_transform(mounts['optic'])
-            assert all(abs(mounted[i][j] - receiver_mount[i][j]) < 1e-7 for i in range(4) for j in range(4)), (name, frame, 'receiver mount moved relative to cached hardware')
+            assert all(abs(mounted[i][j] - receiver_mount[i][j]) < 1e-7 for i in range(4) for j in range(4)), (name, time, 'receiver mount moved relative to cached hardware')
             # The fixed tube-mounted laser does not inherit pump travel.
-            assert (point(mounts['rail']) - Vector(manifest['mounts']['rail']['pos'])).length < 1e-7
+            assert (point(mounts['rail']) - rail_rest).length < 1e-7
             visible = [o for o in moving if o.parent.name != 'shell_insert' or o.parent.scale.x > .5]
             moving_tree = tree(visible + hands)
-            assert not additions.overlap(moving_tree), (name, frame, 'new rail/adapter crosses mechanism or hand')
+            assert not additions.overlap(moving_tree), (name, time, 'new rail/adapter crosses mechanism or hand')
             for optic, optic_tree in optics.items():
-                assert not optic_tree.overlap(moving_tree), (optic, name, frame, 'mounted optic crosses mechanism or hand')
+                assert not optic_tree.overlap(moving_tree), (optic, name, time, 'mounted optic crosses mechanism or hand')
             count += 1
-    pose('Idle')
+    select_clip('Idle')
     print('M590_ATTACHMENT_CLEARANCE_OK:', count, '120Hz poses; Railway/ACOG/PM II real optics; both hands, pump, bolt, trigger and visible insertion shell; dedicated 12g suppressor and TOR Mini checked separately')

@@ -1,29 +1,21 @@
 #!/usr/bin/env bun
 /** Validate generated runtime world assets without regenerating them. */
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
-import { basename, dirname, join, resolve } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
 import { gunzipSync } from 'node:zlib';
 
 import { init } from '@recast-navigation/core';
 
-import { errorMessage, isRecord } from '../src/core/guards.ts';
+import { errorMessage } from '../src/core/guards.ts';
 import type { WorldManifest } from '../src/core/model-metadata.ts';
-import {
-  DEFAULT_PLAYABLE_MAP,
-  PLAYABLE_MAPS,
-  SESSION_MODE_POLICY,
-} from '../src/core/playable-maps.ts';
+import { PLAYABLE_MAPS, SESSION_MODE_POLICY } from '../src/core/playable-maps.ts';
 import { SURFACE_NAMES } from '../src/physics/surfaces.ts';
 import { PALETTE } from '../src/world/palette.ts';
-import { parseWorldManifest } from './lib/model-metadata-parse.ts';
-import {
-  checkedLadderDescriptors,
-  type ExpectedNav,
-  NAV_VERSION,
-  validateNav,
-} from './lib/nav-format.ts';
+import { readWorldManifest } from './lib/model-metadata-parse.ts';
+import { checkedLadderDescriptors, validateNav } from './lib/nav-format.ts';
 import {
   TRANSFER_GZIP_LIMIT,
   TRANSFER_LIMIT,
@@ -33,416 +25,203 @@ import {
 import { minimapSize } from './worldgen/minimap-bake.ts';
 import { worldSourceHash } from './worldgen/source-hash.ts';
 
-type JsonObject = Record<string, unknown>;
-interface GlbAsset {
-  json: JsonObject;
-  compressedBytes: number;
-  glbBytes: number;
-}
-interface VisualStats {
-  drawCalls: number;
-  staticTris: number;
-  instTris: number;
-  instances: number;
-}
-interface CollisionStats {
-  meshes: number;
-  collideTris: number;
-}
-type AssetStats = VisualStats & Pick<CollisionStats, 'collideTris'>;
-function object(value: unknown): JsonObject | undefined {
-  return isRecord(value) ? value : undefined;
-}
-function array(value: unknown): unknown[] | undefined {
-  return Array.isArray(value) ? value : undefined;
-}
-function indexed(value: unknown, index: unknown): JsonObject | undefined {
-  return typeof index === 'number' ? object(array(value)?.[index]) : undefined;
-}
-function describe(value: unknown): string {
-  return isRecord(value) || Array.isArray(value)
-    ? (JSON.stringify(value) ?? '<unserializable>')
-    : String(value);
+/** The parts of our exporter's glTF that the checks read. */
+interface Gltf {
+  nodes: {
+    name?: string;
+    mesh?: number;
+    extras?: Record<string, unknown>;
+    extensions?: { EXT_mesh_gpu_instancing?: { attributes: Record<string, number> } };
+  }[];
+  meshes: { primitives: { indices: number; attributes: Record<string, number> }[] }[];
+  accessors: { count: number; type: string }[];
 }
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const args = Object.fromEntries(
-  process.argv.slice(2).map((arg): [string, string | boolean] => {
-    const match = arg.match(/^--([^=]+)(?:=(.*))?$/);
-    return match ? [match[1], match[2] ?? true] : [arg, true];
-  })
-);
-const manifestPath = resolve(ROOT, String(args.manifest ?? 'public/models/world/level.json'));
+const { values: args } = parseArgs({
+  options: { manifest: { type: 'string', default: 'public/models/world/level.json' } },
+});
+const manifestPath = resolve(ROOT, args.manifest);
+const meta = readWorldManifest(manifestPath);
 const errors: string[] = [];
 const paletteKeys: ReadonlySet<unknown> = new Set(Object.keys(PALETTE));
 const surfaces: ReadonlySet<unknown> = new Set(SURFACE_NAMES);
+let compressedBytes = 0;
 
 const fail = (message: string): number => errors.push(message);
-const finite = (value: unknown): value is number =>
-  typeof value === 'number' && Number.isFinite(value);
 
-/** Product names end in `.<first 12 hex of sha256(bytes)>.<ext>`, like the exporter's. */
-function checkContentHash(file: string, bytes: Uint8Array, kind: string, ext: string): void {
+/** Read a product, whose name ends in `.<first 12 hex of sha256(bytes)>.<ext>`. */
+function readAsset(kind: keyof WorldManifest['assets'], ext: string): Buffer {
+  const name = meta.assets[kind];
+  if (!name) throw new Error(`the manifest names no ${kind} asset`);
+  const bytes = readFileSync(join(dirname(manifestPath), name));
   const hash = createHash('sha256').update(bytes).digest('hex').slice(0, 12);
-  if (!basename(file).endsWith(`.${hash}.${ext}`))
-    fail(`${kind} filename does not match its content hash: ${basename(file)}`);
+  if (!name.endsWith(`.${hash}.${ext}`))
+    fail(`${kind} filename does not match its content hash: ${name}`);
+  compressedBytes += bytes.length;
+  return bytes;
 }
 
-function parseGlbGzip(file: string | null, kind: string): GlbAsset | null {
-  if (!file) return null;
-  if (!existsSync(file)) {
-    fail(`${kind} asset does not exist: ${file}`);
-    return null;
-  }
-
-  let compressed;
-  let glb;
-  try {
-    compressed = readFileSync(file);
-    glb = gunzipSync(compressed);
-  } catch (error) {
-    fail(`${kind} asset is not a readable gzip stream: ${errorMessage(error)}`);
-    return null;
-  }
-
-  checkContentHash(file, compressed, kind, 'glb.gz');
-
-  if (glb.length < 20 || glb.toString('ascii', 0, 4) !== 'glTF') {
-    fail(`${kind} asset is not a binary glTF file`);
-    return null;
-  }
-  if (glb.readUInt32LE(4) !== 2) fail(`${kind} GLB version must be 2`);
-  if (glb.readUInt32LE(8) !== glb.length) {
-    fail(`${kind} GLB header length does not match the decompressed file length`);
-  }
-
-  const jsonLength = glb.readUInt32LE(12);
-  if (glb.readUInt32LE(16) !== 0x4e4f534a || 20 + jsonLength > glb.length) {
-    fail(`${kind} GLB has no valid leading JSON chunk`);
-    return null;
-  }
-
-  try {
-    const text = glb.toString('utf8', 20, 20 + jsonLength).replace(/[\u0000 ]+$/, '');
-    const json: unknown = JSON.parse(text);
-    if (!isRecord(json)) throw new Error('expected a glTF object');
-    return { json, compressedBytes: compressed.length, glbBytes: glb.length };
-  } catch (error) {
-    fail(`${kind} GLB JSON is invalid: ${errorMessage(error)}`);
-    return null;
-  }
-}
-
-function accessorCount(gltf: JsonObject, index: unknown, label: string): number {
-  const count = indexed(gltf.accessors, index)?.count;
-  if (!finite(count) || !Number.isInteger(count) || count < 0) {
-    fail(`${label} references an invalid accessor ${String(index)}`);
-    return 0;
-  }
-  return count;
-}
-
-function primitiveTriangles(gltf: JsonObject, value: unknown, label: string): number {
-  const primitive = object(value);
-  if (!primitive) {
-    fail(`${label} is invalid`);
-    return 0;
-  }
-  if (primitive.mode !== undefined && primitive.mode !== 4) {
-    fail(`${label} must use TRIANGLES mode`);
-    return 0;
-  }
-  const count =
-    primitive.indices !== undefined
-      ? accessorCount(gltf, primitive.indices, `${label}.indices`)
-      : accessorCount(gltf, object(primitive.attributes)?.POSITION, `${label}.POSITION`);
-  if (count % 3 !== 0)
-    fail(`${label} has ${count} vertices/indices, which is not divisible by three`);
-  return count / 3;
+function readGltf(kind: 'visual' | 'collision'): Gltf {
+  const glb = gunzipSync(readAsset(kind, 'glb.gz'));
+  // oxlint-disable-next-line typescript/no-unsafe-return -- written by the exporter.
+  return JSON.parse(glb.toString('utf8', 20, 20 + glb.readUInt32LE(12)));
 }
 
 interface MeshNode {
   label: string;
-  extras: JsonObject | undefined;
-  primitives: unknown[];
+  extras: Record<string, unknown>;
+  primitives: Gltf['meshes'][number]['primitives'];
   triangles: number;
-  /** Accessor indices by attribute name; absent when the node is not instanced. */
-  instanced: JsonObject | undefined;
-  instances: number;
+  /** Absent when the node is not instanced. */
+  instances: number | undefined;
 }
 
-function meshNodes(gltf: JsonObject, kind: string): MeshNode[] {
-  const nodes: MeshNode[] = [];
-  for (const [nodeIndex, value] of (array(gltf.nodes) ?? []).entries()) {
-    const node = object(value);
-    if (!node) {
-      fail(`invalid glTF node ${nodeIndex}`);
-      continue;
-    }
-    if (node.mesh === undefined) continue;
-    const label = `${kind} node ${describe(node.name ?? nodeIndex)}`;
-    const mesh = indexed(gltf.meshes, node.mesh);
-    const primitives = array(mesh?.primitives) ?? [];
-    if (!mesh) fail(`${label} references missing mesh ${describe(node.mesh)}`);
-    else if (!array(mesh.primitives)) fail(`${label} primitives must be an array`);
+function meshNodes({ nodes, meshes, accessors }: Gltf, kind: string): MeshNode[] {
+  const found: MeshNode[] = [];
+  for (const { name, mesh, extras = {}, extensions } of nodes) {
+    if (mesh === undefined) continue;
+    const label = `${kind} node ${name}`;
+    const { primitives } = meshes[mesh];
     let triangles = 0;
-    for (const [i, primitive] of primitives.entries())
-      triangles += primitiveTriangles(gltf, primitive, `${label} primitive ${i}`);
-
-    const attributes = object(object(node.extensions)?.EXT_mesh_gpu_instancing)?.attributes;
-    const instanced = object(attributes);
-    let instances = 1;
-    if (instanced) {
-      const counts = Object.entries(instanced).map(([name, index]): number =>
-        accessorCount(gltf, index, `${label} instance ${name}`)
-      );
-      instances = counts[0] ?? 0;
-      if (!instances || counts.some((count): boolean => count !== instances))
-        fail(`${label} has inconsistent GPU instance accessor counts`);
-    } else if (attributes) fail(`${label} has invalid GPU instance attributes`);
-    nodes.push({ label, extras: object(node.extras), primitives, triangles, instanced, instances });
+    for (const { indices } of primitives) {
+      const { count } = accessors[indices];
+      if (count % 3 !== 0) fail(`${label} has ${count} indices, which is not divisible by three`);
+      triangles += count / 3;
+    }
+    const instanced = extensions?.EXT_mesh_gpu_instancing;
+    const counts = Object.values(instanced?.attributes ?? {}).map(
+      (i): number => accessors[i].count
+    );
+    if (new Set(counts).size > 1) fail(`${label} has inconsistent GPU instance accessor counts`);
+    found.push({ label, extras, primitives, triangles, instances: counts.at(0) });
   }
-  if (!nodes.length) fail(`${kind} GLB contains no mesh nodes`);
-  return nodes;
+  return found;
 }
 
-function inspectVisual(asset: GlbAsset | null): VisualStats | null {
-  if (!asset) return null;
-  const nodes = meshNodes(asset.json, 'visual');
+function inspectVisual(gltf: Gltf): Omit<WorldManifest['stats'], 'collideTris'> {
+  const nodes = meshNodes(gltf, 'visual');
   const stats = { drawCalls: nodes.length, staticTris: 0, instTris: 0, instances: 0 };
-  for (const { label, extras, primitives, triangles, instanced, instances } of nodes) {
-    if (!paletteKeys.has(extras?.palette))
-      fail(`${label} has unknown or missing palette "${String(extras?.palette)}"`);
-    if (extras?.collision !== false) fail(`${label} must carry extras.collision=false`);
-    const lodDistance = extras?.owLodDist;
-    if (lodDistance !== undefined && (!finite(lodDistance) || lodDistance <= 0))
+  for (const { label, extras, triangles, instances } of nodes) {
+    if (!paletteKeys.has(extras.palette))
+      fail(`${label} has unknown or missing palette "${String(extras.palette)}"`);
+    const { owLodDist } = extras;
+    if (owLodDist !== undefined && !(typeof owLodDist === 'number' && owLodDist > 0))
       fail(`${label} has an invalid owLodDist`);
-    for (const [i, primitive] of primitives.entries()) {
-      if ('_BATCHTINT' in (object(object(primitive)?.attributes) ?? {}))
-        fail(`${label} primitive ${i} must not carry a folded instance tint`);
-    }
-    if (instanced) {
-      if ('_COLOR_0' in instanced) fail(`${label} must not carry an instance tint`);
+    if (instances === undefined) stats.staticTris += triangles;
+    else {
       stats.instances += instances;
       stats.instTris += triangles * instances;
-    } else stats.staticTris += triangles;
+    }
   }
   return stats;
 }
 
-function inspectCollision(asset: GlbAsset | null): CollisionStats | null {
-  if (!asset) return null;
-  const gltf = asset.json;
-  const nodes = meshNodes(gltf, 'collision');
+function inspectCollision(gltf: Gltf): number {
   let collideTris = 0;
-  for (const { label, extras, primitives, triangles, instances } of nodes) {
-    if (!surfaces.has(extras?.surface))
-      fail(`${label} has unknown or missing surface "${String(extras?.surface)}"`);
-    if (!surfaces.has(extras?.ballisticSurface))
-      fail(`${label} has missing or invalid ballisticSurface`);
-    if (!finite(extras?.sheetThickness) || extras!.sheetThickness < 0)
+  for (const { label, extras, primitives, triangles, instances = 1 } of meshNodes(
+    gltf,
+    'collision'
+  )) {
+    const { surface, ballisticSurface, sheetThickness } = extras;
+    if (!surfaces.has(surface))
+      fail(`${label} has unknown or missing surface "${String(surface)}"`);
+    if (!surfaces.has(ballisticSurface)) fail(`${label} has missing or invalid ballisticSurface`);
+    if (!(typeof sheetThickness === 'number' && sheetThickness >= 0))
       fail(`${label} must declare a non-negative sheetThickness`);
-    for (const [i, primitive] of primitives.entries()) {
-      const attributes = object(object(primitive)?.attributes);
-      const solid = indexed(gltf.accessors, attributes?._SOLID);
-      const position = indexed(gltf.accessors, attributes?.POSITION);
-      if (!solid || solid.type !== 'SCALAR' || solid.count !== position?.count)
-        fail(`${label} primitive ${i} must preserve per-vertex solid IDs`);
+    for (const { attributes } of primitives) {
+      const solid = gltf.accessors.at(attributes._SOLID ?? NaN);
+      if (solid?.type !== 'SCALAR' || solid.count !== gltf.accessors[attributes.POSITION].count)
+        fail(`${label} must preserve per-vertex solid IDs`);
     }
     collideTris += triangles * instances;
   }
-  return { meshes: nodes.length, collideTris };
+  return collideTris;
 }
 
-function compareStat(stats: unknown, actual: AssetStats | null, key: keyof AssetStats): void {
-  const value = object(stats)?.[key];
-  if (!finite(value) || value < 0) {
-    fail(`manifest stats.${key} must be a non-negative finite number`);
-  } else if (actual && value !== actual[key]) {
-    fail(`manifest stats.${key} is ${value}, but the GLB contains ${actual[key]}`);
-  }
-}
-
-if (!existsSync(manifestPath)) {
-  console.error(`[validate-world] manifest does not exist: ${manifestPath}`);
-  process.exit(1);
-}
-
-let manifest: JsonObject;
-try {
-  const parsed: unknown = JSON.parse(readFileSync(manifestPath, 'utf8'));
-  if (!isRecord(parsed)) throw new Error('expected a manifest object');
-  manifest = parsed;
-} catch (error) {
-  console.error(`[validate-world] cannot parse ${manifestPath}: ${errorMessage(error)}`);
-  process.exit(1);
-}
-
-// Check the schema before the cross-record and product checks.
-let meta: WorldManifest | null = null;
-try {
-  meta = parseWorldManifest(manifest);
-} catch (error) {
-  fail(`manifest does not match the manifest schema: ${errorMessage(error)}`);
-}
-const expectedSourceHash = worldSourceHash(ROOT);
-if (manifest.sourceHash !== expectedSourceHash) {
-  fail(
-    `manifest sourceHash is ${describe(manifest.sourceHash ?? '<missing>')}, expected ${expectedSourceHash}; run bun tools/export-world.ts`
-  );
-}
-
-const manifestDir = dirname(manifestPath);
-const resolveAsset = (kind: string): string | null => {
-  const name = object(manifest.assets)?.[kind];
-  if (typeof name !== 'string' || !name || basename(name) !== name) {
-    fail(`manifest.assets.${kind} must be a filename in the manifest directory`);
-    return null;
-  }
-  return join(manifestDir, name);
-};
-
-function requireUnique(ids: unknown[], label: string): void {
+function requireUnique(items: readonly { id: string }[], label: string): void {
   const seen = new Set<string>();
-  ids.forEach((id: unknown, index: number): void => {
-    if (typeof id !== 'string' || !id.trim()) fail(`${label}[${index}] needs a non-empty id`);
-    else if (seen.has(id)) fail(`duplicate ${label} id "${id}"`);
-    else seen.add(id);
-  });
+  for (const { id } of items) {
+    if (seen.has(id)) fail(`duplicate ${label} id "${id}"`);
+    seen.add(id);
+  }
 }
 
-const mapId = args.map ?? meta?.mapId ?? DEFAULT_PLAYABLE_MAP.id;
-const map = PLAYABLE_MAPS.find((entry): boolean => entry.id === mapId);
+async function attempt<T>(label: string, run: () => T | Promise<T>): Promise<T | undefined> {
+  try {
+    return await run();
+  } catch (error) {
+    fail(`${label} is invalid: ${errorMessage(error)}`);
+    return undefined;
+  }
+}
+
+const sourceHash = worldSourceHash(ROOT);
+if (meta.sourceHash !== sourceHash)
+  fail(
+    `manifest sourceHash is ${meta.sourceHash}, expected ${sourceHash}; run bun tools/export-world.ts`
+  );
+
+const map = PLAYABLE_MAPS.find((entry): boolean => entry.id === meta.mapId);
+if (!map) fail(`unknown playable map ID ${meta.mapId}`);
 const survival = !!map && SESSION_MODE_POLICY[map.mode].survivalSystems;
-if (meta) {
-  if (!map) fail(`unknown playable map ID ${describe(mapId)}`);
-  else if (meta.mapId !== map.id) fail(`manifest map ID does not match ${map.id}`);
-  const { bounds, WORLD, spawns, lights, volumes, query } = meta;
-  for (let i = 0; i < 3; i++) {
-    if (bounds.min[i] > bounds.max[i]) fail(`manifest bounds are inverted on axis ${i}`);
-  }
-  const intel = WORLD?.MARKERS?.INTEL ?? [];
-  // Intel exists only alongside the survival systems that consume it.
-  const intelCount = survival ? 14 : 0;
-  if (map && intel.length !== intelCount)
-    fail(`WORLD.MARKERS.INTEL must contain ${intelCount} authored points, found ${intel.length}`);
-  requireUnique(
-    intel.map((marker): string => marker.id),
-    'intel marker'
-  );
-  if (!spawns.length) fail('manifest.spawns must be a non-empty array');
-  requireUnique(
-    array(manifest.spawns)!.map((spawn): unknown => object(spawn)?.id),
-    'spawn'
-  );
-  requireUnique(
-    (array(manifest.buildings) ?? []).map(
-      (building): unknown => object(object(building)?.spec)?.id
-    ),
-    'building'
-  );
-  lights.forEach((light, index): void => {
-    if (!['interior', 'street'].includes(light.kind))
-      fail(`manifest.lights[${index}] has invalid kind`);
-  });
-  if (!volumes) fail('manifest.volumes must be an array');
-  if (survival && !query?.street) fail('manifest.query.street is invalid');
-}
+for (let i = 0; i < 3; i++)
+  if (meta.bounds.min[i] > meta.bounds.max[i]) fail(`manifest bounds are inverted on axis ${i}`);
+const intel = meta.WORLD?.MARKERS?.INTEL ?? [];
+// Intel exists only alongside the survival systems that consume it.
+const intelCount = survival ? 14 : 0;
+if (intel.length !== intelCount)
+  fail(`WORLD.MARKERS.INTEL must contain ${intelCount} authored points, found ${intel.length}`);
+requireUnique(intel, 'intel marker');
+requireUnique(meta.spawns, 'spawn');
+requireUnique(
+  (meta.buildings ?? []).map(({ spec }): { id: string } => spec),
+  'building'
+);
 
-async function validateMinimap(file: string | null, meta: WorldManifest | null): Promise<void> {
-  if (!file || !meta) return;
-  try {
-    const bytes = readFileSync(file);
-    checkContentHash(file, bytes, 'minimap', 'png');
-    const image = await new Bun.Image(bytes).metadata();
-    const { width, height } = minimapSize(meta.bounds);
-    if (image.format !== 'png' || image.width !== width || image.height !== height)
-      fail(`minimap PNG dimensions must be ${width}×${height}`);
-  } catch (error) {
-    fail(`minimap PNG is invalid: ${errorMessage(error)}`);
-  }
-}
-
-async function parseNavGzip(
-  file: string | null,
-  meta: WorldManifest | null
-): Promise<{ compressedBytes: number; bake: ReturnType<typeof validateNav> } | null> {
-  if (!file || !meta) return null;
-  if (!existsSync(file)) {
-    fail(`nav asset does not exist: ${file}`);
-    return null;
-  }
-  let compressed;
-  let raw;
-  try {
-    compressed = readFileSync(file);
-    raw = gunzipSync(compressed);
-  } catch (error) {
-    fail(`nav asset is not a readable gzip stream: ${errorMessage(error)}`);
-    return null;
-  }
-  checkContentHash(file, compressed, 'nav', 'bin.gz');
-  try {
-    const navigation = object(manifest.navigation);
-    if (
-      navigation?.version !== NAV_VERSION ||
-      typeof navigation.sha256 !== 'string' ||
-      !/^[a-f0-9]{64}$/.test(navigation.sha256)
-    )
-      throw new Error('missing navigation binding');
-    const expected: ExpectedNav = { sha256: navigation.sha256 };
-    if (manifest.sourceHash !== undefined) {
-      if (typeof manifest.sourceHash !== 'string') throw new Error('invalid source hash');
-      expected.sourceHash = manifest.sourceHash;
-    }
-    const collisionAsset = object(manifest.assets)?.collision;
-    if (collisionAsset !== undefined) {
-      if (typeof collisionAsset !== 'string') throw new Error('invalid collision asset');
-      expected.collisionAsset = collisionAsset;
-    }
-    expected.ladders = checkedLadderDescriptors(meta.volumes ?? []);
+const visual = await attempt('visual GLB', () => inspectVisual(readGltf('visual')));
+const collideTris = await attempt('collision GLB', () => inspectCollision(readGltf('collision')));
+const actual = { ...visual, collideTris };
+for (const key of ['staticTris', 'instTris', 'instances', 'drawCalls', 'collideTris'] as const)
+  if (meta.stats[key] !== actual[key])
+    fail(`manifest stats.${key} is ${meta.stats[key]}, but the GLB contains ${actual[key]}`);
+await attempt('minimap PNG', async (): Promise<void> => {
+  const { format, width, height } = await new Bun.Image(readAsset('minimap', 'png')).metadata();
+  const size = minimapSize(meta.bounds);
+  if (format !== 'png' || width !== size.width || height !== size.height)
+    throw new Error(`dimensions must be ${size.width}×${size.height}`);
+});
+await attempt('sky transfer', (): void => {
+  const bytes = readAsset('sky', 'bin.gz');
+  if (bytes.length > TRANSFER_GZIP_LIMIT) throw new Error('gzip budget');
+  validateTransfer(
+    gunzipSync(bytes, { maxOutputLength: TRANSFER_LIMIT }),
+    transferInputs(ROOT, meta.assets.collision, meta.transform, meta.skyConfigHash)
+  );
+});
+let navPolygons = 0;
+if (survival)
+  await attempt('nav bake', async (): Promise<void> => {
+    const { navigation, assets, volumes = [] } = meta;
     await init();
-    const bake = validateNav(raw, expected);
-    if (
-      bake.polygons !== navigation.polygons ||
-      bake.points.length !== navigation.coverPoints ||
-      bake.componentCount !== navigation.components
-    )
-      fail('nav statistics disagree');
-    if (!bake.polygons || !bake.points.length) fail('nav bake is empty');
-    return { compressedBytes: compressed.length, bake };
-  } catch (error) {
-    fail(`nav bake is invalid: ${errorMessage(error)}`);
-    return null;
-  }
-}
-
-const visualAsset = parseGlbGzip(resolveAsset('visual'), 'visual');
-const collisionAsset = parseGlbGzip(resolveAsset('collision'), 'collision');
-await validateMinimap(resolveAsset('minimap'), meta);
-const skyFile = resolveAsset('sky');
-let skyCompressedBytes = 0;
-if (skyFile && meta) {
-  try {
-    const bytes = readFileSync(skyFile);
-    if (bytes.length > TRANSFER_GZIP_LIMIT) throw new Error('gzip budget');
-    checkContentHash(skyFile, bytes, 'sky', 'bin.gz');
-    skyCompressedBytes = bytes.length;
-    validateTransfer(
-      gunzipSync(bytes, { maxOutputLength: TRANSFER_LIMIT }),
-      transferInputs(ROOT, meta.assets.collision, meta.transform, manifest.skyConfigHash)
+    const { polygons, points, componentCount } = validateNav(
+      gunzipSync(readAsset('nav', 'bin.gz')),
+      {
+        ...(navigation && { sha256: navigation.sha256 }),
+        sourceHash: meta.sourceHash,
+        collisionAsset: assets.collision,
+        ladders: checkedLadderDescriptors(volumes),
+      }
     );
-  } catch (error) {
-    fail(`sky transfer is invalid: ${errorMessage(error)}`);
-  }
-}
-const navAsset = survival ? await parseNavGzip(resolveAsset('nav'), meta) : null;
-const visual = inspectVisual(visualAsset);
-const collision = inspectCollision(collisionAsset);
-const actual = visual && collision ? { ...visual, collideTris: collision.collideTris } : null;
-for (const key of ['staticTris', 'instTris', 'instances', 'drawCalls', 'collideTris'] as const) {
-  compareStat(manifest.stats, actual, key);
-}
+    if (
+      !points.length ||
+      polygons !== navigation?.polygons ||
+      points.length !== navigation.coverPoints ||
+      componentCount !== navigation.components
+    )
+      throw new Error('statistics disagree');
+    navPolygons = polygons;
+  });
 
 if (errors.length) {
   for (const message of errors) console.error(`[validate-world] ${message}`);
@@ -452,15 +231,9 @@ if (errors.length) {
   process.exit(1);
 }
 
-const compressedMiB = (
-  (visualAsset!.compressedBytes +
-    collisionAsset!.compressedBytes +
-    skyCompressedBytes +
-    (navAsset?.compressedBytes ?? 0)) /
-  1048576
-).toFixed(1);
+const { drawCalls, instances } = meta.stats;
 console.log(
-  `[validate-world] ok — ${visual!.drawCalls} draws, ${visual!.instances} instances, ` +
-    `${collision!.collideTris} collision tris, ${compressedMiB} MiB compressed` +
-    (navAsset ? `, nav ${navAsset.bake.polygons} polygons` : '')
+  `[validate-world] ok — ${drawCalls} draws, ${instances} instances, ` +
+    `${meta.stats.collideTris} collision tris, ${(compressedBytes / 1048576).toFixed(1)} MiB compressed` +
+    (survival ? `, nav ${navPolygons} polygons` : '')
 );

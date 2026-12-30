@@ -29,19 +29,7 @@ export function el<K extends keyof HTMLElementTagNameMap>(
   cls?: string | null,
   parent?: Node | null,
   text?: string | number
-): HTMLElementTagNameMap[K];
-export function el(
-  tag: string,
-  cls?: string | null,
-  parent?: Node | null,
-  text?: string | number
-): HTMLElement;
-export function el(
-  tag: string,
-  cls?: string | null,
-  parent?: Node | null,
-  text?: string | number
-): HTMLElement {
+): HTMLElementTagNameMap[K] {
   const n = document.createElement(tag);
   if (cls) n.className = cls;
   if (text !== undefined) n.textContent = String(text);
@@ -53,17 +41,7 @@ export function svg<K extends keyof SVGElementTagNameMap>(
   tag: K,
   attrs?: Record<string, string | number> | null,
   parent?: Node | null
-): SVGElementTagNameMap[K];
-export function svg(
-  tag: string,
-  attrs?: Record<string, string | number> | null,
-  parent?: Node | null
-): SVGElement;
-export function svg(
-  tag: string,
-  attrs?: Record<string, string | number> | null,
-  parent?: Node | null
-): SVGElement {
+): SVGElementTagNameMap[K] {
   const n = document.createElementNS('http://www.w3.org/2000/svg', tag);
   if (attrs) for (const k in attrs) n.setAttribute(k, String(attrs[k]));
   if (parent) parent.appendChild(n);

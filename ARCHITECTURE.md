@@ -42,11 +42,16 @@ rules that span subsystems; how one module works is documented beside its code.
 - Systems declare `static id`/`static deps` and implement `init`, `fixedUpdate` (120 Hz),
   `update`, `lateUpdate`, `resize`, `dispose` as needed. Init runs in dependency order;
   teardown is reverse-order and failure-isolated.
+- Teardown first clears the event bus, so listeners need no unsubscribing. Rendering ends
+  last and destroys the GPU device with every texture, buffer and pipeline on it. A `dispose`
+  hook releases only what outlives both: workers, WASM memory, audio, DOM elements and
+  listeners, other renderers, and module-level references to the session.
 - Market uses `ctx.get('weapons')`, never its own `WeaponSystem`.
 - Workers (AI attachment, local skylight) restore their own query worlds from snapshots
   and never touch live physics buffers.
 - Use `ctx.rng` or a retained fork, never `Math.random()`. Interpolate with `time.alpha`.
-  Preallocate hot-path state; dispose owned resources, not borrowed ones.
+  Preallocate hot-path state. Dispose GPU resources that are replaced or dropped while a
+  session runs, never borrowed ones.
 
 ### Sessions and modes
 
@@ -111,9 +116,9 @@ uses a share of the depth its surface lets the round defeat and costs that share
 speed, so layers add up like one wall of their total depth. Player rounds are timed: they
 resume from the pooled `continuation` across fixed ticks and publish each actor contact once
 the round passes it.
-AI damage publishes immediately. Include PLAYER in bullet masks and exclude the shooter by
-owner, not layer. `emit: false` defers effects; `physics.publishBullet(result)` publishes
-that result before the next shot.
+Include PLAYER in bullet masks and exclude the shooter by owner, not layer. Nothing is
+emitted until `physics.publishBullet(result)`, which must run before the next shot and also
+publishes AI damage.
 
 Collision `surface` is the impact finish; optional `ballisticSurface` sets penetration.
 Only explicit `sheetThickness` allows single-sided penetration; a missing exit stops the
@@ -125,8 +130,8 @@ Checked TypeScript in `tools/worldgen/` is the world source; see its
 [README](tools/worldgen/README.md). `bun tools/export-world.ts` builds meshes, collision,
 minimap and (Survival) navigation, then validates the content-hashed products. Survival
 uses `public/models/world/`, Training Grounds `public/models/world/training/`.
-Each map's `level.json` names its hashed products; `public/_headers` serves everything
-else under `models/world/` and the hashed `assets/` as immutable.
+Each map's `level.json` names its hashed products. Don't serve them as immutable: the host
+answers a missing file with the start page, and the browser would keep that copy.
 
 - `tools/worldgen/` lays out the buildings and streets from modules modelled in
   [`world_architecture/`](tools/blender/world_architecture/README.md). Props come from
@@ -159,9 +164,9 @@ active route intact.
 
 ## Render
 
-Public surface: `renderer`, `registerPass({ order, asNode, resize, dispose })`,
-`warmGraph()`, `screenSize`, `depthTexture` (positive view-space metres). Post passes take
-textures through `asNode`; `asColorNode` must not sample neighbouring pixels. The graph
+Public surface: `renderer`, `registerPass({ asColorNode, resize })`,
+`warmGraph()`, `screenSize`, `depthTexture` (positive view-space metres). There is
+one post pass; its `asColorNode` must not sample neighbouring pixels. The graph
 owns only the render targets it creates.
 
 Graph order: depth/normal/velocity prepass → GTAO and world lighting → temporal resolve →
@@ -228,9 +233,8 @@ GLBs and `tools/build-assets.ts` rebuilds stale ones during dev and build.
   `WeaponId`; narrow external strings with `isWeaponId`.
 - All seven weapons use generated GLBs with adapters in `src/weapons/`, Blender-authored
   wrist and finger controls, and runtime upper-arm IK.
-- `weapons.ammo` returns a complete snapshot: `mag` includes the chamber, `inMag` excludes
-  it. Reloads commit at `magin` and keep a non-empty old magazine; shotguns load at
-  `shellin`.
+- `WeaponState.mag` excludes the chambered round. Reloads commit at `magin` and keep a
+  non-empty old magazine; shotguns load at `shellin`.
 - `src/weapons/hand-equipment.ts` owns exclusive hand states (weapon, bandage, radio,
   grenade). Only the hand state can authorize a grenade launch. Restart discards held
   equipment without launching it.
@@ -252,7 +256,7 @@ GLBs and `tools/build-assets.ts` rebuilds stale ones during dev and build.
 - `src/weapons/attachment-rules.ts` owns the catalog, compatibility and
   `buildDef(id, config)`; `src/weapons/attachments.ts` owns loading and mounting;
   `src/market/attachments.ts` owns prices only.
-- `isAttachmentConfig()` is the one compatibility rule for gameplay, URLs and
+- `isAttachmentConfig()` is the one compatibility rule for gameplay and
   `tools/capture.ts`. Reject unverified fits; never silently change them.
 - `WeaponDef.fits` enables each verified fit per slot. Seating follows the
   [Picatinny interface](tools/blender/README.md#common-picatinny-interface).

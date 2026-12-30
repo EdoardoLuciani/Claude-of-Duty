@@ -155,7 +155,6 @@ export class TransferVolume {
   readonly depth;
   readonly kernel;
   readonly copy;
-  private ids;
   private readonly surface;
   constructor(
     t: TransferField,
@@ -168,7 +167,6 @@ export class TransferVolume {
     const { ids, w, h, d, origin } = grid;
     this.origin = origin;
     this.depth = d;
-    this.ids = ids;
     this.atlas = new Storage3DTexture(w, h * 2, d + Math.ceil(t.keys.length / (w * h * 2)));
     this.atlas.type = HalfFloatType;
     this.atlas.generateMipmaps = false; // Air and surface charts only sample level zero.
@@ -231,13 +229,6 @@ export class TransferVolume {
       .computeKernel([8, 4, 2])
       .setName('Resolve air irradiance');
     this.kernel.dispatchSize = [Math.ceil(w / 8), Math.ceil(h / 4), Math.ceil(d / 2)];
-  }
-  dispose(): void {
-    this.copy.dispose();
-    this.kernel.dispose();
-    this.atlas.dispose();
-    this.surface.dispose();
-    this.ids.dispose();
   }
 }
 const airReach = wgsl(

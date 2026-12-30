@@ -1,9 +1,6 @@
 import type { Texture } from 'three';
 import {
   abs,
-  cameraPosition,
-  cameraProjectionMatrixInverse,
-  cameraWorldMatrix,
   dot,
   exp,
   float,
@@ -35,18 +32,22 @@ interface VolumetricShared {
   uKeyIrr: Node<'vec3'>;
   ambientTex: Texture;
 }
-export interface VolumetricBuildOptions {
+interface FogInputs {
   color: Node<'vec3'> | Node<'vec4'>;
   depth: Node<'float'> | TextureNode;
-  invProj?: Node<'mat4'>;
-  camWorld?: Node<'mat4'>;
-  camPos?: Node<'vec3'>;
-  visibility?: ((worldPos: Node<'vec3'>) => Node<'float'>) | undefined;
   uv?: Node<'vec2'>;
   /** Precomputed marched inscatter (e.g. upsampled); replaces the per-pixel march. */
   inscatter?: Node<'vec3'>;
   /** Return only the marched inscatter, not the composited colour. */
   inscatterOnly?: boolean;
+}
+export type FogBuilder = (inputs: FogInputs) => Node<'vec3'>;
+interface VolumetricBuildOptions extends FogInputs {
+  invProj: Node<'mat4'>;
+  camWorld: Node<'mat4'>;
+  camPos: Node<'vec3'>;
+  /** Key-light visibility, marched in `steps`; without it the beam is unshadowed. */
+  visibility?: ((worldPos: Node<'vec3'>) => Node<'float'>) | undefined;
 }
 
 /** World ray through the current screen UV, normalised on the z = -1 plane. */
@@ -64,20 +65,20 @@ const skRayFor = Fn<[Node<'vec2'>, Node<'mat4'>, Node<'mat4'>], Node<'vec4'>>(
 
 export function createVolumetricNodes(
   { uFog, uFogAsymmetry, uKeyDir, uKeyIrr, ambientTex }: VolumetricShared,
-  { steps = 40, march = true }: { steps?: number; march?: boolean }
-): { createNode: (options: VolumetricBuildOptions) => Node<'vec3'> } {
-  function createNode({
+  steps: number
+): (options: VolumetricBuildOptions) => Node<'vec3'> {
+  return ({
     color,
     depth,
-    invProj = cameraProjectionMatrixInverse,
-    camWorld = cameraWorldMatrix,
-    camPos = cameraPosition,
+    invProj,
+    camWorld,
+    camPos,
     visibility,
     uv = screenUV,
     inscatter: inscatterInput,
     inscatterOnly = false,
-  }: VolumetricBuildOptions): Node<'vec3'> {
-    return Fn((): Node<'vec3'> => {
+  }: VolumetricBuildOptions): Node<'vec3'> =>
+    Fn((): Node<'vec3'> => {
       const ray = skRayFor(uv, invProj, camWorld).toVar('fogRay');
       const dir = ray.xyz;
       const depthValue = depth instanceof TextureNode ? depth.sample(uv).r : depth;
@@ -110,7 +111,7 @@ export function createVolumetricNodes(
           const beam = uKeyIrr.mul(phase);
           const lost = trans.oneMinus();
           const beamScatter = lost.toVar();
-          if (march && visibility) {
+          if (visibility) {
             beamScatter.assign(0);
             const prev = float(0).toVar();
             const T = float(1).toVar();
@@ -136,6 +137,4 @@ export function createVolumetricNodes(
       });
       return outCol;
     })();
-  }
-  return { createNode };
 }

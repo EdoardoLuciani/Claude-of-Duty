@@ -27,8 +27,8 @@ import { ATMO } from './atmosphere.ts';
 const PI = Math.PI;
 export const SK_PI = PI;
 const ISO_PHASE = 1 / (4 * PI);
+const RAYMARCH_STEPS = 40;
 
-// GLSL literal formatting is gone with GLSL; TSL carries the numbers as nodes.
 const SK_GROUND_R = float(ATMO.groundRadiusMM);
 const SK_TOP_R = float(ATMO.atmosphereRadiusMM);
 const SK_RAYLEIGH = vec3(ATMO.rayleigh[0], ATMO.rayleigh[1], ATMO.rayleigh[2]);
@@ -113,7 +113,6 @@ interface AtmosphereNodesContext {
   transmittanceTex: Texture;
   multiScatterTex: Texture;
   uViewPos: Node<'vec3'>;
-  uMieScale: Node<'float'>;
 }
 interface AtmosphereLookup {
   skTransmittance: (pos: Node<'vec3'>, dir: Node<'vec3'>) => Node<'vec3'>;
@@ -121,7 +120,6 @@ interface AtmosphereLookup {
 }
 
 export function createAtmosphereNodes(shared: AtmosphereNodesContext): {
-  skLutUv: FnNode<[Vector3 | Node<'vec3'>, Vector3 | Node<'vec3'>], Node<'vec2'>>;
   skTransmittance: FnNode<[Vector3 | Node<'vec3'>, Vector3 | Node<'vec3'>], Node<'vec3'>>;
   skMultiScatter: FnNode<[Vector3 | Node<'vec3'>, Vector3 | Node<'vec3'>], Node<'vec3'>>;
 } {
@@ -148,7 +146,7 @@ export function createAtmosphereNodes(shared: AtmosphereNodesContext): {
     ([pos, dir]): Node<'vec3'> => texture(multiScatterTex, skLutUv(pos, dir)).rgb
   );
 
-  return { skLutUv, skTransmittance, skMultiScatter };
+  return { skTransmittance, skMultiScatter };
 }
 
 /**
@@ -157,10 +155,11 @@ export function createAtmosphereNodes(shared: AtmosphereNodesContext): {
  * rather than a second raymarch, which is what makes a physically lit night sky
  * affordable at all.
  */
-export function createRaymarchSky(
-  { skTransmittance, skMultiScatter, uMieScale }: AtmosphereLookup & { uMieScale: Node<'float'> },
-  steps: number
-): FnNode<
+export function createRaymarchSky({
+  skTransmittance,
+  skMultiScatter,
+  uMieScale,
+}: AtmosphereLookup & { uMieScale: Node<'float'> }): FnNode<
   [
     Vector3 | Node<'vec3'>,
     Vector3 | Node<'vec3'>,
@@ -194,10 +193,10 @@ export function createRaymarchSky(
         const mieM = skMiePhase(cM);
         const rayM = skRayleighPhase(cM);
 
-        Loop(steps, ({ i }): void => {
+        Loop(RAYMARCH_STEPS, ({ i }): void => {
           // 0.3 rather than 0.5 biases samples toward the dense lower atmosphere,
           // which is where all the interesting colour is.
-          const nt = i.toFloat().add(0.3).div(steps).mul(tMax).toVar();
+          const nt = i.toFloat().add(0.3).div(RAYMARCH_STEPS).mul(tMax).toVar();
           const dt = nt.sub(t).toVar();
           t.assign(nt);
           const p = pos.add(rayDir.mul(t)).toVar();

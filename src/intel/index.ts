@@ -11,12 +11,10 @@ import type { Rng } from '../core/rng.ts';
 import type { MarketSystem } from '../market/index.ts';
 import type { PhysicsSystem } from '../physics/index.ts';
 import type { PlayerSystem } from '../player/index.ts';
-import type { WorldSystem } from '../world/index.ts';
 import { loadIntelScene, makeCrate, makeKit } from './prop.ts';
-import { randomMarker, rollBudget } from './spawn.ts';
+import { type IntelMarker, randomMarker, rollBudget } from './spawn.ts';
 import { INTEL, lureInterval } from './tuning.ts';
 
-type IntelMarker = Pick<WorldSystem['intelMarkers'][number], 'id' | 'x' | 'y' | 'z'>;
 interface IntelCache {
   id: string;
   x: number;
@@ -24,8 +22,8 @@ interface IntelCache {
   z: number;
   group: ReturnType<typeof makeCrate>;
   open: number;
-  /** HUD pulse owned by this pooled cache, so live caches never outnumber pulses. */
-  pulse: IntelHud['pulses'][number];
+  /** Minimap pulse size. */
+  radius: number;
 }
 interface IntelPrompt {
   key: string;
@@ -34,17 +32,12 @@ interface IntelPrompt {
   progress: number;
 }
 interface IntelHud {
-  holding: boolean;
-  progress: number;
-  secured: number;
-  pulses: Array<{ x: number; y: number; z: number; radius: number }>;
+  pulses: IntelCache[];
   pulseTime: number;
 }
-type IntelContext = EngineContext;
-type IntelEventMap = EngineEventMap;
 
 export class IntelSystem {
-  declare ctx: IntelContext;
+  declare ctx: EngineContext;
   declare rng: Rng;
   declare player: PlayerSystem;
   declare market: MarketSystem;
@@ -58,34 +51,30 @@ export class IntelSystem {
   _forward: THREE.Vector3 = new THREE.Vector3();
   _anchor: THREE.Vector3 = new THREE.Vector3();
   _soundAt: THREE.Vector3 = new THREE.Vector3();
-  _sparkPayload: IntelEventMap['intel:spark'] = { position: new THREE.Vector3() };
-  _operationPayload: IntelEventMap['intel:operation'] = {
+  _sparkPayload: EngineEventMap['intel:spark'] = { position: new THREE.Vector3() };
+  _operationPayload: EngineEventMap['intel:operation'] = {
     active: false,
     position: new THREE.Vector3(),
   };
   _prompt: IntelPrompt = { key: bindingLabel('use'), text: 'Secure intel', sub: '', progress: 0 };
-  _hud: IntelHud = { holding: false, progress: 0, secured: 0, pulses: [], pulseTime: 0 };
-  _spawnPayload: IntelEventMap['intel:spawn'] = { id: '', position: new THREE.Vector3() };
-  _noisePayload: IntelEventMap['intel:noise'] = {
+  _hud: IntelHud = { pulses: this._alive, pulseTime: 0 };
+  _noisePayload: EngineEventMap['intel:noise'] = {
     position: new THREE.Vector3(),
     loudness: INTEL.pryLoudness,
   };
-  _securePayload: IntelEventMap['intel:secured'] = {
+  _securePayload: EngineEventMap['intel:secured'] = {
     id: '',
     position: new THREE.Vector3(),
     credits: INTEL.credits,
   };
-  _availablePayload: IntelEventMap['intel:available'] = { count: 0 };
+  _availablePayload: EngineEventMap['intel:available'] = { count: 0 };
   _beepOptions: Parameters<AudioSystem['play']>[2] = {
     gain: INTEL.lureGain,
     occlusion: 0,
     maxDist: INTEL.lureRadius,
-    bus: 'ui',
-    priority: 0.5,
   };
-  _kit: ReturnType<typeof makeKit> | null = null;
+  declare _kit: ReturnType<typeof makeKit>;
   _pool: IntelCache[] = [];
-  _off: Array<() => void> = [];
   declare _holding: IntelCache | null;
   declare _hold: number;
   declare _sparkAt: number;
@@ -93,16 +82,13 @@ export class IntelSystem {
   declare _beepAt: number;
   declare _announceAt: number;
   declare _hitFrame: number;
-  declare _lastWave: number;
   declare _awaitRelease: boolean;
-  declare _prompting: boolean;
-  declare secured: number;
   declare budget: number;
 
   static readonly id = 'intel';
   static readonly deps: SystemId[] = ['world', 'player', 'market', 'ui', 'ai'];
 
-  async init(ctx: IntelContext): Promise<void> {
+  async init(ctx: EngineContext): Promise<void> {
     this.ctx = ctx;
     this.rng = ctx.rng.fork();
     this.player = ctx.get('player');
@@ -143,32 +129,20 @@ export class IntelSystem {
       z: 0,
       group: makeCrate(kit),
       open: 0,
-      pulse: { x: 0, y: 0, z: 0, radius: INTEL.pulseRadius },
+      radius: INTEL.pulseRadius,
     }));
-    const on = <K extends keyof IntelEventMap>(
-      type: K,
-      fn: (event: IntelEventMap[K]) => void
-    ): void => {
-      this._off.push(ctx.events.on(type, fn));
-    };
-    on('wave:complete', (e): void => this._onWaveComplete(e));
-    on('damage:taken', (): void => {
+    ctx.events.on('wave:complete', (): void => this._onWaveComplete());
+    ctx.events.on('damage:taken', (): void => {
       this._hitFrame = ctx.time.frame;
       this._interrupt();
     });
-    on('game:restart', (): void => this.reset());
+    ctx.events.on('game:restart', (): void => this.reset());
     this.reset();
   }
 
   getHudState(): IntelHud {
     const h = this._hud;
-    h.holding = this._holding !== null;
-    h.progress = this._holding ? this._hold / INTEL.hold : 0;
-    h.secured = this.secured;
     h.pulseTime = this.ctx.time.elapsed;
-    h.pulses.length = this._alive.length;
-    let i = 0;
-    for (const cache of this._alive) h.pulses[i++] = cache.pulse;
     return h;
   }
 
@@ -177,17 +151,17 @@ export class IntelSystem {
     return (this._awaitRelease && this.ctx.input.action('use')) || this._target() !== null;
   }
 
-  update(dt: number, ctx: IntelContext): void {
+  update(dt: number, ctx: EngineContext): void {
     if (!ctx.input.action('use')) this._awaitRelease = false;
     if (!this._canDiscover() || dt <= 0) {
       this._interrupt();
-      this._clearPrompt();
+      this.ctx.get('ui').clearPrompt('intel');
       return;
     }
     // HDR lens feeds the existing bloom; no extra point-light shader variants.
     const pulse = 0.5 - 0.5 * Math.cos((ctx.time.elapsed * 2 * Math.PI) / INTEL.beaconPeriod);
     const glow = INTEL.beaconDim + (INTEL.beaconBright - INTEL.beaconDim) * pulse * pulse;
-    this._kit!.beacon.color.setRGB(glow, glow * 0.008, glow * 0.002);
+    this._kit.beacon.color.setRGB(glow, glow * 0.008, glow * 0.002);
     this._tickLure();
     if (this._announceAt && ctx.time.elapsed >= this._announceAt) {
       this._announceAt = 0;
@@ -199,7 +173,7 @@ export class IntelSystem {
     const target = this._target();
     if (!target) {
       this._interrupt();
-      this._clearPrompt();
+      this.ctx.get('ui').clearPrompt('intel');
       return;
     }
     if (this._holding !== target) this._interrupt();
@@ -237,14 +211,13 @@ export class IntelSystem {
         : `Hold ${INTEL.hold}s · +${INTEL.credits} credits · triggers alarm`;
     this._prompt.progress = this._hold / INTEL.hold;
     ctx.get('ui').setPrompt(this._prompt, 'intel');
-    this._prompting = true;
     if (this._hold >= INTEL.hold) this._secure(target);
   }
 
-  lateUpdate(dt: number, ctx: IntelContext): void {
+  lateUpdate(dt: number, ctx: EngineContext): void {
     for (const cache of this._alive) {
       const operating = this._holding === cache;
-      if (dt <= 0 || ctx.time.scale <= 0) cache.open = 0;
+      if (dt <= 0) cache.open = 0;
       else if (operating) cache.open = Math.min(1, cache.open + dt / INTEL.lidOpenTime);
       else cache.open = Math.max(0, cache.open - dt / INTEL.lidCloseTime);
       const ease = cache.open * cache.open * (3 - 2 * cache.open);
@@ -307,9 +280,8 @@ export class IntelSystem {
     return best;
   }
 
-  _onWaveComplete(e: IntelEventMap['wave:complete']): void {
-    if (this.ctx.config.deterministic || this.player.dead || e.wave <= this._lastWave) return;
-    this._lastWave = e.wave;
+  _onWaveComplete(): void {
+    if (this.ctx.config.deterministic || this.player.dead) return;
     if (this._alive.length >= INTEL.aliveMax || this._used.size >= this.budget) return;
     const marker = randomMarker(
       this.markers,
@@ -329,9 +301,6 @@ export class IntelSystem {
     cache.x = marker.x;
     cache.y = marker.y;
     cache.z = marker.z;
-    cache.pulse.x = marker.x;
-    cache.pulse.y = marker.y;
-    cache.pulse.z = marker.z;
     cache.group.visible = true;
     cache.group.position.set(cache.x, cache.y, cache.z);
     // Keep the authored footprint; arbitrary yaw can put a corner through furniture.
@@ -350,23 +319,19 @@ export class IntelSystem {
         /* keep the same preference for restarts when storage is blocked */
       }
     }
-    this._spawnPayload.id = cache.id;
-    this._spawnPayload.position.set(cache.x, cache.y, cache.z);
-    this.ctx.events.emit('intel:spawn', this._spawnPayload);
     if (!this._announceAt) this._announceAt = this.ctx.time.elapsed + INTEL.announceDelay;
     return cache;
   }
 
   _secure(cache: IntelCache): void {
     if (!this._alive.includes(cache)) return;
-    this.secured++;
     this.market.addCredits(INTEL.credits);
     const e = this._securePayload;
     e.id = cache.id;
     e.position.set(cache.x, cache.y + INTEL.targetHeight, cache.z);
     this._despawn(cache);
     this._interrupt();
-    this._clearPrompt();
+    this.ctx.get('ui').clearPrompt('intel');
     this._awaitRelease = true;
     this.ctx.events.emit('intel:secured', e);
   }
@@ -423,47 +388,26 @@ export class IntelSystem {
     this._sparkAt = 0;
   }
 
-  _clearPrompt(): void {
-    if (this._prompting) this.ctx.get('ui').clearPrompt('intel');
-    this._prompting = false;
-  }
-
   reset(): void {
     this._interrupt();
-    this._clearPrompt();
+    this.ctx.get('ui').clearPrompt('intel');
     for (const cache of this._alive.slice()) this._despawn(cache);
     this._used.clear();
-    this.secured = 0;
-    this._beepAt = this._announceAt = this._lastWave = 0;
+    this._beepAt = this._announceAt = 0;
     this._hitFrame = -1;
     this._awaitRelease = false;
-    this.budget = this.ctx.config.deterministic ? 0 : rollBudget(this.rng);
+    this.budget = rollBudget(this.rng);
   }
 
   /** Stage a pooled prop for the boot graph warm without spawning or consuming RNG. */
-  prewarmMaterials(ctx: IntelContext = this.ctx): () => void {
+  prewarmMaterials(): () => void {
     const { group } = this._pool[0];
-    const parent = group.parent,
-      visible = group.visible;
     group.visible = true;
-    ctx.scene.add(group);
-    ctx.get('render').patchMaterials(group);
+    this.ctx.scene.add(group);
+    this.ctx.get('render').patchMaterials(group);
     return (): void => {
-      group.visible = visible;
+      group.visible = false;
       group.removeFromParent();
-      parent?.add(group);
     };
-  }
-
-  dispose(): void {
-    this._interrupt();
-    this._clearPrompt();
-    for (const cache of this._pool) cache.group.removeFromParent();
-    this._alive.length = 0;
-    this._pool.length = 0;
-    this._kit?.dispose();
-    this._kit = null;
-    for (const off of this._off) off();
-    this._off.length = 0;
   }
 }

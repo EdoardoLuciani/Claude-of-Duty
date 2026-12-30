@@ -1,15 +1,21 @@
 #!/usr/bin/env bun
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
+import type { JSHandle } from 'playwright';
 import { DataUtils, type PointLight, type SpotLight } from 'three';
 
 import buildPlugin from '../../build/bun-plugin.ts';
 import type { StableCSMShadowNode } from '../../src/render/csm-webgpu.ts';
 import { SCENE_LUX } from '../../src/sky/atmosphere.ts';
 import type { WorldSystem } from '../../src/world/index.ts';
-import { ensureDevServer, launchChromium, stopDevServer } from '../../tools/lib/browser-harness.ts';
+import {
+  collectBrowserErrors,
+  ensureDevServer,
+  launchChromium,
+  stopDevServer,
+} from '../../tools/lib/browser-harness.ts';
+import { readWorldManifest } from '../../tools/lib/model-metadata-parse.ts';
 import { waitForGame } from '../../tools/lib/native-render.ts';
 
 const port = Number(process.env.PORT ?? 5173);
@@ -20,12 +26,7 @@ const browser = await launchChromium({
 });
 const page = await browser.newPage({ viewport: { width: 960, height: 540 } });
 const errors: string[] = [];
-page.on('pageerror', (error): void => {
-  errors.push(error.message);
-});
-page.on('console', (message): void => {
-  if (message.type() === 'error') errors.push(message.text());
-});
+collectBrowserErrors(page, errors);
 
 try {
   // Four Ultra cascades exercise the tightest sampled-texture budget on world materials.
@@ -33,16 +34,15 @@ try {
     waitUntil: 'domcontentloaded',
     timeout: 90000,
   });
-  await waitForGame(page, { timeout: 90000 });
-  const expected: unknown = JSON.parse(
-    readFileSync(new URL('../../public/models/world/level.json', import.meta.url), 'utf8')
+  await waitForGame(page);
+  const expected = readWorldManifest(
+    new URL('../../public/models/world/level.json', import.meta.url)
   );
   const assets = await page.evaluate(async (): Promise<unknown> => {
     const engine = window.__ENGINE__;
     if (!engine) throw Error('engine not ready');
     return (await engine.ctx.get('models').worldPrefetch).meta.assets;
   });
-  assert(expected && typeof expected === 'object' && 'assets' in expected);
   assert.deepEqual(assets, expected.assets, 'world smoke must exercise this checkout’s assets');
   interface TraversalResult {
     name: string;
@@ -55,31 +55,28 @@ try {
     buildings: number;
     bulbs: number;
     lamps: number;
-    spawns: { tag: string; ground: number; delta: number }[];
+    spawns: { ground: number; delta: number }[];
     roundTripError: number;
     enemySpawns: { pickFail: number; pickUnder: number };
     doorTraversal: TraversalResult[];
     aiOpenings: { name: string; walkable: boolean }[];
   }
-  const result = await page.evaluate((): SmokeResult => {
+  const result = await page.evaluate((buildings): SmokeResult => {
     const engine = window.__ENGINE__;
     if (!engine) throw Error('engine not ready');
     const world = engine.ctx.get('world');
     const physics = engine.ctx.get('physics');
-    const spawns = world.spawnPoints.map(
-      (spawn): { tag: string; ground: number; delta: number } => {
-        const ground = physics.groundHeight(
-          spawn.position.x,
-          spawn.position.z,
-          spawn.position.y + 0.5
-        );
-        return {
-          tag: spawn.tag,
-          ground,
-          delta: Math.abs(ground - spawn.position.y),
-        };
-      }
-    );
+    const spawns = world.spawnPoints.map((spawn): { ground: number; delta: number } => {
+      const ground = physics.groundHeight(
+        spawn.position.x,
+        spawn.position.z,
+        spawn.position.y + 0.5
+      );
+      return {
+        ground,
+        delta: Math.abs(ground - spawn.position.y),
+      };
+    });
     const level = world.worldToLevel(12.5, 3.25, -8.75);
     const roundTrip = world.levelToWorld(level.x, level.y, level.z);
 
@@ -125,67 +122,12 @@ try {
         character.move(ux * 0.03, -0.002, uz * 0.03);
         progress = (character.position.x - from.x) * ux + (character.position.z - from.z) * uz;
       }
-      physics.removeCharacter(character);
       return { name, progress, passed: progress >= required };
     };
-    interface Opening {
-      kind: string;
-      side: number;
-      w: number;
-      from: [number, number, number];
-      to: [number, number, number];
-    }
-    function coordinates(value: unknown): [number, number, number] {
-      if (!Array.isArray(value) || value.length !== 3) throw Error('invalid opening coordinates');
-      const values: unknown[] = value;
-      const [x, y, z] = values;
-      if (typeof x !== 'number' || typeof y !== 'number' || typeof z !== 'number')
-        throw Error('invalid opening coordinates');
-      return [x, y, z];
-    }
-    function readBuilding(value: unknown): { spec: { id: string }; traversable: Opening[] } {
-      if (
-        !value ||
-        typeof value !== 'object' ||
-        !('spec' in value) ||
-        !value.spec ||
-        typeof value.spec !== 'object' ||
-        !('id' in value.spec) ||
-        typeof value.spec.id !== 'string' ||
-        !('traversable' in value) ||
-        !Array.isArray(value.traversable)
-      )
-        throw Error('invalid traversal metadata');
-      const entries: unknown[] = value.traversable;
-      const traversable = entries.map((entry): Opening => {
-        if (
-          !entry ||
-          typeof entry !== 'object' ||
-          !('kind' in entry) ||
-          typeof entry.kind !== 'string' ||
-          !('side' in entry) ||
-          typeof entry.side !== 'number' ||
-          !('w' in entry) ||
-          typeof entry.w !== 'number' ||
-          !('from' in entry) ||
-          !('to' in entry)
-        )
-          throw Error('invalid opening metadata');
-        return {
-          kind: entry.kind,
-          side: entry.side,
-          w: entry.w,
-          from: coordinates(entry.from),
-          to: coordinates(entry.to),
-        };
-      });
-      return { spec: { id: value.spec.id }, traversable };
-    }
     if (!world.buildings) throw Error('world not ready');
     const doorTraversal: TraversalResult[] = [];
     const aiOpenings: SmokeResult['aiOpenings'] = [];
-    for (const candidate of world.buildings) {
-      const building = readBuilding(candidate);
+    for (const building of buildings) {
       for (let index = 0; index < building.traversable.length; index++) {
         const opening = building.traversable[index];
         const offsetCap = opening.kind === 'door' ? 0.1 : 0.25;
@@ -222,7 +164,7 @@ try {
       doorTraversal,
       aiOpenings,
     };
-  });
+  }, expected.buildings ?? []);
 
   // Changing gameplay HUD text must reuse the startup glyph atlases, not upload canvases.
   const hudText = await page.evaluate(async (): Promise<{ draws: number; uploads: number }> => {
@@ -375,7 +317,7 @@ try {
         const corner = camera.position.clone(),
           yaw = camera.rotation.y;
         const sky = engine.ctx.get('sky'),
-          hour = sky.timeOfDay;
+          hour = sky.hour;
         try {
           sky.setTimeOfDay(12);
           frame();
@@ -491,6 +433,24 @@ try {
     )
     .sort((a, b): number => a - b);
   const indoorToWhiteCard = ys[ys.length >> 1] / (indoor.lux / Math.PI);
+  // Quitting must release the session. Three's module caches may hold the last
+  // one, so watch the first across a second.
+  await page.route('**/api/analytics*', (route): Promise<void> => route.fulfill({ status: 204 }));
+  await page.goto(`http://127.0.0.1:${port}/?q=low&enemies=0`);
+  let firstSession: JSHandle<WeakRef<object>> | undefined;
+  for (let session = 0; session < 2; session++) {
+    await page.locator('.start-mode').first().click();
+    await waitForGame(page);
+    await page.locator('dialog[open] button').first().click(); // Unlocks audio.
+    await page.waitForFunction((): boolean => window.__ENGINE__!.ctx.get('audio').running);
+    firstSession ??= await page.evaluateHandle(
+      (): WeakRef<object> => new WeakRef(window.__ENGINE__!)
+    );
+    await page.getByText('Quit to Menu').dispatchEvent('click');
+    await page.waitForFunction((): boolean => !window.__ENGINE__);
+  }
+  await page.requestGC();
+  const sessionLeaked = await firstSession!.evaluate((ref): boolean => !!ref.deref());
   // The Training session and probes need one Three/TSL instance: node building
   // uses a shared stack. Serve this split build only to the test page.
   const prefix = '/__world_smoke__/';
@@ -687,9 +647,9 @@ try {
     failures.push('manifest marker counts changed');
   if (result.roundTripError > 1e-5)
     failures.push(`level transform round-trip error ${result.roundTripError}`);
-  for (const spawn of result.spawns) {
+  for (const [i, spawn] of result.spawns.entries()) {
     if (!Number.isFinite(spawn.ground) || spawn.delta > 0.5) {
-      failures.push(`spawn ${spawn.tag} has invalid ground/collision`);
+      failures.push(`spawn ${i} has invalid ground/collision`);
     }
   }
   const es = result.enemySpawns;
@@ -707,6 +667,7 @@ try {
     if (cascade.differing > cascade.pixels * 2e-4)
       failures.push(`sun cascade ${i}: ${cascade.differing} raw static shadow texels differ`);
   }
+  if (sessionLeaked) failures.push('quitting a match kept its whole session in memory');
   if (!hudText.draws) failures.push('changed HUD text did not redraw');
   if (hudText.uploads) failures.push(`changed HUD text uploaded ${hudText.uploads} canvases`);
   console.log(

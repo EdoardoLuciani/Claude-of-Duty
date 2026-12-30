@@ -1,16 +1,4 @@
 {
-  "status": "Base conversion candidate \u2014 human visual/animation/gameplay review pending",
-  "asset": "SIG MPX 8 inch / open 9mm crown and thread protector / 30-round magazine / removable deployed irons",
-  "units": "metres",
-  "blenderForward": "+X",
-  "blenderUp": "+Z",
-  "stats": {
-    "triangles": 16589,
-    "primitives": 16,
-    "materials": 1,
-    "images": 3,
-    "bytes": 11935852
-  },
   "measured": {
     "boreHeight": 0.0387,
     "behindMuzzle": {
@@ -79,24 +67,6 @@
           "time": 1.8499,
           "event": "end"
         }
-      ],
-      "magazineReleaseWindow": [
-        0.32375000000000004,
-        0.37000000000000005
-      ],
-      "magazineClearTime": 0.8325,
-      "magazineInsertTime": 1.443,
-      "contactWindows": [
-        [
-          0.2775000000000001,
-          0.8029000000000001,
-          "magazine"
-        ],
-        [
-          0.9435000000000001,
-          1.4892500000000002,
-          "magazine_spare"
-        ]
       ]
     },
     "Reload_Empty": {
@@ -126,28 +96,6 @@
           "time": 2.4999,
           "event": "end"
         }
-      ],
-      "magazineReleaseWindow": [
-        0.43750000000000006,
-        0.5
-      ],
-      "boltContactWindow": [
-        2.0416666666666665,
-        2.158333333333333
-      ],
-      "magazineClearTime": 0.8,
-      "magazineInsertTime": 1.7000000000000002,
-      "contactWindows": [
-        [
-          0.37500000000000006,
-          0.76,
-          "magazine"
-        ],
-        [
-          1.1,
-          1.7625000000000002,
-          "magazine_spare"
-        ]
       ]
     },
     "Inspect": {
@@ -189,37 +137,5 @@
         }
       ]
     }
-  },
-  "source": "tools/blender/mpx/build.py + tools/blender/mpx/animations.py + tools/blender/mpx/actions.py",
-  "runtimeBasis": "GLB +X forward / +Y up / +Z right; adapter rotates basis +90 degrees around Y once",
-  "textures": {
-    "resolution": 2048,
-    "packed": true,
-    "embedded": true,
-    "method": "colour, normal and packed occlusion/roughness/metalness baked per texel; no photographic inputs"
-  },
-  "dimensions": {
-    "nominalBarrel": 0.2032,
-    "barrelBreech": 0.109,
-    "barrelCrown": 0.3122,
-    "muzzle": 0.3182,
-    "ironAxis": 0.074,
-    "rearAperture": 0.0036,
-    "opticMount": [
-      0.025,
-      0,
-      0.044
-    ],
-    "muzzleMount": [
-      0.3162,
-      0,
-      0
-    ]
-  },
-  "notes": [
-    "Reference-supported assembly, not proof that the hero photograph depicts this barrel.",
-    "Depths, relief, magazine translucency and typography remain inferred.",
-    "No functional internals, certified pixel parity, or AAA visual sign-off.",
-    "Shared wrist/finger curves, reactive game recoil, pooled casings; no exported duplicate arms."
-  ]
+  }
 }

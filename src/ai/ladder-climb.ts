@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 
 import { makeHitRecord } from '../physics/math.ts';
+import { MASK } from '../physics/surfaces.ts';
 import type { Agent } from './agent.ts';
-import { NAV_CANCELLED, NAV_PENDING } from './attachment-queries.ts';
-import { LADDER, LadderMotor, ladderPhase, ladderTraversalPoint } from './ladder.ts';
+import { LadderMotor, ladderPhase, ladderSupported, ladderTraversalPoint } from './ladder.ts';
 import type { LadderCursor, LadderDescriptor } from './ladder.ts';
 import type { NavLadderStep, SurfaceNav } from './nav.ts';
-import { PATH_FAIL_WAIT, PATH_FAIL_WAIT_MAX } from './tuning.ts';
+import { PATH_FAIL_WAIT } from './tuning.ts';
 
 interface LiveLadder {
   step: NavLadderStep;
@@ -16,13 +16,11 @@ interface LiveLadder {
   cursor: LadderCursor;
   travel: number;
   retry: number;
-  wait: number;
   claimed: boolean;
   deferred: boolean;
   aligned: boolean;
   finished: boolean;
   hold: THREE.Vector3 | null;
-  status: 'approach' | 'waiting' | 'proof' | 'climbing' | 'blocked';
 }
 
 /** Claims a ladder, aligns with it, climbs, and clears the landing for the next soldier. */
@@ -44,13 +42,11 @@ export class LadderClimb {
       cursor: { segment: 0, distance: 0, moves: 0, pendingTime: 0 },
       travel: 0,
       retry: 0,
-      wait: 0,
       claimed: false,
       deferred: false,
       aligned: false,
       finished: false,
       hold: null,
-      status: 'approach',
     };
     agent.peek.end();
     agent.releaseCover();
@@ -112,24 +108,8 @@ export class LadderClimb {
         y + c.height - c.radius,
         z,
         c.radius,
-        c.mask
-      ) === 0 &&
-      c.world.sweepCapsule(
-        x,
-        y + c.radius,
-        z,
-        x,
-        y + c.height - c.radius,
-        z,
-        c.radius,
-        0,
-        -1,
-        0,
-        LADDER.supportDistance,
-        c.mask,
-        this.hit
-      ) &&
-      this.hit.ny >= c.cosSlope
+        MASK.CHARACTER
+      ) === 0 && ladderSupported(c, x, y, z, this.hit)
     );
   }
 
@@ -160,7 +140,7 @@ export class LadderClimb {
         dy / distance,
         dz / distance,
         distance,
-        c.mask,
+        MASK.CHARACTER,
         this.hit
       )
     )
@@ -264,7 +244,6 @@ export class LadderClimb {
     this.pose(l);
     l.retry = Math.max(0, l.retry - dt);
     if (l.finished) {
-      l.status = 'waiting';
       if (!agent.ai.ladderBusy(agent, l.descriptor)) {
         const exit = this.span[1].copy(l.descriptor.points[l.step.direction === 'up' ? 3 : 0]);
         if (!l.hold || this.moveLanding(exit, dt)) this.finish(l);
@@ -288,7 +267,6 @@ export class LadderClimb {
       if (l.retry > 0) return;
       l.retry = PATH_FAIL_WAIT;
       if (!agent.ai.claimLadder(agent, l.descriptor)) {
-        l.status = 'waiting';
         if (
           !l.hold &&
           agent.ai.ladderBusy(agent, l.descriptor) &&
@@ -307,23 +285,16 @@ export class LadderClimb {
       }
       l.hold = null;
       l.claimed = true;
-      l.status = 'approach';
       l.retry = 0;
     }
     // Live height-aware occupancy covers the whole corridor before each synchronous
     // bounded native-motor batch (and each fine-alignment move).
     // No time is fed to the motor while blocked; cursor and pose remain frozen.
-    if (!agent.ai.ladderClear(agent, l.descriptor)) {
-      l.wait = Math.min(PATH_FAIL_WAIT_MAX, l.wait + dt);
-      if (l.wait >= PATH_FAIL_WAIT_MAX) l.status = 'blocked';
-      return;
-    }
-    l.wait = 0;
+    if (!agent.ai.ladderClear(agent, l.descriptor)) return;
     if (!l.motor && !l.aligned) {
       if (l.retry > 0) return;
       c.setHeight(agent.height);
       if (c.height !== agent.height || !this.supported()) {
-        l.status = 'blocked';
         l.retry = PATH_FAIL_WAIT;
         return;
       }
@@ -340,9 +311,8 @@ export class LadderClimb {
         return;
       }
       l.aligned = true;
-      l.status = 'proof';
     }
-    if (l.motor?.status === 'active') {
+    if (l.motor) {
       const y = c.position.y,
         status = l.motor.advance(dt);
       l.travel += Math.abs(c.position.y - y);
@@ -354,59 +324,36 @@ export class LadderClimb {
         if (!agent.ai.ladderBusy(agent, l.descriptor)) this.finish(l);
         return;
       }
-      if (status === 'active') {
-        l.status = 'climbing';
-        return;
-      }
+      if (status === 'active') return;
       l.cursor = { ...l.motor.cursor };
       l.motor = null;
-      l.status = 'blocked';
       l.retry = PATH_FAIL_WAIT;
       return;
-    }
-    if (l.motor) {
-      l.cursor = { ...l.motor.cursor };
-      l.motor = null;
     }
     if (l.retry > 0) return;
     l.retry = PATH_FAIL_WAIT;
     // Fresh full-budget proof from actual foot, exact geometry and current
     // settings. Off-trajectory native failures remain explicitly fail-closed.
-    if (!this.resumeCursor(l)) {
-      l.status = 'blocked';
-      return;
-    }
+    if (!this.resumeCursor(l)) return;
     const worker = l.nav.worker;
-    if (!worker || c.height !== agent.height) {
-      l.status = 'blocked';
-      return;
-    }
+    if (!worker || c.height !== agent.height) return;
     const result = worker.run(
       agent.id,
       'ladder',
       (): boolean =>
-        worker.checkLadder(l.descriptor, l.step.direction, agent.position, l.cursor, {
-          radius: c.radius,
-          height: c.height,
-          stepHeight: c.stepHeight,
-          snapDistance: c.snapDistance,
-          slopeLimit: c.slopeLimit,
-          maxIterations: c.maxIterations,
-          mask: c.mask,
-          enabled: c.enabled,
-        }),
+        worker.checkLadder(
+          l.descriptor,
+          l.step.direction,
+          agent.position,
+          l.cursor,
+          c.radius,
+          c.height
+        ),
       agent.position
     );
-    if (result === NAV_PENDING || result === NAV_CANCELLED) {
-      l.status = 'proof';
-      return;
-    }
-    if (!result) {
-      l.status = 'blocked';
-      return;
-    }
-    l.motor = new LadderMotor(c, l.descriptor, l.step.direction, l.cursor);
-    l.status = l.motor.status === 'active' ? 'climbing' : 'blocked';
+    if (result !== true) return;
+    const motor = new LadderMotor(c, l.descriptor, l.step.direction, l.cursor);
+    if (motor.status === 'active') l.motor = motor;
     this.pose(l);
   }
 }

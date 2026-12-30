@@ -7,7 +7,14 @@ import type { DamageArcs } from './damage.ts';
 import { KINDS, R_IN, R_OUT } from './hitmarkers.ts';
 import type { HitmarkerKind, Hitmarkers } from './hitmarkers.ts';
 import { accessoryIcon } from './pixi-accessory-icons.ts';
-import { HUD_ACCENT, HUD_TYPE, hudText, poseHudNode, writeHudText } from './pixi-type.ts';
+import {
+  HUD_ACCENT,
+  HUD_MUTED,
+  HUD_TYPE,
+  hudText,
+  poseHudNode,
+  writeHudText,
+} from './pixi-type.ts';
 
 export interface CombatModels {
   hit: Hitmarkers;
@@ -108,7 +115,7 @@ export class PixiCombat {
       if (!alive) continue;
       if (slot.kind !== v.kind) {
         slot.kind = v.kind;
-        mark.tint = ring.tint = Number.parseInt(KINDS[v.kind].c.slice(1), 16);
+        mark.tint = ring.tint = KINDS[v.kind].color;
         dirty = true;
       }
       dirty = poseHudNode(ring, true, v.ringAlpha, ring.x, ring.y, v.ringScale) || dirty;
@@ -128,7 +135,7 @@ export class PixiCombat {
         slot.label.text = String(v.count);
         layout = dirty = true;
       }
-      const tint = v.active ? HUD_ACCENT : 0xa9bac5;
+      const tint = v.active ? HUD_ACCENT : HUD_MUTED;
       const iconTint = v.active ? HUD_ACCENT : 0xffffff;
       if (slot.node.alpha !== v.alpha || slot.label.tint !== tint || slot.symbol.tint !== iconTint)
         dirty = true;

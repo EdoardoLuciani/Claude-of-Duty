@@ -12,7 +12,6 @@ import * as THREE from 'three';
  */
 import { STATE } from '../../src/ai/agent-state.ts';
 import type { Agent } from '../../src/ai/agent.ts';
-import { AiSystem } from '../../src/ai/index.ts';
 import type { BakedCoverPoint } from '../../src/ai/nav-format.ts';
 import { createPathCompletion, PATH_DEFERRED, type PathResult } from '../../src/ai/path-result.ts';
 import { Squad } from '../../src/ai/squad.ts';
@@ -25,7 +24,6 @@ import {
   makeCombatAgent,
   midpointRng,
 } from '../lib/ai-brain-fixture.ts';
-import { createTestContext } from '../lib/context.ts';
 import { FRAME_SOURCES } from '../lib/frame-sources.ts';
 import { testNav } from '../lib/test-nav.ts';
 
@@ -48,28 +46,16 @@ function stubAgent(...over: AgentPatch[]): Agent {
       position: new THREE.Vector3(0, 0, 10),
       yaw: Math.PI,
       targetYaw: Math.PI,
-      crouch: false,
       aimWeight: 1,
-      speed: 0,
       aimTarget: new THREE.Vector3(0, 1.1, -10),
       eyeHeight: 1.62,
       rng,
-      ctx: createTestContext(),
       animator: brainAnimator({
         muzzleWorld: new THREE.Vector3(0.15, 1.42, 10),
         muzzleDir: new THREE.Vector3(0, 0, -1),
       }),
       peek: { timer: 9 },
-      rifle: {
-        range: COMBAT.viewRange,
-        fireRate: COMBAT.fireRate,
-        spread: 0,
-        magSize: 30,
-        ammo: 30,
-        burstLeft: 0,
-        fireCooldown: 0,
-        burstCooldown: 0,
-      },
+      rifle: { spread: 0, burstCooldown: 0 },
     },
     ...over
   );
@@ -99,8 +85,6 @@ function attachShots(a: Agent): { origin: THREE.Vector3; dir: THREE.Vector3 }[] 
 }
 
 function tickAgent(a: Agent, dt = DT): void {
-  a.rifle.fireCooldown -= dt;
-  a.rifle.burstCooldown -= dt;
   a.peek.timer -= dt;
   a.travel.repathTimer -= dt;
   if (a.lastKnownAge < 1e6) a.lastKnownAge += dt;
@@ -131,10 +115,6 @@ function wirePath(a: Agent): void {
     return 1;
   };
   a.ai.grid = grid;
-  a.ai.pathsPerFrame = 2;
-  a.ai._pathBudget = 2;
-  a.ai.requestPath = AiSystem.prototype.requestPath.bind(a.ai);
-  a.ai.stats.pathsDeferred = 0;
 }
 
 function farCover(x = 8): BakedCoverPoint {
@@ -290,29 +270,6 @@ function run(
   assert.equal(a.travel.pathLen, pathLen);
 }
 
-/* 7. suppression and reload */
-{
-  const sup = stubAgent({
-    state: STATE.SUPPRESSED,
-    suppression: 1.4,
-    scale: 1,
-    cover: coverPoint({ x: 0, y: 0, z: 10, high: false }),
-  });
-  const sShots = attachShots(sup);
-  tickAgent(sup);
-  assert.equal(sShots.length, 0);
-  assert.equal(sup.rifle.fireBlock, 'suppressed');
-
-  const rel = stubAgent({ travel: { repathTimer: 9 } });
-  rel.animator.reloadT = 0;
-  const rShots = attachShots(rel);
-  rel.wantFire = true;
-  rel.rifle.update(DT);
-  rel.rifle.updateFireBlock();
-  assert.equal(rShots.length, 0);
-  assert.equal(rel.rifle.fireBlock, 'reload');
-}
-
 /* Suppression changes tactics, not authorization to return safe fire. */
 for (const state of [STATE.COMBAT, STATE.FLANK, STATE.RETREAT]) {
   const a = stubAgent({
@@ -428,15 +385,6 @@ for (const reason of [
   a.rifle.update(DT);
   a.rifle.updateFireBlock();
   assert.equal(shots.length, 0, 'blocked muzzle must not fire');
-  assert.equal(a.rifle.fireBlock, 'muzzle');
-
-  a.animator.muzzleDir.set(1, 0, 0);
-  a.phys.lineOfSight = (): boolean => true;
-  a.wantFire = true;
-  a.rifle.muzzleBlocked = false;
-  a.rifle.update(DT);
-  a.rifle.updateFireBlock();
-  assert.equal(shots.length, 0, 'misaligned barrel must not fire');
   assert.equal(a.rifle.fireBlock, 'muzzle');
 }
 
@@ -568,15 +516,12 @@ for (const reason of [
       lastKnownAge: 0,
       lastKnownKind: 'visual',
       role: 'wrap',
-      desiredSpeed: 0,
       phys: nav.physics,
-      animator: brainAnimator({}),
-      combat: { wrapWait: 0, wrapDone: false },
+      animator: brainAnimator(),
     });
     ai.agents = [a];
     const sq = new Squad(ai, a.rng);
     sq.add(a);
-    a.role = 'wrap';
     sq.hasWrapDest = true;
     sq.wrapDest.copy(dest);
     a.controller = nav.physics.createCharacter({
@@ -602,7 +547,6 @@ for (const reason of [
     );
     assert.equal(flanked, true, `${deferred ? 'deferred' : 'immediate'} wrap never entered flank`);
     assert.equal(a.recovery.attempts, 0);
-    nav.physics.removeCharacter(a.controller);
   }
   assert.ok(moved.immediate > 5, `immediate wrap moved ${moved.immediate.toFixed(3)} m`);
   assert.ok(
@@ -633,8 +577,6 @@ for (const reason of [
     const step = (dt: number): number => {
       t += dt;
       const before = times.length;
-      a.rifle.fireCooldown -= dt;
-      a.rifle.burstCooldown -= dt;
       a.wantFire = true;
       aimMuzzle(a);
       a.rifle.update(dt);

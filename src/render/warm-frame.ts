@@ -7,11 +7,6 @@ export function warmFrame(draw: () => void, signal: AbortSignal, deadline: numbe
       reject(signal.reason);
       return;
     }
-    const remaining = deadline - performance.now();
-    if (remaining <= 0) {
-      reject(new Error('Native warmup timed out; keep this tab visible and reload'));
-      return;
-    }
     const finish = (error?: unknown): void => {
       cancelAnimationFrame(raf);
       clearTimeout(timer);
@@ -22,7 +17,7 @@ export function warmFrame(draw: () => void, signal: AbortSignal, deadline: numbe
     const abort = (): void => finish(signal.reason);
     const timeout = (): void =>
       finish(new Error('Native warmup timed out; keep this tab visible and reload'));
-    const timer = setTimeout(timeout, remaining);
+    const timer = setTimeout(timeout, deadline - performance.now());
     const raf = requestAnimationFrame((): void => {
       if (performance.now() >= deadline) {
         timeout();

@@ -1,10 +1,7 @@
-import { createTestContext } from '../lib/context.ts';
-import { fixture } from '../lib/fixture.ts';
+import { createTestContext, createTestInput } from '../lib/context.ts';
 import { flatWorld, initializePlayer } from '../lib/player-fixture.ts';
 // Disabled native input must not leak held or stale axes into actual Player consumers.
 import assert from 'node:assert/strict';
-
-import { Input } from '../../src/core/input.ts';
 
 const originalNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
 let polls = 0;
@@ -19,9 +16,8 @@ Object.defineProperty(globalThis, 'navigator', {
   },
 });
 try {
-  const input = new Input(fixture<HTMLCanvasElement>({}), { sensitivity: 0.002, invertY: false });
+  const input = createTestInput();
   const ctx = createTestContext({ input, providers: { world: flatWorld() } });
-  ctx.config.adsSensScale = 0.7;
   ctx.time.dt = 1 / 60;
   const player = initializePlayer(ctx);
   const movement = player.movement;
@@ -45,8 +41,8 @@ try {
   function assertNeutral(yaw: number, pitch: number, expectedPolls: number): void {
     assert.equal(polls, expectedPolls, 'native polling respects the enabled state');
     assert.deepEqual(input.stick, neutral, 'all four axes, including stale values, are cleared');
-    assert.equal(movement.cmd.moveX, 0);
-    assert.equal(movement.cmd.moveY, 0);
+    assert.equal(movement.cmd.x, 0);
+    assert.equal(movement.cmd.y, 0);
     assert.equal(movement.cmd.sprintHeld, false);
     assert.equal(movement.yaw, yaw);
     assert.equal(movement.pitch, pitch);
@@ -60,8 +56,8 @@ try {
   frame(true);
   assert.equal(polls, 1);
   assert.deepEqual(input.stick, held);
-  assert.equal(movement.cmd.moveX, 1 / Math.sqrt(2));
-  assert.equal(movement.cmd.moveY, 1 / Math.sqrt(2));
+  assert.equal(movement.cmd.x, 1 / Math.sqrt(2));
+  assert.equal(movement.cmd.y, 1 / Math.sqrt(2));
   assert.equal(movement.cmd.sprintHeld, true);
   assert.equal(movement.yaw, -3.1 / 60);
   assert.equal(movement.pitch, 3.1 / 60);

@@ -1,23 +1,12 @@
 /**
- * AUDIO / PROCEDURAL FOLEY
- *
- * Recorded heartbeat playback and intentional UI cues.
- * Reload handling, physical contacts, boots, body falls and cloth use required
- * recordings through WeaponSampleBank; do not synthesize missing assets.
+ * Intentional synthetic UI cues and the intel alarm. Physical sounds are
+ * recordings played by WeaponSampleBank; do not synthesize missing assets.
  */
 
 import type { Rng } from '../core/rng.ts';
 import { ad, biquad, gain, hit, osc, series, sweep } from './dsp.ts';
 import type { NoiseBank } from './dsp.ts';
-import type { AudioVoice } from './types.ts';
-interface VoiceOptions {
-  when?: number | undefined;
-  level?: number | undefined;
-}
-type UiOptions = VoiceOptions;
-interface HeartbeatOptions extends VoiceOptions {
-  buffer: AudioBuffer;
-}
+import type { AudioVoice, CueOptions } from './types.ts';
 
 /** One synth voice: start time and duration in seconds, optional lowpass in Hz. */
 interface Tone {
@@ -38,9 +27,9 @@ export function uiSound(
   bank: NoiseBank,
   rng: Rng,
   kind: string,
-  o: UiOptions
+  o: CueOptions
 ): AudioVoice {
-  const t0 = o.when ?? actx.currentTime;
+  const t0 = o.when;
   const out = gain(actx, 1);
   const lvl = o.level ?? 1;
   /** One oscillator voice into `out`; without `attack` the level is an instant hit. */
@@ -104,9 +93,7 @@ export function uiSound(
       const { node: src, offset } = bank.source('white', rng, 0.9);
       const bp = biquad(actx, 'bandpass', 1800, 0.85);
       const g = gain(actx, 0);
-      src.connect(bp);
-      bp.connect(g);
-      g.connect(out);
+      series(src, bp, g, out);
       ad(g.gain, t0, 0.42 * lvl, 0.005, 0.14);
       src.start(t0, offset, 0.35);
       tone({
@@ -138,17 +125,12 @@ export function uiSound(
       const { node: src, offset } = bank.source('white', rng, 1.05);
       const bp = biquad(actx, 'bandpass', 1600, 0.8);
       const g = gain(actx, 0);
-      src.connect(bp);
-      bp.connect(g);
-      g.connect(out);
+      series(src, bp, g, out);
       ad(g.gain, t0, 0.38 * lvl, 0.004, 0.12);
       src.start(t0, offset, 0.3);
       const o = osc(actx, 'square', 520);
       const og = gain(actx, 0);
-      const lp = biquad(actx, 'lowpass', 1800, 0.7);
-      o.connect(og);
-      og.connect(lp);
-      lp.connect(out);
+      series(o, og, biquad(actx, 'lowpass', 1800, 0.7), out);
       sweep(o.frequency, t0, 520, 160, 0.18);
       ad(og.gain, t0, 0.14 * lvl, 0.004, 0.16);
       o.start(t0);
@@ -249,14 +231,13 @@ export function uiSound(
       const { node: src, offset } = bank.source('pink', rng, 0.9);
       const bp = biquad(actx, 'bandpass', 700, 1.1);
       const g = gain(actx, 0);
-      series(src, bp, g).connect(out);
-      sweep(bp.frequency, t0, 500, 1900, 0.5);
+      series(src, bp, g, out);
       ad(g.gain, t0, 0.3 * lvl, 0.15, 0.45);
       src.start(t0, offset, 0.9);
+      sweep(bp.frequency, t0, 500, 1900, 0.5);
       const o1 = osc(actx, 'sine', 420);
       const og = gain(actx, 0);
-      o1.connect(og);
-      og.connect(out);
+      series(o1, og, out);
       sweep(o1.frequency, t0, 380, 640, 0.45);
       ad(og.gain, t0, 0.12 * lvl, 0.14, 0.4);
       o1.start(t0);
@@ -294,9 +275,6 @@ export function uiSound(
         });
       }
       break;
-    }
-    default: {
-      tone({ wave: 'sine', hz: 1200, at: t0, dur: 0.08, level: 0.26, decay: 0.03 });
     }
   }
   return { node: out, end: t0 + 0.9, send: 0 };
@@ -364,15 +342,4 @@ export function intelSiren(actx: BaseAudioContext): { node: GainNode; stop(): vo
       cadence.stop(when + 0.03);
     },
   };
-}
-
-/** One required recorded double thump per player heartbeat. */
-export function heartbeat(actx: BaseAudioContext, o: HeartbeatOptions): AudioVoice {
-  const t0 = o.when ?? actx.currentTime;
-  const src = actx.createBufferSource();
-  src.buffer = o.buffer;
-  const out = gain(actx, o.level ?? 1);
-  src.connect(out);
-  src.start(t0);
-  return { node: out, end: t0 + o.buffer.duration + 0.05, send: 0 };
 }

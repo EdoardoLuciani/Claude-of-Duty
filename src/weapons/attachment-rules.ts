@@ -88,13 +88,11 @@ export const OPTICS: Record<
   OpticId,
   {
     adsFovScale: number;
-    adsSensScale: number;
     optic: OpticData;
   }
 > = {
   exps3: {
     adsFovScale: 0.62,
-    adsSensScale: 0.62,
     optic: {
       window: { halfWidth: 0.015, halfHeight: 0.011, corner: 0.0054 },
       dotMoa: 1,
@@ -105,7 +103,6 @@ export const OPTICS: Record<
   },
   railway: {
     adsFovScale: 0.62,
-    adsSensScale: 0.62,
     optic: {
       window: { halfWidth: 0.0145, halfHeight: 0.0145, corner: 0.0145 },
       dotMoa: 4,
@@ -116,13 +113,11 @@ export const OPTICS: Record<
   // Fixed 4x, on the iron-sight 0.62 as the game's 1x.
   acog: {
     adsFovScale: 0.155,
-    adsSensScale: 0.155,
     optic: { kind: 'scope', reticle: 'chevron' },
   },
   // PM II 5-25x dialled to 8x, twice the ACOG, on the same 1x.
   scope: {
     adsFovScale: 0.0775,
-    adsSensScale: 0.0775,
     optic: { kind: 'scope', reticle: 'p4fl' },
   },
 };
@@ -285,8 +280,8 @@ const EFFECTS: Partial<Record<AttachmentId, PartEffect>> = {
   afg2: { rotSettle: 1.15, pushSettle: 1.2 },
 };
 
-/** A build's recoil, from its cartridge, mass and hold. `rise` and `push` are the aimed
- * per-shot values before stance; `impulse`, `portTorque`, `boreHeight`, `pushScale` and
+/** A build's recoil, from its cartridge, mass and hold. `rise` is the aimed
+ * per-shot value before stance; `impulse`, `portTorque`, `boreHeight`, `pushScale` and
  * `riseScale` drive the per-shot control split at fire time. `energy` is free recoil
  * energy (J); `freq` and `pushFreq` are the hold's rotational and translational return
  * rates (Hz). */
@@ -329,7 +324,8 @@ export function resolveShotRecoil(
   out.rise = Math.max(0, pRotate * r.boreHeight - r.portTorque) * r.riseScale;
 }
 
-/** Private runtime definition. Undefined ADS scales defer to the player's iron-sight settings.
+/** Private runtime definition. An optic's `adsFovScale` scales the look sensitivity too;
+ * undefined defers to the player's iron-sight settings.
  * `mass` includes the attachments; `balance` is its centre ahead of the shoulder (m).
  * `swingInertia` is the build's moment of inertia over the bare M4's (with the arms),
  * `swingRate` how fast it swings through a move against the M4, and `clipRate` how fast it
@@ -351,7 +347,6 @@ export interface BuiltWeaponDef extends WeaponDef {
   crackLead: number;
   muzzleGas: MuzzleGas;
   adsFovScale: number | undefined;
-  adsSensScale: number | undefined;
   balance: number;
   swingInertia: number;
   swingRate: number;
@@ -504,7 +499,6 @@ export function buildDef(id: WeaponId, config: AttachmentConfig): BuiltWeaponDef
     crackLead,
     muzzleGas: gasKind,
     adsFovScale: optic?.adsFovScale,
-    adsSensScale: optic?.adsSensScale,
     adsTime,
     recoil,
     mass,

@@ -9,7 +9,7 @@ import { Rng } from '../../src/core/rng.ts';
 import { fixture } from './fixture.ts';
 
 export type TestProviders = Partial<EngineSystems>;
-export type TestContextOptions = Partial<Omit<EngineContext, 'get' | 'peek' | 'has'>> & {
+export type TestContextOptions = Partial<Omit<EngineContext, 'get' | 'peek'>> & {
   providers?: TestProviders;
 };
 
@@ -42,9 +42,6 @@ export function createTestContext(options: TestContextOptions = {}): EngineConte
     peek<K extends SystemId>(id: K): EngineSystems[K] | null {
       return providers[id] ?? null;
     },
-    has(id: SystemId): boolean {
-      return providers[id] !== undefined;
-    },
     ...overrides,
   };
 }
@@ -57,4 +54,9 @@ export function createTestInput(
   const input = new Input(canvas, createConfig({ deterministic: true }));
   applyDefinedPatch(input, overrides);
   return input;
+}
+
+/** A key press or release as Input reads it. */
+export function keyEvent(code: string, repeat = false): KeyboardEvent {
+  return fixture<KeyboardEvent>({ code, repeat, preventDefault(): void {} });
 }

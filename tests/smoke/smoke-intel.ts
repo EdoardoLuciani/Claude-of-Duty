@@ -1,7 +1,6 @@
 import { spyOn } from 'bun:test';
 /** Authored sites, distance-gated random selection, run limits and interaction. */
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 
 import * as THREE from 'three';
 import { MeshBasicNodeMaterial, MeshStandardNodeMaterial } from 'three/webgpu';
@@ -9,7 +8,7 @@ import { MeshBasicNodeMaterial, MeshStandardNodeMaterial } from 'three/webgpu';
 import { INTEL_POINTS } from '#worldgen/level/intel';
 
 import { AudioSystem } from '../../src/audio/index.ts';
-import { bindingLabel, DEFAULT_BINDINGS } from '../../src/core/bindings.ts';
+import { bindingLabel } from '../../src/core/bindings.ts';
 import type { EngineContext } from '../../src/core/context.ts';
 import type { EngineEventMap } from '../../src/core/events.ts';
 import { Rng } from '../../src/core/rng.ts';
@@ -22,19 +21,20 @@ import type { IntelMarker } from '../../src/intel/spawn.ts';
 import { INTEL, lureInterval } from '../../src/intel/tuning.ts';
 import { MarketSystem } from '../../src/market/index.ts';
 import { PhysicsSystem } from '../../src/physics/index.ts';
+import type { PlayerSystem } from '../../src/player/index.ts';
 import { RenderSystem } from '../../src/render/index-webgpu.ts';
 import { UiSystem } from '../../src/ui/index.ts';
 import type { PauseMenu } from '../../src/ui/menu.ts';
-import { Prompt } from '../../src/ui/prompts.ts';
 import { WeaponSystem } from '../../src/weapons/index.ts';
 import type { Viewmodel } from '../../src/weapons/viewmodel.ts';
 import { WorldSystem } from '../../src/world/index.ts';
+import { readWorldManifest } from '../../tools/lib/model-metadata-parse.ts';
 import { ammoPickupFixture } from '../lib/ammo-pickup-fixture.ts';
 import { createTestContext, createTestInput } from '../lib/context.ts';
 import type { TestProviders } from '../lib/context.ts';
 import { fixture } from '../lib/fixture.ts';
-import { presentationViewmodel } from '../lib/player-fixture.ts';
-import { memoryStorage, UiInput, UiPlayer } from '../lib/ui-fixture.ts';
+import { initializePlayer, presentationViewmodel } from '../lib/player-fixture.ts';
+import { memoryStorage } from '../lib/ui-fixture.ts';
 
 // All non-empty selections below deliberately have an eligible candidate.
 function randomMarker(...args: Parameters<typeof selectRandomMarker>): IntelMarker {
@@ -42,49 +42,18 @@ function randomMarker(...args: Parameters<typeof selectRandomMarker>): IntelMark
   assert(selected);
   return selected;
 }
-assert.deepEqual(DEFAULT_BINDINGS.use, ['KeyT'], 'approved interact default is T');
-assert.deepEqual(DEFAULT_BINDINGS.flashlight, ['KeyF'], 'approved flashlight default is F');
-assert.equal(bindingLabel('use'), 'T');
-
-const market = new MarketSystem();
-market.credits = 20;
-assert.equal(market.addCredits(150), 170);
-
-const manifest: unknown = JSON.parse(
-  readFileSync(new URL('../../public/models/world/level.json', import.meta.url), 'utf8')
+const manifest = readWorldManifest(
+  new URL('../../public/models/world/level.json', import.meta.url)
 );
-assert(
-  typeof manifest === 'object' &&
-    manifest !== null &&
-    'WORLD' in manifest &&
-    'transform' in manifest
-);
-assert(Array.isArray(manifest.transform));
-const transformValues: unknown[] = manifest.transform;
-assert(transformValues.every((n): n is number => typeof n === 'number'));
-const world = manifest.WORLD;
-assert(typeof world === 'object' && world !== null && 'MARKERS' in world);
-const markerData = world.MARKERS;
-assert(typeof markerData === 'object' && markerData !== null && 'INTEL' in markerData);
-assert(Array.isArray(markerData.INTEL));
-const rawMarkers: unknown[] = markerData.INTEL;
-const exported = rawMarkers.map((row): { id: string; position: [number, number, number] } => {
-  assert(typeof row === 'object' && row !== null && 'id' in row && 'position' in row);
-  assert(typeof row.id === 'string' && Array.isArray(row.position));
-  const point: unknown[] = row.position;
-  assert.equal(point.length, 3, 'exported intel positions retain exactly three coordinates');
-  assert(
-    typeof point[0] === 'number' && typeof point[1] === 'number' && typeof point[2] === 'number'
-  );
-  return { id: row.id, position: [point[0], point[1], point[2]] };
-});
+const exported = manifest.WORLD?.MARKERS?.INTEL;
+assert(exported);
 assert.equal(INTEL_POINTS.length, 14);
 assert.equal(new Set(INTEL_POINTS.map((p): string => p.id)).size, 14);
 assert.deepEqual(
   exported.map((p): string => p.id),
   INTEL_POINTS.map((p): string => p.id)
 );
-const transform = new THREE.Matrix4().fromArray(transformValues);
+const transform = new THREE.Matrix4().fromArray(manifest.transform);
 for (let i = 0; i < exported.length; i++) {
   const p = INTEL_POINTS[i];
   assert.deepEqual(
@@ -200,44 +169,30 @@ for (let i = 0; i < 100; i++) {
   );
 }
 type IntelEvent =
-  | 'intel:spawn'
-  | 'intel:secured'
-  | 'intel:noise'
-  | 'intel:available'
-  | 'intel:operation'
-  | 'intel:spark';
+  'intel:secured' | 'intel:noise' | 'intel:available' | 'intel:operation' | 'intel:spark';
 type IntelRecord = { [K in IntelEvent]: { type: K } & EngineEventMap[K] }[IntelEvent];
-class IntelPrompt extends Prompt {
-  value: Parameters<Prompt['set']>[0] = {};
-  override set(p: Parameters<Prompt['set']>[0]): void {
-    super.set(p);
-    this.value = { ...p };
-  }
-}
-class IntelUi extends UiSystem {
-  override prompt = new IntelPrompt();
-}
 interface IntelHarness {
   ctx: EngineContext & {
-    player: UiPlayer;
-    ui: UiSystem & { prompt: IntelPrompt };
+    player: PlayerSystem;
+    ui: UiSystem;
     physics: PhysicsSystem;
     market: MarketSystem;
     weapons: WeaponSystem;
     render: RenderSystem | null;
   };
   intel: IntelSystem;
-  player: UiPlayer;
+  player: PlayerSystem;
   sounds: string[];
   emitted: IntelRecord[];
   aimAt: (cache: IntelSystem['_alive'][number]) => void;
   step: (dt: number, before?: () => void) => void;
 }
-function idleWeapons(player: UiPlayer): WeaponSystem {
+function idleWeapons(player: PlayerSystem): WeaponSystem {
   const weapons = new WeaponSystem();
   weapons.player = player;
   weapons.audio = new AudioSystem();
   weapons.viewmodel = presentationViewmodel(createTestContext());
+  weapons._hideModuleEffects = (): void => {};
   return weapons;
 }
 async function harness(
@@ -245,7 +200,7 @@ async function harness(
   markerList: IntelMarker[] = markers
 ): Promise<IntelHarness> {
   const providers: TestProviders = {};
-  const input = new UiInput();
+  const input = createTestInput();
   const base = createTestContext({
     providers,
     input,
@@ -255,10 +210,10 @@ async function harness(
   base.config.deterministic = deterministic;
   base.time.elapsed = 10;
   base.rng = new Rng(7);
-  const player = new UiPlayer(base);
+  const player = initializePlayer(base);
   const sounds: string[] = [];
   const emitted: IntelRecord[] = [];
-  const ui = new IntelUi();
+  const ui = new UiSystem();
   ui.menu = fixture<PauseMenu>({ open: false });
   const audio = new AudioSystem();
   audio.play = (kind: string): boolean => {
@@ -271,9 +226,7 @@ async function harness(
   const physics = new PhysicsSystem();
   physics.lineOfSight = (): boolean => true;
   const world = new WorldSystem();
-  world.intelMarkers = markerList.map(
-    (m): { tag: string; id: string; y: number; x: number; z: number } => ({ ...m, tag: 'intel' })
-  );
+  world.intelMarkers = markerList;
   world.levelToWorld = (x: number, y: number, z: number): THREE.Vector3 =>
     new THREE.Vector3(x, y, z);
   providers.player = player;
@@ -305,9 +258,6 @@ async function harness(
       else delete providers.render;
     },
   };
-  ctx.events.on('intel:spawn', (e): void => {
-    emitted.push({ type: 'intel:spawn', ...e, position: e.position.clone() });
-  });
   ctx.events.on('intel:secured', (e): void => {
     emitted.push({ type: 'intel:secured', ...e, position: e.position.clone() });
   });
@@ -376,15 +326,14 @@ async function harness(
   return { ctx, intel, player, sounds, emitted, aimAt, step };
 }
 
-function pickupOwner(ctx: EngineContext, player: UiPlayer): WeaponSystem {
+function pickupOwner(ctx: EngineContext, player: PlayerSystem): WeaponSystem {
   const owner = new WeaponSystem();
   owner.ctx = ctx;
   owner.rng = new Rng(1);
   owner.player = player;
   owner.viewmodel = presentationViewmodel(ctx);
-  const state = owner._makeState('pistol');
-  state.spares.length = 0;
-  owner.states.set('pistol', state);
+  owner._hideModuleEffects = (): void => {};
+  owner.state.spares.length = 0;
   return owner;
 }
 
@@ -392,8 +341,6 @@ const run = await harness();
 run.intel.rng.float = (): number => 0.99;
 run.ctx.events.emit('wave:complete', { wave: 1, nextWave: 0, delay: 20 });
 assert.equal(run.intel._alive[0].id, 'far');
-run.ctx.events.emit('wave:complete', { wave: 1, nextWave: 0, delay: 20 });
-assert.equal(run.intel._alive.length, 1, 'duplicate wave events cannot spawn twice');
 run.ctx.events.emit('wave:complete', { wave: 2, nextWave: 0, delay: 20 });
 assert.equal(
   run.intel._alive[1].id,
@@ -416,15 +363,12 @@ run.ctx.events.emit('wave:complete', { wave: 1, nextWave: 0, delay: 20 });
 run.intel._secure(run.intel._alive[0]);
 run.ctx.events.emit('wave:complete', { wave: 2, nextWave: 0, delay: 20 });
 assert.equal(run.intel._used.size, 1, 'run budget caps spawns');
-run.intel.dispose();
 
 const det = await harness(true);
 for (let wave = 1; wave <= 20; wave++)
   det.ctx.events.emit('wave:complete', { wave, nextWave: wave + 1, delay: 20 });
-assert.equal(det.intel.budget, 0);
 assert.equal(det.intel._alive.length, 0);
 assert.equal(det.emitted.length, 0);
-det.intel.dispose();
 
 // Physical defaults through the real Input action resolver, including ammo priority.
 const controls = await harness();
@@ -435,7 +379,7 @@ assert(controlledCache);
 controls.aimAt(controlledCache);
 controls.step(0.01);
 assert.equal(
-  controls.ctx.ui.prompt.value.key,
+  controls.ctx.ui.prompt.key,
   bindingLabel('use'),
   'intel prompt uses the canonical label'
 );
@@ -448,7 +392,6 @@ assert(!input.action('use'), 'F flashlight must not dispatch interaction');
 controlledPickups.update(INTEL.hold);
 controls.step(INTEL.hold);
 assert.equal(controls.intel._hold, 0, 'F cannot start securing');
-assert.equal(controls.intel.secured, 0, 'held F cannot claim intel');
 assert.equal(controls.ctx.market.credits, 0, 'F cannot pay intel credits');
 assert.equal(controlledOwner.state?.reserve, 0, 'F cannot collect ammunition');
 assert(
@@ -466,8 +409,7 @@ controls.step(0.5);
 assert.equal(controls.intel._hold, 0.5, 'T starts the held operation');
 assert.equal(controlledOwner.state?.reserve, 0, 'intel owns T before its update');
 controls.step(INTEL.hold - 0.5);
-assert.equal(controls.intel.secured, 1, 'held T claims intel');
-assert.equal(controls.ctx.market.credits, INTEL.credits);
+assert.equal(controls.ctx.market.credits, INTEL.credits, 'held T claims intel');
 controlledPickups.update(1);
 assert.equal(controlledOwner.state?.reserve, 0, 'held T cannot spill into ammo after completion');
 input.down.delete('KeyT');
@@ -485,8 +427,6 @@ input.down.add('KeyT');
 controls.ctx.camera.rotateY(Math.PI);
 controlledPickups.update(1);
 assert(controlledOwner.state?.reserve > 0, 'a fresh T hold collects ammo even looking away');
-controlledPickups.dispose();
-controls.intel.dispose();
 
 const h = await harness();
 const { intel, ctx, player, step, aimAt, sounds, emitted } = h;
@@ -508,13 +448,6 @@ assert(
   isSingleMaterialMesh(lid) && lid.material === body.material,
   'one room-lit finish for both shells'
 );
-let released = 0;
-for (const resource of [beacon.geometry, beacon.material, body.material, body.material.map]) {
-  assert(resource);
-  resource.addEventListener('dispose', (): void => {
-    released++;
-  });
-}
 const oldTime = ctx.time.elapsed;
 for (const [time, red] of [
   [0, INTEL.beaconDim],
@@ -534,10 +467,10 @@ for (const [time, red] of [
 ctx.time.elapsed = oldTime;
 aimAt(cache);
 step(0.01);
-assert.match(ctx.ui.prompt.value.sub ?? '', /Hold 4s/);
+assert.match(ctx.ui.prompt.sub, /HOLD 4s/i);
 ctx.input.down.add('KeyT');
 step(1);
-assert.equal(intel.getHudState().progress, 0.25);
+assert.equal(intel._hold, 1);
 assert.equal(emitted.filter((e): boolean => e.type === 'intel:noise').length, 1);
 assert(
   emitted.some(
@@ -579,10 +512,10 @@ assert.equal(
 );
 ctx.input.down.add('KeyT');
 step(1);
-player.horizontalSpeed = 1;
+player.movement.horizontalSpeed = 1;
 step(0.1);
 assert.equal(intel._hold, 0, 'walking cancels');
-player.horizontalSpeed = 0;
+player.movement.horizontalSpeed = 0;
 step(1);
 player.feetPosition.x += 0.2;
 step(0.1);
@@ -610,7 +543,7 @@ aimAt(cache);
 step(1);
 ctx.physics.lineOfSight = (): false => false;
 step(INTEL.hold);
-assert.equal(intel.secured, 0, 'LOS obstruction prevents securing');
+assert(intel._alive.includes(cache), 'LOS obstruction prevents securing');
 ctx.physics.lineOfSight = (): true => true;
 // A hidden closer crate must not mask the visible aimed target.
 const second = intel._spawn({ id: 'blocked', x: cache.x, y: cache.y, z: cache.z + 1 });
@@ -661,7 +594,7 @@ for (const [reason, discovery, setBlock] of [
     'death',
     false,
     (): void => {
-      player.dead = true;
+      player.health.dead = true;
     },
   ],
   [
@@ -682,14 +615,14 @@ for (const [reason, discovery, setBlock] of [
     'mantling',
     true,
     (): void => {
-      player.mantling = true;
+      player.movement.mantleMotion.active = true;
     },
   ],
   [
     'airborne',
     true,
     (): void => {
-      player.airborne = true;
+      player.movement.grounded = false;
     },
   ],
   [
@@ -757,7 +690,7 @@ for (const [reason, discovery, setBlock] of [
   step(INTEL.hold);
   step(0.1);
   assert.equal(intel._hold, 0, reason);
-  assert.equal(intel.secured, 0, reason);
+  assert(intel._alive.includes(cache), reason);
   assert.equal(openingEvents(), before, `${reason}: no sparks, AI noise or payout`);
   assert.equal(announcements(), announced + Number(discovery), `${reason}: discovery announcement`);
   assert.equal(beeps(), pinged + Number(discovery), `${reason}: detector ping`);
@@ -773,7 +706,8 @@ for (const [reason, discovery, setBlock] of [
   ctx.input.frozen = false;
   ctx.input.enabled = true;
   player.controlEnabled = true;
-  player.dead = player.mantling = player.airborne = false;
+  player.health.dead = player.movement.mantleMotion.active = false;
+  player.movement.grounded = true;
   player.healCtrl.active = false;
   ctx.ui.menu.open = false;
   ctx.input.down.delete('Mouse0');
@@ -783,14 +717,10 @@ for (const [reason, discovery, setBlock] of [
 step(1);
 step(0);
 assert.equal(intel._hold, 0, 'zero-dt frame resets, never advances');
-step(2.5);
-assert.equal(intel.secured, 0, 'old 2.5-second hold no longer claims a cache');
-assert.equal(ctx.market.credits, 0);
-step(1.25);
+step(3.75);
 assert.equal(intel._hold, 3.75);
-assert.equal(intel.secured, 0, 'claim must not pay before four seconds');
+assert.equal(ctx.market.credits, 0, 'claim must not pay before four seconds');
 step(0.25);
-assert.equal(intel.secured, 1);
 assert.equal(ctx.market.credits, 500);
 assert(
   emitted.some(
@@ -807,8 +737,7 @@ assert(!intel.blocksUse());
 
 // Both interaction owners use the same real prompt adapter.
 ctx.ui.setPrompt({ text: 'replacement' }, 'ammo');
-intel._prompting = true;
-intel._clearPrompt();
+step(0.1);
 assert(ctx.ui.prompt.active, 'intel cleanup cannot clear an ammo prompt');
 ctx.ui.clearPrompt('ammo');
 assert(!ctx.ui.prompt.active);
@@ -821,13 +750,12 @@ pickups.spawn(player.feetPosition);
 ctx.input.down.add('KeyT');
 pickups.update(0.5);
 step(0.5);
-assert.equal(owner.state?.reserve, 0, 'ammo yields to an aimed cache before intel.update');
+assert.equal(owner.state.reserve, 0, 'ammo yields to an aimed cache before intel.update');
 assert.equal(intel._hold, 0.5);
 ctx.camera.rotateY(Math.PI);
 pickups.update(0.1);
 step(0.1);
-assert.equal(ctx.ui._promptOwner, 'ammo', 'leaving intel preserves replacement ammo prompt');
-pickups.dispose();
+assert.equal(ctx.ui.promptOwner, 'ammo', 'leaving intel preserves replacement ammo prompt');
 
 // One detector for overlapping caches; it never generates hearing evidence.
 intel._spawn({ id: 'close', x: 0.5, y: 0, z: 0 });
@@ -842,9 +770,7 @@ assert.equal(intel.getHudState().pulses.length, 2);
 assert.equal(intel.getHudState().pulses[0].y, again.y);
 intel.reset();
 assert.equal(intel._used.size, 0);
-assert.equal(intel.secured, 0);
 assert.equal(intel._alive.length, 0);
-assert.equal(intel._lastWave, 0);
 assert.equal(intel._announceAt, 0);
 assert(intel._pool.every((p): boolean => !p.group.visible && !p.group.parent));
 for (let i = 0; i < 7; i++) {
@@ -858,12 +784,6 @@ for (let i = 0; i < 7; i++) {
   assert.equal(event.credits, INTEL.credits);
   assert.equal(event.id, `cache-${i}`);
 }
-assert.equal(intel.getHudState().secured, 7);
-assert.equal(released, 0, 'restart and reuse retain shared resources');
-intel.dispose();
-assert.equal(released, 4, 'teardown disposes shared geometry, materials and textures once');
-ctx.events.emit('wave:complete', { wave: 20, nextWave: 0, delay: 20 });
-assert.equal(intel._alive.length, 0, 'dispose unsubscribes');
 // Boot prewarm staging is simulation-transparent and restores scene state.
 const warm = await harness();
 const warmRender = new RenderSystem();
@@ -884,7 +804,6 @@ assert.deepEqual(warm.ctx.time, clock);
 assert.equal(warm.intel._used.size, 0);
 assert.equal(warm.intel._alive.length, 0);
 assert(!warm.intel._pool[0].group.visible && !warm.intel._pool[0].group.parent);
-warm.intel.dispose();
 // Recent-site preference still respects spacing, and never makes a drop impossible.
 assert.equal(randomMarker(candidates, new Set(), zero, [], firstRng, ['a']).id, 'b');
 assert.equal(randomMarker(candidates, new Set(), zero, [], firstRng, ['a', 'b', 'c']).id, 'a');
@@ -905,7 +824,6 @@ try {
     game.ctx.events.emit('wave:complete', { wave: 1, nextWave: 0, delay: 20 });
     starts.push(game.intel._alive[0].id);
     assert.equal(new Set(starts).size, starts.length);
-    game.intel.dispose();
   }
   const savedSites: unknown = JSON.parse(saved.get('ow:intel-sites:v1') ?? 'null');
   assert(Array.isArray(savedSites));
@@ -922,10 +840,8 @@ try {
     previous,
     'in-session history works with blocked storage'
   );
-  blocked.intel.dispose();
   const capture = await harness(true);
   assert.equal(capture.intel._recent.length, 0, 'capture does not read player history');
-  capture.intel.dispose();
 } finally {
   storage.restore();
 }

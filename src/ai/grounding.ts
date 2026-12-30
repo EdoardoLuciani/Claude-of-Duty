@@ -55,53 +55,32 @@ const contactShadowMaterial = (tex: THREE.DataTexture, opacity: number): THREE.M
   });
 
 export class GroundShadows {
-  capacity: number;
-  texture: THREE.DataTexture;
-  footTexture: THREE.DataTexture;
-  _src: THREE.PlaneGeometry;
-  bodyMat: THREE.MeshBasicMaterial;
-  footMat: THREE.MeshBasicMaterial;
-  body: THREE.InstancedMesh;
-  feet: THREE.InstancedMesh;
-  _m: THREE.Matrix4;
-  _q: THREE.Quaternion;
-  _up: THREE.Vector3;
-  _pos: THREE.Vector3;
-  _scale: THREE.Vector3;
-  _foot: THREE.Vector3;
-  _flat: THREE.Quaternion;
-  _nBody: number;
-  _nFeet: number;
+  readonly body: THREE.InstancedMesh;
+  readonly feet: THREE.InstancedMesh;
+  /* scratch */
+  private readonly _m = new THREE.Matrix4();
+  private readonly _q = new THREE.Quaternion();
+  private readonly _up = new THREE.Vector3(0, 1, 0);
+  private readonly _pos = new THREE.Vector3();
+  private readonly _scale = new THREE.Vector3(1, 1, 1);
+  private readonly _foot = new THREE.Vector3();
+  // lie-flat rotation, built once: the per-frame path must never allocate
+  private readonly _flat = new THREE.Quaternion().setFromAxisAngle(
+    new THREE.Vector3(1, 0, 0),
+    -Math.PI / 2
+  );
 
   /**
    * @param {THREE.Object3D} parent  scene graph node to attach to
    * @param {number} actors          expected actor count (hard cap)
    */
   constructor(parent: THREE.Object3D, actors: number) {
-    this.capacity = Math.max(4, actors);
-    this.texture = buildTexture(3.4);
-    this.footTexture = buildTexture(4.6);
-
-    this._src = new THREE.PlaneGeometry(1, 1, 1, 1);
-    this.bodyMat = contactShadowMaterial(this.texture, 0.62);
-    this.footMat = contactShadowMaterial(this.footTexture, 0.85);
-
-    this.body = this._mesh(this._src, this.bodyMat, this.capacity, 'ai-ground-ao-body');
-    this.feet = this._mesh(this._src, this.footMat, this.capacity * 2, 'ai-ground-ao-feet');
-    parent.add(this.body);
-    parent.add(this.feet);
-
-    /* scratch */
-    this._m = new THREE.Matrix4();
-    this._q = new THREE.Quaternion();
-    this._up = new THREE.Vector3(0, 1, 0);
-    this._pos = new THREE.Vector3();
-    this._scale = new THREE.Vector3(1, 1, 1);
-    this._foot = new THREE.Vector3();
-    // lie-flat rotation, built once: the per-frame path must never allocate
-    this._flat = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2);
-    this._nBody = 0;
-    this._nFeet = 0;
+    const quad = new THREE.PlaneGeometry(1, 1);
+    const body = contactShadowMaterial(buildTexture(3.4), 0.62);
+    const foot = contactShadowMaterial(buildTexture(4.6), 0.85);
+    this.body = this._mesh(quad, body, actors, 'ai-ground-ao-body');
+    this.feet = this._mesh(quad, foot, actors * 2, 'ai-ground-ao-feet');
+    parent.add(this.body, this.feet);
   }
 
   _mesh(
@@ -122,8 +101,7 @@ export class GroundShadows {
   }
 
   begin(): void {
-    this._nBody = 0;
-    this._nFeet = 0;
+    this.body.count = this.feet.count = 0;
   }
 
   /** One occlusion quad on `mesh` at index i. */
@@ -146,12 +124,10 @@ export class GroundShadows {
 
   /** Upload whatever was added this frame. */
   end(): void {
-    this.body.count = this._nBody;
-    this.feet.count = this._nFeet;
-    if (this._nBody > 0) this.body.instanceMatrix.needsUpdate = true;
-    if (this._nFeet > 0) this.feet.instanceMatrix.needsUpdate = true;
-    this.body.visible = this._nBody > 0;
-    this.feet.visible = this._nFeet > 0;
+    for (const mesh of [this.body, this.feet]) {
+      mesh.visible = mesh.count > 0;
+      if (mesh.visible) mesh.instanceMatrix.needsUpdate = true;
+    }
   }
 
   /**
@@ -162,10 +138,10 @@ export class GroundShadows {
     const p = agent.position;
     const scale = agent.scale;
     const crouch = agent.crouch ? 0.86 : 1;
-    if (this._nBody < this.capacity) {
+    if (this.body.count < this.body.instanceMatrix.count) {
       this._place(
         this.body,
-        this._nBody++,
+        this.body.count++,
         p.x,
         p.y,
         p.z,
@@ -176,7 +152,7 @@ export class GroundShadows {
     }
     const an = agent.animator;
     for (const name of FEET) {
-      if (this._nFeet >= this.feet.instanceMatrix.count) break;
+      if (this.feet.count >= this.feet.instanceMatrix.count) break;
       an.bonePos(name, this._foot);
       // A boot 6 cm off the floor still darkens it; at 35 cm it does not. The
       // contact shrinks rather than fading, which is what a real one does.
@@ -185,7 +161,7 @@ export class GroundShadows {
       if (k <= 0.05) continue;
       this._place(
         this.feet,
-        this._nFeet++,
+        this.feet.count++,
         this._foot.x,
         p.y,
         this._foot.z,
@@ -194,18 +170,6 @@ export class GroundShadows {
         agent.yaw
       );
     }
-  }
-
-  dispose(): void {
-    for (const m of [this.body, this.feet]) {
-      m.parent?.remove(m);
-      m.dispose();
-    }
-    this._src.dispose();
-    this.bodyMat.dispose();
-    this.footMat.dispose();
-    this.texture.dispose();
-    this.footTexture.dispose();
   }
 }
 

@@ -26,13 +26,13 @@ SCREWS = [(-51.8, -14.3, 3.1), (-42.9, -43.7, 3.0), (52.8, -14.3, 2.8)]
 BOLT = .5, -10
 
 
-def ribbed(path, count, start, end, depth=.5):
+def ribbed(path, count, start, end):
     """The path with `count` transverse ribs cut between two stations along it."""
     height = lambda y: np.interp(y, *zip(*path))
     pitch = (end - start) / count
     points = [p for p in path if not start < p[0] < end]
     for i in range(count):
-        points += [(start + pitch * (i + k), height(start + pitch * (i + k)) + up) for k, up in ((.06, depth), (.3, 0), (.72, 0), (.94, depth))]
+        points += [(start + pitch * (i + k), height(start + pitch * (i + k)) + up) for k, up in ((.06, .5), (.3, 0), (.72, 0), (.94, .5))]
     return sorted(points)
 
 

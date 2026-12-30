@@ -1,23 +1,12 @@
-"""Select and validate the native MCX wrist/finger and shared review-skin actions."""
+"""Validate the native MCX wrist/finger and shared review-skin actions."""
 import json
 import math
 
 import bpy
 
-from mcx.animations import select_clip
+from common import select_clip
 
 LABEL = 'MCX | authored hands (shared appearance)'
-
-
-def review_tracks():
-    return [
-        {'name':name,'times':[min(i/120,clip['duration']) for i in range(math.ceil(clip['duration']*120)+1)]}
-        for name,clip in json.loads(bpy.context.scene['clips']).items()
-    ]
-
-
-def select_review_clip(name):
-    select_clip(None,json.loads(bpy.context.scene['clips']),name)
 
 
 def check_review_hands():
@@ -39,7 +28,7 @@ def check_review_hands():
     # A STEP-hidden old magazine must not collapse the following wrist to its
     # origin. Sample across its hide key, before the separate magazine handoff.
     for name in ('Reload_Tactical','Reload_Empty'):
-        select_review_clip(name)
+        select_clip(name)
         previous = None
         for frame in (62,62.5,63,63.5):
             bpy.context.scene.frame_set(math.floor(frame),subframe=frame%1)
@@ -47,5 +36,5 @@ def check_review_hands():
             if previous is not None:
                 assert (position-previous).length < .02, (name,'hidden magazine collapses wrist',frame)
             previous = position.copy()
-    select_review_clip('Idle')
+    select_clip('Idle')
     print('MCX_AUTHORED_HANDS_OK:',len(controls),'native wrist/finger controls;',len(clips),'clips; shared review skins excluded from weapon export')

@@ -3,7 +3,7 @@ import { clamp01, damp } from '../core/math.ts';
 import { ease } from './util.ts';
 
 const USE_KEY = bindingLabel('use');
-interface PromptData {
+export interface PromptData {
   key?: string;
   text?: string;
   sub?: string;

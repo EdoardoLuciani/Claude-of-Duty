@@ -54,10 +54,6 @@ assert.ok(
   reached.every(Boolean),
   `crowded stair arrivals: ${String(reached)}; positions ${String(ai.agents.map((a): [number, number, number] => a.position.toArray()))}`
 );
-for (const a of ai.agents) {
-  assert(a.controller);
-  f.physics.removeCharacter(a.controller);
-}
 
 // Actors on vertically separated surfaces must not repel each other in X/Z.
 const lower = makeWalker(f, vec([-4, 0, -2]), 10);
@@ -69,8 +65,6 @@ assert.equal(
   0,
   'upper-storey actor cannot steer the ground actor'
 );
-f.physics.removeCharacter(lower.controller);
-f.physics.removeCharacter(upper.controller);
 f.grid.dispose();
 console.log(
   'ok  four physical stair arrivals with crowd avoidance and two fair solves/frame; stacked-floor separation'

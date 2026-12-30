@@ -1,9 +1,7 @@
 import type { Page } from 'playwright';
 
-import { trackNodeBuilders } from './native-builds.ts';
-
 interface NativePage {
-  evaluate(expression: string | (() => unknown)): Promise<unknown>;
+  evaluate<T>(expression: string | (() => T)): Promise<T>;
 }
 interface ReadyPage extends NativePage {
   waitForFunction(
@@ -17,61 +15,31 @@ interface NativeDevice {
   architecture: string;
   fallback: boolean;
 }
-function readDevice(value: unknown): NativeDevice {
-  if (
-    !value ||
-    typeof value !== 'object' ||
-    !('vendor' in value) ||
-    typeof value.vendor !== 'string' ||
-    !('architecture' in value) ||
-    typeof value.architecture !== 'string' ||
-    !('fallback' in value) ||
-    typeof value.fallback !== 'boolean'
-  ) {
-    throw new Error('invalid native adapter information');
-  }
-  return { vendor: value.vendor, architecture: value.architecture, fallback: value.fallback };
-}
 
 /** Fail on the actual boot dialog, rather than spending the readiness timeout. */
-export async function waitForGame(
-  page: ReadyPage,
-  { timeout = 120000 } = {}
-): Promise<NativeDevice> {
+export async function waitForGame(page: ReadyPage): Promise<NativeDevice> {
   await page.waitForFunction(
     (): boolean => window.__READY__ === true || !!document.getElementById('engine-failure'),
     null,
-    { timeout }
+    { timeout: 120000 }
   );
   const error = await page.evaluate(
     (): string | null | undefined => document.getElementById('engine-failure')?.textContent
   );
-  if (typeof error === 'string' && error) throw new Error(error);
-  return verifyNative(page);
-}
-
-async function verifyNative(page: NativePage): Promise<NativeDevice> {
-  // Serialize the self-contained observer through Playwright, also on builds
-  // which do not serve development module URLs. No runtime renderer interception.
-  const device = readDevice(
-    await page.evaluate(`(() => {
-    const trackNodeBuilders = ${trackNodeBuilders.toString()};
+  if (error) throw new Error(error);
+  const device = await page.evaluate<NativeDevice>(`(() => {
     const r = window.__ENGINE__.ctx.get('render').renderer;
     if (!r.backend.isWebGPUBackend) throw new Error('native WebGPU required');
-    if (!r.debug) throw new Error('node-builder diagnostics unavailable');
     const a = r.backend.device.adapterInfo;
-    window.__NATIVE_BUILD_OBSERVER__?.dispose();
-    window.__NATIVE_BUILD_OBSERVER__ = trackNodeBuilders(r);
     return { vendor: a.vendor, architecture: a.architecture, fallback: a.isFallbackAdapter };
-  })()`)
-  );
+  })()`);
   if (device.fallback) throw new Error('hardware WebGPU adapter required');
   if (
     process.env.MESA_VK_DEVICE_SELECT === '1002:7550!' &&
     (device.vendor !== 'amd' || device.architecture !== 'rdna-4')
   )
     throw new Error('explicitly selected AMD RDNA 4 adapter required');
-  console.log('Actual native device:', device);
+  console.error('Actual native device:', device);
   return device;
 }
 
@@ -125,8 +93,7 @@ export async function advanceClipTo({ name, at }: { name: string; at: number }):
  * screenshots can be black under headless Vulkan even though rendering works. */
 export async function captureNative(
   page: NativePage & Pick<Page, 'screenshot'>,
-  path: string,
-  options: NonNullable<Parameters<Page['screenshot']>[0]> = {}
+  path: string
 ): Promise<void> {
   await page.evaluate(`(async () => {
     const r = window.__ENGINE__.ctx.get('render');
@@ -152,7 +119,7 @@ export async function captureNative(
     document.body.append(overlay);
   })()`);
   try {
-    await page.screenshot({ ...options, path });
+    await page.screenshot({ path });
   } finally {
     await page.evaluate((): void => document.getElementById('native-test-capture')?.remove());
   }

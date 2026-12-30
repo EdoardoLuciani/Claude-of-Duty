@@ -2,26 +2,25 @@ import assert from 'node:assert/strict';
 import { statSync } from 'node:fs';
 
 import { AudioSystem } from '../../src/audio/index.ts';
-import { MARKET_MUSIC, TentRadio, type TentRadioMixer } from '../../src/audio/music.ts';
+import type { Mixer } from '../../src/audio/mixer.ts';
+import { MARKET_MUSIC, TentRadio } from '../../src/audio/music.ts';
 import { createAudioContext, FixtureAudioBuffer } from '../lib/audio-fixture.ts';
+import { fixture } from '../lib/fixture.ts';
 
 // Baked market soundtrack asset must exist and be non-empty.
 const bakedMusic = new URL(`../../public/${MARKET_MUSIC.url}`, import.meta.url);
 assert(statSync(bakedMusic).size > 100_000, 'baked market soundtrack asset must be present');
 
-// No standard Web Audio API means optional audio stays disabled. Never build a second graph.
+// No standard Web Audio API means optional audio stays disabled.
 assert.equal(globalThis.AudioContext, undefined);
 const warn = console.warn;
 const origFetch = globalThis.fetch;
 try {
   console.warn = (): void => {};
   const audio = new AudioSystem();
-  assert.deepEqual(await Promise.all([audio.start(), audio.start()]), [false, false]);
-  assert.equal(audio.failed, true);
+  await audio.start();
   assert.equal(audio.running, false);
   assert.equal(audio.actx, null);
-  assert.equal(audio._starting, null);
-  assert.equal(await audio.start(), false);
   audio.dispose();
 
   // Transient load failure must neither access the mixer nor permanently mute the session.
@@ -36,18 +35,18 @@ try {
     },
     { preconnect: origFetch.preconnect }
   );
-  const mixer: TentRadioMixer = {
+  const mixer = fixture<Mixer>({
     bus(): never {
       throw Error('unavailable radio must not access the mixer');
     },
-  };
+  });
   const retryCtx = createAudioContext();
   retryCtx.decodeAudioData = async (): Promise<AudioBuffer> =>
     new FixtureAudioBuffer({ duration: 0.2 });
   const radio = new TentRadio(retryCtx, mixer);
   assert.equal(await radio.warm(), null);
   await radio.start();
-  assert.equal(radio.playing, false);
+  assert.equal(radio._voice, null);
   // Second attempt succeeds after transient 404.
   assert.notEqual(await radio.warm(), null, 'transient failure allows retry');
   radio.dispose();
@@ -76,12 +75,11 @@ try {
   audio.dispose();
   assert.equal(ctx.state, 'closed');
   worklet.resolve();
-  assert.equal(await starting, false);
-  assert.equal(audio.failed, false, 'deliberate teardown is not an audio startup failure');
+  await starting;
   assert.equal(audio.running, false);
-  assert.equal(await audio.start(), false, 'a disposed session cannot start a new graph');
+  assert.equal(audio.samples, null);
 } finally {
-  deleteProperty('AudioContext');
+  Reflect.deleteProperty(globalThis, 'AudioContext');
 }
 
 // Shop close/disposal can precede the baked market soundtrack decode's completion;
@@ -99,17 +97,16 @@ try {
     const decoded = Promise.withResolvers<AudioBuffer>();
     const actx = createAudioContext();
     actx.decodeAudioData = (): Promise<AudioBuffer> => decoded.promise;
-    const radio = new TentRadio(actx, { bus: (): AudioNode => actx.createGain() });
+    const radio = new TentRadio(actx, fixture<Mixer>({ bus: (): AudioNode => actx.createGain() }));
     const starting = radio.start();
     radio[action]();
-    decoded.resolve(new FixtureAudioBuffer({ duration: MARKET_MUSIC.totalSec }));
+    decoded.resolve(new FixtureAudioBuffer({ duration: 82.56 }));
     await starting;
     assert.equal(actx.sources.length, 0, action + ' cancels the pending loop');
-    assert.equal(radio.playing, false);
+    assert.equal(radio._voice, null);
     if (action === 'stop') {
       await radio.start();
       assert.equal(actx.sources.length, 1, 'ordinary stop allows a later start');
-      assert.equal(radio.playing, true);
       assert.equal(actx.sources[0].loop, true);
       assert.equal(actx.sources[0].loopStart, MARKET_MUSIC.loopStartSec);
       assert.equal(actx.sources[0].loopEnd, MARKET_MUSIC.loopEndSec);
@@ -123,19 +120,9 @@ try {
       );
       assert.equal(actx.sources[0].disconnected, true, 'source disconnects on stop completion');
       assert.equal(gainNode.disconnected, true, 'gain disconnects on stop completion');
-      radio.dispose();
-    } else {
-      // Disposed radio refuses any subsequent start() or warm().
-      await radio.start();
-      assert.equal(radio.playing, false);
-      assert.equal(actx.sources.length, 0);
     }
   }
 } finally {
   globalThis.fetch = origFetch;
 }
 console.log('Audio API fallback, pending session startup and deferred shop-radio cleanup passed');
-
-function deleteProperty(name: string): void {
-  Reflect.deleteProperty(globalThis, name);
-}

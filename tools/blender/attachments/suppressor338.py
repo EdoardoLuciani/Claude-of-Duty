@@ -28,7 +28,7 @@ if __name__ == '__main__':
                               48, closed=True), 'graphite', .3)
     a.add('Step ring', revolve([(65.5, 23), (65.5, 24.2), (68.6, 24.2), (68.6, 23)], 40, closed=True), 'graphite')
     a.add('Baffles', revolve([(68.4, 24.45), (68.4 + SEGMENT, 24.45)], 40, caps=(False, False)), 'graphite')
-    a.sleeve('Baffles', welds(68.4, 68.4 + SEGMENT, 4, 24.5, .22), 96, round=.5)
+    a.sleeve('Baffles', welds(68.4, 68.4 + SEGMENT, 24.5, .22), 96, round=.5)
     for i in range(1, 4):
         a.repeat(f'Baffles {i}', 'Baffles', (0, i * SEGMENT, 0), (0, i * 81, 0))
     # The baffles are only a skin; without this wall the bore looks out through them.

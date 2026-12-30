@@ -2,19 +2,9 @@ import type { Group } from 'three';
 
 // Parsed optional metadata may be present as undefined; it is not a state patch.
 export type ModelVec3 = [number, number, number];
-export interface WorldBuilding {
-  spec: {
-    x: number;
-    z: number;
-    w: number;
-    d: number;
-    enterable?: boolean | undefined;
-    collapse?: boolean | undefined;
-    ruin?: boolean | undefined;
-    setback?: { from?: number | undefined } | undefined;
-  };
-  floorY?: number[] | undefined;
-  roofY?: number | undefined;
+interface WorldBuilding {
+  /** Footprint in level space. */
+  spec: { id: string; x: number; z: number; w: number; d: number };
 }
 export interface WorldLadder {
   kind: 'ladder';
@@ -49,13 +39,13 @@ export interface WorldRangeTarget {
   width: number;
   height: number;
 }
-export interface WorldMarkers {
+interface WorldMarkers {
   COURSE?: CourseGate[] | undefined;
   INTEL?: WorldIntelMarker[] | undefined;
   RANGE_STATION?: WorldRangeStation | undefined;
   RANGE_TARGETS?: readonly WorldRangeTarget[] | undefined;
 }
-export interface WorldMarkerData {
+interface WorldMarkerData {
   MARKERS?: WorldMarkers | undefined;
 }
 interface WorldStreet {

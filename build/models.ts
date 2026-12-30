@@ -66,6 +66,16 @@ const soldier = (
   output: `public/models/soldiers/${name}.glb`,
   flags: BAKED,
 });
+const gun = (
+  directory: string,
+  { name = directory, extraFlags = [] }: { name?: string; extraFlags?: string[] } = {}
+): { directory: string; authored: string; source: string; output: string; flags: string[] } => ({
+  directory: `.cache/blender/weapons/${directory}`,
+  authored: `src/weapons/authored/${directory}`,
+  source: `${name}.glb`,
+  output: `public/models/weapons/${name}.runtime.glb`,
+  flags: [...BAKED_GUN, ...extraFlags],
+});
 export const MODEL_COOKS = {
   // tools/build-assets.ts cooks this in its arms step, before the weapon builds.
   arms: {
@@ -136,56 +146,14 @@ export const MODEL_COOKS = {
     output: 'public/models/weapons/agm114r.runtime.glb',
     flags: [...BAKED_PROP, '-ts', 'attrib', '0.5'],
   },
-  m590: {
-    directory: '.cache/blender/weapons/m590',
-    authored: 'src/weapons/authored/m590',
-    source: 'm590.glb',
-    output: 'public/models/weapons/m590.runtime.glb',
-    flags: BAKED_GUN,
-  },
-  m4: {
-    directory: '.cache/blender/weapons/m4a1-block-ii',
-    authored: 'src/weapons/authored/m4a1-block-ii',
-    source: 'm4a1-block-ii.glb',
-    output: 'public/models/weapons/m4a1-block-ii.runtime.glb',
-    // The front sight's paint stands 10 µm off its post, which 14 bits round away.
-    flags: [...BAKED_GUN, '-vp', '16'],
-  },
-  mcx: {
-    directory: '.cache/blender/weapons/mcx-virtus',
-    authored: 'src/weapons/authored/mcx-virtus',
-    source: 'mcx-virtus.glb',
-    output: 'public/models/weapons/mcx-virtus.runtime.glb',
-    flags: BAKED_GUN,
-  },
-  evolys: {
-    directory: '.cache/blender/weapons/fn-evolys-762',
-    authored: 'src/weapons/authored/fn-evolys-762',
-    source: 'fn-evolys-762.glb',
-    output: 'public/models/weapons/fn-evolys-762.runtime.glb',
-    flags: BAKED_GUN,
-  },
-  ax338: {
-    directory: '.cache/blender/weapons/ax338',
-    authored: 'src/weapons/authored/ax338',
-    source: 'ax338.glb',
-    output: 'public/models/weapons/ax338.runtime.glb',
-    flags: BAKED_GUN,
-  },
-  mpx: {
-    directory: '.cache/blender/weapons/sig-mpx',
-    authored: 'src/weapons/authored/sig-mpx',
-    source: 'mpx.glb',
-    output: 'public/models/weapons/mpx.runtime.glb',
-    flags: BAKED_GUN,
-  },
-  p320: {
-    directory: '.cache/blender/weapons/p320-full-size',
-    authored: 'src/weapons/authored/p320-full-size',
-    source: 'p320-full-size.glb',
-    output: 'public/models/weapons/p320-full-size.runtime.glb',
-    flags: BAKED_GUN,
-  },
+  m590: gun('m590'),
+  // The front sight's paint stands 10 µm off its post, which 14 bits round away.
+  m4: gun('m4a1-block-ii', { extraFlags: ['-vp', '16'] }),
+  mcx: gun('mcx-virtus'),
+  evolys: gun('fn-evolys-762'),
+  ax338: gun('ax338'),
+  mpx: gun('sig-mpx', { name: 'mpx' }),
+  p320: gun('p320-full-size'),
 };
 
 export type ModelId = keyof typeof MODEL_COOKS;

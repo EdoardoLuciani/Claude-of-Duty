@@ -6,16 +6,6 @@
  * through walls. Accuracy windows are locked by tests/smoke/smoke-ai-accuracy.ts.
  */
 
-export interface Direction3 {
-  x: number;
-  y: number;
-  z: number;
-}
-
-export interface GaussianSource {
-  gauss(): number;
-}
-
 export const COMBAT = {
   viewRange: 80,
   viewConeDeg: 100,
@@ -147,13 +137,12 @@ export function acquireSeconds(dist: number, alertness: number): number {
 
 /** In-place bore error. `dir` is unit-length on entry. */
 export function applySpread(
-  dir: Direction3,
-  rng: GaussianSource,
-  spread: number,
-  yScale: number = COMBAT.spreadY
+  dir: { x: number; y: number; z: number },
+  rng: { gauss(): number },
+  spread: number
 ): void {
   dir.x += rng.gauss() * spread;
-  dir.y += rng.gauss() * spread * yScale;
+  dir.y += rng.gauss() * spread * COMBAT.spreadY;
   dir.z += rng.gauss() * spread;
   const m = Math.hypot(dir.x, dir.y, dir.z) || 1;
   dir.x /= m;

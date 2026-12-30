@@ -49,7 +49,7 @@ export class GrenadeThrow {
     const agents = agent.ai.agents;
     for (let i = 0; i < agents.length; i++) {
       const o = agents[i];
-      if (o === agent || !o.alive || o.team !== agent.team || o.silentDeath) continue;
+      if (o === agent || !o.alive) continue;
       if (o.position.distanceToSquared(land) < r2) return true;
     }
     return false;

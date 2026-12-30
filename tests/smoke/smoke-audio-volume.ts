@@ -68,7 +68,6 @@ mixer.duck(0.85, 0.35, 'explosions');
 assert.equal(ambience.duckAmount, 0, 'a muted category does not duck others');
 mixer.duck(0.5, 0.1, 'weapons');
 assert.equal(ambience.duckAmount, 0.5);
-mixer.dispose();
 console.log(
   'Audio volumes: saved with the other settings, loudness curve, independent live categories'
 );

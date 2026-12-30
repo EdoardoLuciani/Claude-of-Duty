@@ -8,9 +8,9 @@ import type { WeaponSystem } from './index.ts';
 import { DESIGNATOR, type WeaponLaser } from './laser.ts';
 import { RADIO_REQUESTS } from './radio-mesh.ts';
 
-/** Missile strikes: bought at the market, up to 3 charges. */
+/** Missile strikes: bought at the market, up to `STRIKES_MAX` charges. */
 export const STRIKES_PER_LIFE = 0;
-const STRIKES_MAX = 3;
+export const STRIKES_MAX = 3;
 /** Reach of the radio's marking laser: past the far corner of the map. */
 const DESIGNATOR_RANGE = 300;
 /** Lift off the marked surface, so that surface doesn't shield the blast. */
@@ -127,16 +127,7 @@ export class StrikeRadio {
     // Steady in the hand: the aperture follows the view, not the radio's sway.
     group.getWorldQuaternion(designator.quaternion).invert();
     designator.quaternion.multiply(ctx.viewCamera.quaternion);
-    const hit = laser.update(
-      ctx.camera,
-      ctx.viewCamera,
-      designator,
-      weapons.physics,
-      weapons.player,
-      ctx.get('render').screenSize.height,
-      DESIGNATOR_RANGE,
-      DESIGNATOR
-    );
+    const hit = laser.update(designator, DESIGNATOR_RANGE, DESIGNATOR);
     this.marked = hit !== null;
     if (!hit) return;
     const { actor } = hit;

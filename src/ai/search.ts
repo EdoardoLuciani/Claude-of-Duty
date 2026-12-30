@@ -98,20 +98,15 @@ export class Search {
     if (!this.pending) this.goCandidate();
   }
 
-  buildCandidates(): typeof NAV_PENDING | typeof NAV_CANCELLED | undefined {
+  buildCandidates(): void | typeof NAV_PENDING | typeof NAV_CANCELLED {
     const { agent } = this;
     const { worker } = agent.ai.grid;
     return worker
-      ? worker.run(
-          agent.id,
-          'observation',
-          (): typeof NAV_PENDING | typeof NAV_CANCELLED | undefined => this.scan(),
-          agent.position
-        )
+      ? worker.run(agent.id, 'observation', (): void => this.scan(), agent.position)
       : this.scan();
   }
 
-  private scan(): typeof NAV_PENDING | typeof NAV_CANCELLED | undefined {
+  private scan(): void {
     const { agent } = this;
     agent.positions.count = 0;
     const origin = this.origin;
@@ -125,10 +120,7 @@ export class Search {
     );
     if (this.observing) {
       // Candidate construction already owns the observation scope.
-      const result = grid.worker?.active
-        ? agent.positions.scan(origin, false, agent.position)
-        : agent.positions.pick(origin, false);
-      if (result === NAV_PENDING || result === NAV_CANCELLED) return result;
+      agent.positions.scan(origin, false, agent.position);
       if (grid.worker?.pending) return;
       // No useful route: at least turn and inspect the cue for one bounded
       // dwell, rather than instantly going idle with our back to the gunfire.
@@ -168,7 +160,6 @@ export class Search {
         d = this.geometry[i * 2 + 1];
       push(origin.x + Math.cos(ang) * d, origin.y, origin.z + Math.sin(ang) * d);
     }
-    return undefined;
   }
 
   private goCandidate(): void {

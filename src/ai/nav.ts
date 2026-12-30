@@ -10,6 +10,7 @@ import * as THREE from 'three';
 
 import { AttachmentQueries, NAV_CANCELLED, NAV_PENDING } from './attachment-queries.ts';
 import { INFANTRY, vaultPoint } from './capabilities.ts';
+import type { FailedPosition } from './firing-positions.ts';
 import type { LadderDescriptor, LadderDirection } from './ladder.ts';
 import {
   type BakedCoverPoint,
@@ -29,59 +30,34 @@ const MAX_NODES = 24000,
 import type { PhysicsSystem } from '../physics/index.ts';
 import { canStand, checkAttachment, WALK_STEP } from './attachment.ts';
 type NavController = ReturnType<PhysicsSystem['createCharacter']>;
-type NavPhysics = Pick<
-  PhysicsSystem,
-  | 'staticWorld'
-  | 'MASK'
-  | 'gravity'
-  | 'createCharacter'
-  | 'removeCharacter'
-  | 'checkCapsule'
-  | 'groundHeight'
-  | 'lineOfSight'
->;
-type NavCoverPoint = BakedCoverPoint;
 interface NavMeta {
   ladders: readonly LadderDescriptor[];
   bounds?: { min: number[]; max: number[] };
-}
-interface NavStats {
-  queries: number;
 }
 export interface NavCache {
   nav: SurfaceNav | null;
   position: THREE.Vector3;
   point: THREE.Vector3;
   ref: number;
-  radius?: number;
-  height?: number;
-  proofRadius?: number;
-  proofHeight?: number;
-  goal?: boolean;
+  radius: number;
+  height: number;
 }
 interface NavCoordinate {
   x: number;
   y: number;
   z: number;
 }
-interface CoverFailedPoint {
-  x: number;
-  y: number;
-  z: number;
-  until: number;
-  threat: THREE.Vector3;
-}
 interface CoverPickOptions {
   minRange?: number;
   maxRange?: number;
-  id?: number;
-  squad?: { id: number; alive: boolean; position: THREE.Vector3 }[];
-  maxTravel?: number;
+  id: number;
+  squad: readonly { id: number; alive: boolean; position: THREE.Vector3 }[];
+  maxTravel: number;
   elevated?: boolean;
-  failed?: CoverFailedPoint[];
-  now?: number;
+  failed: readonly FailedPosition[];
+  now: number;
   avoid?: { x: number; z: number; r: number } | null;
-  eyeHeight?: number;
+  eyeHeight: number;
 }
 export interface NavActor {
   navStart?: NavCache | null;
@@ -105,20 +81,19 @@ interface LadderLink {
 
 /** One offline-baked surface authority. No grid, online bake or fallback solver. */
 export class SurfaceNav {
-  physics!: NavPhysics;
+  physics!: PhysicsSystem;
   mesh!: ReturnType<typeof importNavMesh>['navMesh'];
   components!: Map<number, number>;
   meta!: NavMeta;
   query!: NavMeshQuery;
-  stats!: NavStats;
-  _probe!: NavController | null;
+  readonly stats = { queries: 0 };
+  _probe!: NavController;
   readonly ladders: readonly LadderDescriptor[];
   readonly ladderLinks = new Map<number, LadderLink>();
   readonly walkingComponents: Map<number, number>;
   readonly routeFilter: QueryFilter;
   private readonly staged: NavRoute = { points: [], ladderSteps: [] };
   worker: AttachmentQueries | null = null;
-  repeatState = true;
   private static initPromise: Promise<void> | undefined;
 
   private static ready(): Promise<void> {
@@ -135,7 +110,7 @@ export class SurfaceNav {
 
   static async load(
     buffer: ArrayBuffer | ArrayBufferView,
-    physics: NavPhysics
+    physics: PhysicsSystem
   ): Promise<SurfaceNav> {
     const bake = unpackNav(buffer);
     await this.ready();
@@ -156,7 +131,7 @@ export class SurfaceNav {
     }
   }
 
-  coverPoints: NavCoverPoint[] = [];
+  coverPoints: BakedCoverPoint[] = [];
   lastOutcome: PathSolveOutcome = 'invalid';
   lastReason: string | null = null;
   startSurface: number = 0;
@@ -171,7 +146,7 @@ export class SurfaceNav {
   _source: THREE.Vector3 = new THREE.Vector3();
 
   constructor(
-    physics: NavPhysics,
+    physics: PhysicsSystem,
     mesh: ReturnType<typeof importNavMesh>['navMesh'],
     componentRecords: DataView,
     walkingComponents: Map<number, number>,
@@ -187,9 +162,6 @@ export class SurfaceNav {
     this.ladders = meta.ladders;
     this.bindLadders();
     this.components = mergeLadderComponents(componentRecords, walkingComponents, this.ladderLinks);
-    this.stats = {
-      queries: 0,
-    };
     // Reuse one real controller for short attachment checks, never a per-request
     // character allocation or a simulation of the entire route. Not a game actor.
     this._probe = physics.createCharacter({
@@ -198,7 +170,6 @@ export class SurfaceNav {
       stepHeight: INFANTRY.stepHeight,
       slopeLimit: INFANTRY.slopeRadians,
     });
-    physics.removeCharacter(this._probe);
   }
 
   // Native import reconnects tiles. Resolve the live ground refs for route execution.
@@ -227,13 +198,7 @@ export class SurfaceNav {
   }
 
   // Read-only diagnostics: nearest baked surface, not a physical attachment.
-  inspect(p: THREE.Vector3): {
-    success: boolean;
-    status: number;
-    nearestRef: number;
-    nearestPoint: { x: number; y: number; z: number };
-    isOverPoly: boolean;
-  } {
+  inspect(p: THREE.Vector3): ReturnType<NavMeshQuery['findNearestPoly']> {
     return this.query.findNearestPoly(p, { halfExtents: EXTENTS });
   }
 
@@ -301,7 +266,6 @@ export class SurfaceNav {
     )
       return false;
     const c = this._probe;
-    if (!c) return false;
     c.radius = NAV_PROFILE.radius;
     c.height = NAV_PROFILE.height;
     c.setPosition(from.x, from.y, from.z);
@@ -342,13 +306,7 @@ export class SurfaceNav {
       return 0;
     const radius = cache?.radius ?? NAV_PROFILE.radius,
       height = cache?.height ?? NAV_PROFILE.height;
-    if (
-      cache?.nav === this &&
-      cache.proofRadius === radius &&
-      cache.proofHeight === height &&
-      cache.goal === goal &&
-      cache.position.distanceToSquared(p) < 1e-10
-    ) {
+    if (cache?.nav === this && cache.position.distanceToSquared(p) < 1e-10) {
       out.set(cache.point.x, cache.point.y, cache.point.z);
       return cache.ref;
     }
@@ -384,9 +342,6 @@ export class SurfaceNav {
       cache.position.copy(p);
       cache.point.set(out.x, out.y, out.z);
       cache.ref = ref;
-      cache.proofRadius = radius;
-      cache.proofHeight = height;
-      cache.goal = goal;
     }
     return ref;
   }
@@ -436,146 +391,119 @@ export class SurfaceNav {
           )
             this.lastReason = 'partial-path';
           else {
-            const straight = this.query.findStraightPath(this._a, this._b, path.polys, {
-              maxStraightPathPoints: MAX_PATH,
-            });
-            try {
-              if (straight.status & Detour.DT_OUT_OF_NODES) this.lastReason = 'search-limit';
-              else if (straight.status & Detour.DT_BUFFER_TOO_SMALL) this.lastReason = 'path-limit';
-              else if (
-                !straight.success ||
-                straight.status & Detour.DT_PARTIAL_RESULT ||
-                !straight.straightPathCount ||
-                !(
-                  straight.straightPathFlags.get(straight.straightPathCount - 1) &
-                  Detour.DT_STRAIGHTPATH_END
+            let valid = true,
+              legStart = this._a,
+              corridorStart = 0;
+            const radius = actor.navStart?.radius ?? NAV_PROFILE.radius,
+              height = actor.navStart?.height ?? NAV_PROFILE.height;
+            const append = (p: NavCoordinate): number => {
+              (staged.points[n] ??= new THREE.Vector3()).copy(p);
+              return n++;
+            };
+            const walkingLeg = (end: THREE.Vector3, corridorEnd: number): boolean => {
+              const refs: number[] = [];
+              for (let k = corridorStart; k < corridorEnd; k++) refs.push(path.polys.get(k));
+              if (!refs.length) return false;
+              const leg = this.query.findStraightPath(legStart, end, refs, {
+                maxStraightPathPoints: MAX_PATH,
+              });
+              try {
+                if (
+                  !leg.success ||
+                  leg.status &
+                    (Detour.DT_PARTIAL_RESULT |
+                      Detour.DT_BUFFER_TOO_SMALL |
+                      Detour.DT_OUT_OF_NODES) ||
+                  !leg.straightPathCount ||
+                  !(
+                    leg.straightPathFlags.get(leg.straightPathCount - 1) &
+                    Detour.DT_STRAIGHTPATH_END
+                  )
                 )
-              )
-                this.lastReason = 'partial-path';
-              else {
-                let valid = true,
-                  legStart = this._a,
-                  corridorStart = 0;
-                const radius = actor.navStart?.radius ?? NAV_PROFILE.radius,
-                  height = actor.navStart?.height ?? NAV_PROFILE.height;
-                const append = (p: NavCoordinate): number => {
-                  (staged.points[n] ??= new THREE.Vector3()).copy(p);
-                  return n++;
-                };
-                const appendStraight = (result: typeof straight): void => {
-                  for (let k = 0; k < result.straightPathCount; k++)
-                    append({
-                      x: result.straightPath.get(k * 3),
-                      y: result.straightPath.get(k * 3 + 1),
-                      z: result.straightPath.get(k * 3 + 2),
-                    });
-                };
-                const walkingLeg = (end: THREE.Vector3, corridorEnd: number): boolean => {
-                  const refs: number[] = [];
-                  for (let k = corridorStart; k < corridorEnd; k++) refs.push(path.polys.get(k));
-                  if (!refs.length) return false;
-                  const leg = this.query.findStraightPath(legStart, end, refs, {
-                    maxStraightPathPoints: MAX_PATH,
+                  return false;
+                for (let k = 0; k < leg.straightPathCount; k++)
+                  append({
+                    x: leg.straightPath.get(k * 3),
+                    y: leg.straightPath.get(k * 3 + 1),
+                    z: leg.straightPath.get(k * 3 + 2),
                   });
-                  try {
-                    if (
-                      !leg.success ||
-                      leg.status &
-                        (Detour.DT_PARTIAL_RESULT |
-                          Detour.DT_BUFFER_TOO_SMALL |
-                          Detour.DT_OUT_OF_NODES) ||
-                      !leg.straightPathCount ||
-                      !(
-                        leg.straightPathFlags.get(leg.straightPathCount - 1) &
-                        Detour.DT_STRAIGHTPATH_END
-                      )
-                    )
-                      return false;
-                    appendStraight(leg);
-                    return true;
-                  } finally {
-                    leg.straightPath.destroy();
-                    leg.straightPathFlags.destroy();
-                    leg.straightPathRefs.destroy();
-                  }
-                };
-                // Pinned Detour may omit offmesh flags when a portal equals the
-                // straight start/end. The complete corridor is authoritative.
-                for (let i = 0; i < path.polys.size; i++) {
-                  const ref = path.polys.get(i);
-                  if (this.mesh.getTileAndPolyByRef(ref).poly.getType() === 0) continue;
-                  const link = this.ladderLinks.get(ref),
-                    previous = i > 0 ? path.polys.get(i - 1) : 0;
-                  const direction =
-                    link && previous === link.lowerRef
-                      ? 'up'
-                      : link && previous === link.upperRef
-                        ? 'down'
-                        : null;
-                  if (
-                    !link ||
-                    !direction ||
-                    !this.worker?.active ||
-                    i + 1 >= path.polys.size ||
-                    path.polys.get(i + 1) !== (direction === 'up' ? link.upperRef : link.lowerRef)
-                  ) {
-                    valid = false;
-                    break;
-                  }
-                  const d = link.descriptor,
-                    a = new THREE.Vector3().copy(d.points[direction === 'up' ? 0 : 3]);
-                  const b = new THREE.Vector3().copy(d.points[direction === 'up' ? 3 : 0]);
-                  const native = this.mesh.getOffMeshConnectionPolyEndPoints(previous, ref);
-                  const start = new THREE.Vector3().copy(native.start),
-                    end = new THREE.Vector3().copy(native.end);
-                  // Unknown stops before dependent proofs; all use original budgets.
-                  if (
-                    !native.success ||
-                    !this.canAttach(start, a, radius, height) ||
-                    !this.worker.checkLadder(
-                      d,
-                      direction,
-                      a,
-                      { segment: 0, distance: 0, moves: 0, pendingTime: 0 },
-                      { radius, height }
-                    ) ||
-                    !this.canAttach(b, end, radius, height) ||
-                    !walkingLeg(start, i)
-                  ) {
-                    valid = false;
-                    break;
-                  }
-                  const entryIndex = append(a),
-                    exitIndex = append(b);
-                  append(end);
-                  staged.ladderSteps.push({ entryIndex, exitIndex, ladderId: d.id, direction });
-                  legStart = end;
-                  corridorStart = i + 1;
-                }
-                if (valid) {
-                  if (staged.ladderSteps.length) valid = walkingLeg(this._b, path.polys.size);
-                  else appendStraight(straight);
-                }
-                if (valid && !this.worker?.pending) {
-                  // The start and actual requested goal were independently attached.
-                  (staged.points[n++] ??= new THREE.Vector3()).copy(to);
-                  for (let i = 0; i < n; i++)
-                    (out.points[i] ??= new THREE.Vector3()).copy(staged.points[i]);
-                  out.points.length = n;
-                  out.ladderSteps.length = 0;
-                  for (const step of staged.ladderSteps) out.ladderSteps.push({ ...step });
-                  this.lastOutcome = 'success';
-                  this.lastReason = 'complete';
-                } else {
-                  n = 0;
-                  this.lastReason = 'ladder-attachment';
-                }
+                return true;
+              } finally {
+                leg.straightPath.destroy();
+                leg.straightPathFlags.destroy();
+                leg.straightPathRefs.destroy();
               }
-            } finally {
-              straight.straightPath.destroy();
-              straight.straightPathFlags.destroy();
-              straight.straightPathRefs.destroy();
+            };
+            this.lastReason = 'ladder-attachment';
+            // Pinned Detour may omit offmesh flags when a portal equals the
+            // straight start/end. The complete corridor is authoritative.
+            for (let i = 0; i < path.polys.size; i++) {
+              const ref = path.polys.get(i);
+              if (this.mesh.getTileAndPolyByRef(ref).poly.getType() === 0) continue;
+              const link = this.ladderLinks.get(ref),
+                previous = i > 0 ? path.polys.get(i - 1) : 0;
+              const direction =
+                link && previous === link.lowerRef
+                  ? 'up'
+                  : link && previous === link.upperRef
+                    ? 'down'
+                    : null;
+              if (
+                !link ||
+                !direction ||
+                !this.worker?.active ||
+                i + 1 >= path.polys.size ||
+                path.polys.get(i + 1) !== (direction === 'up' ? link.upperRef : link.lowerRef)
+              ) {
+                valid = false;
+                break;
+              }
+              const d = link.descriptor,
+                a = new THREE.Vector3().copy(d.points[direction === 'up' ? 0 : 3]);
+              const b = new THREE.Vector3().copy(d.points[direction === 'up' ? 3 : 0]);
+              const native = this.mesh.getOffMeshConnectionPolyEndPoints(previous, ref);
+              const start = new THREE.Vector3().copy(native.start),
+                end = new THREE.Vector3().copy(native.end);
+              // Unknown stops before dependent proofs; all use original budgets.
+              if (
+                !native.success ||
+                !this.canAttach(start, a, radius, height) ||
+                !this.worker.checkLadder(
+                  d,
+                  direction,
+                  a,
+                  { segment: 0, distance: 0, moves: 0, pendingTime: 0 },
+                  radius,
+                  height
+                ) ||
+                !this.canAttach(b, end, radius, height) ||
+                !walkingLeg(start, i)
+              ) {
+                valid = false;
+                break;
+              }
+              const entryIndex = append(a),
+                exitIndex = append(b);
+              append(end);
+              staged.ladderSteps.push({ entryIndex, exitIndex, ladderId: d.id, direction });
+              legStart = end;
+              corridorStart = i + 1;
             }
+            if (valid && !walkingLeg(this._b, path.polys.size)) {
+              valid = false;
+              this.lastReason = 'partial-path';
+            }
+            if (valid && !this.worker?.pending) {
+              // The start and actual requested goal were independently attached.
+              (staged.points[n++] ??= new THREE.Vector3()).copy(to);
+              for (let i = 0; i < n; i++)
+                (out.points[i] ??= new THREE.Vector3()).copy(staged.points[i]);
+              out.points.length = n;
+              out.ladderSteps.length = 0;
+              for (const step of staged.ladderSteps) out.ladderSteps.push({ ...step });
+              this.lastOutcome = 'success';
+              this.lastReason = 'complete';
+            } else n = 0;
           }
         } finally {
           path.polys.destroy();
@@ -608,33 +536,29 @@ export class SurfaceNav {
 
   dispose(): void {
     this.worker?.dispose();
-    this.worker = null;
     Raw.destroy(this.query.defaultFilter.raw);
     Raw.destroy(this.routeFilter.raw);
     this.query.destroy();
     this.mesh.destroy();
-    this.components.clear();
-    this.coverPoints.length = 0;
-    this._probe = null;
   }
 }
 
 /** Live scoring/claims are retained; every baked point owns a surface/component. */
 export class CoverMap {
   grid: SurfaceNav;
-  physics: NavPhysics;
-  points: NavCoverPoint[];
-  _candidates: (NavCoverPoint | null)[] = new Array<NavCoverPoint | null>(
+  physics: PhysicsSystem;
+  points: BakedCoverPoint[];
+  _candidates: (BakedCoverPoint | null)[] = new Array<BakedCoverPoint | null>(
     TACTICS.coverCandidates
   ).fill(null);
-  byComponent: Map<number, NavCoverPoint[]> = new Map();
+  byComponent: Map<number, BakedCoverPoint[]> = new Map();
   _v: THREE.Vector3 = new THREE.Vector3();
   _v2: THREE.Vector3 = new THREE.Vector3();
   _v3: THREE.Vector3 = new THREE.Vector3();
   _scores: Float64Array = new Float64Array(TACTICS.coverCandidates);
   lastReject: string | null = null;
 
-  constructor(nav: SurfaceNav, physics: NavPhysics) {
+  constructor(nav: SurfaceNav, physics: PhysicsSystem) {
     this.grid = nav;
     this.physics = physics;
     this.points = nav.coverPoints;
@@ -649,11 +573,11 @@ export class CoverMap {
     pos: THREE.Vector3,
     threat: THREE.Vector3,
     opts: CoverPickOptions
-  ): NavCoverPoint | null | typeof NAV_PENDING | typeof NAV_CANCELLED {
+  ): BakedCoverPoint | null | typeof NAV_PENDING | typeof NAV_CANCELLED {
     const { worker } = this.grid;
     const result = worker
       ? worker.run(
-          opts.id ?? -1,
+          opts.id,
           opts.elevated ? 'elevation' : 'cover',
           (): BakedCoverPoint | null => this._pick(pos, threat, opts),
           pos
@@ -663,13 +587,11 @@ export class CoverMap {
     if (result === NAV_CANCELLED) this.lastReject = 'superseded';
     return result;
   }
-  _pick(pos: THREE.Vector3, threat: THREE.Vector3, opts: CoverPickOptions): NavCoverPoint | null {
+  _pick(pos: THREE.Vector3, threat: THREE.Vector3, opts: CoverPickOptions): BakedCoverPoint | null {
     const { grid } = this;
     const wantMin = opts.minRange ?? 6,
       wantMax = opts.maxRange ?? 26;
-    const claimId = opts.id ?? -1,
-      squad = opts.squad ?? null,
-      maxTravel = opts.maxTravel ?? 22;
+    const { id: claimId, maxTravel } = opts;
     const yRef = opts.elevated ? null : pos.y,
       yTol = 1.6;
     const ref = grid.project(pos, this._v3),
@@ -684,19 +606,17 @@ export class CoverMap {
       if (p.claimed >= 0 && p.claimed !== claimId) continue;
       if (opts.elevated && p.y < TACTICS.elevatedMinHeight) continue;
       let failed = false;
-      if (opts.failed)
-        for (const f of opts.failed) {
-          if (
-            opts.now !== undefined &&
-            f.until > opts.now &&
-            Math.abs(f.y - p.y) < 0.5 &&
-            Math.hypot(f.x - p.x, f.z - p.z) < TACTICS.failedCoverRadius &&
-            f.threat.distanceToSquared(threat) < TACTICS.failedThreatMove ** 2
-          ) {
-            failed = true;
-            break;
-          }
+      for (const f of opts.failed) {
+        if (
+          f.until > opts.now &&
+          Math.abs(f.y - p.y) < 0.5 &&
+          Math.hypot(f.x - p.x, f.z - p.z) < TACTICS.failedCoverRadius &&
+          f.threat.distanceToSquared(threat) < TACTICS.failedThreatMove ** 2
+        ) {
+          failed = true;
+          break;
         }
+      }
       if (failed) continue;
       const toThreatX = threat.x - p.x,
         toThreatZ = threat.z - p.z,
@@ -717,13 +637,12 @@ export class CoverMap {
           ar = opts.avoid.r;
         if (ad < ar) score -= (ar - ad) * 2.4 + 6;
       }
-      if (squad)
-        for (const other of squad) {
-          if (other.id === claimId || !other.alive || Math.abs(other.position.y - p.y) > 1.6)
-            continue;
-          const distance = Math.hypot(other.position.x - p.x, other.position.z - p.z);
-          if (distance < 3.2) score -= (3.2 - distance) * 1.4;
-        }
+      for (const other of opts.squad) {
+        if (other.id === claimId || !other.alive || Math.abs(other.position.y - p.y) > 1.6)
+          continue;
+        const distance = Math.hypot(other.position.x - p.x, other.position.z - p.z);
+        if (distance < 3.2) score -= (3.2 - distance) * 1.4;
+      }
       // Keep a spatially diverse, fixed-size shortlist. Expensive physical
       // exposure checks must not run for thousands of points in one decision.
       let slot = 0;
@@ -767,15 +686,13 @@ export class CoverMap {
         this.lastReject = 'attachment';
         continue;
       }
-      if (this.peekOffset(p, threat, opts.eyeHeight ?? 1.5, this._v3) === null) {
+      if (this.peekOffset(p, threat, opts.eyeHeight, this._v3) === null) {
         this.lastReject = 'no-firing-peek';
         continue;
       }
       if (grid.worker?.pending) return null;
-      if (claimId >= 0) {
-        this.release(claimId);
-        p.claimed = claimId;
-      }
+      this.release(claimId);
+      p.claimed = claimId;
       this.lastReject = null;
       return p;
     }
@@ -799,7 +716,7 @@ export class CoverMap {
     for (const p of this.points) p.claimed = -1;
   }
   peekOffset(
-    cover: NavCoverPoint,
+    cover: BakedCoverPoint,
     threat: THREE.Vector3,
     eyeH: number,
     out: THREE.Vector3,

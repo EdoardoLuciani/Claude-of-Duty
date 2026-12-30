@@ -1,12 +1,12 @@
 #!/usr/bin/env bun
 // Offline shared Arm fitting, in game metres. Blender authors the actual paths.
 import assert from 'node:assert/strict';
-import { writeFileSync } from 'node:fs';
 
 import * as THREE from 'three';
 
-import { Arm } from '../../../src/weapons/hands.ts';
+import type { Arm } from '../../../src/weapons/hands.ts';
 import {
+  armAt,
   basis,
   fingerRadii,
   fitFinger,
@@ -17,6 +17,7 @@ import {
   type HandSideReference,
   type Side,
   snapshotFingers,
+  writeReference,
 } from '../hand-reference.ts';
 
 const grips: Record<Side, GripFrame> = {
@@ -33,37 +34,27 @@ const grips: Record<Side, GripFrame> = {
   },
 };
 
-function measure(arm: Arm): {
-  pads: THREE.Vector3Tuple[];
-  thumb: THREE.Vector3Tuple;
-  thumbPad: THREE.Vector3Tuple;
-} {
+function measure(arm: Arm): { pads: THREE.Vector3Tuple[]; thumbPad: THREE.Vector3Tuple } {
   arm.root.updateMatrixWorld(true);
   const pads = arm.fingers.map((f, i): THREE.Vector3Tuple =>
     new THREE.Vector3(0, -fingerRadii(arm, i)[3] * 1.05, -arm._segLength[i][2] * 0.5)
       .applyMatrix4(f.joints[2].matrixWorld)
       .toArray()
   );
-  // Common runtime contact test uses this same trigger patch and thumb centre.
+  // The firing index bears on the trigger patch, not its fingertip pad.
   if (arm.side === 1)
     pads[0] = new THREE.Vector3(0, -0.006, -0.013)
       .applyMatrix4(arm.fingers[0].joints[2].matrixWorld)
       .toArray();
-  const thumb = new THREE.Vector3(0, 0, -0.026 * arm.scale)
-    .applyMatrix4(arm.thumb.joints[1].matrixWorld)
-    .toArray();
   const thumbPad = new THREE.Vector3(0, -0.0078 * arm.scale, -0.026 * arm.scale)
     .applyMatrix4(arm.thumb.joints[1].matrixWorld)
     .toArray();
-  return { pads, thumb, thumbPad };
+  return { pads, thumbPad };
 }
 const sides: Partial<Record<Side, HandSideReference & ReturnType<typeof measure>>> = {};
 const result = { grips, sides };
 for (const side of ['right', 'left'] as const) {
-  const g = grips[side];
-  const arm = new Arm(side === 'left' ? -1 : 1, { scale: side === 'left' ? 0.97 : 1 });
-  arm.hand.position.fromArray(g.pos);
-  arm.hand.quaternion.copy(basis(g.finger, g.back));
+  const arm = armAt(side, grips[side]);
   // Frozen full-skin-reviewed calibration. Do not independently refit distal
   // patches: the old point-only fit buried the proximal glove and hooked the
   // thumb. Keep roots nearly parallel and distribute thumb flex across hinges.
@@ -134,10 +125,8 @@ for (const side of ['right', 'left'] as const) {
     ...measure(arm),
   };
 }
-const arm = new Arm(-1, { scale: 0.97 });
 const g: GripFrame = { pos: [-0.035, -0.137, -0.05], finger: [0, 1, 0], back: [-1, 0, 0] };
-arm.hand.position.fromArray(g.pos);
-arm.hand.quaternion.copy(basis(g.finger, g.back));
+const arm = armAt('left', g);
 arm.setPose('clamp');
 fitToCylinder(arm, 'shell', [0, -0.0281, 0], [0, 0, 1], 0.00906, 0.001);
 for (const [i, z] of [-0.025, -0.042, -0.058, -0.073].entries())
@@ -149,13 +138,10 @@ const shell = {
   pos: g.pos,
   quaternion: arm.hand.quaternion.toArray(),
   pose: structuredClone(handPose(arm, 'shell')),
-  ...measure(arm),
   hullPosition: [0, -0.0281, -0.015],
-  hullQuaternion: [0, 0, 0, 1],
-  length: 0.07,
-  rimRadius: 0.01105,
 };
-for (const p of [...shell.pads, shell.thumbPad]) {
+const { pads, thumbPad } = measure(arm);
+for (const p of [...pads, thumbPad]) {
   assert(p[2] <= -0.015 && p[2] >= -0.085, `shell pad outside 70mm hull: ${p.join(',')}`);
   assert(
     Math.abs(Math.hypot(p[0], p[1] + 0.0281) - 0.00906) < 0.002,
@@ -188,20 +174,15 @@ const insertion = {
   pos: arm.hand.position.toArray(),
   quaternion: arm.hand.quaternion.toArray(),
   pose: structuredClone(handPose(arm, 'insertion')),
-  ...measure(arm),
-  rimPad: rimPad.toArray(),
 };
 const contactWindows = {
-  Pump: { forend: [0, 0.45] },
   Reload_Tactical: {
     shell: [0.34 * 0.55, 0.58 * 0.55],
-    release: [0.58 * 0.55, 0.7 * 0.55],
     thumb: [0.7 * 0.55, 0.82 * 0.55],
     insertionClearance: [0.58 * 0.55, 0.55],
   },
   Reload_Empty: {
     shell: [0.44 * 0.95, 0.5 * 0.95],
-    release: [0.5 * 0.95, 0.58 * 0.95],
     thumb: [0.58 * 0.95, 0.68 * 0.95],
     insertionClearance: [0.5 * 0.95, 0.95],
     forend: [
@@ -210,18 +191,6 @@ const contactWindows = {
     ],
   },
 };
-assert(sides.left, 'left hand calibration');
-const pump = {
-  stroke: [0, 0, 0.089],
-  provenance:
-    'Provisional photo-inferred exterior travel; not a verified factory mechanism dimension',
-  restPads: sides.left.pads,
-  strokePads: sides.left.pads.map((p): THREE.Vector3Tuple => [p[0], p[1], p[2] + 0.089]),
-};
-writeFileSync(
-  new URL('../../../src/weapons/authored/m590/hand-reference.json', import.meta.url),
-  JSON.stringify({ ...result, shell, insertion, contactWindows, pump }, null, 2) + '\n'
-);
-console.log(
-  'M590 shared wrist/finger, shell contact and pump seed written. Rebuild Blender source/export.'
-);
+// Provisional photo-inferred travel, not a verified factory dimension.
+const pump = { stroke: [0, 0, 0.089] };
+writeReference('m590', { ...result, shell, insertion, contactWindows, pump });

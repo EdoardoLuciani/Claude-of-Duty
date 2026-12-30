@@ -16,7 +16,6 @@ const CSS = `
   --panel-2: var(--ui-panel-2);
   --ink:   var(--ui-ink);
   --ink-2: var(--ui-ink-2);
-  --ink-3: var(--ui-ink-3);
   --muted: var(--ui-muted);
   --hair:  var(--ui-line);
   --hair-2:var(--ui-line-2);
@@ -262,7 +261,7 @@ const CSS = `
  * The item and stat lists scroll on their own when a viewport is too short. Text floors near 11px. */
 .ow-market {
   --t: max(11px, calc(13px * var(--k))); --t-s: max(10.5px, calc(11.5px * var(--k)));
-  position:absolute; inset:0; z-index:18; pointer-events:none;
+  position:absolute; inset:0; z-index:18; pointer-events:auto;
   display:flex; align-items:center; justify-content:center;
   background: radial-gradient(circle at 50% 42%, rgba(6,8,10,.42) 0%, rgba(2,3,5,.78) 100%);
   backdrop-filter: blur(calc(3px * var(--k))) saturate(.8) brightness(.72);
@@ -379,18 +378,14 @@ const CSS = `
 
 `;
 
-let installed = false;
-
 export function installStyles(): void {
-  if (installed && document.getElementById('ow-ui-style')) return;
+  if (document.getElementById('ow-ui-style')) return;
   const s = document.createElement('style');
   s.id = 'ow-ui-style';
   s.textContent = CSS;
   document.head.appendChild(s);
-  installed = true;
 }
 
 export function removeStyles(): void {
   document.getElementById('ow-ui-style')?.remove();
-  installed = false;
 }

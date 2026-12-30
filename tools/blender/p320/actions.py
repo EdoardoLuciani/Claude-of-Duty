@@ -108,8 +108,9 @@ def author_actions(root,asset,rig,parts,mag,spare,slide,barrel,trigger,catch,rou
                 gm=CI.to_4x4()@pm@C.to_4x4()
                 pos=gm@Vector(ref['magazine']['pos']);q=gm.to_quaternion()@mq
                 pose('left',f,pos,q,magpose)
-        clips[name]['events']=[{'time':28/60,'event':'magazine_out'},{'time':103/60,'event':'magazine_in'}]
-        if empty_reload:clips[name]['events'].append({'time':129/60,'event':'bolt_forward'})
+        clips[name]['events']=[{'time':0,'event':'start'},{'time':28/60,'event':'magout'},{'time':103/60,'event':'magin'}]
+        if empty_reload:clips[name]['events'].append({'time':129/60,'event':'boltrelease'})
+        clips[name]['events'].append({'time':end/60-.0001,'event':'end'})
         finish(name)
     begin('Inspect',372)
     for f,loc,rot in [
@@ -148,7 +149,7 @@ def author_actions(root,asset,rig,parts,mag,spare,slide,barrel,trigger,catch,rou
         pose('left',f,unrotate@Vector(pos),unrotate.to_quaternion()@lq,p)
     pose('left',351,near_grip(-.028,-.015,.011))
     pose('left',365)
-    finish('Inspect')
+    clips['Inspect']['events']=[{'time':372/60-.0001,'event':'end'}];finish('Inspect')
     for name,end,drawing in [('Draw',30,True),('Holster',24,False)]:
         begin(name,end)
         for f,k in ([(0,1),(8,.76),(21,.04),(30,0)] if drawing else [(0,0),(7,.08),(18,.80),(24,1)]):
@@ -157,6 +158,7 @@ def author_actions(root,asset,rig,parts,mag,spare,slide,barrel,trigger,catch,rou
             pose('left',f,pos,p=relaxed('left') if k>.2 else None)
             pose('right',f,p=indexed if k>.2 else None)
         pose('right',15 if drawing else 12,p=curled)
-        finish(name)
+        clips[name]['events']=[{'time':end/60-.0001,'event':'end'}];finish(name)
 
-    return clips,kit.controls,kit.review(root,'P320')
+    kit.review(root,'P320')
+    return clips,kit.controls

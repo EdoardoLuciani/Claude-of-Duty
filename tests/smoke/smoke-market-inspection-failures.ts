@@ -8,7 +8,7 @@ import { WeaponSystem } from '../../src/weapons/index.ts';
 import { installUiDocument } from '../lib/ui-fixture.ts';
 
 installUiDocument();
-type InspectionModel = Awaited<ReturnType<WeaponSystem['createInspectionModel']>>;
+type InspectionModel = ReturnType<WeaponSystem['createInspectionModel']>;
 interface TrackedModel extends InspectionModel {
   disposed: number;
 }
@@ -48,7 +48,7 @@ console.warn = (...args: unknown[]): void => {
 try {
   const missing = new Error('missing rifle');
   const pistol = model();
-  const preview = fixture(async (id): Promise<TrackedModel> => {
+  const preview = fixture((id): TrackedModel => {
     if (id === 'rifle') throw missing;
     return pistol;
   });
@@ -66,25 +66,35 @@ try {
   preview.hide();
   assert.equal(pistol.disposed, 1);
 
-  const failedLoad = Promise.withResolvers<TrackedModel>();
+  // Selections made while the renderer starts build only the latest one; closing builds none.
+  const built: string[] = [];
   const current = model();
-  const stale = fixture((id): Promise<TrackedModel> =>
-    id === 'rifle' ? failedLoad.promise : Promise.resolve(current)
-  );
-  const pending = stale.select('rifle', 'Rifle');
-  await Promise.resolve();
-  await stale.select('pistol', 'Pistol');
-  failedLoad.reject(missing);
-  await pending;
-  assert.equal(stale.model, current, 'late model failure cannot clear a newer selection');
-  assert.equal(current.disposed, 0);
-  assert.equal(stale.failed, false);
+  const starting = fixture((id): TrackedModel => {
+    built.push(id);
+    return current;
+  });
+  let start = Promise.withResolvers<void>();
+  starting.ready = start.promise;
+  const superseded = starting.select('rifle', 'Rifle');
+  const latest = starting.select('pistol', 'Pistol');
+  start.resolve();
+  await Promise.all([superseded, latest]);
+  assert.deepEqual(built, ['pistol']);
+  assert.equal(starting.model, current);
+  start = Promise.withResolvers<void>();
+  starting.ready = start.promise;
+  const closed = starting.select('rifle', 'Rifle');
+  starting.hide();
+  start.resolve();
+  await closed;
+  assert.deepEqual(built, ['pistol'], 'a closed market builds no preview');
+  assert.equal(starting.model, null);
 
   // Reconfiguring the same weapon must reload its clone, not hit the id-only cache.
   const requests: Array<AttachmentConfig | undefined> = [];
   const base = model();
   const redDot = model();
-  const configured = fixture(async (_id, config): Promise<TrackedModel> => {
+  const configured = fixture((_id, config): TrackedModel => {
     requests.push(config);
     return config?.optic === 'railway' ? redDot : base;
   });
@@ -116,35 +126,7 @@ try {
   configured.hide();
   assert.equal(configured.model, null);
 
-  let oldLoad = Promise.withResolvers<TrackedModel>();
-  const oldConfig = model();
-  const newConfig = model();
-  const racing = fixture((_id, value): Promise<TrackedModel> =>
-    value === BASE_ATTACHMENTS ? oldLoad.promise : Promise.resolve(newConfig)
-  );
-  let resets = 0;
-  racing.reset = (): void => {
-    resets++;
-  };
-  const oldRequest = racing.select('rifle', 'Rifle', BASE_ATTACHMENTS);
-  await Promise.resolve();
-  await racing.select('rifle', 'Rifle', config);
-  oldLoad.resolve(oldConfig);
-  await oldRequest;
-  assert.equal(oldConfig.disposed, 1, 'late same-weapon draft is released');
-  assert.equal(racing.model, newConfig, 'late draft cannot overwrite the latest config');
-  assert.equal(resets, 1, 'rapid edits before the first clone loads still frame the weapon');
-  const closedModel = model();
-  oldLoad = Promise.withResolvers<TrackedModel>();
-  const closedRequest = racing.select('rifle', 'Rifle', BASE_ATTACHMENTS);
-  await Promise.resolve();
-  racing.hide();
-  oldLoad.resolve(closedModel);
-  await closedRequest;
-  assert.equal(closedModel.disposed, 1, 'closing releases a late preview');
-  assert.equal(racing.model, null, 'closed market cannot recreate previews');
-
-  const broken = fixture(async (): Promise<never> => {
+  const broken = fixture((): never => {
     throw Error('must not load after renderer failure');
   });
   const gpuError = new Error('adapter unavailable');

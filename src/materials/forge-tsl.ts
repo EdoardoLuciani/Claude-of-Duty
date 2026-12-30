@@ -10,7 +10,7 @@ import {
   RenderTarget,
   RepeatWrapping,
 } from 'three/webgpu';
-import type { Renderer } from 'three/webgpu';
+import type { Renderer, Texture } from 'three/webgpu';
 
 import { normalFromHeight } from './normal-tsl.ts';
 import { detailSurface, macroSurface } from './surfaces-tsl.ts';
@@ -32,7 +32,7 @@ export const DETAIL = 0,
   DETAIL_NORMAL = 1,
   MACRO = 2;
 
-export function bakeShared(renderer: Renderer, size: number): RenderTarget {
+export function bakeShared(renderer: Renderer, size: number): Texture {
   const shared = new RenderTarget(size, size, { ...targetOptions, depth: 3 });
   const height = new RenderTarget(size, size, {
     depthBuffer: false,
@@ -80,13 +80,10 @@ export function bakeShared(renderer: Renderer, size: number): RenderTarget {
     material.needsUpdate = true;
     renderer.setRenderTarget(shared, MACRO);
     quad.render(renderer);
-  } catch (error) {
-    shared.dispose();
-    throw error;
   } finally {
     renderer.setRenderTarget(previous);
     height.dispose();
     material.dispose();
   }
-  return shared;
+  return shared.texture;
 }

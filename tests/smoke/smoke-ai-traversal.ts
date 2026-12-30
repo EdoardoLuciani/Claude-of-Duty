@@ -5,17 +5,31 @@ import { Vector3 } from 'three';
 import { STATE } from '../../src/ai/agent-state.ts';
 import { SurfaceNav } from '../../src/ai/nav.ts';
 import { Rng } from '../../src/core/rng.ts';
-import { addFollowupCases, loadMap, vec } from '../lib/nav240/fixtures.ts';
+import { loadMap, type NavigationCase, stairCases, vec } from '../lib/nav240/fixtures.ts';
 import { execute, makeWalker } from '../lib/nav240/harness.ts';
 
-const source = await loadMap(),
-  baseCount = source.cases.length;
-addFollowupCases(source);
+const source = await loadMap();
+// September 26 capture: exact world-space upstairs objectives plus the occupied
+// W2 setback terrace. Testing only the stair landing missed its facade barrier.
+const [stairs] = stairCases(source, 'W2');
+const terrace = vec([-4.057, 3.455, 7.614]);
+const cases: NavigationCase[] = [
+  {
+    name: 'capture/7-W2',
+    from: vec([-21.916, 0.372, -31.429]),
+    to: vec([-6.602, 3.484, 10.324]),
+  },
+  { name: 'capture/9-W2', from: vec([-10.564, 0.1, -14.756]), to: vec([-7.589, 3.473, 6.279]) },
+  { name: 'capture/7-W5', from: vec([-9.431, -0.118, 24.247]), to: vec([2.301, 3.473, 31.815]) },
+  { name: 'W2/apartment-to-terrace', from: stairs.to, to: terrace },
+  { name: 'W2/terrace-to-apartment', from: terrace, to: stairs.to },
+  { name: 'W2/street-to-terrace', from: stairs.from, to: terrace },
+];
 const f = {
   ...source,
   grid: await SurfaceNav.load(source.surfaceRaw, source.physics),
 };
-for (const c of f.cases.slice(baseCount)) {
+for (const c of cases) {
   for (const options of [{ speed: 1.5 }, { speed: 4.3, dt: 1 / 30 }]) {
     const r = execute(f, c, options);
     assert.ok(
@@ -29,7 +43,7 @@ for (const c of f.cases.slice(baseCount)) {
 
 // Real search timing + real controller, with the long captured W2 route. Nearby
 // noisy sound evidence must not destroy the route before the stair is reached.
-const c = f.cases[baseCount],
+const [c] = cases,
   a = makeWalker(f, c.from, 7);
 Object.assign(a, {
   state: STATE.ALERT,
@@ -73,7 +87,6 @@ assert.ok(
   'arrival gets investigation time'
 );
 assert.equal(a.recoveries.length, 0);
-f.physics.removeCharacter(a.controller);
 
 // The recorded hop strands soldier 1 on a three-polygon prop island.
 assert.equal(
@@ -91,7 +104,6 @@ stranded.vault.tryStart();
 assert.equal(stranded.vault.t, -1, 'real agent must reject the recorded stranded hop');
 assert.equal(stranded.vault.outcome, 'rejected');
 assert.equal(stranded.recoveries.length, 0);
-f.physics.removeCharacter(stranded.controller);
 f.grid.dispose();
 console.log(
   'ok  captured upstairs routes at walk/run speeds, terrace access, search continuity and stranded-vault rejection'

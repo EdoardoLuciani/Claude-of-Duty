@@ -12,7 +12,7 @@ import { makeHitRecord } from '../../src/physics/math.ts';
 import { emptyCover, emptyNav, testSoldier } from '../lib/agent-fixture.ts';
 import { createTestContext } from '../lib/context.ts';
 import { fixture } from '../lib/fixture.ts';
-import { addAccessCases, loadMap, synthetic } from '../lib/nav240/fixtures.ts';
+import { loadMap, type NavigationCase, stairCases, synthetic } from '../lib/nav240/fixtures.ts';
 import { canConnect, execute } from '../lib/nav240/harness.ts';
 
 const f = synthetic();
@@ -39,8 +39,6 @@ for (const name of VARIANT_NAMES) {
   // Isolate the unit bug from size and movement tuning. 48 radians would mark
   // vertical walls as ground (cos(48) is negative).
   const hit = makeHitRecord();
-  hit.surface = 0;
-  hit.object = -1;
   c._classifyContact(1, 0, 0, hit);
   assert.equal(c.grounded, false, 'a vertical wall is not ground');
   assert.equal(c.touchingWall, true);
@@ -61,7 +59,6 @@ for (const name of VARIANT_NAMES) {
 
 // The real controller traverses authored stairs at base and max scale.
 const source = await loadMap();
-addAccessCases(source);
 const map = {
   ...source,
   grid: await SurfaceNav.load(source.surfaceRaw, source.physics),
@@ -75,34 +72,12 @@ map.grid.findRoute = (_from, to, out): number => {
   return 1;
 };
 for (const scale of [1, INFANTRY.maxScale])
-  for (const slopeLimit of [48, INFANTRY.slopeRadians]) {
-    // The old W5 approach was inside a wall shelf; don't credit depenetration
-    // as a capability result. Clear approaches also cover E1's upper flights.
-    for (const sample of map.cases.filter((c): boolean =>
-      /^access\/(W5|W2|E1)\/flight-/.test(c.name)
-    )) {
-      const r = execute(map, sample, { scale, slopeLimit });
-      assert.equal(
-        r.arrived,
-        true,
-        `${sample.name} scale=${scale} slope=${slopeLimit}: ${r.status}`
-      );
-      assert.equal(r.recovery.length, 0);
-    }
+  for (const sample of ['W5', 'W2', 'E1'].flatMap((id): NavigationCase[] => stairCases(map, id))) {
+    const r = execute(map, sample, { scale });
+    assert.equal(r.arrived, true, `${sample.name} scale=${scale}: ${r.status}`);
+    assert.equal(r.recovery.length, 0);
   }
-// Original W4 fixture endpoints overlap facade/partition geometry. Retain those
-// invalid cases, and test the actual landing between the wall and first tread.
-const old = map.cases.find((c): boolean => c.name === 'W4/stairs-up');
-assert(old);
-const axis = old.to.clone().sub(old.from);
-axis.y = 0;
-axis.normalize();
-const from = old.from.clone().addScaledVector(axis, 0.5),
-  to = old.to.clone().addScaledVector(axis, -0.3);
-for (const sample of [
-  { name: 'W4/physical-landing-up', from, to },
-  { name: 'W4/physical-landing-down', from: to, to: from },
-]) {
+for (const sample of stairCases(map, 'W4').slice(0, 2)) {
   assert.equal(canConnect(map.physics, sample.from, sample.to), true);
   const r = execute(map, sample);
   assert.equal(r.arrived, true, 'descent must not finish one tread above the requested floor');

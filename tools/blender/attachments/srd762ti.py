@@ -26,10 +26,10 @@ def address(rows):
     return canvas.lines([(row, 1.4, 5.4 - i * 2.1, 1.35, 'sans') for i, row in enumerate(rows)])
 
 
-def welds(low, high, count, r, crown=.34):
-    """The tubeless body's profile: each baffle is welded to the next under a soft, slightly uneven bead."""
-    out, pitch = [(low, r - .8)], (high - low) / count
-    for i in range(count):
+def welds(low, high, r, crown=.34):
+    """The tubeless body's profile: each of the four baffles is welded to the next under a soft, slightly uneven bead."""
+    out, pitch = [(low, r - .8)], (high - low) / 4
+    for i in range(4):
         wide = .30 + .07 * sin(i * 2.4)
         for k in range(9):
             t = k / 9
@@ -52,7 +52,7 @@ if __name__ == '__main__':
     a.add('Mount and sleeve', carve(sleeve, *(mill.placed(rot=(0, i * 60, 0)) for i in range(6))), 'graphite', .3)
     # Four baffles bake once; turned copies carry on, so their wear does not line up.
     a.add('Baffles', revolve([(72, 21.35), (72 + SEGMENT, 21.35)], 40, caps=(False, False)), 'graphite')
-    a.sleeve('Baffles', welds(72, 72 + SEGMENT, 4, 21.4), 96, round=.3)
+    a.sleeve('Baffles', welds(72, 72 + SEGMENT, 21.4), 96, round=.3)
     for i in range(1, 4):
         a.repeat(f'Baffles {i}', 'Baffles', (0, i * SEGMENT, 0), (0, i * 81, 0))
     # The baffles are only a skin; without this wall the bore looks out through them. Its facets are wide

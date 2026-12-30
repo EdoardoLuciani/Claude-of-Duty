@@ -35,7 +35,7 @@ export interface SettingsOptions {
   qualityDetail?: string;
 }
 
-/** Every audio category with the sounds it actually controls, in menu order. */
+/** Every audio category with the sounds it actually controls. */
 const VOLUME_ROWS: Record<VolumeKey, [label: string, detail: string]> = {
   master: ['Master Volume', 'All sound, after the safety limiter'],
   weapons: ['Gunfire', 'Shots, dry fire, distant firefights'],
@@ -218,8 +218,7 @@ export abstract class SettingsMenu {
       audio,
       '100% is the designed mix. 50% sounds about half as loud. 0% is muted.'
     );
-    for (const key of Object.keys(VOLUME_ROWS)) {
-      if (!hasOwn(VOLUME_ROWS, key)) continue;
+    for (const key of VOLUME_KEYS) {
       const [label, detail] = VOLUME_ROWS[key];
       const slider = this._slider(
         audio,
@@ -242,7 +241,7 @@ export abstract class SettingsMenu {
     el('p', 'ow-page-note', reference, 'Keyboard & mouse · Quick reference.');
     const groups = el('div', 'ow-controls-groups', reference);
     for (const section of CONTROL_SECTIONS) {
-      const group = el('section', 'ow-controls-group', groups);
+      const group = el('section', null, groups);
       el('h3', null, group, section.title);
       const list = el('dl', null, group);
       for (const control of section.controls) {
@@ -318,7 +317,7 @@ export abstract class SettingsMenu {
     max: number,
     step: number,
     apply: (value: number) => string,
-    { detail, save }: { detail?: string; save?: () => void }
+    { detail, save }: { detail?: string; save: () => void }
   ): SliderApi {
     const row = this._row(parent, name, detail);
     const wrap = el('div', 'ow-slider', row);
@@ -343,8 +342,8 @@ export abstract class SettingsMenu {
     };
     input.addEventListener('input', (): void => paint(parseFloat(input.value)));
     // Save once the player lets go, not on every drag step.
-    if (save) input.addEventListener('change', save);
-    const api = {
+    input.addEventListener('change', save);
+    return {
       row,
       set: (v: number): void => {
         const c = clamp(v, min, max);
@@ -352,7 +351,6 @@ export abstract class SettingsMenu {
         paint(c);
       },
     };
-    return api;
   }
 
   syncFromConfig(): void {
@@ -361,16 +359,12 @@ export abstract class SettingsMenu {
       this.qBtns[i].classList.toggle('on', PRESETS[i] === prefs.quality);
     for (const [b, v] of this.invBtns) b.classList.toggle('on', prefs.invertY === v);
     // Low renders without the temporal resolve that World Resolution scales.
-    setStyle(this.worldScale.row, 'display', QUALITY_PRESETS[prefs.quality].taa ? '' : 'none');
+    setStyle(this.worldScale.row, 'display', QUALITY_PRESETS[prefs.quality].effects ? '' : 'none');
     this.sens.set(prefs.sensitivity / 0.0022);
     this.fov.set(prefs.fov);
     this.shake.set(prefs.firingShake);
     this.worldScale.set(prefs.worldScale * 100);
     const volumes = this.volumeControl();
     for (const [key, slider] of this.volumes) slider.set(volumes.volumes[key]);
-  }
-
-  dispose(): void {
-    this.root.remove();
   }
 }

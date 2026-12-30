@@ -29,9 +29,6 @@ export const ENVIRONMENT_GAIN = {
   vehicle: 6.75,
   heli: 10,
 } as const;
-export function isEnvironmentKind(kind: unknown): kind is EnvironmentKind {
-  return ENVIRONMENT_KINDS.some((candidate): boolean => candidate === kind);
-}
 export function environmentBank(kind: EnvironmentKind): EnvironmentBank {
   return `environment-${kind}`;
 }

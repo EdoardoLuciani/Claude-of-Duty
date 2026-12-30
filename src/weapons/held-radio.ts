@@ -105,12 +105,6 @@ export class HeldRadio {
     this.group.add(this.asset.scene);
   }
 
-  dispose(): void {
-    this.asset?.dispose();
-    this.asset = null;
-    this.group.removeFromParent();
-  }
-
   /** Raise the radio, or ease it aside while marking; it only drifts with the hand. */
   placeRig(dt: number): void {
     const { vm } = this;

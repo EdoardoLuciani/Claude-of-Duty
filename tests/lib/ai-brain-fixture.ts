@@ -9,17 +9,24 @@ import type { CoverMap } from '../../src/ai/nav.ts';
 import { RIG } from '../../src/ai/rig.ts';
 import type { EventBus } from '../../src/core/registry.ts';
 import { Rng } from '../../src/core/rng.ts';
-import { isMesh } from '../../src/core/three-guards.ts';
 import { PhysicsSystem } from '../../src/physics/index.ts';
 import { Health } from '../../src/player/health.ts';
 import { PlayerSystem } from '../../src/player/index.ts';
 import { Movement } from '../../src/player/movement.ts';
-import { type AgentPatch, emptyCover, emptyNav, makeAgent, makeAi } from './agent-fixture.ts';
+import type { PlayerStance } from '../../src/player/tuning.ts';
+import {
+  type AgentPatch,
+  emptyCover,
+  emptyNav,
+  makeAgent,
+  makeAi,
+  makeRng,
+} from './agent-fixture.ts';
 import { createTestContext } from './context.ts';
 
 /** Presentation is inert in brain tests, but retains the actual animator state contract. */
 export function brainAnimator(
-  over: Partial<Pick<Animator, 'muzzleWorld' | 'muzzleDir' | 'ejectWorld'>> = {}
+  over: Partial<Pick<Animator, 'muzzleWorld' | 'muzzleDir'>> = {}
 ): Animator {
   const animator = new Animator(RIG, RIG.createSkeleton().bones);
   animator.fire = (): void => {};
@@ -27,7 +34,6 @@ export function brainAnimator(
   animator.reload = (): void => {};
   if (over.muzzleWorld) animator.muzzleWorld.copy(over.muzzleWorld);
   if (over.muzzleDir) animator.muzzleDir.copy(over.muzzleDir);
-  if (over.ejectWorld) animator.ejectWorld.copy(over.ejectWorld);
   return animator;
 }
 
@@ -47,32 +53,41 @@ export function makeCombatAgent(
   ai.cover = cover;
   const agent = makeAgent(
     {
-      id: 1,
-      alive: true,
       state: STATE.COMBAT,
       stateTime: 2,
       hasTarget: true,
       lastKnownKind: 'visual',
-      wantFire: false,
-      desiredSpeed: 0,
-      health: 100,
-      role: 'pin',
-      suppression: 0,
-      squad: null,
       ai,
       phys,
       grenade: { held: false, cooldown: 99 },
-      combat: { wrapWait: 0, wrapDone: true },
+      combat: { wrapDone: true },
       travel: { repathTimer: 5 },
     },
     defaults,
     ...overrides
   );
   cover.protects = (): boolean => true;
-  cover.release = (): void => {};
   const claimed = overrides.findLast((o): boolean => !!o.cover)?.cover;
   if (claimed) agent.coverPos.set(claimed.x, claimed.y, claimed.z);
   return { agent, cover };
+}
+
+/** A soldier with working senses and navigation, registered in its AI, for patrol and search. */
+export function trackingAgent(over: AgentPatch = {}): Agent {
+  const ai = over.ai ?? makeAi();
+  const agent = makeAgent(
+    {
+      eyeHeight: 1.5,
+      rng: makeRng(),
+      ai,
+      phys: brainPhysics(),
+      animator: brainAnimator({ muzzleWorld: new THREE.Vector3(0, 1.4, 0) }),
+      travel: { repathTimer: 5 },
+    },
+    over
+  );
+  if (!ai.agents.includes(agent)) ai.agents.push(agent);
+  return agent;
 }
 
 export function coverPoint(over: Partial<BakedCoverPoint> = {}): BakedCoverPoint {
@@ -90,28 +105,11 @@ export function coverPoint(over: Partial<BakedCoverPoint> = {}): BakedCoverPoint
   };
 }
 
-/** Real provider with test-controlled pose/stance independent of movement integration. */
+/** A real player posed without running movement: set `position`, then `_syncHitbox()`. */
 export class BrainPlayer extends PlayerSystem {
   declare hitbox: NonNullable<PlayerSystem['hitbox']>;
-  readonly testPosition = new THREE.Vector3();
-  testHeight = 1.78;
-  testStance: 'stand' | 'crouch' | 'prone' = 'stand';
-  testDead = false;
-  override get position(): THREE.Vector3 {
-    return this.testPosition;
-  }
-  override get height(): number {
-    return this.testHeight;
-  }
-  override get stance(): 'stand' | 'crouch' | 'prone' {
-    return this.testStance;
-  }
-  override get dead(): boolean {
-    return this.testDead;
-  }
-  constructor(physics = new PhysicsSystem(), height = 1.78) {
+  constructor(physics = new PhysicsSystem(), stance: PlayerStance = 'stand') {
     super();
-    this.testHeight = height;
     this.ctx = createTestContext();
     this.hitbox = physics.addCollider({
       layer: physics.LAYER.PLAYER,
@@ -121,14 +119,9 @@ export class BrainPlayer extends PlayerSystem {
       radius: 0.3,
     });
     this.movement = new Movement(this.ctx);
+    this.movement.stance = stance;
     this.health = new Health(this.ctx, null);
-  }
-
-  /** Fit the torso capsule to the test pose and height (production uses STANCE heights and lean). */
-  fitHitbox(): void {
-    const r = this.hitbox.radius,
-      p = this.testPosition;
-    this.hitbox.setSegment(p.x, p.y + r, p.z, p.x, p.y + Math.max(r, this.testHeight - r), p.z);
+    this._syncHitbox();
   }
 }
 
@@ -157,13 +150,4 @@ export function midpointRng(): Rng {
   rng.int = (a: number): number => a;
   rng.gauss = (): number => 0;
   return rng;
-}
-
-export function disposeMesh(object: THREE.Object3D): void {
-  if (!isMesh(object)) return;
-  object.geometry.dispose();
-  const material = object.material;
-  if (Array.isArray(material)) {
-    for (const entry of material) entry.dispose();
-  } else material.dispose();
 }

@@ -3,12 +3,11 @@ import { materialEmissive } from 'three/tsl';
 import { MeshStandardNodeMaterial } from 'three/webgpu';
 
 import { bindingLabel } from '../core/bindings.ts';
-import { disposeMaterials } from '../core/dispose-materials.ts';
 import { loadGLTF } from '../core/gltf-loader.ts';
-import { isMesh, isSingleMaterialMesh } from '../core/three-guards.ts';
+import { isSingleMaterialMesh } from '../core/three-guards.ts';
 import { autoDimmer } from '../render/pre-gain.ts';
 import { SCENE_LUX } from '../sky/atmosphere.ts';
-import { convertWeaponScene, type WeaponSceneMaterials } from './asset-material.ts';
+import { convertWeaponScene } from './asset-material.ts';
 
 /** Handheld radio. Origin at the grip; +Y up the body, screen on +Z. */
 
@@ -85,70 +84,52 @@ function drawScreen(
 export async function loadRadio(renderer: Parameters<typeof loadGLTF>[0]): Promise<{
   scene: THREE.Group;
   setScreen(count: number, cursor: number, marking: boolean): void;
-  dispose(): void;
 }> {
   const { scene } = await loadGLTF(renderer, RADIO_URL);
-  const geometries = new Set<THREE.BufferGeometry>();
-  scene.traverse((object): void => {
-    if (isMesh(object)) geometries.add(object.geometry);
-  });
-  let finishes: WeaponSceneMaterials = { materials: new Set(), textures: new Set() };
-  const dispose = (): void => {
-    scene.removeFromParent();
-    for (const geometry of geometries) geometry.dispose();
-    geometries.clear();
-    disposeMaterials(finishes);
+  convertWeaponScene(scene);
+  const grip = scene.getObjectByName('GRIP_radio');
+  const housing = scene.getObjectByName('Radio_housing');
+  const screen = scene.getObjectByName('SCREEN_radio');
+  if (
+    !grip ||
+    !isSingleMaterialMesh(housing) ||
+    !isSingleMaterialMesh(screen) ||
+    housing.parent !== grip ||
+    screen.parent !== grip ||
+    screen.material === housing.material ||
+    !screen.geometry.hasAttribute('uv') ||
+    !(screen.material instanceof MeshStandardNodeMaterial) ||
+    screen.material.map ||
+    screen.material.emissiveMap
+  )
+    throw new Error(
+      'Field radio: expected Radio_housing and a separate UV-mapped LCD under GRIP_radio'
+    );
+  const material = screen.material;
+  const canvas = document.createElement('canvas');
+  canvas.width = SCREEN_W;
+  canvas.height = SCREEN_H;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Field radio: Canvas 2D is unavailable');
+  const live = new THREE.CanvasTexture(canvas);
+  live.name = 'FR12 live LCD';
+  live.colorSpace = THREE.SRGBColorSpace;
+  live.flipY = false; // glTF UVs run from the top, as does the canvas upload.
+  live.anisotropy = 4;
+  // Lit opaque cover glass over a sunlight-readable backlit LCD that auto-dims in the dark.
+  material.emissive.set(0xffffff);
+  material.emissiveIntensity = LCD_WHITE;
+  material.emissiveMap = live;
+  material.emissiveNode = materialEmissive.mul(autoDimmer(LCD_WHITE));
+  let displayed = -1; // (count * RADIO_REQUESTS + cursor) * 2 + marking
+  const setScreen = (count: number, cursor: number, marking: boolean): void => {
+    const next = Math.min(99, Math.max(0, count));
+    const key = (next * RADIO_REQUESTS + cursor) * 2 + Number(marking);
+    if (key === displayed) return;
+    drawScreen(ctx, next, cursor, marking);
+    live.needsUpdate = true;
+    displayed = key;
   };
-  try {
-    finishes = convertWeaponScene(scene);
-    const grip = scene.getObjectByName('GRIP_radio');
-    const housing = scene.getObjectByName('Radio_housing');
-    const screen = scene.getObjectByName('SCREEN_radio');
-    if (
-      !grip ||
-      !isSingleMaterialMesh(housing) ||
-      !isSingleMaterialMesh(screen) ||
-      housing.parent !== grip ||
-      screen.parent !== grip ||
-      screen.material === housing.material ||
-      !screen.geometry.hasAttribute('uv') ||
-      !(screen.material instanceof MeshStandardNodeMaterial) ||
-      screen.material.map ||
-      screen.material.emissiveMap
-    )
-      throw new Error(
-        'Field radio: expected Radio_housing and a separate UV-mapped LCD under GRIP_radio'
-      );
-    const material = screen.material;
-    const canvas = document.createElement('canvas');
-    canvas.width = SCREEN_W;
-    canvas.height = SCREEN_H;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) throw new Error('Field radio: Canvas 2D is unavailable');
-    const live = new THREE.CanvasTexture(canvas);
-    live.name = 'FR12 live LCD';
-    live.colorSpace = THREE.SRGBColorSpace;
-    live.flipY = false; // glTF UVs run from the top, as does the canvas upload.
-    live.anisotropy = 4;
-    finishes.textures.add(live);
-    // Lit opaque cover glass over a sunlight-readable backlit LCD that auto-dims in the dark.
-    material.emissive.set(0xffffff);
-    material.emissiveIntensity = LCD_WHITE;
-    material.emissiveMap = live;
-    material.emissiveNode = materialEmissive.mul(autoDimmer(LCD_WHITE));
-    let displayed = -1; // (count * RADIO_REQUESTS + cursor) * 2 + marking
-    const setScreen = (count: number, cursor: number, marking: boolean): void => {
-      const next = Math.min(99, Math.max(0, count));
-      const key = (next * RADIO_REQUESTS + cursor) * 2 + Number(marking);
-      if (key === displayed) return;
-      drawScreen(ctx, next, cursor, marking);
-      live.needsUpdate = true;
-      displayed = key;
-    };
-    setScreen(1, 0, false);
-    return { scene, setScreen, dispose };
-  } catch (error) {
-    dispose();
-    throw error;
-  }
+  setScreen(1, 0, false);
+  return { scene, setScreen };
 }

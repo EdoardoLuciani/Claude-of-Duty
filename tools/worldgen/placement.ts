@@ -5,32 +5,21 @@ import { PLACEMENT_ROWS } from './level/placements/index.ts';
 
 type Vec3 = [number, number, number];
 interface Placement {
-  id: string;
   prototype: string;
   position: Vec3;
   rotationDeg: Vec3;
   scale: Vec3;
 }
 
-/** Authored row: [prototype, id, position, rotationDeg, scale]. An id without
- * a `/` is shorthand for `prototype/id`; a scalar scale is uniform. */
-export type PlacementRow = [string, string, Vec3, Vec3, number | Vec3];
+/** Authored row: [prototype, position, rotationDeg, scale]; a scalar scale is uniform. */
+export type PlacementRow = [string, Vec3, Vec3, number | Vec3];
 
-export const PLACEMENTS = PLACEMENT_ROWS.map(
-  ([prototype, id, position, rotationDeg, scale]): Placement => ({
-    id: id.includes('/') ? id : `${prototype}/${id}`,
-    prototype,
-    position,
-    rotationDeg,
-    scale: typeof scale === 'number' ? [scale, scale, scale] : scale,
-  })
-);
-// Row shapes are type-checked; identity is the one invariant types cannot express.
-const ids = new Set<string>();
-for (const { id } of PLACEMENTS) {
-  if (ids.has(id)) throw new Error(`[world] duplicate placement id ${id}`);
-  ids.add(id);
-}
+const PLACEMENTS = PLACEMENT_ROWS.map(([prototype, position, rotationDeg, scale]): Placement => ({
+  prototype,
+  position,
+  rotationDeg,
+  scale: typeof scale === 'number' ? [scale, scale, scale] : scale,
+}));
 
 const position = new THREE.Vector3();
 const rotation = new THREE.Euler();
@@ -54,13 +43,6 @@ export function placed(prototype: string): THREE.Matrix4[] {
 }
 
 export function placeBaked(A: Assembler): void {
-  for (const placement of PLACEMENTS) {
-    if (!A.has(placement.prototype)) {
-      throw new Error(
-        `[world] ${placement.id} references unknown prototype ${placement.prototype}`
-      );
-    }
-    A.place(placement.prototype, transform(placement));
-  }
+  for (const placement of PLACEMENTS) A.place(placement.prototype, transform(placement));
   A.dust();
 }

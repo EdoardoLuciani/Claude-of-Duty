@@ -16,7 +16,6 @@ import {
   sqrt,
   vec2,
   vec3,
-  vec4,
 } from 'three/tsl';
 import type { JoinNode, Node } from 'three/webgpu';
 
@@ -31,7 +30,7 @@ export const hash11 = Fn<[Node<'float'>], Node<'float'>>(([input]): Node<'float'
 
 // Explicit layouts emit reusable shader functions instead of expanding the
 // lattice arithmetic into every octave/cell and rebuilding that TSL graph.
-const hash12 = Fn<[Node<'vec2'>], Node<'float'>>(([p]): Node<'float'> => {
+export const hash12 = Fn<[Node<'vec2'>], Node<'float'>>(([p]): Node<'float'> => {
   const p3 = fract(vec3(p.x, p.y, p.x).mul(0.1031)).toVar();
   p3.addAssign(dot(p3, p3.yzx.add(33.33)));
   return fract(p3.x.add(p3.y).mul(p3.z));
@@ -108,27 +107,23 @@ export const fbm3 = fbm(3);
 export const fbm4 = fbm(4);
 export const fbm01 = (noise: Node<'float'>): Node<'float'> => noise.mul(0.5).add(0.5);
 
-// Returns F1, F2 and the two id hashes of the closest periodic cell.
-export const worley = Fn<[Node<'vec2'>, Node<'vec2'>, Node<'float'>], Node<'vec4'>>(
-  ([p, period, jitter]): JoinNode<'vec4'> => {
+// Returns F1 and the two id hashes of the closest periodic cell.
+export const worley = Fn<[Node<'vec2'>, Node<'vec2'>], Node<'vec3'>>(
+  ([p, period]): JoinNode<'vec3'> => {
     const ip = floor(p),
       fp = fract(p);
-    const f1 = float(8).toVar(),
-      f2 = float(8).toVar();
+    const f1 = float(8).toVar();
     const id = vec2(0).toVar();
     for (let y = -1; y <= 1; y++)
       for (let x = -1; x <= 1; x++) {
         const g = vec2(x, y);
         const cell = mod(ip.add(g), period);
-        const offset = hash22(cell.add(0.771)).mul(jitter).add(float(1).sub(jitter).mul(0.5));
-        const r = g.add(offset).sub(fp);
+        const r = g.add(hash22(cell.add(0.771))).sub(fp);
         const d = dot(r, r);
-        const closer = d.lessThan(f1);
-        f2.assign(closer.select(f1, min(f2, d)));
-        id.assign(closer.select(hash22(cell.add(3.117)), id));
+        id.assign(d.lessThan(f1).select(hash22(cell.add(3.117)), id));
         f1.assign(min(f1, d));
       }
-    return vec4(sqrt(f1), sqrt(f2), id);
+    return vec3(sqrt(f1), id);
   }
 );
 

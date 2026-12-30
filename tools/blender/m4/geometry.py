@@ -6,7 +6,6 @@ close-ups of a Colt upper, a Colt lower, the stock and the RIS II (README.md).""
 import math
 
 import bpy
-import numpy as np
 from mathutils import Vector
 
 import picatinny

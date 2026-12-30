@@ -3,41 +3,38 @@ import { createAuthoredRig } from './authored-rig.ts';
 import { type AuthoredWeapon, type AuthoredWeaponSpec } from './authored-weapon.ts';
 import handReference from './authored/mcx-virtus/hand-reference.json' with { type: 'json' };
 import manifest from './authored/mcx-virtus/manifest.json' with { type: 'json' };
-import { buildMagazineClips } from './clips.ts';
-import type { WeaponDef } from './defs.ts';
 import type { WeaponAnimation } from './runtime-types.ts';
 
 const SHOT_START = 2 / 60;
 const EJECT_DELAY = 4 / 60 - SHOT_START;
-export const MCX: AuthoredWeaponSpec<'mcx'> = {
-  id: 'mcx',
+/** Finish the carrier's return before the next 75 ms shot. */
+const FIRE_SPEED = 2.5;
+export const MCX: AuthoredWeaponSpec = {
   url: 'models/weapons/mcx-virtus.runtime.glb',
   rig: 'MCX_RIG',
   clips: manifest.clips,
-  build: buildMagazineClips,
   hands: handReference,
   ejectDir: [1, 0.35, 0.35],
   shell: { caseLen: 0.0348, rimR: 0.0048 },
   // Source +X forward; the game origin is the shooting-hand web, not the chamber.
   origin: manifest.runtime_origin,
+  createAnimation: createMCXAnimation,
 };
 
 /** Native Blender wrists/fingers and mechanisms under shared movement/ADS/arm IK. */
-export function createMCXAnimation(model: AuthoredWeapon<'mcx'>, def: WeaponDef): WeaponAnimation {
+function createMCXAnimation(model: AuthoredWeapon): WeaponAnimation {
   const rig = createAuthoredRig(model, {
     scaled: ['magazine', 'magazine_spare'],
   });
   const bolt = rig.node('bolt');
   const boltBone = rig.node('MECH_bolt');
-  const speed = def.fireAnimationSpeed;
-  if (speed === undefined) throw new Error('MCX: missing authored fire animation speed');
   // Runtime FX owns independent casings; the source showcase casing stays hidden.
   rig.node('spent_case').visible = false;
   const animation = {
     ...rig,
-    // Fire is sampled at `speed`, so the authored ejection beat arrives sooner.
-    ejectDelay: EJECT_DELAY / speed,
-    fireSpeed: speed,
+    // Fire is sampled at FIRE_SPEED, so the authored ejection beat arrives sooner.
+    ejectDelay: EJECT_DELAY / FIRE_SPEED,
+    fireSpeed: FIRE_SPEED,
     _sample(name: string, time: number): void {
       rig._sample.call(this, name, Math.fround(time));
     },

@@ -3,8 +3,9 @@ import * as THREE from 'three';
 import { perSlot } from '../../src/weapons/attachment-rules.ts';
 import type { AttachmentAssets } from '../../src/weapons/attachments.ts';
 import { requiredNode } from '../../src/weapons/authored-model.ts';
+import type { AuthoredWeapon } from '../../src/weapons/authored-weapon.ts';
 import { WEAPON_DEFS, type WeaponId } from '../../src/weapons/defs.ts';
-import type { WeaponEntry, WeaponModelRecord } from '../../src/weapons/runtime-types.ts';
+import type { WeaponEntry } from '../../src/weapons/runtime-types.ts';
 import { fixture } from './fixture.ts';
 
 type Assets = Required<AttachmentAssets>;
@@ -24,7 +25,7 @@ function datum(scene: THREE.Object3D, name: string): THREE.Vector3 {
 /** Owned optic record without a GLB: `MOUNT_base` and `SOCKET_sight` datums. */
 export function opticAsset(scene = datums('MOUNT_base', 'SOCKET_sight')): Assets['railway'] {
   const mount = datum(scene, 'MOUNT_base');
-  return { scene, mount, sight: datum(scene, 'SOCKET_sight'), dispose(): void {} };
+  return { scene, mount, sight: datum(scene, 'SOCKET_sight') };
 }
 
 /** Owned rigid record: `SOCKET_mount` plus any gameplay output socket. */
@@ -36,7 +37,6 @@ export function rigidAsset(
     scene,
     mount: datum(scene, 'SOCKET_mount'),
     output: output ?? null,
-    dispose(): void {},
   };
 }
 
@@ -71,15 +71,14 @@ export function mountableWeapon(
     'MOUNT_foregrip',
     'SOCKET_muzzle'
   );
-  const model = fixture<WeaponModelRecord>({
+  const model = fixture<AuthoredWeapon>({
+    id,
     scene,
     root: scene,
     opticMountRest: new THREE.Matrix4(),
-    nodes: fixture<WeaponModelRecord['nodes']>({ sight: [0, 0.14, 0.03] }),
+    nodes: fixture<AuthoredWeapon['nodes']>({ sight: [0, 0.14, 0.03] }),
   });
   const muzzleSocket = requiredNode(scene, 'SOCKET_muzzle');
-  // The record union rejects a WeaponId-typed literal; assign it on the fixture instead.
-  model.id = id;
   return {
     model,
     eyeRelief: WEAPON_DEFS[id].eyeRelief,

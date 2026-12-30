@@ -8,8 +8,7 @@ import manifest from './authored/sig-mpx/manifest.json' with { type: 'json' };
 import type { WeaponAnimation } from './runtime-types.ts';
 
 const EJECT_DELAY = 0.025;
-export const MPX: AuthoredWeaponSpec<'smg'> = {
-  id: 'smg',
+export const MPX: AuthoredWeaponSpec = {
   url: 'models/weapons/mpx.runtime.glb',
   rig: 'MPX_RIG',
   clips: manifest.clips,
@@ -18,9 +17,10 @@ export const MPX: AuthoredWeaponSpec<'smg'> = {
   shell: { caseLen: 0.0192, rimR: 0.00478 },
   // Source remains +X-forward for reproducible photo/DCC review.
   origin: [0, 0, 0],
+  createAnimation: createMPXAnimation,
 };
 
-export function createMPXAnimation(model: AuthoredWeapon<'smg'>): WeaponAnimation {
+function createMPXAnimation(model: AuthoredWeapon): WeaponAnimation {
   const rig = createAuthoredRig(model, {
     scaled: ['magazine', 'magazine_spare'],
   });
@@ -44,7 +44,7 @@ export function createMPXAnimation(model: AuthoredWeapon<'smg'>): WeaponAnimatio
       clipName: string,
       clipTime: number,
       empty: boolean,
-      magazineLoaded = !empty
+      magazineLoaded: boolean
     ): void {
       const gesture = sampleAuthoredFire(this, manifest.clips, dt, clipName, clipTime, empty);
       if (lockedBack(this, gesture, empty, EJECT_DELAY)) {

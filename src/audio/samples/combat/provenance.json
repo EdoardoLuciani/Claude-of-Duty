@@ -64,16 +64,6 @@
       "channels": 2,
       "description": "Bullet Shell, 30-30 Caliber, Drop On Sand"
     },
-    "Bullets, Casings and Impacts [Blastwave FX]/BulletShellDropLeaves_BW._1.wav": {
-      "sha256": "3132e13455f6b5d95f751cfd3ae83022280272f8098cb018c685cad51e950bee",
-      "channels": 2,
-      "description": "Bullet Shell, .308 Caliber, Drop On Leaves"
-    },
-    "Bullets, Casings and Impacts [Blastwave FX]/BulletShellDropLeaves_BW.54.wav": {
-      "sha256": "bec19e202b0396ad6aa78b01e5a4ef432573bd4feef71db02c82bb97880d37fd",
-      "channels": 2,
-      "description": "Bullet Shell, .40 Caliber, Drop On Leaves"
-    },
     "Bullets, Casings and Impacts [Blastwave FX]/BulletShellDropCarpet_BW._1.wav": {
       "sha256": "d37b11ec7a4fa0f25933097579f7abcbb628c4fadb3ad083e14a7a416af9e01b",
       "channels": 2,
@@ -88,21 +78,6 @@
       "sha256": "b838d97f624097fbb1709ffc3d8a4000819233435d2d0579411aa29499d5955a",
       "channels": 2,
       "description": "Bullet Shell, .223 Caliber, Drop On Carpet"
-    },
-    "Bullets, Casings and Impacts [Blastwave FX]/BulletShellDropPuddle_BW._1.wav": {
-      "sha256": "032b58b2568515424d08442de42cc7c46885de66aa9f3f6df768968050b2fefa",
-      "channels": 2,
-      "description": "Bullet Shell, .223 Caliber, Drop On Puddle"
-    },
-    "Bullets, Casings and Impacts [Blastwave FX]/BulletShellDropPuddle_BW._2.wav": {
-      "sha256": "9909365ec8a62e3acb193b8f5de45a0592e4e5c6a8a878d9458cc3e1bd2e49a9",
-      "channels": 2,
-      "description": "Bullet Shell, .45 Caliber, Drop On Puddle"
-    },
-    "Bullets, Casings and Impacts [Blastwave FX]/BulletShellDropPuddle_BW._3.wav": {
-      "sha256": "17ba7b13df276221965d1582e3b644b3eb721e4b15aacd34ba08716e8203a4e0",
-      "channels": 2,
-      "description": "Bullet Shell, .40 Caliber, Drop On Puddle"
     },
     "BOOM Library - Gun Handling/M16/M16 Dry Fire 01.wav": {
       "sha256": "34108d8c63b3b6abf260b4ac38c512e5fd221579f06bdad666f7711176b9370e",
@@ -416,36 +391,6 @@
       "targetWindowRmsDb": -36,
       "sha256": "1885a0f4ae002c42296b824a8837dbf3d5eb11a7c71c656db1002edc4df14a28"
     },
-    "casing-foliage-1": {
-      "layers": [
-        {
-          "source": "Bullets, Casings and Impacts [Blastwave FX]/BulletShellDropLeaves_BW._1.wav",
-          "start": 0.0,
-          "duration": 0.448,
-          "filter": "highpass=200,lowpass=12000"
-        }
-      ],
-      "duration": 0.448,
-      "level": 0.25592190565115397,
-      "rmsWindowSeconds": 0.1,
-      "targetWindowRmsDb": -36,
-      "sha256": "30e5f37dc7927468e2ca06b17e7fe3424526c850e582bf0fd67de0934e13369b"
-    },
-    "casing-foliage-2": {
-      "layers": [
-        {
-          "source": "Bullets, Casings and Impacts [Blastwave FX]/BulletShellDropLeaves_BW.54.wav",
-          "start": 0.0,
-          "duration": 0.512,
-          "filter": "highpass=200,lowpass=12000"
-        }
-      ],
-      "duration": 0.512,
-      "level": 0.23599896365246198,
-      "rmsWindowSeconds": 0.1,
-      "targetWindowRmsDb": -36,
-      "sha256": "30f88ccb3195d832dcf4c669987522b3c22542bb2b88474ca220cab3d63a6d3b"
-    },
     "casing-soft-1": {
       "layers": [
         {
@@ -490,51 +435,6 @@
       "rmsWindowSeconds": 0.1,
       "targetWindowRmsDb": -36,
       "sha256": "7bd77adbc4063f77a4630c7696c95b4f5958ca3457c9d7d8ff401f701d9a0049"
-    },
-    "casing-water-1": {
-      "layers": [
-        {
-          "source": "Bullets, Casings and Impacts [Blastwave FX]/BulletShellDropPuddle_BW._1.wav",
-          "start": 0.0,
-          "duration": 0.3466666666666667,
-          "filter": "highpass=200,lowpass=12000"
-        }
-      ],
-      "duration": 0.3466666666666667,
-      "level": 0.4435280858051188,
-      "rmsWindowSeconds": 0.1,
-      "targetWindowRmsDb": -36,
-      "sha256": "9b24ec9d69d9eef82d3f18e062c99e14075032386aec3c15e25fde1de70aecea"
-    },
-    "casing-water-2": {
-      "layers": [
-        {
-          "source": "Bullets, Casings and Impacts [Blastwave FX]/BulletShellDropPuddle_BW._2.wav",
-          "start": 0.0,
-          "duration": 0.4693333333333333,
-          "filter": "highpass=200,lowpass=12000"
-        }
-      ],
-      "duration": 0.4693333333333333,
-      "level": 0.29125841752391785,
-      "rmsWindowSeconds": 0.1,
-      "targetWindowRmsDb": -36,
-      "sha256": "3aa17dd8fbee29bc87ede32835ed695c069c2964f96827192ecd026aae630dc9"
-    },
-    "casing-water-3": {
-      "layers": [
-        {
-          "source": "Bullets, Casings and Impacts [Blastwave FX]/BulletShellDropPuddle_BW._3.wav",
-          "start": 0.0,
-          "duration": 0.6773333333333333,
-          "filter": "highpass=200,lowpass=12000"
-        }
-      ],
-      "duration": 0.6773333333333333,
-      "level": 0.5178121764157587,
-      "rmsWindowSeconds": 0.1,
-      "targetWindowRmsDb": -36,
-      "sha256": "cae526867ccf570f7f2bf9ee6b171556dea7815d458cbfeea736eb255a2df94a"
     },
     "dry-ar-1": {
       "layers": [

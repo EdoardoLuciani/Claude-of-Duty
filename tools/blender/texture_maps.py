@@ -42,3 +42,14 @@ def map_textures(material, base, orm, normal):
     links.new(texture(normal), relief.inputs['Color'])
     links.new(relief.outputs['Normal'], shader.inputs['Normal'])
     return split.outputs
+
+
+def map_occlusion(material, red):
+    """Have the glTF export carry the packed map's red channel as occlusion."""
+    group = bpy.data.node_groups.get('glTF Material Output')
+    if not group:
+        group = bpy.data.node_groups.new('glTF Material Output', 'ShaderNodeTree')
+        group.interface.new_socket(name='Occlusion', in_out='INPUT', socket_type='NodeSocketFloat')
+    node = material.node_tree.nodes.new('ShaderNodeGroup')
+    node.node_tree = group
+    material.node_tree.links.new(red, node.inputs['Occlusion'])

@@ -5,9 +5,11 @@
 
 import * as THREE from 'three';
 
-import type { EngineContext, EngineSystems } from '../core/context.ts';
-import { clamp, clamp01, lerp } from '../core/math.ts';
+import type { EngineContext } from '../core/context.ts';
+import type { EngineEventMap } from '../core/events.ts';
+import { clamp, clamp01, DEG, lerp } from '../core/math.ts';
 import type { CharacterController } from '../physics/character.ts';
+import type { PhysicsSystem } from '../physics/index.ts';
 import type { SurfaceName } from '../physics/surfaces.ts';
 import { LEDGE_NONE, LEDGE_VAULT, LedgeProbe, MantleMotion } from './mantle.ts';
 import { approach } from './springs.ts';
@@ -19,10 +21,9 @@ export type PlayerMoveState =
   PlayerStance | 'sprint' | 'slide' | 'jump' | 'fall' | 'mantle' | 'vault' | 'climb';
 
 interface MovementInput {
+  /** Move vector: right, forward; within the unit disc. */
   x: number;
   y: number;
-  moveX: number;
-  moveY: number;
   jump: boolean;
   jumpHeld: boolean;
   crouchPressed: boolean;
@@ -47,30 +48,16 @@ interface ClimbMotion {
   nx: number;
   nz: number;
 }
-interface MovementContext {
-  input: Pick<
-    EngineContext['input'],
-    'moveVector' | 'action' | 'actionStarted' | 'stick' | 'ads' | 'enabled'
-  >;
-  time: Pick<EngineContext['time'], 'elapsed' | 'fixed'>;
-  get(id: 'world'): Pick<EngineSystems['world'], 'ladderAt'>;
-}
-type MovementPhysics = Pick<
-  EngineSystems['physics'],
-  'MASK' | 'createCharacter' | 'removeCharacter' | 'checkCapsule' | 'raycastCoords' | 'capsuleCast'
->;
 
 export class Movement {
-  declare ctx: MovementContext;
-
-  physics: MovementPhysics | null = null;
-  character: CharacterController | null = null;
-  probe: LedgeProbe | null = null;
+  declare ctx: EngineContext;
+  declare physics: PhysicsSystem;
+  declare character: CharacterController;
+  declare probe: LedgeProbe;
   mantleMotion: MantleMotion = new MantleMotion();
   climbMotion: ClimbMotion = { active: false, x: 0, y: 0, z: 0, y0: 0, y1: 0, nx: 1, nz: 0 };
   // ---- authored state ------------------------------------------------
   state: PlayerMoveState = 'stand';
-  stateTime: number = 0;
   stance: PlayerStance = 'stand'; // physical stance: stand | crouch | prone
   stanceWant: PlayerStance = 'stand';
   sprinting: boolean = false;
@@ -78,9 +65,7 @@ export class Movement {
   grounded: boolean = true;
   wasGrounded: boolean = true;
   airTime: number = 0;
-  speed: number = 0;
   horizontalSpeed: number = 0;
-  blocked: boolean = false;
   // ---- yaw/pitch are owned here so movement and camera never disagree --
   yaw: number = 0;
   pitch: number = 0;
@@ -117,8 +102,6 @@ export class Movement {
   cmd: MovementInput = {
     x: 0,
     y: 0,
-    moveX: 0,
-    moveY: 0,
     jump: false,
     jumpHeld: false,
     crouchPressed: false,
@@ -140,34 +123,10 @@ export class Movement {
   velocity: THREE.Vector3 = new THREE.Vector3();
   renderPosition: THREE.Vector3 = new THREE.Vector3();
   // ---- events / outputs ----------------------------------------------
-  /** Set on the step we land; consumed by PlayerSystem. */
-  landEvent: { pending: boolean; speed: number; surface: SurfaceName } = {
-    pending: false,
-    speed: 0,
-    surface: 'concrete',
-  };
-  stepEvent: {
-    pending: boolean;
-    running: boolean;
-    surface: SurfaceName;
-    x: number;
-    y: number;
-    z: number;
-    left: boolean;
-  } = {
-    pending: false,
-    running: false,
-    surface: 'concrete',
-    x: 0,
-    y: 0,
-    z: 0,
-    left: false,
-  };
-  mantleEvent: { pending: boolean; kind: string; height: number } = {
-    pending: false,
-    kind: 'none',
-    height: 0,
-  };
+  /** Set on the step they happen; consumed by PlayerSystem. */
+  landEvent: { speed: number; surface: SurfaceName } | null = null;
+  stepEvent: { position: THREE.Vector3; surface: SurfaceName; running: boolean } | null = null;
+  mantleEvent: EngineEventMap['player:mantle'] | null = null;
   // scratch
   _fwd: THREE.Vector3 = new THREE.Vector3();
   _right: THREE.Vector3 = new THREE.Vector3();
@@ -176,40 +135,25 @@ export class Movement {
   _p1: THREE.Vector3 = new THREE.Vector3();
   _prevVy: number = 0;
 
-  constructor(ctx: MovementContext) {
+  constructor(ctx: EngineContext) {
     this.ctx = ctx;
   }
 
-  init(
-    physics: MovementPhysics,
-    spawn: { x: number; y: number; z: number } | null
-  ): CharacterController {
+  init(physics: PhysicsSystem, spawn: { x: number; y: number; z: number }): void {
     this.physics = physics;
     this.probe = new LedgeProbe(physics);
-    const character: CharacterController = physics.createCharacter({
+    const character = physics.createCharacter({
       radius: 0.32,
       height: STANCE.stand.height,
       stepHeight: STANCE.stand.stepHeight,
-      slopeLimit: 48 * (Math.PI / 180),
+      slopeLimit: 48 * DEG,
       snapDistance: 0.34,
     });
     this.character = character;
-    if (spawn) {
-      character.teleport(spawn.x, spawn.y, spawn.z);
-    }
+    character.teleport(spawn.x, spawn.y, spawn.z);
     this.position.set(character.position.x, character.position.y, character.position.z);
     this.prevPosition.copy(this.position);
     this.renderPosition.copy(this.position);
-    return character;
-  }
-
-  dispose(): void {
-    if (this.character && this.physics) this.physics.removeCharacter(this.character);
-    this.character = null;
-  }
-
-  get _character(): CharacterController {
-    return this.character!;
   }
 
   get stanceDef(): (typeof STANCE)[PlayerStance] {
@@ -234,8 +178,8 @@ export class Movement {
     const prev = this._prevHeld;
 
     if (!this.controlEnabled || !input.enabled) {
-      cmd.moveX = 0;
-      cmd.moveY = 0;
+      cmd.x = 0;
+      cmd.y = 0;
       cmd.jump = false;
       cmd.jumpHeld = false;
       cmd.crouchPressed = false;
@@ -250,8 +194,6 @@ export class Movement {
     }
 
     input.moveVector(cmd);
-    cmd.moveX = cmd.x;
-    cmd.moveY = cmd.y;
 
     const jump = input.action('jump');
     const crouch = input.action('crouch');
@@ -277,7 +219,6 @@ export class Movement {
   }
 
   step(h: number): void {
-    if (!this.character) return;
     this._step(h);
     // Consume once per physics step, including rooted/climbing early returns.
     // Held inputs remain available to every substep.
@@ -288,11 +229,10 @@ export class Movement {
   }
 
   _step(h: number): void {
-    const c = this._character;
+    const c = this.character;
     const cmd = this.cmd;
 
     this.prevPosition.copy(this.position);
-    this.stateTime += h;
     this._tickTimers(h);
 
     // Basis for this step.
@@ -313,8 +253,8 @@ export class Movement {
     }
 
     // ---- wish direction, with directional speed weighting ---------------
-    const mx = cmd.moveX;
-    const my = cmd.moveY;
+    const mx = cmd.x;
+    const my = cmd.y;
     const rawInput = Math.hypot(mx, my);
     const sx = mx * MOVE.strafeScale;
     const sz = my >= 0 ? my : my * MOVE.backScale;
@@ -372,7 +312,6 @@ export class Movement {
     v.x = c.velocity.x;
     v.y = c.velocity.y;
     v.z = c.velocity.z;
-    this.blocked = c.lastMoveBlocked;
 
     this.wasGrounded = this.grounded;
     this.grounded = c.grounded;
@@ -384,7 +323,6 @@ export class Movement {
     this._postMove();
     this._updateLean(h, cmd);
     this._resolveState();
-    this._publish();
   }
 
   _tickTimers(h: number): void {
@@ -406,7 +344,6 @@ export class Movement {
   }
 
   _updateStance(cmd: MovementInput, rawInput: number): void {
-    const c = this._character;
     if (this.sliding) {
       this.stanceWant = 'crouch';
     } else {
@@ -417,25 +354,31 @@ export class Movement {
         this.stanceWant = this.stanceWant === 'prone' ? 'crouch' : 'prone';
       }
       // Sprinting always stands you up — CoD does not let you sprint crouched.
-      if (cmd.sprintHeld && rawInput > 0.5 && this.stanceWant !== 'stand' && cmd.moveY > 0.5) {
+      if (cmd.sprintHeld && rawInput > 0.5 && this.stanceWant !== 'stand' && cmd.y > 0.5) {
         this.stanceWant = 'stand';
       }
       if (cmd.jump && this.stanceWant !== 'stand') this.stanceWant = 'stand';
     }
 
     if (this.stanceWant === this.stance) return;
-    const target = STANCE[this.stanceWant];
+    const { height } = STANCE[this.stanceWant];
     // Shrinking always succeeds.
-    if (target.height <= this.stanceDef.height || c.canFit(target.height)) {
-      c.height = target.height;
-      c.stepHeight = target.stepHeight;
-      this.stance = this.stanceWant;
+    if (height <= this.stanceDef.height || this.character.canFit(height)) {
+      this._setStance(this.stanceWant);
     }
     // else: blocked by a ceiling — keep asking every step until it clears.
   }
 
+  /** Resize the capsule at once; callers check headroom. */
+  _setStance(stance: PlayerStance): void {
+    const c = this.character;
+    c.height = STANCE[stance].height;
+    c.stepHeight = STANCE[stance].stepHeight;
+    this.stance = this.stanceWant = stance;
+  }
+
   _updateSprint(cmd: MovementInput, rawInput: number, forwardIntent: number): void {
-    const c = this._character;
+    const c = this.character;
     const wantSprint =
       cmd.sprintHeld &&
       rawInput > 0.45 &&
@@ -455,7 +398,7 @@ export class Movement {
   }
 
   _updateSlide(cmd: MovementInput, h: number): void {
-    const c = this._character;
+    const c = this.character;
     const v = this.velocity;
 
     if (!this.sliding) {
@@ -491,16 +434,13 @@ export class Movement {
 
   /** Carries the current velocity into the slide; friction alone slows it. */
   _beginSlide(): void {
-    this._slideSide = this.cmd.moveX >= 0 ? 1 : -1;
+    this._slideSide = this.cmd.x >= 0 ? 1 : -1;
     this._slideTime = 0;
     this.sliding = true;
     this.sprinting = false;
-    this.stanceWant = 'crouch';
     // Force the capsule down immediately; a slide is a commitment.
-    this._character.height = STANCE.crouch.height;
-    this._character.stepHeight = STANCE.crouch.stepHeight;
-    this.stance = 'crouch';
-    this._setState('slide');
+    this._setStance('crouch');
+    this.state = 'slide';
     this.slideStarted = true;
   }
 
@@ -519,11 +459,7 @@ export class Movement {
         v.z *= s;
       }
       this.stanceWant = 'stand';
-      if (this._character.canFit(STANCE.stand.height)) {
-        this._character.height = STANCE.stand.height;
-        this._character.stepHeight = STANCE.stand.stepHeight;
-        this.stance = 'stand';
-      }
+      if (this.character.canFit(STANCE.stand.height)) this._setStance('stand');
       this._doJump();
     } else {
       this.stanceWant = 'crouch';
@@ -550,13 +486,13 @@ export class Movement {
     }
 
     // Downhill keeps a slide alive; uphill kills it fast.
-    const gn = this._character.groundNormal;
+    const gn = this.character.groundNormal;
     const slope = -(gn.x * dx + gn.z * dz);
     sp += (slope * s.slopeAssist - s.brake) * h;
 
     // Surface friction as a *rate*, not a per-step multiplier: sand eats a
     // slide, sheet metal barely touches it.
-    sp -= sp * clamp(this._character.groundFriction - 0.55, 0, 0.8) * 0.62 * h;
+    sp -= sp * clamp(this.character.groundFriction - 0.55, 0, 0.8) * 0.62 * h;
     if (sp < 0) sp = 0;
 
     v.x = dx * sp;
@@ -571,16 +507,13 @@ export class Movement {
     if (this.sliding) return false;
     if (this._jumpBuffer <= 0) return false;
     if (this._jumpCooldown > 0) return false;
-    const c = this._character;
+    const c = this.character;
     if (!c.grounded && this._coyote <= 0) return false;
 
     // You stand up before you jump; if a ceiling forbids it, you do not jump.
     if (this.stance !== 'stand') {
       if (!c.canFit(STANCE.stand.height)) return false;
-      c.height = STANCE.stand.height;
-      c.stepHeight = STANCE.stand.stepHeight;
-      this.stance = 'stand';
-      this.stanceWant = 'stand';
+      this._setStance('stand');
     }
     this._doJump();
     return true;
@@ -593,9 +526,9 @@ export class Movement {
     this._jumpCooldown = MOVE.jumpCooldown;
     this._coyote = 0;
     this.grounded = false;
-    this._character.grounded = false;
+    this.character.grounded = false;
     this.jumped = true;
-    this._setState('jump');
+    this.state = 'jump';
   }
 
   targetSpeed(): number {
@@ -619,7 +552,7 @@ export class Movement {
 
     // Walk along the ground plane rather than into it, so slopes do not steal
     // speed and ramps do not launch you.
-    const gn = this._character.groundNormal;
+    const gn = this.character.groundNormal;
     if (gn.y > 0.1 && gn.y < 0.999 && (tx !== 0 || tz !== 0)) {
       const d = tx * gn.x + tz * gn.z;
       const px = tx - gn.x * d;
@@ -652,7 +585,7 @@ export class Movement {
     else if (speed < cur * 0.92) rate = MOVE.groundDecel;
     else rate = MOVE.groundAccel;
     // Rough ground (sand, dirt) responds a little more sluggishly.
-    rate *= clamp(this._character.groundFriction + 0.08, 0.75, 1.05);
+    rate *= clamp(this.character.groundFriction + 0.08, 0.75, 1.05);
 
     const step = rate * h;
     if (dl <= step) {
@@ -703,20 +636,16 @@ export class Movement {
     this.sprinting = false;
     this.sliding = false;
     this._jumpBuffer = 0;
-    this.stanceWant = 'stand';
-    this._character.height = STANCE.stand.height;
-    this._character.stepHeight = STANCE.stand.stepHeight;
-    this.stance = 'stand';
-    this._character.setPosition(this.climbMotion.x, this.climbMotion.y, this.climbMotion.z);
-    this.position.set(this.climbMotion.x, this.climbMotion.y, this.climbMotion.z);
+    this._setStance('stand');
+    this.character.setPosition(m.x, m.y, m.z);
     this.grounded = false;
-    this._setState('climb');
+    this.state = 'climb';
     return true;
   }
 
   _stepClimb(h: number, cmd: MovementInput): void {
     const m = this.climbMotion;
-    const c = this._character;
+    const c = this.character;
     this.leanAmount = approach(this.leanAmount, 0, MOVE.lean.rate, h);
     this.leanOffsetX = this.leanOffsetZ = 0;
     if (cmd.jump) {
@@ -732,13 +661,13 @@ export class Movement {
       );
       return;
     }
-    m.y += cmd.moveY * MOVE.climb.speed * h;
-    if (m.y >= m.y1 && cmd.moveY > 0) {
+    m.y += cmd.y * MOVE.climb.speed * h;
+    if (m.y >= m.y1 && cmd.y > 0) {
       const d = MOVE.climb.dismount;
       this._leaveClimb(m.x + m.nx * d, m.y1, m.z + m.nz * d, 0, 0, 0);
       return;
     }
-    if (m.y <= m.y0 && cmd.moveY < 0) {
+    if (m.y <= m.y0 && cmd.y < 0) {
       const d = MOVE.climb.footStep;
       this._leaveClimb(m.x + m.nx * d, m.y0, m.z + m.nz * d, 0, 0, 0);
       return;
@@ -746,17 +675,16 @@ export class Movement {
     if (m.y < m.y0) m.y = m.y0;
     if (m.y > m.y1) m.y = m.y1;
     c.setPosition(m.x, m.y, m.z);
-    this.position.set(m.x, m.y, m.z);
     this.velocity.set(0, 0, 0);
     this.wasGrounded = this.grounded;
     this.grounded = false;
-    this._setState('climb');
+    this.state = 'climb';
   }
 
   _leaveClimb(x: number, y: number, z: number, vx: number, vy: number, vz: number): void {
     const m = this.climbMotion;
     m.active = false;
-    const c = this._character;
+    const c = this.character;
     c.setPosition(x, y, z);
     c.depenetrate(4);
     c.probeGround();
@@ -782,7 +710,7 @@ export class Movement {
     cmd: MovementInput,
     forwardIntent: number
   ): boolean {
-    const c = this._character;
+    const c = this.character;
     if (this._mantleCooldown > 0 || this.sliding) return false;
     if (wishLen < 0.35 || forwardIntent < 0.4) return false;
     if (this.stance === 'prone') return false;
@@ -810,7 +738,7 @@ export class Movement {
     // lifting the capsule.
     this._ledgeProbeTimer = clamp(0.1 / Math.max(1.5, sp), 0.008, 0.05);
 
-    const probe = this.probe!;
+    const probe = this.probe;
     const kind = probe.probe(c, wish.x, wish.z, STANCE.stand.height);
     if (kind === LEDGE_NONE) return false;
 
@@ -834,35 +762,32 @@ export class Movement {
     // explicit action so you never get yanked up a wall by accident.
     if (!auto && !pressing) return false;
 
-    const side = cmd.moveX >= 0 ? 1 : -1;
+    const side = cmd.x >= 0 ? 1 : -1;
     this.mantleMotion.begin(r, c, wish.x, wish.z, side, sp);
     this.velocity.set(0, 0, 0);
     c.velocity.x = c.velocity.y = c.velocity.z = 0;
     this._jumpBuffer = 0;
     this.sprinting = false;
-    this.mantleEvent.pending = true;
-    this.mantleEvent.kind = kind === LEDGE_VAULT ? 'vault' : 'mantle';
-    this.mantleEvent.height = r.obstacleHeight;
-    this._setState(kind === LEDGE_VAULT ? 'vault' : 'mantle');
+    const state = kind === LEDGE_VAULT ? 'vault' : 'mantle';
+    this.mantleEvent = { kind: state, height: r.obstacleHeight };
+    this.state = state;
     return true;
   }
 
   _stepMantle(h: number): void {
     const m = this.mantleMotion;
-    const c = this._character;
+    const c = this.character;
     // You cannot peek round a corner with both hands on a ledge.
     this.leanAmount = approach(this.leanAmount, 0, MOVE.lean.rate, h);
     this.leanOffsetX = this._right.x * this.leanAmount * MOVE.lean.offset;
     this.leanOffsetZ = this._right.z * this.leanAmount * MOVE.lean.offset;
     const alive = m.step(h);
     c.setPosition(m.px, m.py, m.pz);
-    this.position.set(m.px, m.py, m.pz);
     this.wasGrounded = this.grounded;
     this.grounded = false;
     if (!alive) {
       m.end();
       c.setPosition(m.landX, m.landY, m.landZ);
-      this.position.set(m.landX, m.landY, m.landZ);
       c.depenetrate(4);
       c.probeGround();
       this.grounded = c.grounded;
@@ -882,10 +807,10 @@ export class Movement {
     if (!this.mantleMotion.active) return;
     const m = this.mantleMotion;
     m.end();
-    this._character.setPosition(m.landX, m.landY, m.landZ);
+    this.character.setPosition(m.landX, m.landY, m.landZ);
     this.position.set(m.landX, m.landY, m.landZ);
-    this._character.depenetrate(4);
-    this._character.probeGround();
+    this.character.depenetrate(4);
+    this.character.probeGround();
     this._mantleCooldown = MOVE.mantle.cooldown;
     this._resolveState();
   }
@@ -911,8 +836,7 @@ export class Movement {
 
   _probeLean(side: number): number {
     const phys = this.physics;
-    if (!phys) return 0;
-    const c = this._character;
+    const c = this.character;
     const eye = c.position.y + this.eyeHeight;
     const L = MOVE.lean;
     for (let i = 0; i < 3; i++) {
@@ -927,17 +851,14 @@ export class Movement {
   }
 
   _postMove(): void {
-    const c = this._character;
+    const c = this.character;
     const v = this.velocity;
-    this.speed = Math.hypot(v.x, v.y, v.z);
     this.horizontalSpeed = Math.hypot(v.x, v.z);
 
     // ---- landing ---------------------------------------------------------
     if (this.grounded && !this.wasGrounded) {
-      const impact = Math.max(c.landingSpeed, -Math.min(0, this._prevVy));
-      this.landEvent.pending = true;
-      this.landEvent.speed = impact;
-      this.landEvent.surface = c.groundSurfaceName;
+      const speed = Math.max(c.landingSpeed, -Math.min(0, this._prevVy));
+      this.landEvent = { speed, surface: c.groundSurfaceName };
       this._footHold = FOOTSTEP.landHold;
       this._stepDistance = 0;
       if (this.sliding) this._endSlide(false);
@@ -965,9 +886,8 @@ export class Movement {
   }
 
   _emitFootstep(): void {
-    const c = this._character;
+    const c = this.character;
     const phys = this.physics;
-    const e = this.stepEvent;
     const lateral = this._footLeft ? -FOOTSTEP.lateral : FOOTSTEP.lateral;
     const fx = c.position.x + this._right.x * lateral;
     const fz = c.position.z + this._right.z * lateral;
@@ -976,29 +896,17 @@ export class Movement {
     // that lands half on a kerb should sound like the kerb.
     let y = c.position.y;
     let surface = c.groundSurfaceName;
-    if (phys) {
-      const hit = phys.raycastCoords(
-        fx,
-        c.position.y + 0.35,
-        fz,
-        0,
-        -1,
-        0,
-        FOOTSTEP.probe,
-        phys.MASK.WORLD
-      );
-      if (hit.hit) {
-        y = hit.point.y;
-        surface = hit.surface;
-      }
+    const from = c.position.y + 0.35;
+    const hit = phys.raycastCoords(fx, from, fz, 0, -1, 0, FOOTSTEP.probe, phys.MASK.WORLD);
+    if (hit.hit) {
+      y = hit.point.y;
+      surface = hit.surface;
     }
-    e.pending = true;
-    e.running = this.horizontalSpeed >= FOOTSTEP.runSpeed;
-    e.surface = surface;
-    e.x = fx;
-    e.y = y;
-    e.z = fz;
-    e.left = this._footLeft;
+    this.stepEvent = {
+      position: new THREE.Vector3(fx, y, fz),
+      surface,
+      running: this.horizontalSpeed >= FOOTSTEP.runSpeed,
+    };
   }
 
   _resolveState(): void {
@@ -1010,20 +918,13 @@ export class Movement {
     else if (this.stance === 'crouch') next = 'crouch';
     else if (this.sprinting) next = 'sprint';
     else next = 'stand';
-    this._setState(next);
-  }
-
-  _setState(next: PlayerMoveState): void {
-    if (next === this.state) return;
     this.state = next;
-    this.stateTime = 0;
   }
 
   _publish(): void {
-    const c = this._character;
+    const c = this.character;
     this.position.set(c.position.x, c.position.y, c.position.z);
     const v = this.velocity;
-    this.speed = Math.hypot(v.x, v.y, v.z);
     this.horizontalSpeed = Math.hypot(v.x, v.z);
   }
 
@@ -1034,15 +935,11 @@ export class Movement {
   }
 
   teleport(x: number, y: number, z: number): void {
-    if (!this.character) return;
     this.mantleMotion.end();
     this.climbMotion.active = false;
     this.sliding = false;
     this.sprinting = false;
-    this.stance = 'stand';
-    this.stanceWant = 'stand';
-    this.character.height = STANCE.stand.height;
-    this.character.stepHeight = STANCE.stand.stepHeight;
+    this._setStance('stand');
     this.character.teleport(x, y, z);
     this.velocity.set(0, 0, 0);
     this.position.set(
@@ -1060,9 +957,8 @@ export class Movement {
     this._bobPhase = 0;
     this._footHold = 0;
     this._jumpBuffer = 0;
-    this.landEvent.pending = false;
-    this.stepEvent.pending = false;
-    this._setState('stand');
+    this.landEvent = this.stepEvent = null;
+    this.state = 'stand';
   }
 
   /** Radians of gait phase; pi per footfall. Drives the camera's figure-eight. */

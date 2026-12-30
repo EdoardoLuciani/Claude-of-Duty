@@ -1,13 +1,9 @@
-import { Matrix4, Vector3 } from 'three';
-import type { Box3 } from 'three';
-
 import { clamp01, lerp } from '../../src/core/math.ts';
-import type { WorldManifest, WorldMinimap } from '../../src/core/model-metadata.ts';
+import type { WorldManifest } from '../../src/core/model-metadata.ts';
 import type { StaticWorld } from '../../src/physics/bvh.ts';
 import { makeHitRecord } from '../../src/physics/math.ts';
 import { MASK, surfaceIndex } from '../../src/physics/surfaces.ts';
 import { encodePng } from '../lib/png.ts';
-import type { BuildMetadata } from './metadata.ts';
 
 const LONG_EDGE = 1024;
 const RISE = 0.65; // metres: ignore kerbs and minor ground relief
@@ -36,25 +32,18 @@ export function minimapSize({ min, max }: WorldManifest['bounds']): {
 /** Sample pixel centres in world X/Z, with -Z at the top (north). */
 export function bakeMinimap(
   world: StaticWorld,
-  bounds: Box3,
-  map: BuildMetadata
-): { png: Buffer; metadata: WorldMinimap } {
-  const { x: minX, z: minZ } = bounds.min,
-    { x: maxX, z: maxZ } = bounds.max;
-  if (minX >= maxX || minZ >= maxZ) throw new Error('[minimap bake] empty world rectangle');
-  const metadata: WorldMinimap = { labels: [] };
-  const { width, height } = minimapSize({
-    min: bounds.min.toArray(),
-    max: bounds.max.toArray(),
-  });
+  { bounds, transform }: Pick<WorldManifest, 'bounds' | 'transform'>
+): Buffer {
+  const [minX, minY, minZ] = bounds.min,
+    [maxX, maxY, maxZ] = bounds.max;
+  const { width, height } = minimapSize(bounds);
   const pixels = new Uint8Array(width * height * 4);
   const heights = new Float32Array(width * height).fill(-Infinity);
   const stepX = (maxX - minX) / width,
     stepZ = (maxZ - minZ) / height;
-  const matrix = new Matrix4().fromArray(map.transform);
-  const groundY = matrix.elements[13]; // World Y of the level origin.
-  const top = Math.max(bounds.max.y, world.aabb.maxy) + 1;
-  const depth = top - bounds.min.y + 1;
+  const groundY = transform[13]; // World Y of the level origin.
+  const top = Math.max(maxY, world.aabb.maxy) + 1;
+  const depth = top - minY + 1;
   const hit = makeHitRecord();
   for (let row = 0; row < height; row++) {
     const z = minZ + (row + 0.5) * stepZ;
@@ -95,17 +84,5 @@ export function bakeMinimap(
     }
   }
 
-  const point = new Vector3();
-  for (const { spec } of map.buildings ?? []) {
-    point.set(spec.x, 0, spec.z).applyMatrix4(matrix);
-    const kind = spec.ruin ? 'ruin' : spec.rooms?.[0]?.furnish?.[0]?.id;
-    metadata.labels.push({
-      x: point.x,
-      z: point.z,
-      w: spec.w * Math.abs(matrix.elements[0]) + spec.d * Math.abs(matrix.elements[8]),
-      code: spec.id,
-      text: spec.enterable && kind ? kind.toUpperCase() : null,
-    });
-  }
-  return { png: encodePng(pixels, width, height), metadata };
+  return encodePng(pixels, width, height);
 }

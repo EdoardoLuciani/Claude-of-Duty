@@ -38,6 +38,7 @@ import type { Node, TextureNode, UniformNode } from 'three/webgpu';
 
 import { packHdr } from '../render/pre-gain.ts';
 import { SCENE_LUX } from '../sky/atmosphere.ts';
+import { ATLAS_COLS } from './atlas.ts';
 
 /** Instanced GPU particles: dv/dt=-kv+g, integrated analytically in the vertex stage.
  * x(t)=x0+(v0-g/k)(1-exp(-kt))/k+gt/k, plus per-particle turbulence.
@@ -172,50 +173,32 @@ interface ParticleOptions {
   capacity: number;
   mode: 'additive' | 'lit' | 'distort';
   atlas: THREE.Texture;
-  cols: number;
-  renderOrder?: number;
+  renderOrder: number;
 }
-
-let farDepthTexture: THREE.DataTexture | null = null;
 
 /**
- * 1x1 "infinitely far" depth stand-in. The soft-depth branch is disabled until
- * the render owner supplies a real depth texture, but the node graph must still
- * have a valid sampler bound or the WebGPU pipeline fails to create.
+ * 1x1 "infinitely far" depth: a sprite tested against it never fades. The
+ * first-person layers keep it, and the others hold it until setDepth().
  */
-function farDepth(): THREE.DataTexture {
-  if (!farDepthTexture) {
-    farDepthTexture = new THREE.DataTexture(
-      new Float32Array([1e6, 0, 0, 0]),
-      1,
-      1,
-      THREE.RedFormat,
-      THREE.FloatType
-    );
-    farDepthTexture.name = 'fx-far-depth';
-    farDepthTexture.needsUpdate = true;
-  }
-  return farDepthTexture;
-}
+const FAR_DEPTH = new THREE.DataTexture(
+  new Float32Array([1e6, 0, 0, 0]),
+  1,
+  1,
+  THREE.RedFormat,
+  THREE.FloatType
+);
+FAR_DEPTH.name = 'fx-far-depth';
+FAR_DEPTH.needsUpdate = true;
 
-let quadGeoSource: THREE.PlaneGeometry | null = null;
-
-function quadSource(): THREE.PlaneGeometry {
-  if (!quadGeoSource) {
-    quadGeoSource = new THREE.PlaneGeometry(1, 1, 1, 1);
-  }
-  return quadGeoSource;
-}
+const QUAD = new THREE.PlaneGeometry(1, 1, 1, 1);
 
 /** Build the particle node material. */
 function buildParticleMaterial(o: ParticleOptions): {
   material: MeshBasicNodeMaterial;
   uniforms: {
     uTime: UniformNode<'float', number>;
-    uAtlas: UniformNode<'vec2', THREE.Vector2>;
     uSprite: TextureNode;
     uDepth: TextureNode;
-    uSoftEnable: UniformNode<'vec2', THREE.Vector2>;
     uSunDir: UniformNode<'vec3', THREE.Vector3>;
     uSunCol: UniformNode<'vec3', THREE.Vector3>;
     uAmbTop: UniformNode<'vec3', THREE.Vector3>;
@@ -228,10 +211,8 @@ function buildParticleMaterial(o: ParticleOptions): {
 
   const uniforms = {
     uTime: uniform(0),
-    uAtlas: uniform(new THREE.Vector2(o.cols, 1 / o.cols)),
     uSprite: uniformTexture(o.atlas),
-    uDepth: uniformTexture(farDepth()),
-    uSoftEnable: uniform(new THREE.Vector2(0, 0)),
+    uDepth: uniformTexture(FAR_DEPTH),
     uSunDir: uniform(new THREE.Vector3(0, 1, 0)),
     uSunCol: uniform(new THREE.Vector3(1, 0.95, 0.86)),
     uAmbTop: uniform(new THREE.Vector3(0.35, 0.42, 0.55)),
@@ -323,8 +304,8 @@ function buildParticleMaterial(o: ParticleOptions): {
     vSoft.assign(max(aMisc.y, 0.002));
     vQ.assign(off.div(max(size, 1e-4)).mul(2.0));
 
-    const tuv = vec2(mod(aMisc.x, uniforms.uAtlas.x), floor(aMisc.x.mul(uniforms.uAtlas.y)));
-    vUv.assign(uv().add(tuv).mul(uniforms.uAtlas.y));
+    const tuv = vec2(mod(aMisc.x, ATLAS_COLS), floor(aMisc.x.div(ATLAS_COLS)));
+    vUv.assign(uv().add(tuv).div(ATLAS_COLS));
 
     const col = mix(aCol0.xyz, aCol1.xyz, n);
     let inten = mix(aCol0.w, aCol1.w, n.mul(n));
@@ -349,17 +330,12 @@ function buildParticleMaterial(o: ParticleOptions): {
     let a = tex.a.mul(vCol.a);
     Discard(a.lessThan(distort ? 0.004 : 0.0035));
 
-    if (distort) {
-      // Soft depth: an occluded distortion sprite is discarded outright rather
-      // than faded, so a shockwave cannot bleed through the wall in front of it.
-      const softOn = uniforms.uSoftEnable.x.greaterThan(0.5);
-      const sceneZ = uniforms.uDepth.sample(screenUV).r;
-      const sceneZf = select(sceneZ.greaterThan(0.001), sceneZ, float(1.0e6));
-      const visible = sceneZf.greaterThanEqual(vViewZ);
-      Discard(softOn.and(visible.not()));
-      const softFade = clamp(sceneZf.sub(vViewZ).div(vSoft), 0.0, 1.0);
-      a = a.mul(select(softOn, softFade, float(1.0)));
+    // Fade into the scene behind; zero where the scene is in front.
+    const sceneZ = uniforms.uDepth.sample(screenUV).r;
+    const sceneZf = select(sceneZ.greaterThan(0.001), sceneZ, float(1.0e6));
+    a = a.mul(clamp(sceneZf.sub(vViewZ).div(vSoft), 0.0, 1.0));
 
+    if (distort) {
       const ql = length(vQ);
       const dir = select(ql.greaterThan(1e-4), vQ.div(ql), vec2(0.0));
       const signedField = tex.r.sub(0.42).mul(2.0);
@@ -387,11 +363,6 @@ function buildParticleMaterial(o: ParticleOptions): {
       lit = lit.mul(mix(float(1.0), 0.55, clamp(tex.a.mul(1.1), 0.0, 1.0)));
       c = c.mul(lit);
     }
-
-    const softOn = uniforms.uSoftEnable.x.greaterThan(0.5);
-    const sceneZ = uniforms.uDepth.sample(screenUV).r;
-    const sceneZf = select(sceneZ.greaterThan(0.001), sceneZ, float(1.0e6));
-    a = a.mul(select(softOn, clamp(sceneZf.sub(vViewZ).div(vSoft), 0.0, 1.0), float(1.0)));
 
     // never let a sprite smear across the lens
     a = a.mul(clamp(vViewZ.sub(0.05).div(0.2), 0.0, 1.0));
@@ -429,7 +400,6 @@ function buildParticleMaterial(o: ParticleOptions): {
  */
 export class ParticleLayer {
   declare capacity: number;
-  declare mode: ParticleOptions['mode'];
   declare array: Float32Array;
   declare ibuf: THREE.InstancedInterleavedBuffer;
   declare geometry: THREE.InstancedBufferGeometry;
@@ -437,16 +407,13 @@ export class ParticleLayer {
   declare uniforms: ReturnType<typeof buildParticleMaterial>['uniforms'];
   declare mesh: THREE.Mesh;
   cursor: number = 0;
-  highWater: number = 0;
   expireAt: number = -1;
   _dirtyLo: number = Infinity;
   _dirtyHi: number = -Infinity;
-  _wrapped: boolean = false;
 
-  /** Capacity is a hard cap from config.q.particleBudget; cols counts atlas columns. */
+  /** Capacity is a hard cap from config.q.particleBudget. */
   constructor(o: ParticleOptions) {
     this.capacity = Math.max(16, o.capacity | 0);
-    this.mode = o.mode;
 
     this.array = new Float32Array(this.capacity * STRIDE);
     this.ibuf = new THREE.InstancedInterleavedBuffer(this.array, STRIDE, 1);
@@ -454,11 +421,10 @@ export class ParticleLayer {
     // emit()/flush() publish slot changes; shader time drives motion and fading.
     this.ibuf.setUsage(THREE.StaticDrawUsage);
 
-    const src = quadSource();
     const geo = new THREE.InstancedBufferGeometry();
-    geo.index = src.index;
-    geo.setAttribute('position', src.getAttribute('position'));
-    geo.setAttribute('uv', src.getAttribute('uv'));
+    geo.index = QUAD.index;
+    geo.setAttribute('position', QUAD.getAttribute('position'));
+    geo.setAttribute('uv', QUAD.getAttribute('uv'));
     const bind = (name: string, offset: number): void => {
       geo.setAttribute(name, new THREE.InterleavedBufferAttribute(this.ibuf, 4, offset));
     };
@@ -483,7 +449,7 @@ export class ParticleLayer {
     this.mesh = new THREE.Mesh(geo, this.material);
     this.mesh.frustumCulled = false;
     this.mesh.matrixAutoUpdate = false;
-    this.mesh.renderOrder = o.renderOrder ?? (this.mode === 'additive' ? 12 : 10);
+    this.mesh.renderOrder = o.renderOrder;
     this.mesh.visible = false;
     this.mesh.name = `fx-particles-${o.mode}`;
     // FX are not level content: keep development scene scanners' "is the world empty?"
@@ -491,17 +457,9 @@ export class ParticleLayer {
     this.mesh.castShadow = false;
   }
 
-  /** True while anything might still be alive. */
-  get active(): boolean {
-    return this.mesh.visible;
-  }
-
-  /**
-   * Point the soft-depth test at the renderer's linear view depth. `null`
-   * leaves the 1x1 far-depth stand-in bound and `uSoftEnable` gates the branch.
-   */
-  setDepth(texture: THREE.Texture | null): void {
-    this.uniforms.uDepth.value = texture ?? farDepth();
+  /** Fade sprites against the renderer's linear view depth. */
+  setDepth(texture: THREE.Texture): void {
+    this.uniforms.uDepth.value = texture;
   }
 
   /**
@@ -510,12 +468,8 @@ export class ParticleLayer {
    */
   emit(s: typeof SP, now: number, minLife = 0.016): number {
     const i = this.cursor;
-    this.cursor = i + 1;
-    if (this.cursor >= this.capacity) {
-      this.cursor = 0;
-      this._wrapped = true;
-    }
-    if (i + 1 > this.highWater) this.highWater = i + 1;
+    this.cursor = (i + 1) % this.capacity;
+    if (i >= this.geometry.instanceCount) this.geometry.instanceCount = i + 1;
 
     const a = this.array;
     const b = i * STRIDE;
@@ -580,22 +534,6 @@ export class ParticleLayer {
       this._dirtyHi = -Infinity;
     }
     this.uniforms.uTime.value = now;
-    this.geometry.instanceCount = this._wrapped ? this.capacity : this.highWater;
-    this.mesh.visible = now < this.expireAt && this.geometry.instanceCount > 0;
+    this.mesh.visible = now < this.expireAt;
   }
-
-  dispose(): void {
-    this.geometry.dispose();
-    this.material.dispose();
-  }
-}
-
-/** Dispose the module-level quad prototype (called by the FX system). */
-export function disposeQuadSource(): void {
-  if (quadGeoSource) {
-    quadGeoSource.dispose();
-    quadGeoSource = null;
-  }
-  farDepthTexture?.dispose();
-  farDepthTexture = null;
 }

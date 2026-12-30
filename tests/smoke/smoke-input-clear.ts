@@ -2,18 +2,8 @@ import assert from 'node:assert/strict';
 
 import { DEFAULT_BINDINGS } from '../../src/core/bindings.ts';
 import { Input } from '../../src/core/input.ts';
+import { keyEvent } from '../lib/context.ts';
 import { fixture } from '../lib/fixture.ts';
-
-function keyEvent(code: string, repeat = false): KeyboardEvent {
-  return fixture<KeyboardEvent>({
-    code,
-    repeat,
-    ctrlKey: false,
-    metaKey: false,
-    altKey: false,
-    preventDefault(): void {},
-  });
-}
 
 // Keep canonical coverage/conflict checks without a second literal binding table.
 const owners = new Map<string, string>();
@@ -28,7 +18,6 @@ for (const [action, codes] of Object.entries(DEFAULT_BINDINGS)) {
 const input = new Input(fixture<HTMLCanvasElement>({}), { sensitivity: 0.001, invertY: false });
 input.pointerLocked = true;
 input._gameplayFocus = true;
-input.gamepadIndex = 2;
 for (const codes of [input.down, input._pressed, input._released]) {
   codes.add('Mouse0');
   codes.add('Space');
@@ -49,7 +38,6 @@ assert.equal(input.wheel, 0);
 assert.equal(input._pendingWheel, 0);
 assert.equal(input.pointerLocked, true);
 assert.equal(input._gameplayFocus, true);
-assert.equal(input.gamepadIndex, 2);
 assert.equal(input.enabled, true);
 assert.equal(input.frozen, false);
 
@@ -225,16 +213,16 @@ input._gameplayFocus = true;
 input._onKeyDown(keyEvent('Escape', true));
 assert.equal(input._gameplayFocus, true, 'a held Escape does not drop focus again');
 input.lockLost = false;
-input._bound.blur();
+input._onUnlockedExit();
 assert.equal(input.lockLost, true, 'leaving the window pauses an unlocked game');
 input.lockLost = false;
-input._bound.blur();
+input._onUnlockedExit();
 assert.equal(input.lockLost, false, 'only an active unlocked game reports the loss');
 input._gameplayFocus = true;
-input._bound.fullscreenchange();
+input._onFullscreenChange();
 assert.equal(input.lockLost, false, 'entering fullscreen is not leaving');
 fullscreenElement = null;
-input._bound.fullscreenchange();
+input._onFullscreenChange();
 assert.equal(input.lockLost, true, 'Escape out of fullscreen pauses an unlocked game');
 
 console.log(

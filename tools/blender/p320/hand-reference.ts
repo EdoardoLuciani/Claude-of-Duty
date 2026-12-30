@@ -1,10 +1,8 @@
 #!/usr/bin/env bun
 // Offline contact authoring seed. Blender owns the resulting action curves;
 // this does not run in the game or modify the shared arm asset.
-import { writeFileSync } from 'node:fs';
-
-import { Arm } from '../../../src/weapons/hands.ts';
 import {
+  armAt,
   basis,
   fitGrip,
   fitToCylinder,
@@ -12,6 +10,7 @@ import {
   type HandPose,
   handPose,
   type Side,
+  writeReference,
 } from '../hand-reference.ts';
 
 const grips: Record<Side, GripFrame> = {
@@ -72,14 +71,12 @@ const sides = {
 };
 // Retained/fresh magazine contact in the magazine's local frame. Blender
 // keys this contact against the magazine trajectory, not a free-floating path.
-const support = new Arm(-1, { scale: 0.97 });
 const magGrip: GripFrame = {
   pos: [-0.032, -0.146, 0.035],
   finger: [0.08, 0.96, -0.26],
   back: [-1, 0, 0],
 };
-support.hand.position.fromArray(magGrip.pos);
-support.hand.quaternion.copy(basis(magGrip.finger, magGrip.back));
+const support = armAt('left', magGrip);
 support.setPose('wrap');
 fitToCylinder(support, 'magazine', [0, -0.04, 0.014], [0, 1, -0.22], 0.016, 0.0015);
 fitGrip(support, 'magazine', { thumb: [0.012, -0.065, 0.025], thumbPole: [0, 0, 1] });
@@ -88,8 +85,4 @@ const magazine = {
   quaternion: support.hand.quaternion.toArray(),
   pose: handPose(support, 'magazine'),
 };
-writeFileSync(
-  new URL('../../../src/weapons/authored/p320-full-size/hand-reference.json', import.meta.url),
-  JSON.stringify({ grips, sides, magazine }, null, 2) + '\n'
-);
-console.log('P320 contact seed written; rebuild Blender actions after changing this file.');
+writeReference('p320-full-size', { grips, sides, magazine });

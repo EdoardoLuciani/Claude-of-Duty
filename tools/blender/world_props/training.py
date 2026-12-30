@@ -8,8 +8,6 @@ from containers import planks
 from kit import Prop, spin
 import mats as m
 
-OLIVE = '5b6650'
-
 
 def training_tote():
     """Stackable equipment tote: ribbed body, clipped lid, a bail handle on each long side."""
@@ -74,7 +72,7 @@ def training_flag_stand():
     return p
 
 
-def flag(name, tone, trim, seed):
+def flag(name, tone, seed):
     p = Prop(name, cage=.01)
 
     def f(u, v):
@@ -82,17 +80,17 @@ def flag(name, tone, trim, seed):
         k = u ** .8
         return Vector((x, -.028 * sin(u * 7 + seed + v) * k, z - .03 * k + .012 * sin(u * 5 + seed) * k))
     p.surf(f, 7, 2, m.cloth(tone, .3), hi=8, size=(.67, .33), crease=180)
-    p.line([(-.33, -.06, -.12), (.33, -.06, -.12)], .03, m.cloth(trim, .3))
-    p.line([(-.33, -.06, .11), (.33, -.06, .11)], .03, m.cloth(trim, .3))
+    p.line([(-.33, -.06, -.12), (.33, -.06, -.12)], .03, m.cloth('d8cfb4', .3))
+    p.line([(-.33, -.06, .11), (.33, -.06, .11)], .03, m.cloth('d8cfb4', .3))
     return p
 
 
 def training_yard_flag():
-    return flag('training_yard_flag', '3f7f82', 'd8cfb4', 3)
+    return flag('training_yard_flag', '3f7f82', 3)
 
 
 def training_bay_flag():
-    return flag('training_bay_flag', '9f3c2f', 'd8cfb4', 11)
+    return flag('training_bay_flag', '9f3c2f', 11)
 
 
 def training_cone():

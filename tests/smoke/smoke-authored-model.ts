@@ -7,9 +7,9 @@ import { hasOwn } from '../../src/core/guards.ts';
 import { PhysicsSystem } from '../../src/physics/index.ts';
 import { LAYER } from '../../src/physics/surfaces.ts';
 import { CameraRig } from '../../src/player/camera.ts';
+import { PlayerSystem } from '../../src/player/index.ts';
 import type { RenderSystem } from '../../src/render/index-webgpu.ts';
 import { SCENE_LUX } from '../../src/sky/atmosphere.ts';
-import type { ArmAsset } from '../../src/weapons/arm-asset.ts';
 import {
   type AttachmentConfig,
   BASE_ATTACHMENTS,
@@ -22,16 +22,16 @@ import {
   mountAttachments,
   releaseAttachmentMounts,
 } from '../../src/weapons/attachments.ts';
-import { createWeaponAnimation } from '../../src/weapons/authored-animation.ts';
 import {
   authoredModel,
   rebaseNativeWeapon,
   requiredNode,
 } from '../../src/weapons/authored-model.ts';
-import { makeAuthoredWeapon } from '../../src/weapons/authored-weapon.ts';
+import { type AuthoredWeapon, makeAuthoredWeapon } from '../../src/weapons/authored-weapon.ts';
 import ax338Manifest from '../../src/weapons/authored/ax338/manifest.json' with { type: 'json' };
 import evolysManifest from '../../src/weapons/authored/fn-evolys-762/manifest.json' with { type: 'json' };
 import m4Manifest from '../../src/weapons/authored/m4a1-block-ii/manifest.json' with { type: 'json' };
+import m590Hands from '../../src/weapons/authored/m590/hand-reference.json' with { type: 'json' };
 import m590Manifest from '../../src/weapons/authored/m590/manifest.json' with { type: 'json' };
 import mcxManifest from '../../src/weapons/authored/mcx-virtus/manifest.json' with { type: 'json' };
 import railSlots from '../../src/weapons/authored/rail-slots.json' with { type: 'json' };
@@ -41,15 +41,11 @@ import { WeaponFlashlight } from '../../src/weapons/flashlight.ts';
 import { createForegripMotion } from '../../src/weapons/foregrip-motion.ts';
 import { Arm } from '../../src/weapons/hands.ts';
 import { WeaponLaser } from '../../src/weapons/laser.ts';
-import { ReticleMaterials } from '../../src/weapons/materials-tsl.ts';
+import { createWeaponAnimation } from '../../src/weapons/loaders.ts';
 import { MCX } from '../../src/weapons/mcx.ts';
 import { MPX } from '../../src/weapons/mpx.ts';
 import { FIT_MODELS, railOffset } from '../../src/weapons/rail-slots.ts';
-import type {
-  WeaponAnimation,
-  WeaponEntry,
-  WeaponModelRecord,
-} from '../../src/weapons/runtime-types.ts';
+import type { WeaponAnimation, WeaponEntry } from '../../src/weapons/runtime-types.ts';
 import { Viewmodel } from '../../src/weapons/viewmodel.ts';
 import { createTestContext } from '../lib/context.ts';
 import { fixture } from '../lib/fixture.ts';
@@ -164,22 +160,20 @@ assert.throws(
   geometry.addEventListener('dispose', (): void => {
     disposed++;
   });
-  const model = fixture<Extract<WeaponModelRecord, { id: 'rifle' }>>({
+  const model = fixture<AuthoredWeapon>({
     id: 'rifle',
     scene: weaponScene,
     root,
     opticMountRest: new THREE.Matrix4().makeTranslation(socket.position),
-    nodes: fixture<Extract<WeaponModelRecord, { id: 'rifle' }>['nodes']>({
+    nodes: fixture<AuthoredWeapon['nodes']>({
       sight: [0, 0.1395, 0.034],
     }),
   });
   const entry = fixture<WeaponEntry>({
     ...mountableWeapon('rifle'),
-    id: 'rifle',
     model,
     group: weaponScene,
     baseMuzzleSocket: baseSocket,
-    muzzleSocket: baseSocket,
     def: buildDef('rifle', BASE_ATTACHMENTS),
   });
   const config: AttachmentConfig = { ...BASE_ATTACHMENTS, optic: 'railway' };
@@ -316,7 +310,7 @@ assert.throws(
   const shellIn = m590Manifest.clips.Reload_Empty.events.find(
     ({ event }): boolean => event === 'shellin'
   );
-  const [forendReturn] = m590Manifest.contactWindows.Reload_Empty.forend[1] ?? [];
+  const [forendReturn] = m590Hands.contactWindows.Reload_Empty.forend[1] ?? [];
   assert(shellIn && forendReturn !== undefined);
   solved.copy(stockWrist);
   angledShotgunMotion.target(
@@ -474,9 +468,12 @@ assert.throws(
         );
       }),
     }),
+    'mcx',
     MCX
   );
-  const animation = createWeaponAnimation(nativeMCX, WEAPON_DEFS.mcx);
+  nativeMCX.scene.updateMatrixWorld(true);
+  const mcxExpected = asset.sight.clone().applyMatrix4(mcxMount.matrixWorld);
+  const animation = createWeaponAnimation(nativeMCX);
   const target = new THREE.Vector3(),
     rotation = new THREE.Quaternion();
   animation.handTarget?.('left', target, rotation);
@@ -488,7 +485,7 @@ assert.throws(
   const armL = new Arm(-1),
     armR = new Arm(1);
   for (const name of ['draw', 'holster', 'reloadTac', 'reloadEmpty', 'inspect']) {
-    animation.update(0, name, 0, false);
+    animation.update(0, name, 0, false, true, 0);
     animation.applyHands?.(armL, armR);
     const actual = armL.fingers[0].root.quaternion.toArray();
     assert(
@@ -496,10 +493,7 @@ assert.throws(
       'shared accessor finger tracks rebase once across every native clip'
     );
   }
-  animation.dispose();
   const mcxMounted = mountAttachments(nativeMCX, config, optics);
-  nativeMCX.scene.updateMatrixWorld(true);
-  const mcxExpected = asset.sight.clone().applyMatrix4(mcxMount.matrixWorld);
   assert(
     mcxMounted.sight.distanceTo(mcxExpected) < 1e-10,
     'MCX ADS includes the native basis/origin'
@@ -560,6 +554,7 @@ assert.throws(
         );
       }),
     }),
+    'smg',
     MPX
   );
   const mounted = mountAttachments(mpx, laserConfig, { laser });
@@ -593,14 +588,12 @@ assert.throws(
     );
   }
   releaseAttachmentMounts(mounted);
-  const materials = new ReticleMaterials();
   const viewmodel = new Viewmodel(
     createTestContext({
       providers: {
-        render: fixture<RenderSystem>({ screenSize: { width: 1920, height: 1080 } }),
+        render: fixture<RenderSystem>({ screenSize: new THREE.Vector2(1920, 1080) }),
       },
-    }),
-    materials
+    })
   );
   // The active socket follows a transformed/animated mount, not a baked offset.
   const muzzleMount = new THREE.Object3D();
@@ -651,13 +644,9 @@ assert.throws(
     const fit = WEAPON_DEFS[id].fits?.muzzle?.suppressor;
     assert.equal(isAttachmentConfig(suppressed, id), fit !== undefined, `${id}: availability`);
     if (!fit) continue;
-    const muzzleModel = fixture<WeaponModelRecord>({ ...model });
-    muzzleModel.id = id;
     const weapon = fixture<WeaponEntry>({
       ...entry,
-      id,
-      model: muzzleModel,
-      def: buildDef(id, BASE_ATTACHMENTS),
+      model: fixture<AuthoredWeapon>({ ...model, id }),
     });
     viewmodel.active = weapon;
     // Only the fitted model is loaded, so mounting must resolve that can.
@@ -777,7 +766,7 @@ assert.throws(
   viewmodel.active = fixture<WeaponEntry>({
     def: buildDef('shotgun', BASE_ATTACHMENTS),
     group: pumpRoot,
-    model: fixture<WeaponModelRecord>({ root: pumpRoot }),
+    model: fixture<AuthoredWeapon>({ root: pumpRoot }),
     animation: shotgunAnimation,
     foregripMotion: angledShotgunMotion,
     rhandPose: viewmodel.armR.pose,
@@ -791,6 +780,8 @@ assert.throws(
     lowReady: false,
     airborne: false,
     empty: false,
+    magazineLoaded: true,
+    remainingRounds: 0,
     steadiness: 1,
   };
   viewmodel.update(0, hip);
@@ -801,24 +792,29 @@ assert.throws(
     ) < 1e-9,
     'the inspect wrist remains seated in rig space'
   );
-  viewmodel.armAsset = fixture<ArmAsset>({ dispose(): void {} }); // loaded by WeaponSystem.init
-  viewmodel.dispose();
-  materials.dispose();
-  assert.equal(disposed, 0, 'mounted-instance disposal never releases borrowed geometry');
 }
 // Laser uses the bullet mask/query without publishing damage; AI wins over the
 // wall behind it, moving/disabling that collider immediately moves the spot.
 {
   const physics = new PhysicsSystem();
   const scene = new THREE.Scene();
-  const laser = new WeaponLaser(scene);
   const camera = new THREE.PerspectiveCamera(70, 1, 0.01, 500);
   const viewCamera = camera.clone();
   const emitter = new THREE.Object3D();
   emitter.position.set(0.04, 0, -0.2);
   const anchor = new THREE.Object3D();
   anchor.add(emitter);
-  const context = createTestContext({ camera, viewCamera });
+  const context = createTestContext({
+    camera,
+    viewCamera,
+    scene,
+    providers: {
+      physics,
+      player: new PlayerSystem(),
+      render: fixture<RenderSystem>({ screenSize: new THREE.Vector2(1920, 1080) }),
+    },
+  });
+  const laser = new WeaponLaser(context);
   const rig = new CameraRig(context);
   rig.fov = camera.fov;
   rig.fireVibe = 1;
@@ -840,8 +836,8 @@ assert.throws(
     viewCamera.quaternion.copy(camera.quaternion);
     anchor.position.copy(camera.position);
     anchor.quaternion.copy(camera.quaternion);
-    rig.applyFireVibe(camera, viewCamera, anchor);
-    laser.update(camera, viewCamera, emitter, physics, null, 1080, WEAPON_DEFS.rifle.maxRange);
+    rig.applyFireVibe(camera, viewCamera, anchor, 0);
+    laser.update(emitter, WEAPON_DEFS.rifle.maxRange);
     beamEnd
       .fromBufferAttribute(positions, 2)
       .add(corner.fromBufferAttribute(positions, 3))
@@ -917,23 +913,22 @@ assert.throws(
     }
   }
   assert.equal(laser.geometry.drawRange.count, 6, 'a miss draws only the beam, no floating dot');
-  laser.dispose();
-  assert.equal(scene.children.length, 0);
 }
 // The TLR beam maps its drawn view-space emitter into the world camera and never lights past a wall.
 {
   const physics = new PhysicsSystem();
-  const scene = new THREE.Scene();
-  const flashlight = new WeaponFlashlight(scene, 512);
-  const light = flashlight.light;
-  assert(light.intensity === 0, 'the retained light starts dark');
   const camera = new THREE.PerspectiveCamera(90);
   camera.position.set(3, 2, 1);
   const viewCamera = new THREE.PerspectiveCamera((Math.atan(0.5) * 360) / Math.PI);
+  const flashlight = new WeaponFlashlight(
+    createTestContext({ camera, viewCamera, providers: { physics } })
+  );
+  const light = flashlight.light;
+  assert(light.intensity === 0, 'the retained light starts dark');
   const emitter = new THREE.Object3D();
   emitter.position.set(0.2, -0.1, -0.5);
   emitter.rotation.y = Math.PI / 2;
-  flashlight.update(camera, viewCamera, emitter, physics);
+  flashlight.update(emitter);
   assert(light.position.distanceTo(new THREE.Vector3(3.4, 1.8, 0.5)) < 1e-8);
   assert(light.target.position.distanceTo(new THREE.Vector3(2.4, 1.8, 0.5)) < 1e-8);
   assert(light.intensity > 0 && light.shadow.needsUpdate);
@@ -941,14 +936,14 @@ assert.throws(
   const gun = new THREE.Group();
   gun.visible = false;
   gun.add(emitter);
-  flashlight.update(camera, viewCamera, emitter, physics);
+  flashlight.update(emitter);
   assert(light.position.distanceTo(emitter.getWorldPosition(new THREE.Vector3())) < 1e-8);
   gun.remove(emitter);
   // The start gate hides the whole view scene for a frame; the gun is still drawn after it.
   const viewScene = new THREE.Scene();
   viewScene.visible = false;
   viewScene.add(emitter);
-  flashlight.update(camera, viewCamera, emitter, physics);
+  flashlight.update(emitter);
   assert(light.position.distanceTo(new THREE.Vector3(3.4, 1.8, 0.5)) < 1e-8);
   viewScene.remove(emitter);
   const { r, g, b } = light.color;
@@ -956,18 +951,16 @@ assert.throws(
   assert.ok(Math.abs(peakCd - 4250) < 1, 'warm tint preserves the rated on-axis intensity');
   const raycastAny = physics.raycastAny.bind(physics);
   physics.raycastAny = (): boolean => true;
-  flashlight.update(camera, viewCamera, emitter, physics);
+  flashlight.update(emitter);
   assert(
     light.intensity === 0 && !light.shadow.needsUpdate,
     'a clipped lens does not light past the wall'
   );
   physics.raycastAny = raycastAny;
-  flashlight.update(camera, viewCamera, emitter, physics);
+  flashlight.update(emitter);
   assert(light.intensity > 0);
   flashlight.suppress();
   assert(light.intensity === 0 && !light.shadow.needsUpdate);
-  flashlight.dispose();
-  assert.equal(scene.children.length, 0);
 }
 // Every rail slot places an attachment the weapon actually fits; a stray or misspelled
 // key would otherwise seat at the mount datum without complaint.

@@ -15,6 +15,8 @@ import { PixiInjury } from './pixi-injury.ts';
 import { PixiMinimap } from './pixi-minimap.ts';
 import type { MinimapState } from './pixi-minimap.ts';
 import {
+  HUD_INK,
+  HUD_MUTED,
   HUD_TYPE,
   hudText as text,
   prepareHudGlyphs,
@@ -37,7 +39,7 @@ export class PixiHud {
   readonly minimap = new PixiMinimap();
   readonly vitals = new Container();
   private hp = text('100', 14, 62, HUD_TYPE.value);
-  private maxHp = text('/100', 102, 62, HUD_TYPE.secondary, 0xa9bac5);
+  private maxHp = text('/100', 102, 62, HUD_TYPE.secondary, HUD_MUTED);
   private hpFill = new Graphics().rect(0, 0, 168, 4).fill(0xffffff);
   private armour = new Container();
   private armourFill = new Graphics().rect(0, 0, 168, 4).fill(0x79d2ff);
@@ -87,7 +89,7 @@ export class PixiHud {
       this.feedback.stage
     );
     this.hp.anchor.y = this.maxHp.anchor.y = 1;
-    this.vitals.addChild(text('HEALTH', 14, 6, HUD_TYPE.label, 0xa9bac5), this.hp, this.maxHp);
+    this.vitals.addChild(text('HEALTH', 14, 6, HUD_TYPE.label, HUD_MUTED), this.hp, this.maxHp);
     this.vitals.addChild(
       new Graphics().rect(14, 68, 168, 4).fill(0x35434c).stroke({ color: 0x080c10, width: 2 })
     );
@@ -132,7 +134,6 @@ export class PixiHud {
   }
 
   update(
-    dt: number,
     s: AmmoState & HealthState,
     health: HealthFx,
     mapState: MinimapState,
@@ -156,7 +157,7 @@ export class PixiHud {
     this.dirty = this.combat.update(models) || this.dirty;
     this.dirty = this.feedback.update(models) || this.dirty;
     this.dirty = this.compass.update(models.compass) || this.dirty;
-    this.ammo.update(dt, s);
+    this.ammo.update(s);
     const max = s.maxHealth,
       hp = Math.round(clamp(s.health, 0, max));
     if (hp !== this.lastHp) {
@@ -169,7 +170,7 @@ export class PixiHud {
       this.dirty = writeHudText(this.maxHp, '/' + maxHp) || this.dirty;
     }
     const fraction = clamp01(s.health / max),
-      tint = fraction <= 0.28 ? 0xff5145 : fraction < 0.5 ? 0xffb02a : 0xe7f2ef;
+      tint = fraction <= 0.28 ? 0xff5145 : fraction < 0.5 ? 0xffb02a : HUD_INK;
     // Quantize rendered poses, not controller state: exponential easing must
     // eventually settle rather than invalidating for invisible floating-point tails.
     const hpFill = Math.round(clamp01(health.hpShown) * 10000) / 10000;
@@ -203,7 +204,6 @@ export class PixiHud {
   }
 
   dispose(): void {
-    this.injury.dispose();
     this.stage.destroy({ children: true, texture: true, textureSource: true });
     for (const font of this.glyphs) font.destroy();
     this.renderer.destroy();

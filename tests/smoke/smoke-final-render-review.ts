@@ -13,60 +13,49 @@ import {
   WebGPUBackend,
 } from 'three/webgpu';
 
-import { Engine } from '../../src/core/engine.ts';
+import type { Engine } from '../../src/core/engine.ts';
 import { RenderSystem } from '../../src/render/index-webgpu.ts';
 import { createHdrMeter } from '../../src/render/meter-webgpu.ts';
 import { warmFrame } from '../../src/render/warm-frame.ts';
 import { createTestContext } from '../lib/context.ts';
+import { addLifecycle, createCoreFixture } from '../lib/core-fixture.ts';
 import { fixture } from '../lib/fixture.ts';
-import { captureMethod, renderFixture } from '../lib/render-fixture.ts';
+import { renderFixture } from '../lib/render-fixture.ts';
 
-// Teardown must report both sync and async failures, after all owners and events.
+// Teardown must silence events first, then report both sync and async failures after all owners.
 const order: string[] = [],
   error = console.error;
 console.error = (): void => {};
 try {
-  const engine = fixture<Engine>({
-    dispose: captureMethod(Engine.prototype, 'dispose'),
-    stop(): void {},
-    _onResize(): void {},
-    input: fixture<Engine['input']>({ async detach(): Promise<void> {} }),
-    events: fixture<Engine['events']>({
-      clear(): void {
-        order.push('events');
-      },
-    }),
-    registry: fixture<Engine['registry']>({
-      ordered: [
-        {
-          dispose(): void {
-            order.push('last');
-          },
-        },
-        {
-          dispose(): void {
-            order.push('sync');
-            throw Error('sync');
-          },
-        },
-        {
-          async dispose(): Promise<void> {
-            order.push('async');
-            throw Error('async');
-          },
-        },
-      ],
-    }),
+  const { engine, registry } = createCoreFixture();
+  engine.input.detach = async (): Promise<void> => {};
+  engine.events.clear = (): void => {
+    order.push('events');
+  };
+  addLifecycle(registry, 'last', {
+    dispose(): void {
+      order.push('last');
+    },
   });
-  globalThis.removeEventListener = (): void => {};
+  addLifecycle(registry, 'sync', {
+    dispose(): void {
+      order.push('sync');
+      throw Error('sync');
+    },
+  });
+  addLifecycle(registry, 'async', {
+    async dispose(): Promise<void> {
+      order.push('async');
+      throw Error('async');
+    },
+  });
   await assert.rejects(
     engine.dispose(),
     (e: unknown): boolean => e instanceof AggregateError && e.errors.length === 2
   );
-  assert.deepEqual(order, ['async', 'sync', 'last', 'events']);
+  assert.deepEqual(order, ['events', 'async', 'sync', 'last']);
 } finally {
   console.error = error;
-  Reflect.deleteProperty(globalThis, 'removeEventListener');
 }
 
 // rAF scheduling stays native, but cancellation/deadline removes pending work.
@@ -157,7 +146,6 @@ try {
   owner.renderer = fixture<Renderer>({
     backend: new WebGPUBackend(),
   });
-  owner._warmAbort = new AbortController();
   owner._tagPrepassMesh = owner._tagViewMesh = (): void => {};
   let resets = 0;
   owner._graph = fixture<NonNullable<RenderSystem['_graph']>>({
@@ -226,7 +214,6 @@ try {
   assert.equal(target, null);
 } finally {
   console.warn = warn;
-  meter.dispose();
 }
 console.log(
   'teardown isolation, bounded/cancelled warmup, staged-state restoration and meter layout passed'

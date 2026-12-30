@@ -8,21 +8,18 @@ import { EnvironmentNode, MeshStandardNodeMaterial, type Renderer } from 'three/
 import type { Agent } from '../../src/ai/agent.ts';
 import { AiSystem } from '../../src/ai/index.ts';
 import { FxSystem } from '../../src/fx/index.ts';
-import { Health } from '../../src/player/health.ts';
-import { PlayerSystem } from '../../src/player/index.ts';
 import { RenderSystem } from '../../src/render/index-webgpu.ts';
 import { IndirectLighting } from '../../src/render/indirect-webgpu.ts';
 import { LampShadows } from '../../src/render/lamp-shadows.ts';
 import { SCENE_LUX } from '../../src/sky/atmosphere.ts';
 import { Celestial } from '../../src/sky/celestial.ts';
 import { SkySystem } from '../../src/sky/index.ts';
-import { CLOCK } from '../../src/sky/tuning.ts';
 import { WorldSystem } from '../../src/world/index.ts';
 import { tickStreetlightOutage } from '../../src/world/lighting.ts';
 import { testSoldier } from '../lib/agent-fixture.ts';
 import { createTestContext } from '../lib/context.ts';
 import { fixture } from '../lib/fixture.ts';
-import { captureMethod } from '../lib/render-fixture.ts';
+import { initializePlayer } from '../lib/player-fixture.ts';
 
 const state = { elapsed: -1 };
 assert.equal(tickStreetlightOutage(state, 1, 20.99), 1);
@@ -47,33 +44,15 @@ assert.equal(power, 1, 'lamps recover fully');
 assert.equal(tickStreetlightOutage(state, 1600, 21), 1, 'next night does not retrigger');
 
 // Clock update uses scaled dt, wraps midnight, and stops on death.
-const playerHealth = new Health(createTestContext(), null);
-const player = fixture<PlayerSystem>({
-  get dead(): boolean {
-    return playerHealth.dead;
-  },
-});
+const player = initializePlayer(createTestContext());
 const ctx = createTestContext({ providers: { player } });
+const sky = new SkySystem();
 let sunAltitude = 1;
-const sky = fixture<SkySystem>({
-  update: captureMethod(SkySystem.prototype, 'update'),
-  _skyDirty: false,
-  _envDirty: false,
-  hour: CLOCK.startHour,
-  clockRunning: true,
-  get sunAltitude(): number {
-    return sunAltitude;
-  },
-  shared: fixture<SkySystem['shared']>({
-    uCloudParams: uniform(new THREE.Vector4()),
-    uStarParams: uniform(new THREE.Vector4()),
-  }),
-  cloudShadowAt: (): number => 1,
-  _cloudOcclusion: 1,
-  _envAge: 0,
-  _applyLightIntensities(): void {},
-  _updateCelestial(): void {},
-});
+Object.defineProperty(sky, 'sunAltitude', { get: (): number => sunAltitude });
+sky.clockRunning = true;
+sky._bakeSky = sky._bakeEnv = (): void => {};
+sky.cloudShadowAt = (): number => 1;
+sky._applyLightIntensities = sky._updateCelestial = (): void => {};
 sky.update(0, ctx);
 assert.equal(sky.hour, 16.5, 'pause/shop scaled dt freezes clock');
 sky.update(480, ctx);
@@ -81,26 +60,23 @@ assert.ok(Math.abs(sky.hour - 19.71) < 1e-10, 'eight minutes of daylight before 
 sunAltitude = -1;
 sky.update(300, ctx);
 assert.ok(Math.abs(sky.hour - 4.29) < 1e-10, 'five minutes of night, across midnight');
-playerHealth.dead = true;
+player.health.dead = true;
 const held = sky.hour;
 sky.update(100, ctx);
 assert.equal(sky.hour, held);
-playerHealth.dead = false;
+player.health.dead = false;
 sky.clockRunning = false;
 sky.update(100, ctx);
 assert.equal(sky.hour, held, 'captures and Training hold explicit time');
 
 // Adaptation runs in stops even when a doorway changes the target by orders of magnitude.
 for (const target of [0.001, 100000]) {
-  const eye = fixture<RenderSystem>({
-    _meterReady: true,
-    _exposure: 1,
-    _exposureTarget: target,
-    _meterElapsed: 0,
-  });
-  RenderSystem.prototype._updateExposure.call(eye, 0);
+  const eye = new RenderSystem();
+  eye._meterReady = true;
+  eye._exposureTarget = target;
+  eye._updateExposure(0);
   assert.equal(eye._exposure, 1);
-  RenderSystem.prototype._updateExposure.call(eye, 1 / 30);
+  eye._updateExposure(1 / 30);
   const step = Math.log2(eye._exposure);
   assert.equal(Math.sign(step), Math.sign(Math.log2(target)));
   assert.ok(Math.abs(step) < 0.3);
@@ -113,13 +89,11 @@ for (const [luminance, expected] of [
   [1e-9, 128000],
   [1e-4, null],
 ] as const) {
-  const r = fixture<RenderSystem>({
-    _meterReady: false,
-    _meterPass: fixture<NonNullable<RenderSystem['_meterPass']>>({
-      sample: (): Promise<number> => Promise.resolve(luminance),
-    }),
+  const r = new RenderSystem();
+  r._meterPass = fixture<NonNullable<RenderSystem['_meterPass']>>({
+    sample: (): Promise<number> => Promise.resolve(luminance),
   });
-  await RenderSystem.prototype._meter.call(r);
+  await r._meter();
   if (expected) assert.equal(r._exposureTarget, expected);
   else assert(r._exposureTarget > 5 && r._exposureTarget < 128000);
 }
@@ -127,38 +101,28 @@ for (const [luminance, expected] of [
 // Zero owned directional light is authoritative: no daytime fallback.
 const skyLights = new SkySystem();
 const { sunLight: sun, moonLight: moon } = skyLights;
-const keyProxy = new THREE.DirectionalLight();
 skyLights._cloudOcclusion = 0.5;
-skyLights.shared = fixture<SkySystem['shared']>({
-  uKeyDir: uniform(skyLights.keyDirection),
-  uKeyIrr: uniform(new THREE.Vector3()),
-});
 const providers = { sky: skyLights };
 const lightingCtx = createTestContext({ providers });
-// A shared material must not accumulate lighting hooks or retain former sessions.
+// A shared material takes one lighting hook, however often it is patched.
 const shared = new MeshStandardNodeMaterial();
 shared.envNode = uniform(new THREE.Vector3());
 const gameRenderer = fixture<Renderer>({});
 const environment = (renderer: Renderer): unknown =>
   shared.setupEnvironment(fixture<NodeBuilder>({ renderer, camera: lightingCtx.viewCamera }))
     ?.constructor;
+const fill = new IndirectLighting(lightingCtx, gameRenderer);
+fill.patch(shared);
 /* oxlint-disable typescript/unbound-method -- comparing hook identity, never invoking it. */
-const original = shared.setupEnvironment;
-for (let i = 0; i < 2; i++) {
-  const fill = new IndirectLighting(lightingCtx, gameRenderer);
-  fill.patch(shared);
-  assert.notEqual(shared.setupEnvironment, original);
-  assert.notEqual(environment(gameRenderer), EnvironmentNode);
-  // The market preview's renderer shares view materials, not the game's lighting field.
-  assert.equal(environment(fixture<Renderer>({})), EnvironmentNode);
-  fill.dispose();
-  assert.equal(shared.setupEnvironment, original);
-}
+const patched = shared.setupEnvironment;
+fill.patch(shared);
+assert.equal(shared.setupEnvironment, patched);
+assert.notEqual(environment(gameRenderer), EnvironmentNode);
+// The market preview's renderer shares view materials, not the game's lighting field.
+assert.equal(environment(fixture<Renderer>({})), EnvironmentNode);
 /* oxlint-enable typescript/unbound-method */
-const render = fixture<RenderSystem>({
-  _syncSun: captureMethod(RenderSystem.prototype, '_syncSun'),
-  _key: keyProxy,
-});
+const render = new RenderSystem(),
+  keyProxy = render._key;
 for (const key of [moon, sun, moon]) {
   key.position.set(key === moon ? -3 : 4, 8, 2);
   skyLights._baseSunIntensity = key === moon ? 0 : 3;
@@ -185,8 +149,6 @@ for (const key of [moon, sun, moon]) {
   const celestial = new Celestial().setHour(1.5);
   skyLights.celestial = celestial;
   skyLights._placeLight(moon, celestial.moon, 0.026);
-  skyLights._baseSunIntensity = 0;
-  moon.intensity = 0.03;
   skyLights._applyLightIntensities();
   assert.equal(skyLights.keyLight, moon);
   const key = skyLights.keyDirection.clone();
@@ -204,26 +166,15 @@ for (const key of [moon, sun, moon]) {
     def: { ...testSoldier(), levels: [mesh.geometry, mesh.geometry, mesh.geometry] },
     level: 0,
     position: mesh.position,
-    radius: 0.34,
     height: 2,
     alive: true,
   });
-  const ai = fixture<AiSystem>({
-    _sunDirection: captureMethod(AiSystem.prototype, '_sunDirection'),
-    _updateRelevance: captureMethod(AiSystem.prototype, '_updateRelevance'),
-    canRollback: captureMethod(AiSystem.prototype, 'canRollback'),
-    agents: [a],
-    ctx: createTestContext({
-      canvas: fixture<HTMLCanvasElement>({ height: 720 }),
-      camera,
-      providers,
-    }),
-    phys: fixture<NonNullable<AiSystem['phys']>>({}),
-    _frustum: new THREE.Frustum(),
-    _mvp: new THREE.Matrix4(),
-    _sphere: new THREE.Sphere(),
-    _sweep: new THREE.Sphere(),
-    _sun: new THREE.Vector3(),
+  const ai = new AiSystem();
+  ai.agents = [a];
+  ai.ctx = createTestContext({
+    canvas: fixture<HTMLCanvasElement>({ height: 720 }),
+    camera,
+    providers,
   });
   const originalSun = celestial.sun.clone();
   skyLights.keyDirection.copy(originalSun); // negative control: former astronomical direction
@@ -252,32 +203,22 @@ moon.intensity = 0;
 skyLights._applyLightIntensities();
 render._syncSun(lightingCtx);
 assert.equal(render._key.intensity, 0, 'zero owned key stays dark');
-assert.equal('sun' in render, false);
 skyLights.keyLight = moon;
 sun.intensity = 3;
 
 // FX runs before render synchronization: emitted data must use this tick's
 // authored key, not the previous draw's proxy value.
-const viewLayer = (): FxSystem['viewLit'] =>
-  fixture<FxSystem['viewLit']>({
-    uniforms: fixture<FxSystem['viewLit']['uniforms']>({
-      uSunDir: uniform(new THREE.Vector3()),
-      uUpView: uniform(new THREE.Vector3()),
-    }),
-  });
-const fx = fixture<FxSystem>({
-  _syncLighting: captureMethod(FxSystem.prototype, '_syncLighting'),
-  _pushLighting(): void {},
-  layers: [],
-  viewAdd: viewLayer(),
-  viewLit: viewLayer(),
-  ctx: createTestContext(),
-  _sunView: new THREE.Vector3(),
-  _sunCol: new THREE.Vector3(),
-  _ambTop: new THREE.Vector3(),
-  _ambBot: new THREE.Vector3(),
-  _upView: new THREE.Vector3(),
+const litLayer = fixture<FxSystem['lit']>({
+  uniforms: fixture<FxSystem['lit']['uniforms']>({
+    uSunDir: uniform(new THREE.Vector3()),
+    uSunCol: uniform(new THREE.Vector3()),
+    uAmbTop: uniform(new THREE.Vector3()),
+    uAmbBot: uniform(new THREE.Vector3()),
+    uUpView: uniform(new THREE.Vector3()),
+  }),
 });
+const fx = new FxSystem();
+fx.litLayers = [litLayer];
 const fxCtx = createTestContext({ camera: ctx.camera, providers });
 keyProxy.intensity = 4.3;
 fx._syncLighting(fxCtx);
@@ -285,20 +226,16 @@ assert.equal(fx._sunFactor, 0, 'dark authored key wins over stale bright proxy')
 skyLights.keyLight = sun;
 fx._syncLighting(fxCtx);
 assert.equal(fx._sunFactor, sun.intensity / 4.3);
-assert.equal(fx._sunCol.x, sun.color.r * sun.intensity);
+assert.equal(litLayer.uniforms.uSunCol.value.x, sun.color.r * sun.intensity);
 
 // Power changes affect lamps and their emissive lenses, never interior bulbs.
 const lens = new MeshStandardNodeMaterial({ emissive: 0xffffff });
 const nightCtx = createTestContext({ providers: { sky: fixture<SkySystem>({ sunAltitude: -1 }) } });
-const world = fixture<WorldSystem>({
-  setStreetlightPower: captureMethod(WorldSystem.prototype, 'setStreetlightPower'),
-  updatePracticalLights: captureMethod(WorldSystem.prototype, 'updatePracticalLights'),
-  ctx: nightCtx,
-  root: new THREE.Group(),
-  practicals: [],
-  _material: (): typeof lens => lens,
-});
-WorldSystem.prototype._addLights.call(world, [
+const world = new WorldSystem();
+world.ctx = nightCtx;
+world.root = new THREE.Group();
+world._material = (): typeof lens => lens;
+world._addLights([
   {
     kind: 'street',
     color: [1, 0.5, 0.2],
@@ -315,16 +252,20 @@ assert.ok(bulb instanceof THREE.PointLight, 'interior bulb builds a PointLight')
 assert.ok(
   Math.abs(lamp.color.r * 0.2126 + lamp.color.g * 0.7152 + lamp.color.b * 0.0722 - 1) < 1e-12
 );
-world.setStreetlightPower(1);
+const setPower = (power: number): void => {
+  world._streetlightPower = power;
+  world.updatePracticalLights(-1);
+};
+setPower(1);
 assert.equal(lamp.intensity, 250 / SCENE_LUX);
 assert.equal(lens.emissiveIntensity, 900 / SCENE_LUX);
 assert.equal(bulb.intensity, 64 / SCENE_LUX);
-world.setStreetlightPower(0);
+setPower(0);
 assert.equal(lamp.intensity, 0);
 assert.equal(lens.emissiveIntensity, 0);
 assert.equal(bulb.intensity, 64 / SCENE_LUX);
 assert.equal(lamp.visible, true, 'power cut does not remove a shader light slot');
-world.setStreetlightPower(1);
+setPower(1);
 assert.equal(lamp.intensity, 250 / SCENE_LUX);
 
 // A wall 5 m along +X stops a street lamp's light behind it and nowhere else.

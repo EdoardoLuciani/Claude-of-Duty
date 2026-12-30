@@ -119,9 +119,4 @@ export class BounceAtlas {
       w,
     }).toFloat();
   }
-  dispose(): void {
-    this.expansion?.dispose();
-    this.gains.dispose();
-    this.day.dispose();
-  }
 }

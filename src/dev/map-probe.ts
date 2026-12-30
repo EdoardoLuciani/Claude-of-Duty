@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 
 import type { EngineContext, EngineSystems } from '../core/context.ts';
-import { isInstancedMesh } from '../core/three-guards.ts';
 import { STANCE } from '../player/tuning.ts';
 import { field, n3, type RecordedVector, stringField, vec } from './diagnostic-values.ts';
 
@@ -10,13 +9,9 @@ type World = EngineSystems['world'];
 
 const AIM_RANGE = 24;
 const FIT_RANGE = 3.2;
-const NEAR_RADIUS = 4;
-const MAX_NEAR = 16;
 
 const raycaster = new THREE.Raycaster();
 const v = new THREE.Vector3();
-const box = new THREE.Box3();
-const matrix = new THREE.Matrix4();
 
 /** Describe the map around an F7 mark: what the player looks at, fits through and stands near. */
 export function probeMap(ctx: EngineContext): Record<string, unknown> {
@@ -70,7 +65,6 @@ export function probeMap(ctx: EngineContext): Record<string, unknown> {
       buildingLook: buildingId(world, look),
       groundFeet: n3(physics.groundHeight(feet.x, feet.z, feet.y + 2)),
       groundHit: target ? n3(physics.groundHeight(target.x, target.z, target.y + 2)) : null,
-      instances: nearbyInstances(world, target ?? feet),
     },
   };
 }
@@ -78,7 +72,7 @@ export function probeMap(ctx: EngineContext): Record<string, unknown> {
 function buildingId(world: World, point: THREE.Vector3): string | null {
   const p = world.worldToLevel(point.x, 0, point.z, v);
   for (const { spec: b } of world.buildings ?? []) {
-    if (Math.abs(p.x - b.x) < b.w / 2 && Math.abs(p.z - b.z) < b.d / 2) return stringField(b, 'id');
+    if (Math.abs(p.x - b.x) < b.w / 2 && Math.abs(p.z - b.z) < b.d / 2) return b.id;
   }
   return null;
 }
@@ -86,8 +80,6 @@ function buildingId(world: World, point: THREE.Vector3): string | null {
 interface AimVisual {
   mesh: string;
   palette: unknown;
-  instanceGroup: unknown;
-  instanceIndex: number | null;
   distance: number;
   point: THREE.Vector3;
   normal: RecordedVector | null;
@@ -99,21 +91,12 @@ function aimVisual(world: World, origin: THREE.Vector3, dir: THREE.Vector3): Aim
   const hit = raycaster.intersectObjects(world.meshes, false).at(0);
   if (!hit) return null;
   const mesh = hit.object;
-  const instanced = isInstancedMesh(mesh);
-  let normal = null;
-  if (hit.face) {
-    if (instanced && hit.instanceId !== undefined) mesh.getMatrixAt(hit.instanceId, matrix);
-    else matrix.copy(mesh.matrixWorld);
-    normal = vec(v.copy(hit.face.normal).transformDirection(matrix));
-  }
   return {
     mesh: mesh.name,
     palette: field(mesh.userData, 'palette') ?? null,
-    instanceGroup: instanced ? instanceGroup(mesh) : null,
-    instanceIndex: hit.instanceId ?? null,
     distance: hit.distance,
     point: hit.point,
-    normal,
+    normal: hit.face ? vec(v.copy(hit.face.normal).transformDirection(mesh.matrixWorld)) : null,
   };
 }
 
@@ -163,34 +146,4 @@ function fitProbe(
     openLowY: low === null ? null : n3(feet.y + low),
   };
   return fit;
-}
-
-const instanceGroup = (mesh: THREE.InstancedMesh): unknown =>
-  field(mesh.userData, 'cod_instance_group') ?? mesh.name;
-
-/** The closest props to a point, nearest first. */
-function nearbyInstances(world: World, from: THREE.Vector3): Array<Record<string, unknown>> {
-  const near: Array<{ mesh: THREE.InstancedMesh; index: number; distance: number }> = [];
-  for (const mesh of world.meshes) {
-    if (!isInstancedMesh(mesh)) continue;
-    for (let index = 0; index < mesh.count; index++) {
-      mesh.getMatrixAt(index, matrix);
-      const distance = v.setFromMatrixPosition(matrix).distanceTo(from);
-      if (distance <= NEAR_RADIUS) near.push({ mesh, index, distance });
-    }
-  }
-  near.sort((a, b): number => a.distance - b.distance);
-  return near.slice(0, MAX_NEAR).map(({ mesh, index, distance }): Record<string, unknown> => {
-    mesh.getMatrixAt(index, matrix);
-    if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
-    if (mesh.geometry.boundingBox) box.copy(mesh.geometry.boundingBox).applyMatrix4(matrix);
-    return {
-      group: instanceGroup(mesh),
-      index,
-      palette: field(mesh.userData, 'palette') ?? null,
-      distance: n3(distance),
-      position: vec(v.setFromMatrixPosition(matrix)),
-      bbox: { min: vec(box.min), max: vec(box.max) },
-    };
-  });
 }

@@ -5,30 +5,16 @@
 
 import * as THREE from 'three';
 
+import type { EngineContext } from '../core/context.ts';
 import type { EngineEventMap } from '../core/events.ts';
 import { clamp01, DEG, lerp } from '../core/math.ts';
-import type { EventBus } from '../core/registry.ts';
+import type { CameraRig } from './camera.ts';
 import { approach } from './springs.ts';
 import { HEALTH } from './tuning.ts';
 
-interface HealthContext {
-  time: { elapsed: number };
-  camera: { position: THREE.Vector3; rotation: { y: number } };
-  events: Pick<EventBus, 'emit'>;
-}
-
-interface DamageRig {
-  addKick(pitch: number, yaw: number, roll: number, position: number): void;
-  addTrauma(amount: number): void;
-}
-
-interface DamageOptions {
-  yaw?: number;
-}
-
 export class Health {
-  declare ctx: HealthContext;
-  declare rig: DamageRig | null;
+  declare ctx: EngineContext;
+  declare rig: CameraRig | null;
 
   max: number = HEALTH.max;
   value: number = HEALTH.max;
@@ -53,17 +39,8 @@ export class Health {
     armour: 0,
     plateBreak: false,
   };
-  _statePayload: EngineEventMap['player:health'] = {
-    health: HEALTH.max,
-    fraction: 1,
-    low: false,
-    suppression: 0,
-    dead: false,
-    effect: 0,
-  };
-  _beat: { strength: number; fraction: number } = { strength: 0, fraction: 1 };
 
-  constructor(ctx: HealthContext, rig: DamageRig | null) {
+  constructor(ctx: EngineContext, rig: CameraRig | null) {
     this.ctx = ctx;
     this.rig = rig;
   }
@@ -98,11 +75,10 @@ export class Health {
   }
 
   /**
-   * @param {number} amount
-   * @param {THREE.Vector3|null} from  world position of the attacker/blast
-   * @param {object} opts { yaw }
+   * @param from world position of the attacker/blast
+   * @param yaw  view yaw, for the direction of `from`
    */
-  damage(amount: number, from: THREE.Vector3 | null, opts: DamageOptions = {}): number {
+  damage(amount: number, from: THREE.Vector3 | null, yaw = 0): number {
     if (this.dead || amount <= 0) return 0;
     // Plates cut incoming, leftover soaks. Armour is a buffer, not a free hit.
     const incoming = this.armour > 0 ? amount * (1 - HEALTH.armourReduction) : amount;
@@ -116,7 +92,6 @@ export class Health {
     // ---- direction in view space ---------------------------------------
     let angle = 0;
     if (from) {
-      const yaw = opts.yaw ?? this.ctx.camera.rotation.y;
       const dx = from.x - this.ctx.camera.position.x;
       const dz = from.z - this.ctx.camera.position.z;
       // Forward at yaw is (-sin, -cos); right is (cos, -sin).
@@ -152,13 +127,7 @@ export class Health {
       absorbed > 0 &&
       Math.ceil((this.armour + absorbed) / HEALTH.plateSize) >
         Math.ceil(this.armour / HEALTH.plateSize);
-    if (from) p.from.copy(from);
-    else
-      p.from.set(
-        this.ctx.camera.position.x,
-        this.ctx.camera.position.y,
-        this.ctx.camera.position.z
-      );
+    p.from.copy(from ?? this.ctx.camera.position);
     this.ctx.events.emit('damage:taken', p);
 
     if (this.value <= 0) {
@@ -223,9 +192,7 @@ export class Health {
       if (this.beatPhase >= 1) {
         this.beatPhase -= Math.floor(this.beatPhase);
         this.beatAge = 0;
-        this._beat.strength = this.effect;
-        this._beat.fraction = f;
-        this.ctx.events.emit('player:heartbeat', this._beat);
+        this.ctx.events.emit('player:heartbeat', { strength: this.effect });
       }
       // Seconds since the recording started, not fractions of the variable-rate cycle.
       const t = this.beatAge;
@@ -245,13 +212,6 @@ export class Health {
   }
 
   _emitState(): void {
-    const s = this._statePayload;
-    s.health = this.value;
-    s.fraction = this.fraction;
-    s.low = this.low;
-    s.effect = this.effect;
-    s.suppression = this.suppression;
-    s.dead = this.dead;
-    this.ctx.events.emit('player:health', s);
+    this.ctx.events.emit('player:health', { fraction: this.fraction });
   }
 }

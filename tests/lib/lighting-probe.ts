@@ -83,15 +83,17 @@ export async function measureFog(
   const report = [];
   try {
     for (const march of [false, true]) {
-      const fog = createVolumetricNodes(medium, { march });
-      const rgb = fog.createNode({
+      const rgb = createVolumetricNodes(
+        medium,
+        40
+      )({
         color: vec3(0, 1, 0), // green measures extinction; red measures inscatter
         depth: float(50),
         invProj: uniform(camera.projectionMatrixInverse),
         camWorld: uniform(camera.matrixWorld),
         camPos: vec3(0),
         uv: vec2(0.5),
-        visibility: (): Node<'float'> => float(1),
+        visibility: march ? (): Node<'float'> => float(1) : undefined,
       });
       const pipeline = new RenderPipeline(renderer, vec4(rgb, 1));
       pipeline.outputColorTransform = false;

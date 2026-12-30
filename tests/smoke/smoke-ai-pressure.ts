@@ -16,6 +16,7 @@ import { makeAgent, makeAi } from '../lib/agent-fixture.ts';
 import { brainAnimator, brainPhysics, coverPoint } from '../lib/ai-brain-fixture.ts';
 import { createTestContext } from '../lib/context.ts';
 import { fixture } from '../lib/fixture.ts';
+import { addBox } from '../lib/static-world.ts';
 
 function fighter(state: AiState = 'combat'): Agent {
   const ai = makeAi();
@@ -30,10 +31,7 @@ function fighter(state: AiState = 'combat'): Agent {
     visualAge: 0,
     lastKnown: new THREE.Vector3(0, 1.2, 8),
     phys: brainPhysics(),
-    animator: brainAnimator({
-      muzzleWorld: new THREE.Vector3(),
-      muzzleDir: new THREE.Vector3(0, 0, 1),
-    }),
+    animator: brainAnimator(),
     grenade: { held: false },
   });
   ai.agents.push(a);
@@ -56,7 +54,6 @@ function fighter(state: AiState = 'combat'): Agent {
   assert.ok(a.lastKnownAge < 0.2, 'sound still guides investigation');
   assert.equal(a.canFireAtLastKnown(), false);
   a.phys.lineOfSight = (): boolean => true;
-  a.yaw = 0;
   for (let i = 0; i < 30; i++) a.sense(0.05);
   assert.equal(a.hasTarget, true, 'real reacquisition restores combat');
   assert.equal(a.visualAge, 0);
@@ -111,7 +108,6 @@ for (const reason of ['reload', 'vault', 'suppression', 'muzzle', 'unacquired', 
     coverPoints: [p],
     walkingComponents: new Map([[1, 1]]),
     worker: null,
-    components: new Map([[1, 1]]),
     project(pos, out): number {
       out.copy(pos);
       return 1;
@@ -122,9 +118,18 @@ for (const reason of ['reload', 'vault', 'suppression', 'muzzle', 'unacquired', 
   const cover = new CoverMap(grid, phys),
     out = new THREE.Vector3(),
     threat = new THREE.Vector3(0, 1.5, 12);
+  const a = fighter();
+  const opts = {
+    id: 1,
+    squad: [],
+    maxTravel: 22,
+    eyeHeight: 1.5,
+    failed: a.positions.failed,
+    now: a.combat.clock,
+  };
   assert.equal(cover.peekOffset(p, threat, 1.5, out), null);
   assert.equal(
-    cover.pick(out, threat, { id: 1 }),
+    cover.pick(out, threat, opts),
     null,
     'protected but blind cover is not a fighting position'
   );
@@ -133,18 +138,16 @@ for (const reason of ['reload', 'vault', 'suppression', 'muzzle', 'unacquired', 
   phys.lineOfSight = (): boolean => true;
   grid.lineOfWalk = (): boolean => false;
   assert.equal(
-    cover.pick(out, threat, { id: 1 }),
+    cover.pick(out, threat, opts),
     null,
     'clear sight cannot override a blocked exposure walk'
   );
   grid.lineOfWalk = (): boolean => true;
-  assert.equal(cover.pick(out, threat, { id: 1 }), p);
-  const a = fighter();
+  assert.equal(cover.pick(out, threat, opts), p);
   a.cover = p;
   a.lastKnown.copy(threat);
   a.ai.cover = cover;
   a.combat.rejectCover('peek-muzzle');
-  const opts = { id: 1, failed: a.positions.failed, now: a.combat.clock };
   assert.equal(
     cover.pick(out, threat, opts),
     null,
@@ -207,18 +210,14 @@ for (const reason of ['reload', 'vault', 'suppression', 'muzzle', 'unacquired', 
 // An aligned ally behind impenetrable cover must not prevent a safe shot.
 // Check both a visible player in front of the wall and the blind-fire margin.
 {
-  const phys = new PhysicsSystem(),
-    wall = new THREE.Mesh(new THREE.BoxGeometry(1, 4, 4));
-  wall.position.set(7, 1, 0);
-  wall.updateMatrixWorld(true);
-  phys.addStatic(wall, 'concrete');
-  phys.rebuildStatic();
+  const phys = new PhysicsSystem();
+  addBox(phys, [7, 1, 0, 1, 4, 4]);
   phys.ctx = createTestContext();
   const a = fighter();
   a.phys = phys;
   a.lastKnown.set(5, 1, 0);
-  const friend = makeAgent({ alive: true, team: a.team, position: new THREE.Vector3(10, 0, 0) });
-  const player = makeAgent({ team: 0 });
+  const friend = makeAgent({ alive: true, position: new THREE.Vector3(10, 0, 0) });
+  const player = { isPlayer: true };
   a.ai.agents.push(friend);
   for (const [owner, x, layer] of [
     [player, 5, phys.LAYER.PLAYER],
@@ -256,45 +255,24 @@ for (const reason of ['reload', 'vault', 'suppression', 'muzzle', 'unacquired', 
   assert(!shot.impacts.some((i): boolean => i.actor === friend), 'the ally cannot be reached');
   friend.position.set(3, 0, 0.3);
   assert.equal(a.rifle.blockedByFriend(origin, dir), true, 'keep the near-teammate safety margin');
-  phys.dispose();
-  wall.geometry.dispose();
-  for (const material of Array.isArray(wall.material) ? wall.material : [wall.material])
-    material.dispose();
 }
 
 // Negative control for the browser safety oracle: bypass AI authorization via
 // physics and penetrate wood into an ally. Normal AI publication must refuse it;
 // the damage observer must still reject an intentionally unsafe physics shot.
 {
-  const phys = new PhysicsSystem(),
-    wall = new THREE.Mesh(new THREE.BoxGeometry(2, 3, 0.05));
-  wall.position.set(0, 1.5, 2);
-  wall.updateMatrixWorld(true);
-  phys.addStatic(wall, 'wood');
-  phys.rebuildStatic();
+  const phys = new PhysicsSystem();
+  addBox(phys, [0, 1.5, 2, 2, 3, 0.05], 'wood');
   const events = new EventBus();
   phys.ctx = createTestContext({ events });
   const ai = makeAi();
   ai.phys = phys;
   ai.ctx = createTestContext({ events });
   ai.ctx.time.frame = 1;
-  ai._flashGain = ai._flashLight = (): number => 0;
-  ai._fireEvent = {
-    actor: null,
-    weapon: 'ai_rifle',
-    origin: new THREE.Vector3(),
-    dir: new THREE.Vector3(),
-    seed: 0,
-    intensity: 0,
-    light: 0,
-    flashScale: 0,
-  };
-  ai._shellEvent = { position: new THREE.Vector3(), velocity: new THREE.Vector3() };
-  ai._v2 = new THREE.Vector3();
   const a = makeAgent({
     ai,
     phys,
-    animator: brainAnimator({ ejectWorld: new THREE.Vector3() }),
+    animator: brainAnimator(),
     rifle: { damage: 25 },
   });
   // The muzzle can start inside the shooter's own animated capsule. It must
@@ -310,7 +288,6 @@ for (const reason of ['reload', 'vault', 'suppression', 'muzzle', 'unacquired', 
   const friend = makeAgent({
     id: 2,
     alive: true,
-    team: a.team,
     position: new THREE.Vector3(0, 0, 4),
   });
   ai.agents.push(a, friend);
@@ -324,11 +301,11 @@ for (const reason of ['reload', 'vault', 'suppression', 'muzzle', 'unacquired', 
     })
     .setSegment(0, 1.65, 4, 0, 1.75, 4);
   const damage: number[] = [];
-  const stop = events.on('damage:dealt', ({ target, amount }): void => {
+  events.on('damage:dealt', ({ target, amount }): void => {
     if (target === friend || target === a) damage.push(amount);
   });
   let summary: EngineEventMap['shot:resolved'] | undefined;
-  const stopShot = events.on('shot:resolved', (e): void => {
+  events.on('shot:resolved', (e): void => {
     summary = e;
   });
   const origin = new THREE.Vector3(0, 1.7, 0),
@@ -351,6 +328,7 @@ for (const reason of ['reload', 'vault', 'suppression', 'muzzle', 'unacquired', 
     dragK: 0,
     maxDist: 200,
   }); // Intentional unsafe shot tests the observer.
+  phys.publishBullet(shot);
   assert.equal(
     shot.impacts.find((i): unknown => !i.exit && i.actor)?.actor,
     friend,
@@ -358,12 +336,6 @@ for (const reason of ['reload', 'vault', 'suppression', 'muzzle', 'unacquired', 
   );
   assert.equal(damage.length, 1, 'control shot registers friendly damage');
   assert.ok(damage[0] > 0 && damage[0] < a.rifle.damage);
-  stop();
-  stopShot();
-  phys.dispose();
-  wall.geometry.dispose();
-  for (const material of Array.isArray(wall.material) ? wall.material : [wall.material])
-    material.dispose();
 }
 
 // A fresh squad report can start one climb, never grant a personal target.
@@ -384,7 +356,6 @@ for (const reason of ['reload', 'vault', 'suppression', 'muzzle', 'unacquired', 
       assert.equal(opts?.elevated, true);
       return point;
     },
-    release(): void {},
   });
   climber.travel.goTo = function (p): true {
     this.path = [climber.position.clone(), new THREE.Vector3().copy(p)];
@@ -460,7 +431,7 @@ for (const reason of ['reload', 'vault', 'suppression', 'muzzle', 'unacquired', 
   assert.equal(a.reposition.active, false, 'an unaccepted live route cannot start movement');
   a.reposition.plan = { center, state: a.state, investigate: false };
   a.phys.lineOfSight = (): boolean => false;
-  a.positions.pick(a.lastKnown, true);
+  a.positions.pick(a.lastKnown, center);
   assert.equal(a.positions.count, 0, 'static eligibility cannot replace current firing clearance');
 }
 // Reposition route admission is not arrival at the previous move target.

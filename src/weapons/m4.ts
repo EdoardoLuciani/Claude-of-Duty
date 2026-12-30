@@ -7,17 +7,17 @@ import handReference from './authored/m4a1-block-ii/hand-reference.json' with { 
 import manifest from './authored/m4a1-block-ii/manifest.json' with { type: 'json' };
 import type { WeaponAnimation } from './runtime-types.ts';
 
-export const M4: AuthoredWeaponSpec<'rifle'> = {
-  id: 'rifle',
+export const M4: AuthoredWeaponSpec = {
   url: 'models/weapons/m4a1-block-ii.runtime.glb',
   rig: 'M4_RIG',
   clips: manifest.clips,
   hands: handReference,
   ejectDir: [0.86, 0.44, 0.26],
   shell: { caseLen: 0.0447, rimR: 0.00478 },
+  createAnimation: createM4Animation,
 };
 
-export function createM4Animation(model: AuthoredWeapon<'rifle'>): WeaponAnimation {
+function createM4Animation(model: AuthoredWeapon): WeaponAnimation {
   const rig = createAuthoredRig(model, {
     scaled: ['magazine', 'magazine_spare'],
   });
@@ -60,7 +60,7 @@ export function createM4Animation(model: AuthoredWeapon<'rifle'>): WeaponAnimati
       clipName: string,
       clipTime: number,
       empty: boolean,
-      magazineLoaded = !empty
+      magazineLoaded: boolean
     ): void {
       const gesture = sampleAuthoredFire(this, manifest.clips, dt, clipName, clipTime, empty);
       if (lockedBack(this, gesture, empty, 0.0465)) {

@@ -23,10 +23,6 @@ globalThis.fetch = Object.assign(
       await delay(20);
       return new Response(null, { status: 503 });
     }
-    if (href.includes('level.json')) {
-      await delay(80);
-      return Response.json({ version: 2, assets: { visual: 'v.glb', collision: 'c.glb' } });
-    }
     return new Response(null, { status: 404 });
   },
   { preconnect: globalThis.fetch.preconnect }

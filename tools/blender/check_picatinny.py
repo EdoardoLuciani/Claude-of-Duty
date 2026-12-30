@@ -17,6 +17,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parent))
 import attachment_source
 import picatinny
 from attachment_source import FOREGRIP_ADAPTER_SURFACES as FOREGRIP_RAIL, LASER_ADAPTER_SURFACES as LASER_RAIL, surface
+from common import select_clip
 
 
 def hit(tree, origin, direction):
@@ -48,27 +49,32 @@ for outline,spans in [(picatinny.section(slot=True),[(-.09,.09)]),
         v,f=picatinny.prism(outline,a+.00002,b-.00002);offset=len(vertices)
         vertices.extend(v);faces.extend(tuple(offset+i for i in p) for p in f)
 gauge=BVHTree.FromPolygons(vertices,faces,all_triangles=False)
+HALF=picatinny.PITCH/2
+# Modules that hang below their rail: the saddle's lands, half its width, and its designed clearance.
+HANGING={'laser':((-HALF,3*HALF),.002,0),'tlr_rm1':((HALF,5*HALF),.008,.00002)}
+
+
 def check_clamp(id):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     objects,datum=attachment_source.load(id)
     inverse=datum.matrix_world.inverted()
-    if id=='laser':inverse=Matrix.Rotation(math.pi,4,'Y')@inverse
+    if id in HANGING:inverse=Matrix.Rotation(math.pi,4,'Y')@inverse
     meshes=[o for o in objects if o.type=='MESH']
     for obj in meshes:
         tree=surface([obj],inverse)
         assert not tree.overlap(gauge),(id,obj.name,'penetrates inset rail gauge')
     tree=surface(meshes,inverse)
     # Probe both actual saddle strips at land centres. A floating clamp fails too.
-    half=picatinny.PITCH/2
-    for y in ((-half,3*half) if id=='laser' else (-half,half)):
-        for x in ((-.002,.002) if id=='laser' else (-.008,.008)):
+    lands,across,clearance=HANGING.get(id,((-HALF,HALF),.008,0))
+    for y in lands:
+        for x in (-across,across):
             point=hit(tree,(x,y,-.0005),(0,0,1))
-            assert abs(point.z)<2e-6,(id,'saddle not seated',x,y,tuple(point))
+            assert abs(point.z-clearance)<2e-6,(id,'saddle not seated',x,y,tuple(point))
     print('PICATINNY_CLAMP_OK',id,'inset 3D slotted gauge and four saddle rays',flush=True)
 
 
 errors=[]
-for id in (*attachment_source.OPTICS,'laser'):
+for id in (*attachment_source.OPTICS,*HANGING):
     try:check_clamp(id)
     except AssertionError as error:
         errors.append(str(error));print('PICATINNY_FAIL',error,flush=True)
@@ -84,11 +90,7 @@ WEAPONS=[
 ]
 for file,optic_names,rail_names,foregrip_names in WEAPONS:
     bpy.ops.wm.open_mainfile(filepath=str(ROOT/'.cache/blender/weapons'/(file+'.blend')))
-    for obj in bpy.context.scene.objects:
-        if obj.animation_data:
-            obj.animation_data.action=None
-            for track in obj.animation_data.nla_tracks:track.mute=track.name!='Idle'
-    bpy.context.scene.frame_set(0);bpy.context.view_layer.update()
+    select_clip('Idle')
     for slot,names in [('optic',optic_names),('rail',rail_names),('foregrip',foregrip_names)]:
         if not names:continue
         mount=bpy.data.objects['MOUNT_'+slot]
@@ -99,4 +101,4 @@ for file,optic_names,rail_names,foregrip_names in WEAPONS:
         except AssertionError as error:
             errors.append(str(error));print('PICATINNY_FAIL',error,flush=True)
 assert not errors,errors
-print('PICATINNY_INTERFACES_OK: optic, laser and underside rails; all shared clamps',flush=True)
+print('PICATINNY_INTERFACES_OK: optic, module and underside rails; all shared clamps',flush=True)

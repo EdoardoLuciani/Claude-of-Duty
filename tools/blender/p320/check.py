@@ -10,6 +10,9 @@ from mathutils import Matrix, Vector
 
 sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parents[1])]
 from attachments import check_mounts, check_sight_emission, tree
+from common import select_clip
+from p320.suppressor import check_suppressor
+from rail_modules import check_rail_modules
 
 
 def check_inspect_grip(end):
@@ -46,7 +49,7 @@ for suffix,expected in (('color',2048),('surface',2048),('normal',2048),('emissi
     assert list(image.size)==[expected,expected]
 maximum=0
 skin_error=0
-arm=bpy.data.objects['P320_SKIN']
+mechanical=bpy.data.objects['P320_SKIN']
 basis=Matrix.Rotation(math.pi/2,4,'X')
 surface=bpy.data.objects['P320_surface']
 assert len(surface.data.materials)==1
@@ -54,6 +57,7 @@ assert len(surface.data.uv_layers)==1
 # The integral accessory rail must not protrude ahead of the loaded slide nose.
 frame=bpy.data.objects['Frame | continuous Full-Size polymer shell']
 slide=bpy.data.objects['Slide | chamfered Nitron shell']
+assert len(frame.data.vertices)>500
 assert max((frame.matrix_world@v.co).y for v in frame.data.vertices)<=max((slide.matrix_world@v.co).y for v in slide.data.vertices), 'accessory rail extends past slide nose'
 # Check the source's stock envelope in rig-local metres, excluding the optional threaded barrel extension.
 rest = bpy.data.objects['P320_RIG'].matrix_world.inverted()
@@ -68,7 +72,7 @@ surface.data.calc_loop_triangles()
 assert len(surface.data.loop_triangles)<30000
 expected_parts={'frame','slide','barrel','trigger','slide_catch','magazine',
                 'magazine_spare','magazine_round','magazine_spare_round'}
-assert {bone.name for bone in arm.data.bones}==expected_parts
+assert {bone.name for bone in mechanical.data.bones}==expected_parts
 membership={name:0 for name in expected_parts}
 for vertex in surface.data.vertices:
     assert len(vertex.groups)==1 and vertex.groups[0].weight==1
@@ -91,15 +95,11 @@ for plane,normal,point,alignment in (
     assert all((local.to_3x3()@surface.data.corner_normals[i].vector).dot(normal)>alignment
                for face in faces for i in face.loop_indices),('warped slide shading',plane)
 for name,info in clips.items():
-    for o in s.objects:
-        if not o.animation_data:continue
-        o.animation_data.action=None
-        for track in o.animation_data.nla_tracks:track.mute=track.name!=name
+    select_clip(name)
     if name=='Inspect':
         check_inspect_grip(info['frames'][1])
     for frame in range(0,info['frames'][1]+1,2):
         s.frame_set(frame);bpy.context.view_layer.update()
-        mechanical=bpy.data.objects['P320_SKIN']
         for bone in mechanical.pose.bones:
             actual=mechanical.matrix_world@bone.matrix@basis.inverted()
             expected=bpy.data.objects[bone.name].matrix_world
@@ -120,21 +120,15 @@ for name,info in clips.items():
         for part in ('magazine','magazine_spare'):
             o=bpy.data.objects[part]
             assert min(abs(o.scale.x),abs(o.scale.x-1))<1e-5
-# Body must not have an exposed rail gap or a sealed magazine bottom.
-body=bpy.data.objects['Frame | continuous Full-Size polymer shell']
-assert len(body.data.vertices)>500
 # No exterior barrel/slide pieces can be empty or collapsed in source.
 for o in bpy.data.collections['P320 | editable weapon'].objects:
     if o.type!='MESH':continue
     assert len(o.data.polygons)>0,o.name
-    assert max((Vector(o.bound_box[6])-Vector(o.bound_box[0])).length,0)>.00001,o.name
+    assert (Vector(o.bound_box[6])-Vector(o.bound_box[0])).length>.00001,o.name
 check_sight_emission(surface)
 check_mounts(clips)
 print(f'P320_BLENDER_OK: 8 synchronized actions, wrists {maximum*1000:.4f} mm, mechanical skin/source matrix error {skin_error:.9f}, packed shared-UV atlases, rigid weights and discrete magazines')
 
 # Actual shared rail attachment, independent of the optic catalog.
-from rail_modules import check_rail_modules
 check_rail_modules('p320')
-
-from p320.suppressor import check_suppressor
 check_suppressor(clips)

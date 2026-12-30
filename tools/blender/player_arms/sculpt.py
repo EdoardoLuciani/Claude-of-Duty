@@ -245,11 +245,11 @@ class Surface:
             x = x + factor * (total / degree - x)
         return x
 
-    def relax(self, rounds, shrink=.53, inflate=-.56):
+    def relax(self, rounds):
         """Taubin smoothing: removes grid terracing without losing volume."""
         for _ in range(rounds):
-            self.v = self.smooth(self.v, 1, shrink)
-            self.v = self.smooth(self.v, 1, inflate)
+            self.v = self.smooth(self.v, 1, .53)
+            self.v = self.smooth(self.v, 1, -.56)
 
     def normals(self):
         a, b, c, d = (self.v[self.f[:, i]] for i in range(4))
@@ -279,7 +279,7 @@ class Surface:
         return fine, [grow(np.asarray(x)) for x in values]
 
 
-def trace(surface, scalar, smooth=6):
+def trace(surface, scalar):
     """Zero contour of a vertex scalar as smoothed 3D polylines."""
     tris = np.concatenate([surface.f[:, [0, 1, 2]], surface.f[:, [0, 2, 3]]])
     s = np.where(scalar == 0, 1e-9, scalar)
@@ -317,7 +317,7 @@ def trace(surface, scalar, smooth=6):
             path.append(node)
         closed = len(path) > 2 and start in links[path[-1]]
         line = points[path]
-        for _ in range(smooth):
+        for _ in range(6):
             if closed:
                 line = (np.roll(line, 1, 0) + 2 * line + np.roll(line, -1, 0)) / 4
             elif len(line) > 2:
@@ -332,27 +332,33 @@ def trace(surface, scalar, smooth=6):
 class Seam:
     """Distance and arc length to a set of polylines, for grooves and stitches."""
 
-    def __init__(self, lines, spacing=.00012):
+    def __init__(self, lines):
         points, arcs, offset = [], [], 0
         for line in lines:
             line = np.asarray(line, float)
             s = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(line, axis=0), axis=1))])
-            at = np.arange(0, s[-1], spacing)
+            at = np.arange(0, s[-1], .00012)
             points.append(np.stack([np.interp(at, s, line[:, i]) for i in range(3)], 1))
             arcs.append(at + offset)
             offset += s[-1] + .1
         self.points, self.arcs = np.concatenate(points), np.concatenate(arcs)
         self.nearest = Nearest(self.points)
 
-    def query(self, p, limit=.008):
-        d, i = self.nearest.query(p, limit)
-        return np.minimum(d, limit).astype(np.float32), self.arcs[i].astype(np.float32)
+    def query(self, p):
+        d, i = self.nearest.query(p, .008)
+        return np.minimum(d, .008).astype(np.float32), self.arcs[i].astype(np.float32)
 
 
-def stitch(d, s, pitch=.0031, fill=.72, radius=.00030, slant=.12):
+def rounded(u, v, half_u, half_v, radius):
+    """Signed distance to a rounded rectangle, negative inside."""
+    a, b = np.abs(u) - half_u + radius, np.abs(v) - half_v + radius
+    return np.hypot(np.maximum(a, 0), np.maximum(b, 0)) + np.minimum(np.maximum(a, b), 0) - radius
+
+
+def stitch(d, s, pitch=.0031, radius=.00030):
     """Height 0..1 of a lockstitch run along a line: rounded thread segments that dive at each hole."""
-    phase = ((s + slant * d) / pitch) % 1
-    along = np.abs(phase - .5) / (fill * .5)
+    phase = ((s + .12 * d) / pitch) % 1
+    along = np.abs(phase - .5) / (.72 * .5)
     body = np.sqrt(np.clip(1 - (d / radius) ** 2, 0, 1))
     return body * np.sqrt(np.clip(1 - along ** 4, 0, 1)), np.exp(-(d / (radius * 1.1)) ** 2) * smoothstep(.86, 1.12, along)
 
@@ -397,6 +403,6 @@ def fbm(p, scale, octaves=4, seed=0, gain=.5):
     return total / norm
 
 
-def ridge(p, scale, seed=0, sharp=2.0):
+def ridge(p, scale, seed, sharp):
     """Soft fold crests 0..1 along the long axis of an anisotropic `scale`."""
     return (1 - np.abs(noise(p, scale, seed))) ** sharp

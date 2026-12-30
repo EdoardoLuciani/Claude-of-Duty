@@ -1,6 +1,6 @@
 import type { EngineContext } from '../core/context.ts';
 import { damp } from '../core/math.ts';
-import type { MarketSystem } from '../market/index.ts';
+import { MARKET_DELAY, type MarketSystem } from '../market/index.ts';
 import { SLOTS } from '../weapons/attachment-rules.ts';
 import { isWeaponId } from '../weapons/defs.ts';
 import { marketIcon } from './market-icons.ts';
@@ -68,14 +68,9 @@ export class MarketOverlay {
   private readonly leave: HTMLButtonElement;
   private readonly status: HTMLElement;
   private readonly capture: MouseCapture;
-  private disposed = false;
   private readonly waveLabel: HTMLElement;
   private readonly creditsLabel: HTMLElement;
   private readonly creditsAfter: HTMLElement;
-  _onClick: (event: MouseEvent) => void;
-  _onOver: (event: MouseEvent) => void;
-  _onKey: (event: KeyboardEvent) => void;
-  _onFocus: (event: FocusEvent) => void;
   inspection: MarketInspection;
   /** Attachment choices under the gun; shown while a build is open. */
   parts: HTMLElement;
@@ -224,7 +219,7 @@ export class MarketOverlay {
       catalog.appendChild(this._card(item));
     }
 
-    this._onClick = (e: MouseEvent): void =>
+    this.root.onclick = (e): void =>
       this.edit('selectItem', (): void => {
         const id = targetCard(e.target)?.dataset.item;
         const item = this.market.getHudState().items.find((it): boolean => it.id === id);
@@ -238,21 +233,20 @@ export class MarketOverlay {
           this._buy(item.id);
         else if (item.id !== this.inspection.activeId) this._select(item.id);
       });
-    this._onOver = (e: MouseEvent): void => {
+    this.root.onmouseover = (e): void => {
       if (!this.active) return;
       const id = targetCard(e.target)?.dataset.item ?? null;
       if (id === this._hoverId) return;
       this._hoverId = id;
       if (id) this.ctx.get('ui').sfx('market_hover', 0.4);
     };
-    this._onFocus = (e): void => {
+    this.root.addEventListener('focusin', (e): void => {
       if (!this.active) return;
       // A mouse click focuses too, but its pending spend ends with the hover.
       const keyboard = e.target instanceof Element && e.target.matches(':focus-visible');
       this._focusId = keyboard ? (targetCard(e.target)?.dataset.item ?? null) : null;
-    };
-    this._onKey = (e: KeyboardEvent): void => {
-      if (!this.active) return;
+    });
+    this.root.onkeydown = (e): void => {
       if (
         (e.code === 'Enter' || e.code === 'Space') &&
         e.target instanceof HTMLElement &&
@@ -262,10 +256,6 @@ export class MarketOverlay {
         e.target.click();
       }
     };
-    this.root.addEventListener('click', this._onClick);
-    this.root.addEventListener('mouseover', this._onOver);
-    this.root.addEventListener('focusin', this._onFocus);
-    addEventListener('keydown', this._onKey);
 
     setStyle(this.root, 'display', 'none');
   }
@@ -305,7 +295,7 @@ export class MarketOverlay {
   }
 
   show(wave: number): void {
-    if (this.active || this.disposed) return;
+    if (this.active) return;
     const { engine, input } = this.ctx;
     this.active = true;
     this.shown = 0;
@@ -470,14 +460,13 @@ export class MarketOverlay {
     // hide() closes the dialog at once; only opening fades in.
     if (!this.active) return;
     this.shown = damp(this.shown, 1, 8, rawDt);
-    setStyle(this.root, 'pointer-events', 'auto');
     setStyle(this.root, 'opacity', this.shown.toFixed(3));
 
     this.inspection.update();
     const s = this.market.getHudState();
     this._updateBuild(s);
     this._pulse = Math.max(0, this._pulse - rawDt * 3);
-    setText(this.creditsLabel, creditsText(s.credits));
+    setText(this.creditsLabel, creditsText(this.market.credits));
     setStyle(this.creditsLabel, 'filter', this._pulse > 0 ? 'brightness(1.55)' : '');
     setText(this.waveLabel, this.wave > 0 ? `Wave ${this.wave} cleared` : '');
 
@@ -507,7 +496,7 @@ export class MarketOverlay {
       btn.disabled = !it.affordable;
     }
     // The header previews the balance the pending spend leaves, or the shortfall.
-    const left = s.credits - cost;
+    const left = this.market.credits - cost;
     setText(
       this.creditsAfter,
       !cost || !Number.isFinite(left)
@@ -520,18 +509,8 @@ export class MarketOverlay {
   }
 
   dispose(): void {
-    this.root.removeEventListener('click', this._onClick);
-    this.root.removeEventListener('mouseover', this._onOver);
-    this.root.removeEventListener('focusin', this._onFocus);
-    this.disposed = true;
     this.capture.dispose();
-    this.market.closeShop();
-    removeEventListener('keydown', this._onKey);
-    try {
-      this.inspection.dispose();
-    } finally {
-      this.root.remove();
-    }
+    this.inspection.dispose();
   }
 }
 
@@ -540,14 +519,10 @@ export class MarketCountdown {
   shown = 0;
   value = '10';
   fraction = 1;
-  readonly delay: number;
-  constructor(delay: number) {
-    this.delay = delay;
-  }
   update(rawDt: number, marketIn: number): void {
     this.shown = damp(this.shown, marketIn > 0 ? 1 : 0, marketIn > 0 ? 14 : 9, rawDt);
     if (this.shown < 0.005) return;
     this.value = String(Math.max(1, marketIn));
-    this.fraction = Number((Math.max(0, marketIn) / this.delay).toFixed(3));
+    this.fraction = Number((Math.max(0, marketIn) / MARKET_DELAY).toFixed(3));
   }
 }

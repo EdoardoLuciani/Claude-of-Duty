@@ -1,24 +1,23 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 
 import type { WorldLadder } from '../../src/core/model-metadata.ts';
 import { StaticWorld } from '../../src/physics/bvh.ts';
 import { CharacterController } from '../../src/physics/character.ts';
 import { Movement } from '../../src/player/movement.ts';
 import { MOVE } from '../../src/player/tuning.ts';
+import type { WorldSystem } from '../../src/world/index.ts';
 import { WorldQueries } from '../../src/world/queries.ts';
-import { parseWorldManifest } from '../../tools/lib/model-metadata-parse.ts';
-import { createTestContext, createTestInput } from '../lib/context.ts';
+import { readWorldManifest } from '../../tools/lib/model-metadata-parse.ts';
+import { createTestContext } from '../lib/context.ts';
+import { fixture as partialFixture } from '../lib/fixture.ts';
 
-const manifest = parseWorldManifest(
-  JSON.parse(readFileSync(new URL('../../public/models/world/level.json', import.meta.url), 'utf8'))
+const manifest = readWorldManifest(
+  new URL('../../public/models/world/level.json', import.meta.url)
 );
 const found = manifest.volumes?.find((volume): boolean => volume.kind === 'ladder');
 assert.ok(found && found.nx !== 1 && found.nz !== 0, 'exercise an authored non-+X ladder');
 assert.ok(typeof found.nx === 'number' && typeof found.nz === 'number');
 const authored = { ...found, nx: found.nx, nz: found.nz };
-// Keep the exact validated manifest object for the borrowed-identity assertion below.
-const borrowed = found;
 type LadderLookup = Pick<WorldQueries, 'ladderAt'>;
 interface ClimbFixture {
   movement: Movement;
@@ -29,12 +28,13 @@ function fixture(
   ladder: WorldLadder | null,
   world: LadderLookup = new WorldQueries({ ...manifest, volumes: ladder ? [ladder] : [] })
 ): ClimbFixture {
-  const ctx = createTestContext({ input: createTestInput() });
-  const movement = new Movement({
-    input: ctx.input,
-    time: ctx.time,
-    get: (): LadderLookup => world,
-  });
+  const providers = {
+    world: partialFixture<WorldSystem>({
+      ladderAt: (...at): WorldLadder | null => world.ladderAt(...at),
+    }),
+  };
+  const ctx = createTestContext({ providers });
+  const movement = new Movement(ctx);
   movement.position.set(authored.x, authored.y0, authored.z);
   let placements = 0;
   const character = new CharacterController(new StaticWorld(), { height: 1.8, stepHeight: 0.3 });
@@ -51,7 +51,6 @@ function snapshot(f: ClimbFixture): object {
     position: m.position.toArray(),
     velocity: m.velocity.toArray(),
     state: m.state,
-    stateTime: m.stateTime,
     grounded: m.grounded,
     stance: m.stance,
     stanceWant: m.stanceWant,
@@ -81,7 +80,7 @@ for (const ladder of [authored, { ...authored, nx: 0, nz: -1 }]) {
       leave = args;
     };
     const moveY = exit === 'top' ? 1 : exit === 'bottom' ? -1 : 0;
-    m._stepClimb(1 / 120, { ...m.cmd, jump: exit === 'jump', moveY });
+    m._stepClimb(1 / 120, { ...m.cmd, jump: exit === 'jump', y: moveY });
     const distance =
       exit === 'jump'
         ? MOVE.climb.jumpOff
@@ -120,7 +119,7 @@ for (const ladder of [authored, { ...authored, nx: 0, nz: -1 }]) {
 }
 assert.equal(
   new WorldQueries(manifest).ladderAt(authored.x, authored.y0, authored.z),
-  borrowed,
+  found,
   'typed lookup borrows the validated ladder without hot-path allocations'
 );
 console.log(

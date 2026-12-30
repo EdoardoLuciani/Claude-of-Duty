@@ -7,14 +7,14 @@ export const DEFAULT_PARAMS: SurfaceParams = {
   parallax: 0, // times the baked relief depth
   detail: [11, 0.4, 0.26, 16], // repeats, normal, albedo, fade metres
   macro: [0.045, 0.35, 0.1, 0.35], // world scale, albedo, roughness, hue
-  macroBig: [1, 0, 0.03, 0], // contrast, amplitude, world scale, reserved
+  macroBig: [1, 0, 0.03], // contrast, amplitude, world scale
   transmittance: 0, // peak diffuse transmittance of a thin sheet
   detile: 0,
   under: null,
   weather: [0.35, 0.3, 0.55, 0.1], // dust, rain, splash, cavity
-  wear: [0.5, 0.7, 0.5, 0], // vertex R/G/B, reserved
+  wear: [0.5, 0.7, 0.5], // vertex R/G/B
   // Non-metal substrates must never acquire a metallic wear layer by default.
-  wearMaterial: [0.7, 0.0, 0, 0.35],
+  wearMaterial: [0.7, 0, 0.35], // roughness, metalness, colour amount
   wearColor: 0x8d8b86,
   dustColor: 0x9c8760,
   tint: 0xffffff,

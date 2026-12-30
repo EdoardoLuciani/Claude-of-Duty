@@ -10,12 +10,11 @@ import * as THREE from 'three';
 import { STATE } from '../../src/ai/agent-state.ts';
 import type { Agent } from '../../src/ai/agent.ts';
 import { AttachmentQueries, NAV_CANCELLED, NAV_PENDING } from '../../src/ai/attachment-queries.ts';
-import { AiSystem } from '../../src/ai/index.ts';
 import type { SurfaceNav } from '../../src/ai/nav.ts';
 import type { PathResult } from '../../src/ai/path-result.ts';
 import { Squad } from '../../src/ai/squad.ts';
-import { type AgentPatch, makeAgent, makeAi, makeRng } from '../lib/agent-fixture.ts';
-import { brainAnimator, brainPhysics } from '../lib/ai-brain-fixture.ts';
+import { type AgentPatch, makeAi, makeRng } from '../lib/agent-fixture.ts';
+import { trackingAgent } from '../lib/ai-brain-fixture.ts';
 import { fixture } from '../lib/fixture.ts';
 import { testNav } from '../lib/test-nav.ts';
 
@@ -25,26 +24,8 @@ const disconnected = await testNav([
   [10, 0, 10, 1.2, 1.2],
 ]);
 
-function makeSearchAgent(over: AgentPatch = {}): Agent {
-  const rng = over.rng ?? makeRng();
-  const ai = over.ai ?? makeAi(connected);
-  const a = makeAgent(
-    {
-      viewRange: 80,
-      eyeHeight: 1.5,
-      viewCos: Math.cos((100 * Math.PI) / 180 / 2),
-      rng,
-      ai,
-      phys: brainPhysics(),
-      animator: brainAnimator({ muzzleWorld: new THREE.Vector3(0, 1.4, 0) }),
-      rifle: { range: 80 },
-      travel: { repathTimer: 5 },
-    },
-    over
-  );
-  if (!ai.agents.includes(a)) ai.agents.push(a);
-  return a;
-}
+const makeSearchAgent = (over: AgentPatch = {}): Agent =>
+  trackingAgent({ ...over, ai: over.ai ?? makeAi(connected) });
 
 function pump(a: Agent, dt = 1 / 60): void {
   a.ai._pathBudget = a.ai.pathsPerFrame;
@@ -106,7 +87,7 @@ const hidden = new THREE.Vector3(10, 0, 1);
     lastKnownAge: 0,
     lastKnownKind: 'visual',
   });
-  const mate = makeSearchAgent({ state: STATE.IDLE, lastKnownAge: Infinity });
+  const mate = makeSearchAgent();
   sq.add(seer);
   sq.add(mate);
   sq.update(0.05);
@@ -120,9 +101,6 @@ const hidden = new THREE.Vector3(10, 0, 1);
     travelUntil0 = mate.search.travelUntil;
   for (let i = 0; i < 40; i++) {
     mate.lastKnownAge += 0.1;
-    seer.lastKnownAge = 0;
-    seer.hasTarget = true;
-    seer.targetVisible = true;
     sq.update(0.1);
   }
   assert.ok(mate.lastKnownAge >= age0 + 3.9, 'repeated shares must not rejuvenate');
@@ -152,9 +130,7 @@ const hidden = new THREE.Vector3(10, 0, 1);
   const until = a.search.until;
 
   // skip a candidate without resetting the deadline
-  a.search.dwell = 0;
   a.travel.hasMoveTarget = false;
-  a.travel.pathPending = false;
   const idx = a.search.index;
   a.travel.goTo = function (): false {
     this.pathPending = false;
@@ -178,11 +154,6 @@ const hidden = new THREE.Vector3(10, 0, 1);
 
   a.setState(STATE.ALERT);
   assert.ok(a.search.until > 0);
-  a.colliders = [];
-  a.group = new THREE.Group();
-  a.ragdoll = null;
-  a.controller = null;
-  a.phys = brainPhysics();
   a.dispose();
   assert.equal(a.search.until, 0, 'dispose cancels search');
 }
@@ -197,7 +168,6 @@ const hidden = new THREE.Vector3(10, 0, 1);
     lastKnown: seen.clone(),
     lastKnownKind: 'sound',
     lastKnownAge: 0.2,
-    cover: null,
   });
   a.combat.update(0.05);
   assert.equal(a.wantFire, false, 'sound evidence must not grant aimed fire');
@@ -210,7 +180,6 @@ const hidden = new THREE.Vector3(10, 0, 1);
     lastKnown: seen.clone(),
     lastKnownKind: 'visual',
     lastKnownAge: 0.2,
-    cover: null,
   });
   v.combat.update(0.05);
   assert.equal(v.wantFire, true, 'fresh visual memory may still suppress');
@@ -229,7 +198,6 @@ const hidden = new THREE.Vector3(10, 0, 1);
   const a = makeSearchAgent({
     ai,
     position: origin.clone(),
-    yaw: 0,
   });
   a.noteEvidence(seen, 'visual', 0);
   a.setState(STATE.ALERT);
@@ -241,7 +209,7 @@ const hidden = new THREE.Vector3(10, 0, 1);
   let fired = 0;
   let frames = 0;
   let maxFramePaths = 0;
-  const origPath = AiSystem.prototype.requestPath.bind(ai);
+  const origPath = ai.requestPath.bind(ai);
   let framePaths = 0;
   ai.requestPath = (...args): PathResult => {
     framePaths++;
@@ -284,7 +252,7 @@ const hidden = new THREE.Vector3(10, 0, 1);
 /* ---- genuine reacquisition returns to combat ----------------------------- */
 {
   const ai = makeAi(connected);
-  const a = makeSearchAgent({ ai, position: origin.clone(), yaw: 0 });
+  const a = makeSearchAgent({ ai, position: origin.clone() });
   a.noteEvidence(seen, 'visual', 0);
   a.setState(STATE.ALERT);
   assert.equal(a.state, STATE.ALERT);
@@ -302,7 +270,7 @@ const hidden = new THREE.Vector3(10, 0, 1);
 {
   const ai = makeAi(disconnected);
   let paths = 0;
-  const origPath = AiSystem.prototype.requestPath.bind(ai);
+  const origPath = ai.requestPath.bind(ai);
   ai.requestPath = (...args): PathResult => {
     paths++;
     return origPath(...args);
@@ -355,7 +323,7 @@ const hidden = new THREE.Vector3(10, 0, 1);
 {
   const ai = makeAi(disconnected);
   let req = 0;
-  const origPath = AiSystem.prototype.requestPath.bind(ai);
+  const origPath = ai.requestPath.bind(ai);
   ai.requestPath = (...args): PathResult => {
     req++;
     return origPath(...args);
@@ -363,10 +331,9 @@ const hidden = new THREE.Vector3(10, 0, 1);
   const a = makeSearchAgent({ ai, position: new THREE.Vector3(0, 0, 0) });
   // Isolate the queued-solve failure contract. The real candidate selector now
   // rejects disconnected goals before spending a solve (covered separately).
-  a.search.buildCandidates = (): undefined => {
+  a.search.buildCandidates = (): void => {
     a.positions.count = 1;
     a.positions.candidates[0].copy(a.lastKnown);
-    return undefined;
   };
   a.noteEvidence(new THREE.Vector3(10, 0, 10), 'visual', 0);
   ai._pathBudget = 0;
@@ -390,26 +357,20 @@ const hidden = new THREE.Vector3(10, 0, 1);
 for (const answer of [NAV_PENDING, NAV_CANCELLED] as const) {
   const a = makeSearchAgent({ state: STATE.ALERT, lastKnown: seen.clone(), lastKnownAge: 1 });
   const cancelled: string[] = [];
+  let attempts = 0,
+    moves = 0,
+    failures = 0;
   a.ai.grid = fixture<SurfaceNav>({
-    project: (): number => 1,
-    sampleGround: (): number => 0,
-    components: new Map([[1, 1]]),
     worker: fixture<AttachmentQueries>({
-      pending: false,
-      active: false,
-      run: <T>(_actor: number, _kind: string, fn: () => T): T => fn(),
+      run: (): typeof answer => {
+        attempts++;
+        return answer;
+      },
       cancel: (key): void => {
         cancelled.push(key);
       },
     }),
   });
-  let attempts = 0,
-    moves = 0,
-    failures = 0;
-  a.positions.pick = (): typeof NAV_PENDING | typeof NAV_CANCELLED => {
-    attempts++;
-    return answer;
-  };
   a.travel.goTo = (): boolean => {
     moves++;
     return true;
@@ -420,7 +381,6 @@ for (const answer of [NAV_PENDING, NAV_CANCELLED] as const) {
   a.search.origin.copy(seen);
   a.search.pending = true;
   a.search.until = 8;
-  a.search.travelUntil = 0;
   a.search.outcome = 'active';
   a.stateTime = 7;
   a.search.update(0.05);

@@ -346,4 +346,4 @@ def build_geometry(asset, shop, finish_named):
                               ('SOCKET_sight', (0, -.033, .0537), rig), ('MOUNT_muzzle', (0, .152, BORE), barrel), ('MOUNT_rail', (0, RAIL_Y, .002), body)]:
         o = empty(name, pos, parent)
         o.matrix_parent_inverse = parent.matrix_world.inverted()
-    return [rig, body, slide, barrel, trigger, catch, mag, spare, round_live, round_spare]
+    return [rig, slide, barrel, trigger, catch, mag, spare, round_live, round_spare]

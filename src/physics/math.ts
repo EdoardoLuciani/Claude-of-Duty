@@ -31,7 +31,6 @@ interface HitRecord {
   surface: number;
   object: number;
   frontFace: boolean;
-  body: unknown;
 }
 
 /** A closest-feature record. Reused everywhere; never allocated per query. */
@@ -54,7 +53,6 @@ export function makeHitRecord(): HitRecord {
     surface: 0,
     object: -1,
     frontFace: true,
-    body: null,
   };
 }
 

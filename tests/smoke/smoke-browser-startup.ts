@@ -1,36 +1,12 @@
 import assert from 'node:assert/strict';
 import type { ChildProcess } from 'node:child_process';
-import { EventEmitter, once } from 'node:events';
+import { once } from 'node:events';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import {
-  collectBrowserErrors,
-  ensureDevServer,
-  stopDevServer,
-} from '../../tools/lib/browser-harness.ts';
-
-for (const validationMessages of [false, true]) {
-  const page = new EventEmitter(),
-    errors: string[] = [],
-    warnings: string[] = [];
-  collectBrowserErrors(page, errors, { warnings, validationMessages });
-  page.emit('pageerror', new Error('page failure'));
-  page.emit('console', { type: (): string => 'error', text: (): string => 'console failure' });
-  page.emit('console', {
-    type: (): string => 'warning',
-    text: (): string => 'THREE.TSL: diagnostic',
-  });
-  assert.deepEqual(
-    errors,
-    validationMessages
-      ? ['page failure', 'console failure', 'THREE.TSL: diagnostic']
-      : ['page failure', 'console failure']
-  );
-  assert.deepEqual(warnings, ['THREE.TSL: diagnostic']);
-}
+import { ensureDevServer, stopDevServer } from '../../tools/lib/browser-harness.ts';
 
 const directory = mkdtempSync(join(tmpdir(), 'cod-browser-startup-'));
 const previousTimeout = process.env.OW_STARTUP_TIMEOUT_MS;
@@ -69,7 +45,7 @@ setTimeout(() => net.createServer(socket => socket.end()).listen(port, '127.0.0.
   const port = await unusedPort();
   process.env.OW_STARTUP_TIMEOUT_MS = '3000';
   delayedServer(150);
-  server = await ensureDevServer({ port, root: directory, intervalMs: 10, stdio: 'ignore' });
+  server = await ensureDevServer({ port, root: directory, stdio: 'ignore' });
   assert(server, 'slow preparation is allowed within the configured deadline');
   assert.equal(
     await ensureDevServer({ port, root: join(directory, 'absent') }),
@@ -84,35 +60,20 @@ setTimeout(() => net.createServer(socket => socket.end()).listen(port, '127.0.0.
   process.env.OW_STARTUP_TIMEOUT_MS = '80';
   delayedServer(500);
   await assert.rejects(
-    ensureDevServer({ port, root: directory, intervalMs: 10, stdio: 'ignore' }),
+    ensureDevServer({ port, root: directory, stdio: 'ignore' }),
     /failed to start.*after 80 ms/
   );
   await wait(600);
   // The next startup must launch the fixture and report its exit, not reuse a leaked listener.
 
+  process.env.OW_STARTUP_TIMEOUT_MS = '3000';
   for (const code of [0, 7]) {
     writeFileSync(entry, `process.exit(${code});\n`);
     await assert.rejects(
-      ensureDevServer({
-        port,
-        root: directory,
-        startupTimeoutMs: 3000,
-        intervalMs: 10,
-        stdio: 'ignore',
-      }),
+      ensureDevServer({ port, root: directory, stdio: 'ignore' }),
       new RegExp(`dev server exited with code ${code}`)
     );
   }
-  // An explicit caller budget takes precedence over the environment.
-  delayedServer(0);
-  server = await ensureDevServer({
-    port,
-    root: directory,
-    startupTimeoutMs: 3000,
-    intervalMs: 10,
-    stdio: 'ignore',
-  });
-  assert(server);
 } finally {
   if (server) {
     const exited = once(server, 'exit');

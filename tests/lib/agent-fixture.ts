@@ -67,45 +67,30 @@ export function makeAgent(...patches: AgentPatch[]): Agent {
     }
     applyDefinedPatch<object>(a, own);
   }
-  if (!patches.some((p): boolean => p.travel?.route !== undefined)) {
-    a.travel.route.points = a.travel.path;
-  }
   return a;
 }
 
-/** Keep the original brain fixture's null-weapon animation defaults, without
+/** Keep the original brain fixture's weaponless animation defaults, without
  * weakening the operational SoldierModel weapon metadata contract. Brain tests
  * move without a controller unless they supply one. */
 export function detachFixtureAgent(agent: Agent): void {
   agent.controller = null;
   agent.colliders = [];
-  agent.group.removeFromParent();
-  agent.mesh.skeleton.dispose();
+  const { probe } = agent.animator;
   agent.animator = new Animator(RIG, agent.bones, {
-    weapon: null,
-    probe: agent.animator.probe ?? null,
+    ...(probe && { probe }),
     scale: agent.scale,
   });
 }
 
-/** Navigation over no ground at all: every projection misses and every route is unreachable. */
+/** Navigation over no ground at all: every projection misses. */
 export const emptyNav = (): SurfaceNav =>
   fixture<SurfaceNav>({
     worker: null,
     coverPoints: [],
-    ladders: [],
-    components: new Map(),
     walkingComponents: new Map(),
-    lastOutcome: 'unreachable',
-    lastReason: null,
-    resolvedFloor: NaN,
-    startSurface: 0,
-    goalSurface: 0,
     project: (): number => 0,
     sampleGround: (): number => 0,
-    canStand: (): boolean => false,
-    findRoute: (): number => 0,
-    dispose(): void {},
   });
 
 /** A map without cover points, whatever its navigation holds. */
@@ -120,14 +105,10 @@ export function makeAi(grid = emptyNav()): AiSystem {
   const physics = new PhysicsSystem();
   ai.ctx = createTestContext({ providers: { physics, player } });
   ai.rng = new Rng(1);
-  ai.root = new THREE.Group();
   ai.variant = (): SoldierModel => model;
   ai.grid = grid;
   ai.cover = emptyCover(physics);
-  ai.agents = [];
-  ai.pathsPerFrame = 2;
-  ai._pathBudget = 2;
-  ai._pathCursor = 0;
+  ai._pathBudget = ai.pathsPerFrame;
   return ai;
 }
 

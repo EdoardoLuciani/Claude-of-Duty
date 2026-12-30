@@ -2,9 +2,8 @@
 import math
 import bpy
 from mathutils import Matrix, Vector
-from common import active
+from common import active, fcurves, select_clip
 from weapon_kit.bake import join
-from .animations import select_clip
 
 
 def build_skin(asset, parts, clips):
@@ -12,9 +11,8 @@ def build_skin(asset, parts, clips):
     controls = [bpy.data.objects[name] for name in ('frame', 'slide', 'barrel',
         'trigger', 'slide_catch', 'magazine', 'magazine_spare',
         'magazine_round', 'magazine_spare_round')]
-    select_clip(parts, [], clips, 'Idle')
+    select_clip('Idle')
     for obj in parts:
-        obj.animation_data.action = None
         obj.animation_data.use_nla = False
         obj.scale = (1, 1, 1)
     bpy.context.view_layer.update()
@@ -81,7 +79,7 @@ def build_skin(asset, parts, clips):
         obj.animation_data.use_nla = True
     scene = bpy.context.scene
     for name, info in clips.items():
-        select_clip(parts, [], clips, name)
+        select_clip(name)
         arm.animation_data_create()
         action = bpy.data.actions.new(name + ' | mechanical skin')
         arm.animation_data.action = action
@@ -106,12 +104,9 @@ def build_skin(asset, parts, clips):
                 for path in ('location', 'rotation_quaternion', 'scale'):
                     bone.keyframe_insert(path, frame=frame, group=obj.name)
         # All scale channels remain discrete, including magazine/round handoffs.
-        for layer in action.layers:
-            for strip in layer.strips:
-                for bag in strip.channelbags:
-                    for curve in bag.fcurves:
-                        for key in curve.keyframe_points:
-                            key.interpolation = 'CONSTANT' if curve.data_path.endswith('.scale') else 'LINEAR'
+        for curve in fcurves(action):
+            for key in curve.keyframe_points:
+                key.interpolation = 'CONSTANT' if curve.data_path.endswith('.scale') else 'LINEAR'
         track = arm.animation_data.nla_tracks.new()
         track.name = name
         strip = track.strips.new(name, 0, action)

@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import type { Renderer } from 'three/webgpu';
 
-import { disposeMaterials } from '../core/dispose-materials.ts';
 import { loadGLTF } from '../core/gltf-loader.ts';
 import { isMesh } from '../core/three-guards.ts';
 import { convertWeaponScene } from './asset-material.ts';
@@ -16,7 +15,6 @@ export interface PropAsset {
   extras: THREE.Mesh[];
   /** A new body mesh. */
   instantiate(): THREE.Mesh;
-  dispose(): void;
 }
 
 /** Load a static prop of exactly these meshes, body first. Held, flying and previewed copies
@@ -27,15 +25,10 @@ export async function loadProp(
   ...names: string[]
 ): Promise<PropAsset> {
   const { scene } = await loadGLTF(renderer, url);
-  const finishes = convertWeaponScene(scene);
+  convertWeaponScene(scene);
   const meshes = names.map((name): unknown => scene.getObjectByName(name)).filter(isMesh);
-  if (scene.children.length !== names.length || meshes.length !== names.length) {
-    scene.traverse((node): void => {
-      if (isMesh(node)) node.geometry.dispose();
-    });
-    disposeMaterials(finishes);
+  if (scene.children.length !== names.length || meshes.length !== names.length)
     throw new Error(`[weapons] ${url}: expected only ${names.join(' and ')}`);
-  }
   const [{ geometry, material, name }, ...extras] = meshes;
   return {
     extras,
@@ -44,11 +37,6 @@ export async function loadProp(
       prop.name = name;
       prop.receiveShadow = true;
       return prop;
-    },
-    dispose(): void {
-      // Extras may have been seated elsewhere since.
-      for (const mesh of meshes) mesh.geometry.dispose();
-      disposeMaterials(finishes);
     },
   };
 }

@@ -2,16 +2,15 @@
 /** Sustained living-combat baseline; fixture/measurement limits live below. */
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, readdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { writeFileSync } from 'node:fs';
+import { parseArgs } from 'node:util';
 
-import { isAttachmentConfig } from '../src/weapons/attachment-rules.ts';
-import { requestedAttachments } from './lib/attachment-args.ts';
+import { errorMessage } from '../src/core/guards.ts';
+import { BASE_ATTACHMENTS } from '../src/weapons/attachment-rules.ts';
 import {
   collectBrowserErrors,
   ensureDevServer,
   launchChromium,
-  parseArgs,
   REPO_ROOT,
   stopDevServer,
 } from './lib/browser-harness.ts';
@@ -28,7 +27,6 @@ interface ProfileResult {
   samples: FrameSample[];
   combat: CombatReport | null;
   failure: string | null;
-  worker: unknown;
   stages: Array<
     Omit<ProfileStage, 'ms' | 'calls'> & { ms: number[] | null; calls: number[] }
   > | null;
@@ -39,51 +37,37 @@ interface ProfileResult {
   prewarm: Window['__PREWARM__'];
 }
 
-const args = parseArgs();
-const out = String(args.out ?? '/tmp/combat-profile.json');
+const { values: args } = parseArgs({
+  options: {
+    out: { type: 'string', default: '/tmp/combat-profile.json' },
+    port: { type: 'string', default: '8080' },
+    w: { type: 'string', default: '1280' },
+    h: { type: 'string', default: '720' },
+    dpr: { type: 'string', default: '1' },
+    frames: { type: 'string', default: '1800' },
+    warmup: { type: 'string', default: '120' },
+    quality: { type: 'string', default: 'high' },
+    agents: { type: 'string', default: '5' },
+    executable: { type: 'string' },
+    'cpu-profile': { type: 'string' },
+    detail: { type: 'boolean', default: false },
+    gpu: { type: 'boolean', default: false },
+    realtime: { type: 'boolean', default: false },
+    paced: { type: 'boolean', default: false },
+    production: { type: 'boolean', default: false },
+  },
+});
+const { out, quality } = args;
 // Invalidate an old result even if validation or boot never reaches the loop.
 writeFileSync(out, JSON.stringify({ failure: 'profile incomplete', summary: null }));
-const options = [
-  'port',
-  'w',
-  'h',
-  'dpr',
-  'frames',
-  'warmup',
-  'quality',
-  'out',
-  'executable',
-  'detail',
-  'cpu-profile',
-  'gpu',
-  'realtime',
-  'paced',
-  'worker-profile',
-  'query-trial',
-  'agents',
-  'production',
-  'rail',
-];
-assert(
-  Object.keys(args).every((key): boolean => options.includes(key)),
-  `Supported options: ${options.join(', ')}`
-);
-const rail = args.rail ?? 'none';
-const attachments = requestedAttachments(args);
-assert(isAttachmentConfig(attachments, 'rifle'), `the rifle does not accept rail ${rail}`);
-const port = Number(args.port ?? 8080),
-  width = Number(args.w ?? 1280),
-  height = Number(args.h ?? 720);
-const dpr = Number(args.dpr ?? 1),
-  frames = Number(args.frames ?? 1800),
-  warmup = Number(args.warmup ?? 120);
-const quality = String(args.quality ?? 'high'),
-  agents = Number(args.agents ?? 5);
+const port = Number(args.port),
+  width = Number(args.w),
+  height = Number(args.h),
+  dpr = Number(args.dpr),
+  frames = Number(args.frames),
+  warmup = Number(args.warmup),
+  agents = Number(args.agents);
 assert([5, 12].includes(agents), 'agents must be 5 or 12');
-assert(
-  !args['query-trial'] || ['base', 'repeat'].includes(String(args['query-trial'])),
-  'query-trial must be base or repeat'
-);
 assert(Number.isInteger(port) && port > 0 && port <= 65535, 'invalid port');
 assert(
   Number.isInteger(frames) && frames >= 900 && frames <= 3600 && frames % 900 === 0,
@@ -105,28 +89,21 @@ const dirty = !!execFileSync('git', ['status', '--porcelain'], {
   encoding: 'utf8',
   cwd: REPO_ROOT,
 }).trim();
-// Use full Chromium rather than headless-shell, which can select SwiftShader.
-const cache = join(process.env.HOME ?? '', '.cache/ms-playwright');
-const full = existsSync(cache)
-  ? readdirSync(cache)
-      .filter((name): boolean => /^chromium-\d+$/.test(name))
-      .sort((a, b): number => Number(b.slice(9)) - Number(a.slice(9)))
-      .map((name): string => join(cache, name, 'chrome-linux64/chrome'))
-      .find(existsSync)
-  : null;
 let server: Awaited<ReturnType<typeof ensureDevServer>> | undefined;
 let browser: Awaited<ReturnType<typeof launchChromium>> | undefined;
 let report:
   { revision: string; dirty: boolean; summary: unknown; failure?: string | null } | undefined;
 try {
-  server = await ensureDevServer({ port, preview: !!args.production });
+  server = await ensureDevServer({ port, preview: args.production });
   assert(
     server,
     'profile requires its own server; choose an unused --port to bind results to this checkout'
   );
   browser = await launchChromium({
     headless: true,
-    ...(args.executable || full ? { executablePath: String(args.executable ?? full) } : {}),
+    // Full Chromium: the default headless shell can select SwiftShader.
+    channel: 'chromium',
+    ...(args.executable ? { executablePath: args.executable } : {}),
     args: [
       '--ignore-gpu-blocklist',
       '--mute-audio',
@@ -138,23 +115,15 @@ try {
   const errors: string[] = [];
   collectBrowserErrors(page, errors);
   const start = performance.now();
-  await page.goto(
-    `http://127.0.0.1:${port}/?capture=1&q=${quality}${args['worker-profile'] ? '&aiWorkerProfile=1' : ''}`,
-    { waitUntil: 'domcontentloaded' }
-  );
+  await page.goto(`http://127.0.0.1:${port}/?capture=1&q=${quality}`, {
+    waitUntil: 'domcontentloaded',
+  });
   await waitForGame(page);
   // Players start with only the P320; the combat cycle holds the trigger and swaps weapons.
   await page.evaluate((config): void => {
-    if (!window.__ENGINE__?.ctx.get('weapons').applyBuild('rifle', config))
+    if (!window.__ENGINE__!.ctx.get('weapons').applyBuild('rifle', config))
       throw new Error('Cannot acquire the profile rifle');
-  }, attachments);
-  if (args['query-trial'])
-    await page.evaluate(async (mode): Promise<void> => {
-      const nav = window.__ENGINE__?.ctx.get('ai').grid;
-      if (!nav?.worker) throw new Error('navigation worker unavailable');
-      nav.repeatState = mode === 'repeat';
-      await nav.worker.start(); // both conditions start a fresh worker/proof cache
-    }, args['query-trial']);
+  }, BASE_ATTACHMENTS);
   const bootMs = performance.now() - start;
   await page.addScriptTag({
     content: `window.__PROFILE__ = { combatLane: ${combatLane.toString()},
@@ -171,8 +140,7 @@ try {
   }
   const result = await page.evaluate(
     async ({ frames, warmup, detail, gpu, realtime, agents }): Promise<ProfileResult> => {
-      const engine = window.__ENGINE__;
-      if (!engine) throw new Error('engine not ready');
+      const engine = window.__ENGINE__!;
       const r = engine.ctx.get('render'),
         renderer = r.renderer,
         backend = renderer.backend;
@@ -180,15 +148,16 @@ try {
         throw new Error('native GPU device unavailable');
       const device = backend.device;
       const ai = engine.ctx.get('ai');
-      if (!ai.grid.worker) throw new Error('navigation worker unavailable');
-      ai.grid.worker.collectSamples = true;
-      const api = window.__PROFILE__,
-        captureStep = Object.getOwnPropertyDescriptor(engine, 'step');
+      const api = window.__PROFILE__;
       let fixture: ReturnType<typeof createCombatProfile> | null = null;
       let measuredElapsed: number | null = null;
-      const samples: FrameSample[] = []; // waitForGame already installed __NATIVE_BUILD_OBSERVER__.
+      const samples: FrameSample[] = [];
+      // Node-builder activity, not GPU pipeline compilation or GPU time.
+      let nodeBuilders = 0;
+      renderer.debug.onNodeBuilderCreated = (): void => {
+        nodeBuilders++;
+      };
       const stages: ProfileStage[] = [];
-      const restores: Array<() => void> = [];
       let sampleIndex = -1;
       const observe = <T extends object>(
         owner: T | null | undefined,
@@ -199,13 +168,12 @@ try {
         if (!owner) return;
         const original = owner[phase];
         if (typeof original !== 'function') return;
-        const owned = Object.hasOwn(owner, phase);
         const ms = countOnly ? null : new Float64Array(frames),
           calls = new Uint16Array(frames);
-        stages.push({ id, phase, countOnly, ms, calls });
-        const observed = new Proxy(original, {
+        stages.push({ id, phase, ms, calls });
+        owner[phase] = new Proxy(original, {
           apply(target, receiver, args): unknown {
-            const start = countOnly ? 0 : performance.now();
+            const start = ms ? performance.now() : 0;
             try {
               return Reflect.apply(target, receiver, args);
             } finally {
@@ -216,29 +184,15 @@ try {
             }
           },
         });
-        owner[phase] = observed;
-        restores.push((): void => {
-          if (owner[phase] === observed) {
-            if (owned) owner[phase] = original;
-            else Reflect.deleteProperty(owner, phase);
-          }
-        });
       };
       const gpuPending: Array<Promise<void>> = [];
       const weapons = engine.ctx.get('weapons');
-      const render = r.render.bind(r),
-        originalRender = Object.getOwnPropertyDescriptor(r, 'render');
+      const render = r.render.bind(r);
       let renderMs: number;
       let last: FrameSample | null = null;
       let failure: string | null = null;
-      const observedRender = (...args: Parameters<typeof render>): void => {
-        const start = performance.now();
-        try {
-          return render(...args);
-        } finally {
-          renderMs = performance.now() - start;
-        }
-      };
+      const message = (error: unknown): string =>
+        error instanceof Error ? error.message : String(error);
       const deadline = performance.now() + 180000;
       const tick = (): Promise<{ now: number; callbackAt: number }> =>
         new Promise((resolve, reject): void => {
@@ -259,18 +213,8 @@ try {
         if (gpu && !device.features.has('timestamp-query'))
           throw new Error('native GPU timestamp queries unavailable');
         if (realtime) {
-          const prototype: unknown = Object.getPrototypeOf(engine);
-          if (
-            !prototype ||
-            typeof prototype !== 'object' ||
-            !('step' in prototype) ||
-            typeof prototype.step !== 'function'
-          )
-            throw new Error('engine step unavailable');
-          const step = prototype.step;
-          engine.step = function (now?: number): void {
-            Reflect.apply(step, this, [now]);
-          };
+          // Uncover the class's own step: capture mode installs a fixed 60 Hz clock over it.
+          Reflect.deleteProperty(engine, 'step');
           engine._last = performance.now();
         }
         if (detail) {
@@ -286,7 +230,14 @@ try {
           observe(ai.grid._probe, 'attachment-controller', 'move', true);
           for (const actor of ai.agents) observe(actor.positions, `actor-${actor.id}`, 'pick');
         }
-        r.render = observedRender;
+        r.render = (...args): void => {
+          const start = performance.now();
+          try {
+            render(...args);
+          } finally {
+            renderMs = performance.now() - start;
+          }
+        };
         // Bound both the active loop and a tab that stops delivering rAF entirely.
         for (let i = -warmup; i <= frames; i++) {
           const { now, callbackAt } = await tick();
@@ -294,19 +245,15 @@ try {
             last.dt = now - last.at;
             last.callbackIntervalMs = callbackAt - last.callbackAt;
           }
+          if (i === frames) break; // collect the last measured frame's full interval
           sampleIndex = i;
-          if (i === frames) {
-            sampleIndex = -1;
-            break;
-          } // collect the last measured frame's full interval
           if (i === 0) measuredElapsed = engine.time.elapsed;
-          if (i >= 0 && measuredElapsed === null) throw new Error('measurement clock unavailable');
           const actionFrame =
-            i < 0 || measuredElapsed === null ? -1 : (engine.time.elapsed - measuredElapsed) * 60;
+            measuredElapsed === null ? -1 : (engine.time.elapsed - measuredElapsed) * 60;
           fixture.before(i, realtime ? actionFrame : i);
           // Snapshot scalars: engine.step() mutates these counters through Three's
           // renderer. The deltas below are not same-value operands (DeepScan).
-          const before = window.__NATIVE_BUILD_OBSERVER__.count,
+          const before = nodeBuilders,
             calls = renderer.info.render.calls,
             draws = renderer.info.render.drawCalls;
           renderMs = 0;
@@ -337,7 +284,7 @@ try {
                     reloading: weapons.reloading,
                   }
                 : {}),
-              nodeBuilders: window.__NATIVE_BUILD_OBSERVER__.count - before,
+              nodeBuilders: nodeBuilders - before,
               calls: renderer.info.render.calls - calls,
               draws: renderer.info.render.drawCalls - draws,
               geometries: renderer.info.memory.geometries,
@@ -356,42 +303,20 @@ try {
           fixture.after();
         }
       } catch (error) {
-        failure = String(
-          error && typeof error === 'object' && 'message' in error
-            ? (error.message ?? error)
-            : error
-        );
-      } finally {
-        let drainTimer: ReturnType<typeof setTimeout> | undefined;
-        try {
-          if (gpuPending.length)
-            await Promise.race([
-              Promise.all(gpuPending),
-              new Promise<never>((_resolve, reject): void => {
-                drainTimer = setTimeout(
-                  (): void => reject(new Error('GPU timestamp drain exceeded deadline')),
-                  Math.max(0, Math.min(5000, deadline - performance.now()))
-                );
-              }),
-            ]);
-        } catch (error) {
-          failure ??= String(
-            error && typeof error === 'object' && 'message' in error
-              ? (error.message ?? error)
-              : error
-          );
-        } finally {
-          clearTimeout(drainTimer);
-          sampleIndex = -1;
-          if (r.render === observedRender) {
-            if (originalRender) Object.defineProperty(r, 'render', originalRender);
-            else Reflect.deleteProperty(r, 'render');
-          }
-          for (const restore of restores) restore();
-          if (captureStep) Object.defineProperty(engine, 'step', captureStep);
-          else Reflect.deleteProperty(engine, 'step');
-          fixture?.dispose();
-        }
+        failure = message(error);
+      }
+      try {
+        await Promise.race([
+          Promise.all(gpuPending),
+          new Promise<never>((_resolve, reject): void => {
+            setTimeout(
+              (): void => reject(new Error('GPU timestamp drain exceeded deadline')),
+              Math.max(0, Math.min(5000, deadline - performance.now()))
+            );
+          }),
+        ]);
+      } catch (error) {
+        failure ??= message(error);
       }
       const simulationSeconds =
         measuredElapsed === null ? null : engine.time.elapsed - measuredElapsed;
@@ -401,43 +326,6 @@ try {
         samples,
         combat: fixture?.report ?? null,
         failure,
-        worker: ((): unknown => {
-          const ai = engine.ctx.get('ai'),
-            w = ai.grid.worker;
-          return w
-            ? {
-                stats: { ...w.stats },
-                samples: w.samples.slice(),
-                costs: w.costs,
-                profiling: w.profile,
-                incomplete: w.jobs.size,
-                pendingDecisions: Array.from(w.scopes.values())
-                  .filter((s): boolean => s.waiting)
-                  .map((s): unknown => {
-                    const a = ai.agents.find((a): boolean => a.id === s.actor);
-                    return {
-                      actor: s.actor,
-                      kind: s.kind,
-                      ageMs: performance.now() - s.started,
-                      frames: w.frame - s.frame,
-                      lastAttemptFrame: s.lastFrame,
-                      state: a?.state ?? null,
-                      combatAction: a?.combatAction ?? null,
-                      wantFire: a?.wantFire ?? null,
-                      pathPending: a?.travel.pathPending ?? null,
-                      repositionPlanning: a ? !!a.reposition.plan : null,
-                      searchPending: a?.search.pending ?? null,
-                    };
-                  }),
-                pendingJobs: Array.from(w.jobs.values(), (j): unknown => ({
-                  actor: j.scope.actor,
-                  ageMs: performance.now() - j.sent,
-                })),
-                timing:
-                  'query round trips include dispatch, queueing and main-thread delivery; nested costs are inclusive',
-              }
-            : null;
-        })(),
         stages: detail
           ? stages.map((s): NonNullable<ProfileResult['stages']>[number] => ({
               ...s,
@@ -465,12 +353,12 @@ try {
         prewarm: window.__PREWARM__,
       };
     },
-    { frames, warmup, agents, detail: !!args.detail, gpu: !!args.gpu, realtime: !!args.realtime }
+    { frames, warmup, agents, detail: args.detail, gpu: args.gpu, realtime: args.realtime }
   );
   if (cdp) {
     const { profile } = await cdp.send('Profiler.stop');
     writeFileSync(
-      String(args['cpu-profile']),
+      args['cpu-profile']!,
       JSON.stringify({ profile, clock, timeOrigin: result.timeOrigin })
     );
     await cdp.detach();
@@ -534,27 +422,23 @@ try {
           .slice(0, 15),
       };
     } catch (error) {
-      failure = String(
-        error && typeof error === 'object' && 'message' in error ? (error.message ?? error) : error
-      );
+      failure = errorMessage(error);
     }
   }
   const receipt = {
     revision,
     dirty,
-    browserExecutable: args.executable ?? full ?? 'Playwright default',
-    queryTrial: args['query-trial'] ?? null,
-    rail,
+    browserExecutable: args.executable ?? null,
     frames,
     warmup,
     width,
     height,
     dpr,
     build: args.production ? 'production' : 'development',
-    detail: !!args.detail,
-    realtime: !!args.realtime,
-    paced: !!args.paced,
-    gpuDiagnostic: !!args.gpu,
+    detail: args.detail,
+    realtime: args.realtime,
+    paced: args.paced,
+    gpuDiagnostic: args.gpu,
     cpuSampled: !!args['cpu-profile'],
     bootMs,
     ...result,
@@ -582,10 +466,6 @@ try {
     )
   );
   if (failure !== null) throw new Error(failure);
-  await page.evaluate(async (): Promise<void> => {
-    if (!window.__ENGINE__) throw new Error('engine not ready');
-    await window.__ENGINE__.dispose();
-  });
 } catch (error) {
   report ??= { revision, dirty, summary: null };
   report.failure ??= String(

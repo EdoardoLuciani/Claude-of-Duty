@@ -12,7 +12,6 @@ from prop_kit.bake import Asset, export, output
 from prop_kit.finishes import Canvas, Ink, metal, paint, polymer, rubber
 from prop_kit.shapes import bead, bend, box, circle, extrude, fillet, frame, lathe, loft, merge, rect, sheet, stack, sweep
 
-OUT = HERE.parents[2] / '.cache/blender/props/ammo-pickup'
 GREEN, YELLOW = (.060, .072, .034), (.60, .39, .055)
 CARD, PRINT = (.33, .235, .135), (.03, .028, .025)
 W, D, FLOOR, RIM = 372, 236, 25, 226        # outer footprint, underside and rolled edge
@@ -105,6 +104,8 @@ def lying(profile, coarse, tip, start, span, sides):
 # 7.62 x 51 for the belts, 5.56 x 45 for the magazines.
 cartridge = lying([(0, 5.9), (1.3, 5.95), (1.4, 5.2), (2.9, 5.2), (3.6, 5.95), (39.5, 5.75), (43.6, 4.35), (51, 4.3), (51.15, 3.92), (58, 3.75),
                    (64, 2.7), (68.5, 1.35), (71, .5)], (0, 5, 6, 7, 10, 12), 35.5, -14, 208, 5)
+small_round = lying([(0, 4.75), (1, 4.8), (1.2, 4.1), (2.4, 4.1), (3, 4.8), (36, 4.5), (39.5, 3.2), (44.7, 3.2), (44.9, 2.84), (51, 2.5),
+                     (55.5, 1.2), (57.4, .3)], (0, 5, 6, 9, 11), 29, 0, 180, 7)
 
 
 def sag(i, row):
@@ -140,17 +141,6 @@ def lips(q):
     return merge(one, one.placed(scale=(-1, 1, 1)))
 
 
-def small_round(q):
-    profile = [(0, 4.75), (1, 4.8), (1.2, 4.1), (2.4, 4.1), (3, 4.8), (36, 4.5), (39.5, 3.2), (44.7, 3.2), (44.9, 2.84), (51, 2.5), (55.5, 1.2), (57.4, .3)]
-    if not q.fine:
-        profile = [profile[i] for i in (0, 5, 6, 9, 11)]
-    n = q(7, 28)
-    arc = [radians(180 * i / n) for i in range(n + 1)]
-    body = stack([[(r * cos(t), 29 - y, r * sin(t)) for t in arc] for y, r in profile], (False, False), wrap=False, crease=60)
-    cap = stack([[(r * cos(t), 29, r * sin(t)) for t in arc] for r in (.01, 4.75)], (False, False), wrap=False, crease=60)
-    return merge(body, cap)
-
-
 def carton(w, d, h):
     def shape(q):
         body = box(w, d, h, .7, q(1, 3))
@@ -161,10 +151,10 @@ def carton(w, d, h):
     return shape
 
 
-def bail(span, drop, r=3.4):
+def bail(span, drop):
     """Hanging wire handle with a rolled grip."""
     path = [(-span / 2, 0, 0), (-span / 2, 0, -drop), (span / 2, 0, -drop), (span / 2, 0, 0)]
-    return lambda q: sweep(bend(path, 13, q(3, 10)), circle(r, q(6, 20)), guide=(0, 1, 0), crease=80)
+    return lambda q: sweep(bend(path, 13, q(3, 10)), circle(3.4, q(6, 20)), guide=(0, 1, 0), crease=80)
 
 
 def build(folder):
@@ -277,4 +267,4 @@ def card(title, line, at):
 
 
 if __name__ == '__main__':
-    build(output(OUT))
+    build(output('props/ammo-pickup'))

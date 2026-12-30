@@ -3,40 +3,28 @@ import { ease, Pool } from './util.ts';
 
 export const KILLFEED_CAPACITY = 6;
 
-interface KillfeedEvent {
-  attacker: string;
-  victim: string;
+interface KillfeedRow {
   headshot: boolean;
-  mine: boolean;
-}
-interface KillfeedRow extends KillfeedEvent {
   sequence: number;
   x: number;
   alpha: number;
 }
 
-/** Six bounded rows, newest first, with the original 5.6s lifetime. */
+/** The player's kills: six bounded rows, newest first. */
 export class Killfeed {
   readonly pool = new Pool(KILLFEED_CAPACITY);
   readonly rows = Array.from({ length: KILLFEED_CAPACITY }, (): KillfeedRow => ({
-    attacker: '',
-    victim: '',
     headshot: false,
-    mine: false,
     sequence: 0,
     x: 26,
     alpha: 0,
   }));
-  life = 5.6;
   private sequence = 0;
-  push(e: KillfeedEvent): (typeof this.pool.items)[number] {
+  push(headshot: boolean): (typeof this.pool.items)[number] {
     const it = this.pool.acquire();
-    it.life = this.life;
+    it.life = 5.6;
     const row = this.rows[it.i];
-    row.attacker = e.attacker.toUpperCase();
-    row.victim = e.victim.toUpperCase();
-    row.headshot = e.headshot;
-    row.mine = e.mine;
+    row.headshot = headshot;
     row.sequence = ++this.sequence;
     return it;
   }

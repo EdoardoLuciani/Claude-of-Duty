@@ -21,12 +21,10 @@ const PLUME_LENGTH = 5;
 /** Metres of flight per smoke puff. */
 const PUFF_SPACING = 2;
 
-type ExhaustFx = Pick<FxSystem, 'rng' | 'emitAdd' | 'emitLit' | 'render'>;
-
 /** One flame sprite `back` metres out of the nozzle, keeping pace with the missile for the frame
  * or two it lives. */
 function flame(
-  fx: ExhaustFx,
+  fx: FxSystem,
   nozzle: Vec3Like,
   aft: Vec3Like,
   speed: number,
@@ -53,7 +51,7 @@ function flame(
 /** One frame of rocket motor: a flame that rides the nozzle and the thin smoke it leaves behind.
  * `aft` is the unit vector out of the nozzle; `length` is the distance flown this frame. */
 export function motorExhaust(
-  fx: ExhaustFx,
+  fx: FxSystem,
   nozzle: Vec3Like,
   aft: Vec3Like,
   speed: number,

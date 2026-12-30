@@ -240,7 +240,7 @@ def cinder():
 
 def lump(name, size, mat, seed, points, z, density):
     p = Prop(name, density=density, cage=.03)
-    verts, faces = boulder(Random(seed), size, points, .72)
+    verts, faces = boulder(Random(seed), size, points)
     p.solid(verts, faces, mat, (0, 0, z), detail=4, rough=.009, freq=16, crease=28)
     return p
 

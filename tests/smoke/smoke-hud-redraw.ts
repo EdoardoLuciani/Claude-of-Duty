@@ -47,11 +47,11 @@ try {
     banner: new Banner(),
     scoreBar: new ScoreBar(),
     killfeed: new Killfeed(),
-    marketCountdown: new MarketCountdown(10),
+    marketCountdown: new MarketCountdown(),
   };
   const frame = (dt = 1 / 60, opacity = 1): void => {
     state.time += dt;
-    activeHud.update(dt, state, health, mapState, opacity, models);
+    activeHud.update(state, health, mapState, opacity, models);
   };
   frame();
   const initial = hud.draws;
@@ -139,7 +139,7 @@ try {
       models.hit.update(1);
     },
     (): void => {
-      models.arcs.spawn(1, 0);
+      models.arcs.spawn(1, 0, 1);
       models.arcs.update(0.09, 1, 0, 0, -1);
     },
     (): void => {
@@ -219,7 +219,6 @@ try {
   assert.equal(hud.draws, settled);
 } finally {
   // No GPU was initialized in this fixture.
-  hud?.injury.dispose();
   hud?.stage.destroy({ children: true });
   restoreDocument();
   if (dprDescriptor) Object.defineProperty(globalThis, 'devicePixelRatio', dprDescriptor);

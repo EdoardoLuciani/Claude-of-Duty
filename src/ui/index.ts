@@ -2,36 +2,37 @@ import * as THREE from 'three';
 
 import { bindingLabel } from '../core/bindings.ts';
 import type { EngineContext, SystemId } from '../core/context.ts';
-import type { EngineEventMap, EngineEventName } from '../core/events.ts';
 import { isPlayerActor } from '../core/guards.ts';
 import { clamp, clamp01, damp, SPEED_OF_SOUND } from '../core/math.ts';
 import { SESSION_MODE_POLICY } from '../core/playable-maps.ts';
 import type { PlayableMap } from '../core/playable-maps.ts';
+import { SCORE } from '../game/index.ts';
+import { HEALTH } from '../player/tuning.ts';
 import type { WeaponMode } from '../weapons/defs.ts';
 import { AmmoPanel } from './ammo.ts';
 import { Compass, ScoreBar } from './compass.ts';
 import { DamageArcs } from './damage.ts';
 import { GameOverScreen } from './gameover.ts';
 import { HealthFx } from './health.ts';
-import { type HitmarkerKind, Hitmarkers } from './hitmarkers.ts';
+import { Hitmarkers } from './hitmarkers.ts';
 import { Killfeed } from './killfeed.ts';
 import { MarketCountdown, MarketOverlay } from './market.ts';
 import { PauseMenu } from './menu.ts';
 import type { PixiHud } from './pixi-hud.ts';
-import type { MapBlip, MinimapState } from './pixi-minimap.ts';
-import { Banner, Prompt } from './prompts.ts';
+import type { MinimapState } from './pixi-minimap.ts';
+import { Banner, Prompt, type PromptData } from './prompts.ts';
 import { StartGate } from './start.ts';
 import { installStyles, removeStyles } from './style.ts';
-import { el, hudScale, setStyle } from './util.ts';
+import { el, hudScale } from './util.ts';
 
-const MAX_BLIPS = 48;
 const HEAL_KEY = bindingLabel('heal');
+const HEAL_PROMPT = 'heal';
 
 const HUD_DEFAULTS = {
   health: 100,
   maxHealth: 100,
   armour: 0,
-  maxArmour: 150,
+  maxArmour: HEALTH.maxArmour,
   bandages: 2,
   healing: false,
   healProgress: 0,
@@ -61,21 +62,19 @@ const HUD_DEFAULTS = {
   time: 0,
 };
 type HudState = typeof HUD_DEFAULTS;
-type UiContext = EngineContext;
 /** Vision blur from a nearby heavy blast. */
 const SHOCK_BLUR = { range: 28, radius: 14, ms: 900 };
 
 /** Shared-device Pixi HUD with native menus; lateUpdate follows the final camera pose.
- * Controllers retain animation/derived state and read complete optional-provider snapshots.
+ * Controllers retain animation/derived state and read the one HUD state each system fills.
  * UI raw-time animation and gameplay-scaled animation remain distinct for pause/captures.
  * Canonical APIs and event payloads live in subsystem types and ARCHITECTURE.md.
  */
 export class UiSystem {
   static readonly id = 'ui';
   static readonly deps: SystemId[] = ['render', 'market', 'fx', 'models'];
-  ctx!: UiContext;
+  ctx!: EngineContext;
   root!: HTMLElement;
-  centreLayer!: HTMLElement;
   private _shock!: HTMLElement;
   health: HealthFx = new HealthFx();
   arcs: DamageArcs = new DamageArcs();
@@ -91,23 +90,15 @@ export class UiSystem {
   pixiHud: PixiHud | null = null;
   gameOver!: GameOverScreen;
   shop!: MarketOverlay;
-  marketCountdown!: MarketCountdown;
+  marketCountdown: MarketCountdown = new MarketCountdown();
   _fpsSince: number | null = null;
   _fpsFrames = 0;
   fpsText = '— FPS';
   state: HudState = { ...HUD_DEFAULTS };
-  k: number = 1;
-  vw: number = 1920;
-  vh: number = 1080;
   hudVisible: number = 1;
-  hudTarget!: number;
-  _lastRaw!: number;
-  _healPrompt: boolean = false;
-  _pos: THREE.Vector3 = new THREE.Vector3();
+  hudTarget: number = 1;
+  _lastRaw: number = 0;
   _tmp: THREE.Vector3 = new THREE.Vector3();
-  _blips: MapBlip[] = [];
-  _blipCount: number = 0;
-  _blipView: MapBlip[] = [];
   _mmState: MinimapState = {
     x: 0,
     z: 0,
@@ -118,12 +109,12 @@ export class UiSystem {
     pulseTime: 0,
     playerY: 0,
   };
-  _promptOwner: unknown = null;
-  _unsubs: (() => void)[] = [];
+  /** Owner passed to the visible prompt's setPrompt, or null. */
+  promptOwner: unknown = null;
 
   constructor(private readonly returnToStartMenu?: () => void) {}
 
-  async init(ctx: UiContext): Promise<void> {
+  async init(ctx: EngineContext): Promise<void> {
     this.ctx = ctx;
     ctx.rng.fork(); // Keeps the seeds of systems that fork after the UI stable.
     installStyles();
@@ -131,12 +122,8 @@ export class UiSystem {
     const host = document.getElementById('ui') ?? document.body;
     this.root = el('div', 'ow-hud', host);
 
-    // Stacking order: blast blur and hurt overlays sit under the HUD, the menu over everything.
+    // Stacking order: the blast blur sits under the HUD canvas, dialogs over it.
     this._shock = el('div', 'ow-layer', this.root);
-    this.centreLayer = el('div', 'ow-layer', this.root);
-
-    const { survivalSystems } = SESSION_MODE_POLICY[ctx.config.mode];
-    for (let i = 0; i < MAX_BLIPS; i++) this._blips.push({ x: 0, z: 0, fade: 1 });
     this.menu = new PauseMenu(this.root, ctx, this.returnToStartMenu);
     this.gameOver = new GameOverScreen(this.root, ctx.input, (): void => {
       if (this.startGate) this.startGate.restart();
@@ -146,73 +133,60 @@ export class UiSystem {
       }
     });
     this.shop = new MarketOverlay(this.root, ctx);
-    this.scoreBar.visible = survivalSystems;
-    this.marketCountdown = new MarketCountdown(ctx.get('market').delay);
+    this.scoreBar.visible = SESSION_MODE_POLICY[ctx.config.mode].survivalSystems;
 
-    this.hudTarget = 1;
-    this._lastRaw = ctx.time.raw;
-
-    const on = <K extends EngineEventName>(
-      type: K,
-      fn: (event: EngineEventMap[K]) => void
-    ): number => this._unsubs.push(ctx.events.on(type, fn));
-
-    on('damage:dealt', (e): void => {
+    ctx.events.on('damage:dealt', (e): void => {
       // Only player-sourced damage to other actors earns hit/kill feedback.
       // AI-on-AI damage and damage to the player must not draw a "YOU killed" row.
       if (isPlayerActor(e.target) || !isPlayerActor(e.source)) return;
-      const kind = e.killed ? 'kill' : e.headshot ? 'head' : 'hit';
-      this.hitmarker(kind);
+      this.hit.spawn(e.killed ? 'kill' : e.headshot ? 'head' : 'hit');
       if (e.killed) {
-        this.killfeed.push({
-          attacker: 'YOU',
-          victim: 'ENEMY',
-          headshot: !!e.headshot,
-          mine: true,
-        });
-        const points = e.headshot ? 150 : 100;
+        this.killfeed.push(!!e.headshot);
+        const points = SCORE.elimination + (e.headshot ? SCORE.headshot : 0);
         this.banner.show('Enemy Eliminated', e.headshot ? `+${points} · HEADSHOT` : `+${points}`);
       }
     });
 
-    on('damage:taken', (e): void => {
-      this._tmp.copy(e.from).sub(this._playerPos());
+    ctx.events.on('damage:taken', (e): void => {
+      this._tmp.copy(e.from).sub(ctx.get('player').position);
       // HUD only: audio owns all health/armour sound layers from this event.
       if (e.armourAbsorbed > 0) this.health.onArmour(e.armourAbsorbed, e.plateBreak);
-      if (e.amount > 0) this.hurt(e.amount, this._tmp.x, this._tmp.z);
-    });
-
-    on('wave:start', (e): void => {
-      if (e.wave > 1) {
-        this.banner.show(`Wave ${e.wave}`, `${e.enemies} HOSTILES INBOUND`, 2.1);
-        this.sfx('objective', 0.6);
+      if (e.amount > 0) {
+        const intensity = clamp01(e.amount / 40);
+        this.arcs.spawn(this._tmp.x, this._tmp.z, 0.45 + intensity * 0.55);
+        this.health.onDamage(intensity);
       }
     });
 
-    on('wave:complete', (e): void => {
-      const points = Math.max(1, e.wave) * 250;
-      // The banner has a moment to itself before the shop countdown takes over.
-      this.banner.show(`Wave ${e.wave} Cleared`, `+${points} · WAVE BONUS`, 2.4);
-      this.sfx('objective', 0.7);
+    ctx.events.on('wave:start', (e): void => {
+      if (e.wave > 1) {
+        this.banner.show(`Wave ${e.wave}`, `${e.enemies} HOSTILES INBOUND`, 2.1);
+      }
     });
 
-    on('engine:error', (): void => {
+    ctx.events.on('wave:complete', (e): void => {
+      const points = e.wave * SCORE.wave;
+      // The banner has a moment to itself before the shop countdown takes over.
+      this.banner.show(`Wave ${e.wave} Cleared`, `+${points} · WAVE BONUS`, 2.4);
+    });
+
+    ctx.events.on('engine:error', (): void => {
       this.shop.hide();
       this.pixiHud?.setVisible(false);
     });
     // The overlay closes the market itself, after mouse capture has resumed gameplay.
-    on('market:open', (e): void => {
+    ctx.events.on('market:open', (e): void => {
       this.shop.show(e.wave);
       this.sfx('market_open', 0.85);
     });
-    on('market:close', (): void => this.sfx('market_close', 0.7));
+    ctx.events.on('market:close', (): void => this.sfx('market_close', 0.7));
 
-    on('radio:strike', (): void => {
+    ctx.events.on('radio:strike', (): void => {
       this.banner.show('MISSILE INBOUND', 'TAKE COVER', 3);
       this.sfx('radio_strike', 0.7);
     });
 
-    on('explosion', (e): void => {
+    ctx.events.on('explosion', (e): void => {
       if (e.kind !== 'bomb') return;
       const distance = ctx.camera.position.distanceTo(e.position);
       const strength = 1 - distance / SHOCK_BLUR.range;
@@ -226,46 +200,44 @@ export class UiSystem {
       });
     });
 
-    on('hud:heard', (e): void => {
+    ctx.events.on('hud:heard', (e): void => {
       this.compass.ping(e.bearing);
-      this.sfx('compass_ping', 0.4);
     });
-    on('hud:search', (e): void => {
+    ctx.events.on('hud:search', (e): void => {
       this.compass.ping(e.bearing);
       this.banner.show(
         `Search ${e.sector}`,
         `${e.remaining} ${e.remaining === 1 ? 'HOSTILE' : 'HOSTILES'}`,
         2.0
       );
-      this.sfx('compass_ping', 0.45);
     });
 
     // Clear the combat chrome while the world camera cranes into the death
     // shot; leaving ammo and minimap over it defeats the cinematic.
-    on('player:death', (): void => {
+    ctx.events.on('player:death', (): void => {
       this.hudTarget = 0;
-      const run = ctx.peek('game')?.getHudState();
-      this.gameOver.show(run, ctx.get('market').credits);
+      const game = ctx.peek('game');
+      game?.fillHud(this.state);
+      this.gameOver.show(game ? this.state : undefined, ctx.get('market').credits);
     });
-    on('player:respawn', (): void => {
+    ctx.events.on('player:respawn', (): void => {
       this.hudTarget = 1;
       this.gameOver.hide();
     });
-    on('player:heal', (e): void => {
+    ctx.events.on('player:heal', (e): void => {
       if (e.phase === 'complete') {
         const amt = Math.round(e.amount);
         this.banner.show('Bandage Applied', amt > 0 ? `+${amt} HP` : 'STABILISED', 1.6);
       }
     });
-    on('ammo:pickup', (e): void => {
+    ctx.events.on('ammo:pickup', (e): void => {
       this.banner.show(
         'Ammunition Recovered',
         e.replacedSpare ? 'Lowest spare replaced' : `+1 full ${e.pack}`,
         1.5
       );
-      this.sfx('objective', 0.45);
     });
-    on('intel:available', (e): void => {
+    ctx.events.on('intel:available', (e): void => {
       const n = e.count;
       this.banner.show(
         'Intel Cache Active',
@@ -274,13 +246,12 @@ export class UiSystem {
       );
       this.sfx('intel_call', 0.55);
     });
-    on('intel:secured', (e): void => {
+    ctx.events.on('intel:secured', (e): void => {
       const credits = e.credits;
       this.banner.show('Intel Secured', `+${credits} CREDITS`, 3);
-      this.sfx('objective', 0.7);
     });
 
-    on('game:restart', (): void => {
+    ctx.events.on('game:restart', (): void => {
       this.shop.hide(); // The restart owner hands control back.
       this.banner.clear();
       this.killfeed.clear();
@@ -289,57 +260,29 @@ export class UiSystem {
       this.clearPrompt();
     });
 
-    this.resize(ctx.canvas.clientWidth || innerWidth, ctx.canvas.clientHeight || innerHeight);
     // A HUD failure is a boot failure: main.ts keeps its native reload/error dialog.
     // Never start gameplay with an invisible HUD or a retired HTML fallback.
     const { PixiHud } = await import('./pixi-hud.ts');
     const { meta, minimapPng } = await ctx.get('models').worldPrefetch;
-    this.pixiHud = await PixiHud.create(this.root, this.centreLayer, ctx.get('render').renderer);
+    this.pixiHud = await PixiHud.create(this.root, this.menu.root, ctx.get('render').renderer);
     await this.pixiHud.minimap.setTerrain(await minimapPng, meta.minimap, meta.bounds);
-    this.pixiHud.resize(this.vw, this.vh, this.k);
   }
 
   /* ------------------------------------------------------------- helpers -- */
-
-  /** True when an actor handle identifies the local player. */
-  _playerPos(): THREE.Vector3 {
-    return this._pos.copy(this.ctx.get('player').position);
-  }
 
   sfx(id: string, gain: number): void {
     this.ctx.get('audio').ui(id, gain);
   }
 
-  hitmarker(kind: HitmarkerKind): void {
-    // Audio consumes damage:dealt once; this adapter owns only HUD feedback.
-    this.hit.spawn(kind);
-  }
-
-  /** Incoming damage: arc toward the source and screen flash. */
-  hurt(amount: number, dirX: number, dirZ: number): void {
-    const i = clamp01(amount / 40);
-    this.arcs.spawn(dirX, dirZ, 0.45 + i * 0.55);
-    this.health.onDamage(i);
-  }
-
-  setPrompt(
-    p: { key?: string; text?: string; sub?: string; progress?: number },
-    owner: unknown = null
-  ): void {
+  setPrompt(p: PromptData, owner: unknown = null): void {
     // Cleanup must not erase a replacement prompt from another interaction.
-    this._promptOwner = owner;
-    this._healPrompt = false;
+    this.promptOwner = owner;
     this.prompt.set(p);
   }
 
-  /** Owner passed to the visible prompt's setPrompt, or null. */
-  get promptOwner(): unknown {
-    return this._promptOwner;
-  }
   clearPrompt(owner: unknown = null): void {
-    if (owner !== null && this._promptOwner !== owner) return;
-    this._promptOwner = null;
-    this._healPrompt = false;
+    if (owner !== null && this.promptOwner !== owner) return;
+    this.promptOwner = null;
     this.prompt.clear();
   }
 
@@ -347,17 +290,8 @@ export class UiSystem {
     this.startGate = new StartGate(this.ctx.engine, map);
   }
 
-  pause(): void {
-    if (this.ctx.engine.gameplaySuspended) return;
-    this.menu.show();
-  }
-
-  resume(): void {
-    if (this.ctx.engine.gameplaySuspended) return;
-    this.menu.close();
-  }
-
-  _updateFps(now = performance.now()): void {
+  _updateFps(): void {
+    const now = performance.now();
     if (this._fpsSince === null) {
       this._fpsSince = now;
       return;
@@ -370,7 +304,7 @@ export class UiSystem {
     this._fpsFrames = 0;
   }
 
-  lateUpdate(dt: number, ctx: UiContext): void {
+  lateUpdate(dt: number, ctx: EngineContext): void {
     // Wall time, not scaled/clamped gameplay time: accurate through pause and hitches.
     this._updateFps();
     const t = ctx.time;
@@ -400,35 +334,9 @@ export class UiSystem {
     this.gameOver.update(rawDt);
     this.shop.update(rawDt);
     // ---- external state --------------------------------------------------
-    const ws = ctx.get('weapons').getHudState();
-    s.weaponName = ws.name;
-    s.fireMode = ws.mode;
-    s.spares = ws.spares;
-    s.nextSpare = ws.nextSpare;
-    s.loadedRounds = ws.loadedRounds;
-    s.magSize = ws.magSize;
-    s.reloading = ws.reloading;
-    s.magazineOut = ws.magazineOut;
-    s.reloadProgress = ws.reloadProgress;
-    s.lethalCount = ws.lethalCount;
-    s.cooking = ws.cooking;
-    s.grenadeEquipped = ws.grenadeEquipped;
-    s.flashlight = ws.flashlight;
-    s.laser = ws.laser;
-
-    const gameState = ctx.peek('game')?.getHudState();
-    if (gameState) {
-      s.score = gameState.score;
-      s.wave = gameState.wave;
-      s.enemiesRemaining = gameState.enemiesRemaining;
-      s.waveIncoming = gameState.waveIncoming;
-      s.nextWaveIn = gameState.nextWaveIn;
-    }
-
-    const marketState = ctx.get('market').getHudState();
-    s.credits = marketState.credits;
-    s.marketIn = marketState.marketIn;
-
+    ctx.get('weapons').fillHud(s);
+    ctx.peek('game')?.fillHud(s);
+    ctx.get('market').fillHud(s);
     ctx.get('player').fillHud(s);
 
     // ---- camera basis ----------------------------------------------------
@@ -448,8 +356,6 @@ export class UiSystem {
     // ---- widgets ---------------------------------------------------------
     const hudGoal = this.hudTarget * (this.menu.open ? 0.15 : 1);
     this.hudVisible = damp(this.hudVisible, hudGoal, 10, rawDt);
-    const hudOp = this.hudVisible.toFixed(3);
-    setStyle(this.centreLayer, 'opacity', hudOp);
 
     this.hit.update(dt);
     this.arcs.update(dt, rx, rz, fx, fz);
@@ -458,16 +364,16 @@ export class UiSystem {
     this.killfeed.update(dt);
     if (this.scoreBar.visible) this.scoreBar.update(s);
     if (s.healing) {
-      this.setPrompt({
-        key: HEAL_KEY,
-        text: 'BANDAGING',
-        sub: `${Math.max(0, s.bandages | 0)} LEFT`,
-        progress: s.healProgress,
-      });
-      this._healPrompt = true;
-    } else if (this._healPrompt) {
-      this.clearPrompt();
-    }
+      this.setPrompt(
+        {
+          key: HEAL_KEY,
+          text: 'BANDAGING',
+          sub: `${Math.max(0, s.bandages | 0)} LEFT`,
+          progress: s.healProgress,
+        },
+        HEAL_PROMPT
+      );
+    } else this.clearPrompt(HEAL_PROMPT);
     this.prompt.update(dt);
     this.banner.update(dt);
     this.marketCountdown.update(rawDt, s.marketIn);
@@ -476,59 +382,35 @@ export class UiSystem {
 
     // ---- minimap ---------------------------------------------------------
     if (this.pixiHud) {
-      const pos = this._playerPos();
-      this._collectBlips();
-      this._blipView.length = this._blipCount;
-      for (let i = 0; i < this._blipCount; i++) this._blipView[i] = this._blips[i];
+      const pos = ctx.get('player').position;
       this._mmState.x = pos.x;
       this._mmState.z = pos.z;
       this._mmState.heading = heading;
       this._mmState.fov = ctx.camera.fov;
-      this._mmState.blips = this._blipView;
+      const ai = ctx.peek('ai');
+      if (ai) this._mmState.blips = ai.getHudActors();
       const intel = this.ctx.peek('intel');
       const intelHud = intel?.getHudState();
       this._mmState.pulses = intelHud?.pulses ?? null;
       this._mmState.pulseTime = intelHud?.pulseTime ?? 0;
       this._mmState.playerY = ctx.get('player').feetPosition.y;
       this.pixiHud.setVisible(!ctx.engine.error);
-      this.pixiHud.update(dt, s, this.health, this._mmState, this.hudVisible, this);
+      this.pixiHud.update(s, this.health, this._mmState, this.hudVisible, this);
     }
-  }
-
-  _collectBlips(): void {
-    const ai = this.ctx.peek('ai');
-    if (!ai) return;
-    const list = ai.getHudActors();
-    let n = 0;
-    for (let i = 0; i < list.length && n < MAX_BLIPS; i++) {
-      const a = list[i];
-      const b = this._blips[n++];
-      b.x = a.hudX;
-      b.z = a.hudZ;
-      b.fade = a.hudFade;
-    }
-    this._blipCount = n;
   }
 
   resize(w: number, h: number): void {
-    this.vw = w;
-    this.vh = h;
-    this.k = hudScale(w, h);
-    this.root.style.setProperty('--k', this.k.toFixed(4));
-    this.pixiHud?.resize(w, h, this.k);
+    const k = hudScale(w, h);
+    this.root.style.setProperty('--k', k.toFixed(4));
+    this.pixiHud?.resize(w, h, k);
   }
 
   dispose(): void {
     this.startGate?.dispose();
-    for (const off of this._unsubs) off();
-    this._unsubs.length = 0;
-    this.menu.dispose();
-    this.gameOver.dispose();
-    this.shop.dispose();
     this.root.remove();
     removeStyles();
     // Last: a GPU cleanup failure must not skip native controls.
+    this.shop.dispose();
     this.pixiHud?.dispose();
-    this.pixiHud = null;
   }
 }

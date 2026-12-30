@@ -37,7 +37,6 @@ export function checkAttachment(
   )
     return true;
   const c = this._probe;
-  if (!c) return false;
   c.radius = radius;
   c.height = height;
   c.setPosition(from.x, from.y, from.z);
@@ -76,7 +75,7 @@ export function checkAttachment(
     // contact reports/scratch are overwritten or do not feed movement.
     // Compare after the arrival/prefix gates, and only normal (i > 0) states:
     // the initial overlapping pose has a different arrival condition.
-    if (this.repeatState !== false && i > 0) {
+    if (i > 0) {
       if (
         Object.is(x, px) &&
         Object.is(c.position.y, py) &&

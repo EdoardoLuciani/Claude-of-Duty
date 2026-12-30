@@ -1,8 +1,7 @@
-import type { MarketSystem } from '../market/index.ts';
+import type { MarketItemId } from '../market/index.ts';
 import type { WeaponId } from '../weapons/defs.ts';
 import type { SupplyModelId } from '../weapons/index.ts';
 
-export type MarketItemId = ReturnType<MarketSystem['getHudState']>['items'][number]['id'];
 type ArtId = Exclude<MarketItemId, WeaponId | SupplyModelId>;
 
 /** Bundled illustrations for the items without a 3D model. */

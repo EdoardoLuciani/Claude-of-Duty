@@ -11,6 +11,7 @@ import {
 import type { WeaponEntry } from '../../src/weapons/runtime-types.ts';
 import type { Viewmodel } from '../../src/weapons/viewmodel.ts';
 import { fixture } from '../lib/fixture.ts';
+import { flatWorld, initializePlayer } from '../lib/player-fixture.ts';
 import {
   laserLightAsset,
   mountableWeapon,
@@ -34,33 +35,30 @@ import type { WeaponId } from '../../src/weapons/defs.ts';
 import { WeaponSystem } from '../../src/weapons/index.ts';
 import { createTestContext } from '../lib/context.ts';
 import type { TestProviders } from '../lib/context.ts';
-import { captureMethod, UiPlayer } from '../lib/ui-fixture.ts';
+import { captureMethod } from '../lib/render-fixture.ts';
 
-let failures = 0;
-const check = (name: string, cond: unknown): void => {
-  if (cond) console.log(`  ok  ${name}`);
-  else {
-    failures++;
-    console.error(`FAIL  ${name}`);
-  }
-};
+const check = (name: string, cond: unknown): void => assert(cond, name);
 
 // ---- real providers -------------------------------------------------------
-const providers: TestProviders = {};
+const providers: TestProviders = { world: flatWorld() };
 const context = createTestContext({ providers });
-const player = new UiPlayer(context);
+const player = initializePlayer(context);
+player.health.armour = 0; // spawning issues a plate
 const weapons = new WeaponSystem();
 weapons.ctx = context;
 weapons.player = player;
-weapons._hasMesh = (): boolean => true;
-weapons.setWeaponImmediate = (): boolean => true;
-for (const id of WEAPON_IDS) weapons.states.set(id, weapons._makeState(id));
+weapons.setWeaponImmediate = (): void => {};
 providers.weapons = weapons;
 providers.player = player;
 
 const market = new MarketSystem();
 const buyGun = (id: WeaponId): boolean => market.beginBuild(id) && market.confirmBuild();
 await market.init(context);
+const marketIn = (): number => {
+  const hud = { credits: 0, marketIn: 0 };
+  market.fillHud(hud);
+  return hud.marketIn;
+};
 type MarketItem = ReturnType<MarketSystem['getHudState']>['items'][number];
 const item = (id: MarketItem['id']): MarketItem => {
   const found = market.getHudState().items.find((it): boolean => it.id === id);
@@ -115,15 +113,17 @@ ai._updateWaves(context);
 check('wave bonus +250 (via score:change)', market.credits === 500);
 check('shop NOT open yet (grace period)', market.open === false);
 check('time still running during grace', context.time.scale === 1);
-check('shop countdown shows 15s', market.getHudState().marketIn === 15);
+check('shop countdown shows 15s', marketIn() === 15);
 context.time.elapsed += 14;
 market.update();
 check('still closed at 14s', market.open === false);
 context.time.elapsed += 1;
 market.update();
 check('shop opens when the window elapses', market.open === true);
-check('countdown cleared once open', market.getHudState().marketIn === 0);
-check('next wave countdown is paused at 15s', ai.getWaveState().nextIn === 15);
+check('countdown cleared once open', marketIn() === 0);
+const waveHud = { wave: 0, enemiesRemaining: 0, waveIncoming: false, nextWaveIn: 0 };
+ai.fillHud(waveHud);
+check('next wave countdown is paused at 15s', waveHud.nextWaveIn === 15);
 
 // ---- purchasing ----------------------------------------------------------
 check(
@@ -164,19 +164,16 @@ check('closed purchases fail', !market.buy('grenade'));
 
 // ---- dead player blocks the auto-open ------------------------------------
 context.events.emit('wave:complete', { wave: 2, nextWave: 3, delay: ai.waveDelay }); // arm the timer
-player.dead = true;
-context.time.elapsed += market.getHudState().marketIn;
+player.health.dead = true;
+context.time.elapsed += marketIn();
 market.update();
 check('no open over the death screen', market.open === false);
-player.dead = false;
+player.health.dead = false;
 market.update();
 check('opens once alive again', market.open === true);
 market.closeShop();
 context.events.emit('game:restart', {});
-check(
-  'restart clears the pending timer',
-  market.getHudState().marketIn === 0 && market.open === false
-);
+check('restart clears the pending timer', marketIn() === 0 && market.open === false);
 
 // ---- caps ----------------------------------------------------------------
 market.credits = 99999;
@@ -194,7 +191,7 @@ while (player.bandages < 4) {
 check('bandages cap at 4', player.bandages === 4);
 check(
   'bandage buy at cap rejected without charging',
-  market.buy('bandage') === false && market.credits === bandageCredits - 100
+  market.buy('bandage') === false && market.credits === bandageCredits - 200
 );
 
 // ---- primary weapon purchases (buy M4, swap to LMG, and back) ------------
@@ -224,7 +221,6 @@ check(
 );
 check('buy M4 replaces LMG', buyGun('rifle') && weapons.owns('rifle') && !weapons.owns('lmg'));
 check('M4 purchase rejected when equipped again', !buyGun('rifle'));
-check('strike is the last catalog row', market.getHudState().items.at(-1)?.id === 'strike');
 check(
   'buy AX-338 replaces M4 and deducts 1550',
   buyGun('sniper') &&
@@ -369,11 +365,8 @@ check('strike unbuyable with the shop closed', market.buy('strike') === false);
 // ---- attachment builds: real mounting, no GPU or asset fetch ----------------
 const entries = new Map<WeaponId, WeaponEntry>();
 for (const id of ['rifle', 'lmg'] as const)
-  entries.set(id, fixture<WeaponEntry>({ id, def: weaponState(id).def, ...mountableWeapon(id) }));
-weapons.viewmodel = fixture<Viewmodel>({
-  weapons: entries,
-  sights: fixture<Viewmodel['sights']>({ hide(): void {} }),
-});
+  entries.set(id, fixture<WeaponEntry>({ def: weaponState(id).def, ...mountableWeapon(id) }));
+weapons.viewmodel = fixture<Viewmodel>({ weapons: entries });
 const attachmentAssets = {
   railway: opticAsset(),
   acog: opticAsset(),
@@ -797,5 +790,4 @@ check('restart force-closes an open shop', market.open === false);
 earn(100);
 check('earns again after restart', market.credits === 100);
 
-console.log(failures === 0 ? '\nALL PASS' : `\n${failures} FAILURES`);
-process.exit(failures === 0 ? 0 : 1);
+console.log('ok  smoke-market');

@@ -1,5 +1,5 @@
 /**
- * Squad intent — pure policy, no I/O. Agent.js still peeks and shoots; this
+ * Squad intent — pure policy, no I/O. The agent still peeks and shoots; this
  * picks the job (pin / wrap / flush) from contact and deaths only.
  */
 
@@ -43,32 +43,21 @@ export interface IntentState {
   anyVisual: boolean;
   plantAge: number;
 }
-export function clusterPeekDeaths(
-  deaths: readonly DeathPoint[],
-  now: number,
-  maxAge = CLUSTER_MAX_AGE,
-  radius = CLUSTER_RADIUS
-): CoverCluster | null {
-  if (deaths.length < PEEK_DEATHS_NEEDED) return null;
-  const live = [];
-  for (let i = 0; i < deaths.length; i++) {
-    if (now - deaths[i].t <= maxAge) live.push(deaths[i]);
-  }
-  if (live.length < PEEK_DEATHS_NEEDED) return null;
+export function clusterPeekDeaths(live: readonly DeathPoint[]): CoverCluster | null {
   let best = null;
   for (let i = 0; i < live.length; i++) {
     let n = 0,
       sx = 0,
       sz = 0;
     for (let j = 0; j < live.length; j++) {
-      if (Math.hypot(live[j].x - live[i].x, live[j].z - live[i].z) <= radius) {
+      if (Math.hypot(live[j].x - live[i].x, live[j].z - live[i].z) <= CLUSTER_RADIUS) {
         n++;
         sx += live[j].x;
         sz += live[j].z;
       }
     }
     if (n >= PEEK_DEATHS_NEEDED && (!best || n > best.count)) {
-      best = { x: sx / n, z: sz / n, r: radius, count: n };
+      best = { x: sx / n, z: sz / n, r: CLUSTER_RADIUS, count: n };
     }
   }
   return best;
@@ -93,7 +82,7 @@ export function decideIntent(s: IntentState): {
   const known = s.lastKnownAge < FLUSH_KNOWN;
   const flushBlocked = s.flushFails >= FLUSH_MAX_FAILS;
   const canFlush = s.hasGrenade && known && !flushBlocked;
-  if ((banned && banned.count >= PEEK_DEATHS_NEEDED) || (s.planted && deaths)) {
+  if (banned || (s.planted && deaths)) {
     return { intent: INTENT.WRAP, why: 'peek-deaths', banned, wantFlush: canFlush };
   }
   if (!s.anyVisual && deaths) {
@@ -113,7 +102,7 @@ export function decideIntent(s: IntentState): {
 
 /** Farthest spawn first, then the rest by angular spread so one optic doesn't eat the wave. */
 export interface RankedAnchor {
-  s: { position: { x: number; z: number } };
+  spawn: { position: { x: number; z: number } };
 }
 const angleBetween = (a: number, b: number): number => {
   const d = Math.abs(a - b) % (Math.PI * 2);
@@ -125,10 +114,9 @@ export function pickSquadAnchors<T extends RankedAnchor>(
   player: { x: number; z: number },
   n: number
 ): T[] {
-  if (!ranked.length || n <= 0) return [];
   const px = player.x,
     pz = player.z;
-  const bearing = (e: T): number => Math.atan2(e.s.position.x - px, e.s.position.z - pz);
+  const bearing = (e: T): number => Math.atan2(e.spawn.position.x - px, e.spawn.position.z - pz);
   const picked = [ranked[0]];
   while (picked.length < n && picked.length < ranked.length) {
     let bestI = -1,

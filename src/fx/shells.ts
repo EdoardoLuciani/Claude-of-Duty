@@ -7,7 +7,7 @@ import { samplePackedSurface } from '../core/packed-surface.ts';
 import type { RigidBody } from '../physics/rigidbody.ts';
 import { buildBrassTextures, P } from './atlas.ts';
 import type { FxSystem } from './index.ts';
-import { resetSpawn, setSpawnPosition, setSpawnVelocity } from './particles.ts';
+import { resetSpawn, setSpawnColorRamp, setSpawnPosition, setSpawnVelocity } from './particles.ts';
 
 /** Bounded casing slots use rigid bodies and one brass InstancedMesh; shotgun hulls add one draw.
  * Bodies are spheres of the case's radius that keep their tumble until the last bounce lays
@@ -30,32 +30,21 @@ const CASE_LEN = 0.045;
  * enough between the NATO calibres). */
 const CASE_RIM = 0.00495;
 
-interface CaseScale {
+interface ShellSlot {
   lengthScale: number;
   radiusScale: number;
-}
-interface ShellSlot extends CaseScale {
   shotgun: boolean;
-  alive: boolean;
   age: number;
+  /** Null while the slot is free. */
   body: RigidBody | null;
   /** Physics interpolates the body's render transform into this proxy. */
   proxy: THREE.Object3D;
-  fade: number;
 }
-type ShellFx = Pick<FxSystem, 'rng' | 'physics' | 'audioPing' | 'emitLit'>;
 export interface ShellOptions {
   caseLen?: number;
   caseRadius?: number;
   spin?: number;
-  fxClass?: string;
   weapon?: EventWeapon;
-}
-
-function setCaseScale<T extends CaseScale>(out: T, caseLen?: number, caseRadius?: number): T {
-  out.lengthScale = (caseLen !== undefined && caseLen > 0 ? caseLen : CASE_LEN) / CASE_LEN;
-  out.radiusScale = (caseRadius !== undefined && caseRadius > 0 ? caseRadius : CASE_RIM) / CASE_RIM;
-  return out;
 }
 
 function caseProfile(): THREE.Vector2[] {
@@ -110,15 +99,11 @@ function shellMesh(
 }
 
 export class ShellSystem {
-  fx: ShellFx;
-  textures: ReturnType<typeof buildBrassTextures>;
-  material: MeshStandardNodeMaterial;
+  fx: FxSystem;
   mesh: THREE.InstancedMesh;
   hullMesh: THREE.InstancedMesh;
-  hullMaterial: MeshStandardNodeMaterial;
   slots: ShellSlot[] = [];
   cursor: number = 0;
-  _lastCount: number = 0;
   _m: THREE.Matrix4 = new THREE.Matrix4();
   _e: THREE.Euler = new THREE.Euler();
   _spin: THREE.Vector3 = new THREE.Vector3();
@@ -128,10 +113,9 @@ export class ShellSystem {
   _flat: THREE.Vector3 = new THREE.Vector3();
   _turn: THREE.Quaternion = new THREE.Quaternion();
 
-  constructor(fx: ShellFx) {
+  constructor(fx: FxSystem) {
     this.fx = fx;
     const tex = buildBrassTextures(fx.rng.fork(), 128);
-    this.textures = tex;
     const mat = new MeshStandardNodeMaterial({
       color: new THREE.Color(0.78, 0.62, 0.31), // brass F0
       roughnessMap: tex.orm,
@@ -141,28 +125,25 @@ export class ShellSystem {
     });
     samplePackedSurface(mat);
     mat.name = 'fx-brass';
-    this.material = mat;
     this.mesh = shellMesh('fx-shells', caseProfile(), 16, mat);
 
-    this.hullMaterial = new MeshStandardNodeMaterial();
-    this.hullMaterial.name = 'fx-shotgun-hull';
+    const hull = new MeshStandardNodeMaterial();
+    hull.name = 'fx-shotgun-hull';
     // Red plastic above a brass head a quarter of the length tall.
     const plastic = step(-CASE_LEN / 4, positionGeometry.y);
-    this.hullMaterial.colorNode = mix(mat.color, color(0.27, 0.025, 0.019), plastic);
-    this.hullMaterial.metalnessNode = plastic.oneMinus();
-    this.hullMaterial.roughnessNode = mix(0.35, 0.5, plastic);
-    this.hullMesh = shellMesh('fx-shotgun-hulls', hullProfile(), 12, this.hullMaterial);
+    hull.colorNode = mix(mat.color, color(0.27, 0.025, 0.019), plastic);
+    hull.metalnessNode = plastic.oneMinus();
+    hull.roughnessNode = mix(0.35, 0.5, plastic);
+    this.hullMesh = shellMesh('fx-shotgun-hulls', hullProfile(), 12, hull);
 
     for (let i = 0; i < CAPACITY; i++) {
       const proxy = new THREE.Object3D();
       proxy.matrixAutoUpdate = false;
       this.slots.push({
         shotgun: false,
-        alive: false,
         age: 0,
         body: null,
         proxy,
-        fade: 1,
         lengthScale: 1,
         radiusScale: 1,
       });
@@ -175,7 +156,7 @@ export class ShellSystem {
     const index = this.cursor;
     const slot = this.slots[index];
     this.cursor = (this.cursor + 1) % CAPACITY;
-    if (slot.alive) this._release(slot);
+    this._release(slot);
     // A recycled slot must not retain its old variant before the next update.
     this._m.makeScale(0, 0, 0);
     this.mesh.setMatrixAt(index, this._m);
@@ -184,18 +165,17 @@ export class ShellSystem {
     this.hullMesh.instanceMatrix.needsUpdate = true;
 
     const weaponClass = typeof opts.weapon === 'string' ? opts.weapon : opts.weapon?.class;
-    slot.shotgun = (opts.fxClass ?? weaponClass) === 'shotgun';
-    slot.alive = true;
+    slot.shotgun = weaponClass === 'shotgun';
     slot.age = 0;
     // The lathe is a 5.56x45 case. `weapons` publishes the real case dimensions
     // on `weapon:shell`, so a 9x19 pistol case comes out at 42% of the length
     // instead of wearing rifle brass, and a 7.62x51 case comes out longer AND
     // fatter.
-    setCaseScale(slot, opts.caseLen, opts.caseRadius);
-    slot.fade = 1;
+    slot.lengthScale = (opts.caseLen ?? CASE_LEN) / CASE_LEN;
+    slot.radiusScale = (opts.caseRadius ?? CASE_RIM) / CASE_RIM;
     // Real ejection is violent and always tumbling end over end. `weapons` may
     // publish the ejector-imparted spin rate; otherwise roll one.
-    const spin = opts.spin !== undefined && opts.spin > 0 ? opts.spin : 0;
+    const { spin } = opts;
     const angularVelocity = this._spin;
     if (spin) {
       angularVelocity.set(rng.signed() * spin, rng.signed() * spin * 0.7, rng.signed() * spin);
@@ -226,7 +206,6 @@ export class ShellSystem {
   _release(slot: ShellSlot): void {
     if (slot.body) this.fx.physics.removeRigidBody(slot.body);
     slot.body = null;
-    slot.alive = false;
   }
 
   _onImpact = (
@@ -260,12 +239,7 @@ export class ShellSystem {
     s.drag = 5;
     s.gravity = -0.4;
     s.rot = rng.float() * 6.28;
-    s.r0 = 0.55;
-    s.g0 = 0.53;
-    s.b0 = 0.5;
-    s.r1 = 0.5;
-    s.g1 = 0.48;
-    s.b1 = 0.46;
+    setSpawnColorRamp(s, 0.55, 0.53, 0.5, 0.5, 0.48, 0.46);
     s.alpha = 0.3 * gain;
     s.alphaCurve = 1.6;
     s.soft = 0.1;
@@ -282,61 +256,38 @@ export class ShellSystem {
   }
 
   update(dt: number): void {
-    let count = 0;
     let brassCount = 0,
       hullCount = 0;
     // Manual index: `.entries()` allocates per iteration on this per-frame path.
     let i = -1;
     for (const slot of this.slots) {
       i++;
-      if (!slot.alive) continue;
+      if (!slot.body) continue;
       slot.age += dt;
-      if (slot.age > LIFETIME) {
-        this._release(slot);
-        continue;
-      }
-      const fadeAt = LIFETIME - FADE;
-      slot.fade = slot.age > fadeAt ? Math.max(0, 1 - (slot.age - fadeAt) / FADE) : 1;
-      count = i + 1;
-      if (slot.shotgun) hullCount = count;
-      else brassCount = count;
+      if (slot.age > LIFETIME) this._release(slot);
+      else if (slot.shotgun) hullCount = i + 1;
+      else brassCount = i + 1;
     }
-    if (count === 0 && this._lastCount === 0) {
-      this.mesh.visible = false;
-      this.hullMesh.visible = false;
-      return;
-    }
-    this._lastCount = count;
+    this.mesh.count = brassCount;
+    this.hullMesh.count = hullCount;
+    this.mesh.visible = brassCount > 0;
+    this.hullMesh.visible = hullCount > 0;
+    if (brassCount + hullCount === 0) return;
     // Write instance matrices; dead slots collapse to zero scale.
     i = -1;
     for (const slot of this.slots) {
       i++;
+      const slotFade = slot.body ? Math.min(1, (LIFETIME - slot.age) / FADE) : 0;
       // Overwrite BOTH matrices, including a recycled slot's former variant.
       for (let variant = 0; variant < 2; variant++) {
         const mesh = variant === 0 ? this.mesh : this.hullMesh;
-        const fade = slot.alive && slot.shotgun === (mesh === this.hullMesh) ? slot.fade : 0;
+        const fade = slot.shotgun === (mesh === this.hullMesh) ? slotFade : 0;
         this._s.set(fade * slot.radiusScale, fade * slot.lengthScale, fade * slot.radiusScale);
         this._m.compose(slot.proxy.position, slot.proxy.quaternion, this._s);
         mesh.setMatrixAt(i, this._m);
       }
     }
-    this.mesh.count = brassCount;
-    this.hullMesh.count = hullCount;
-    this.hullMesh.instanceMatrix.needsUpdate = true;
-    this.hullMesh.visible = hullCount > 0;
     this.mesh.instanceMatrix.needsUpdate = true;
-    this.mesh.visible = brassCount > 0;
-  }
-
-  dispose(): void {
-    for (const s of this.slots) if (s.alive) this._release(s);
-    this.mesh.geometry.dispose();
-    this.material.dispose();
-    this.textures.normal.dispose();
-    this.textures.orm.dispose();
-    this.mesh.dispose();
-    this.hullMesh.geometry.dispose();
-    this.hullMaterial.dispose();
-    this.hullMesh.dispose();
+    this.hullMesh.instanceMatrix.needsUpdate = true;
   }
 }

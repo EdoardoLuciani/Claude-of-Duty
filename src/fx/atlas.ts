@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 
-import { isClosable } from '../core/guards.ts';
 import { clamp01 } from '../core/math.ts';
 import { loadPngTexture } from '../core/pngtex.ts';
 import type { Rng } from '../core/rng.ts';
@@ -20,7 +19,7 @@ export const P = {
   SPLINTER: 9,
   DROPLET: 10,
   MIST: 11,
-  SPLASH: 12,
+  // 12 is an unused splash tile.
   RING: 13,
   FIRE: 14,
   MOTE: 15,
@@ -39,22 +38,18 @@ export const D = {
   IMPACT_DIRT: 9,
   IMPACT_SAND: 10,
   SCRAPE: 11,
-  RIPPLE: 12,
+  // 12 is an unused ripple tile.
   HOLE_GLASS: 13,
   SMUDGE: 14,
   TEAR: 15,
 };
 
-const ATLAS_COLS = 4;
+/** Tiles per side of the particle and decal atlases. */
+export const ATLAS_COLS = 4;
 
-export function makeTexture(
-  data: Uint8Array,
-  size: number,
-  { srgb, name }: { srgb: boolean; name: string }
-): THREE.DataTexture {
+function brassTexture(data: Uint8Array, size: number, name: string): THREE.DataTexture {
   const t = new THREE.DataTexture(data, size, size, THREE.RGBAFormat, THREE.UnsignedByteType);
-  t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.minFilter = THREE.LinearMipmapLinearFilter;
   t.magFilter = THREE.LinearFilter;
   t.generateMipmaps = true;
@@ -65,49 +60,16 @@ export function makeTexture(
 }
 
 export async function loadFxAtlases(size: number): Promise<{
-  particles: { texture: THREE.Texture; cols: number; size: number };
-  decals: {
-    albedo: THREE.Texture;
-    normal: THREE.Texture;
-    orm: THREE.Texture;
-    cols: number;
-    size: number;
-  };
+  particles: THREE.Texture;
+  decals: { albedo: THREE.Texture; normal: THREE.Texture; orm: THREE.Texture };
 }> {
-  const wrap = THREE.ClampToEdgeWrapping;
-  const aniso = 4;
-  const results = await Promise.allSettled([
-    loadPngTexture(`models/proc/fx-particles-${size}.png`, { srgb: true, aniso, wrap }),
-    loadPngTexture(`models/proc/fx-decals-${size}-albedo.png`, { srgb: true, aniso, wrap }),
-    loadPngTexture(`models/proc/fx-decals-${size}-normal.png`, { srgb: false, aniso, wrap }),
-    loadPngTexture(`models/proc/fx-decals-${size}-orm.png`, { srgb: false, aniso, wrap }),
+  const [particles, albedo, normal, orm] = await Promise.all([
+    loadPngTexture(`models/proc/fx-particles-${size}.png`, THREE.SRGBColorSpace),
+    loadPngTexture(`models/proc/fx-decals-${size}-albedo.png`, THREE.SRGBColorSpace),
+    loadPngTexture(`models/proc/fx-decals-${size}-normal.png`, THREE.NoColorSpace),
+    loadPngTexture(`models/proc/fx-decals-${size}-orm.png`, THREE.NoColorSpace),
   ]);
-  const [texture, albedo, normal, orm] = results;
-  if (
-    texture.status === 'fulfilled' &&
-    albedo.status === 'fulfilled' &&
-    normal.status === 'fulfilled' &&
-    orm.status === 'fulfilled'
-  )
-    return {
-      particles: { texture: texture.value, cols: ATLAS_COLS, size },
-      decals: {
-        albedo: albedo.value,
-        normal: normal.value,
-        orm: orm.value,
-        cols: ATLAS_COLS,
-        size,
-      },
-    };
-  // A load was rejected: release the decoded textures and rethrow the first failure.
-  for (const result of results) {
-    if (result.status === 'rejected') continue;
-    result.value.dispose();
-    const image: unknown = result.value.source.data;
-    if (isClosable(image)) image.close();
-  }
-  throw results.find((result): result is PromiseRejectedResult => result.status === 'rejected')
-    ?.reason;
+  return { particles, decals: { albedo, normal, orm } };
 }
 
 /**
@@ -156,9 +118,8 @@ export function buildBrassTextures(
       normal[i + 3] = 255;
     }
   }
-  const nt = makeTexture(normal, size, { srgb: false, name: 'fx-brass-normal' });
-  const ot = makeTexture(orm, size, { srgb: false, name: 'fx-brass-orm' });
-  nt.wrapS = nt.wrapT = THREE.RepeatWrapping;
-  ot.wrapS = ot.wrapT = THREE.RepeatWrapping;
-  return { normal: nt, orm: ot };
+  return {
+    normal: brassTexture(normal, size, 'fx-brass-normal'),
+    orm: brassTexture(orm, size, 'fx-brass-orm'),
+  };
 }

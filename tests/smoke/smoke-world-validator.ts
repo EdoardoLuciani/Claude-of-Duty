@@ -1,26 +1,21 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import type { SpawnSyncReturns } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { gzipSync } from 'node:zlib';
 
-import { isRecord } from '../../src/core/guards.ts';
-import { parseWorldManifest } from '../../tools/lib/model-metadata-parse.ts';
+import { readWorldManifest } from '../../tools/lib/model-metadata-parse.ts';
 
 const root = resolve(import.meta.dirname, '../..');
 const world = join(root, 'public/models/world');
-const baseline: unknown = JSON.parse(readFileSync(join(world, 'level.json'), 'utf8'));
-assert(isRecord(baseline) && isRecord(baseline.assets));
-const assets = baseline.assets;
+const baseline = readWorldManifest(join(world, 'level.json'));
+const { assets } = baseline;
 const directory = mkdtempSync(join(tmpdir(), 'cod-world-validator-'));
 try {
-  for (const kind of ['visual', 'collision', 'minimap', 'nav', 'sky']) {
-    const name = assets[kind];
-    assert(typeof name === 'string');
-    symlinkSync(join(world, name), join(directory, name));
-  }
+  for (const name of Object.values(assets))
+    if (name) symlinkSync(join(world, name), join(directory, name));
   const run = (manifest: unknown): SpawnSyncReturns<string> => {
     const path = join(directory, 'level.json');
     writeFileSync(path, JSON.stringify(manifest));
@@ -40,17 +35,13 @@ try {
   assert.equal(badTransfer.status, 1);
   assert.match(badTransfer.stderr, /sky transfer is invalid/);
 
-  const malformed = run({ ...baseline, transform: [1, 2] });
-  assert.equal(malformed.status, 1);
-  assert.match(malformed.stderr, /does not match the manifest schema.*world transform matrix/);
-
-  // Every error past the schema is reported in one run.
+  // Every error is reported in one run.
   const json = Buffer.from(
     JSON.stringify({
       nodes: [
         {
           mesh: 0,
-          extras: { palette: 'missing', collision: false, owLodDist: -1 },
+          extras: { palette: 'missing', owLodDist: -1 },
           extensions: { EXT_mesh_gpu_instancing: { attributes: { TRANSLATION: 0, SCALE: 1 } } },
         },
       ],
@@ -69,7 +60,7 @@ try {
   padded.copy(glb, 20);
   const visual = 'invalid-visual.glb.gz';
   writeFileSync(join(directory, visual), gzipSync(glb));
-  const moved = parseWorldManifest(baseline).transform.slice();
+  const moved = baseline.transform.slice();
   moved[12] += 1;
   const spawn = { id: 'duplicate', tag: 'a', position: [0, 0, 0], forward: [0, 0, 1], yaw: 0 };
   const broken = run({

@@ -2,15 +2,18 @@ import { MeshoptSimplifier } from 'meshoptimizer/simplifier';
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
-import { isMesh } from '../../src/core/three-guards.ts';
+import { isInstancedMesh, isMesh } from '../../src/core/three-guards.ts';
 import { solidIds } from '../../src/physics/solids.ts';
-import { parseSurfaceName } from '../../src/physics/surfaces.ts';
 import type { SurfaceName } from '../../src/physics/surfaces.ts';
 
-interface StaticGroup {
+/** What a collision mesh is made of, as its `userData` tells the physics. */
+export interface Impact {
   surface: SurfaceName;
-  ballisticSurface: unknown;
-  sheetThickness: unknown;
+  ballisticSurface: SurfaceName;
+  sheetThickness: number;
+}
+interface StaticGroup {
+  impact: Impact;
   parts: THREE.BufferGeometry[];
   solidCount: number;
 }
@@ -60,7 +63,6 @@ function simplifyGeometry(
     if (name !== 'position' && name !== '_solid') geometry.deleteAttribute(name);
   }
   const welded = mergeVertices(geometry, WELD_TOLERANCE);
-  geometry.dispose();
 
   const position = welded.getAttribute('position');
   const index = welded.getIndex()!.array;
@@ -79,15 +81,15 @@ function simplifyGeometry(
     error,
     ['ErrorAbsolute']
   );
-  const result = compact(welded, simplified);
-  welded.dispose();
-  return result;
+  return compact(welded, simplified);
 }
 
-export async function buildCollision(
-  visualScene: THREE.Object3D
-): Promise<{ scene: THREE.Scene; collideTris: number }> {
-  visualScene.updateWorldMatrix(true, true);
+/** Cook the assembler's solid meshes, each carrying an `Impact` as userData. */
+export function buildCollision(source: THREE.Object3D): {
+  scene: THREE.Scene;
+  collideTris: number;
+} {
+  source.updateWorldMatrix(true, true);
 
   const scene = new THREE.Scene();
   const root = new THREE.Group();
@@ -96,62 +98,40 @@ export async function buildCollision(
   const material = new THREE.MeshBasicMaterial({ name: 'collision', visible: false });
   const staticGroups = new Map<string, StaticGroup>();
   const instanceMeshes: THREE.InstancedMesh[] = [];
-  const simplified = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>();
   const local = new THREE.Matrix4();
   let collideTris = 0;
 
-  function geometryFor(object: THREE.Mesh): THREE.BufferGeometry {
-    return simplified.getOrInsertComputed(object.geometry, (source): THREE.BufferGeometry => {
-      const staticRatio =
-        object.userData.surface === 'fabric'
-          ? STATIC_FABRIC_COLLISION_RATIO
-          : STATIC_COLLISION_RATIO;
-      const geometry =
-        object instanceof THREE.InstancedMesh
-          ? simplifyGeometry(source, INSTANCE_COLLISION_RATIO, INSTANCE_ERROR_METRES)
-          : simplifyGeometry(source, staticRatio, STATIC_ERROR_METRES);
-      if (!geometry.getAttribute('_solid')) {
-        geometry.setAttribute(
-          '_solid',
-          new THREE.Float32BufferAttribute(solidIds(geometry).ids, 1)
-        );
-      }
-      return geometry;
-    });
-  }
-
-  visualScene.traverse((object): void => {
-    if (!isMesh(object) || object.userData.surface === 'foliage') return;
-    const rawSurface: unknown = object.userData.surface;
-    if (!rawSurface) throw new Error(`[world] visual mesh ${object.name} has no collision surface`);
-    const surface = parseSurfaceName(rawSurface);
-    const geometry = geometryFor(object);
-    const ballisticSurface: unknown = object.userData.ballisticSurface ?? surface;
-    const sheetThickness: unknown = object.userData.sheetThickness ?? 0;
-    const groupKey = `${surface}|${String(ballisticSurface)}|${String(sheetThickness)}`;
-    if (object instanceof THREE.InstancedMesh) {
+  source.traverse((object): void => {
+    if (!isMesh(object)) return;
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the assembler wrote it.
+    const impact = object.userData as unknown as Impact;
+    if (impact.surface === 'foliage') return;
+    if (isInstancedMesh(object)) {
+      const geometry = simplifyGeometry(
+        object.geometry,
+        INSTANCE_COLLISION_RATIO,
+        INSTANCE_ERROR_METRES
+      );
+      geometry.setAttribute('_solid', new THREE.Float32BufferAttribute(solidIds(geometry).ids, 1));
       const mesh = new THREE.InstancedMesh(geometry, material, object.count);
       mesh.name = `collide_${object.name}`;
-      mesh.userData = { surface, ballisticSurface, sheetThickness };
-      mesh.matrixAutoUpdate = false;
+      Object.assign(mesh.userData, impact);
       for (let i = 0; i < object.count; i++) {
         object.getMatrixAt(i, local);
         mesh.setMatrixAt(i, local.premultiply(object.matrixWorld));
       }
-      mesh.instanceMatrix.needsUpdate = true;
-      mesh.computeBoundingSphere();
-      mesh.updateMatrix();
       instanceMeshes.push(mesh);
       collideTris += triangleCount(geometry) * object.count;
     } else {
-      const part = geometry.clone().applyMatrix4(object.matrixWorld);
-      const group = staticGroups.getOrInsertComputed(groupKey, (): StaticGroup => ({
-        surface,
-        ballisticSurface,
-        sheetThickness,
-        parts: [],
-        solidCount: 0,
-      }));
+      const ratio =
+        impact.surface === 'fabric' ? STATIC_FABRIC_COLLISION_RATIO : STATIC_COLLISION_RATIO;
+      const part = simplifyGeometry(object.geometry, ratio, STATIC_ERROR_METRES).applyMatrix4(
+        object.matrixWorld
+      );
+      const group = staticGroups.getOrInsertComputed(
+        `${impact.surface}|${impact.ballisticSurface}|${impact.sheetThickness}`,
+        (): StaticGroup => ({ impact, parts: [], solidCount: 0 })
+      );
       const ids = part.getAttribute('_solid');
       let count = 0;
       for (let i = 0; i < ids.count; i++) {
@@ -164,17 +144,14 @@ export async function buildCollision(
     }
   });
 
-  for (const { surface, ballisticSurface, sheetThickness, parts } of staticGroups.values()) {
+  for (const { impact, parts } of staticGroups.values()) {
     const geometry = parts.length === 1 ? parts[0] : mergeGeometries(parts, false);
-    if (!geometry) throw new Error(`[world] could not merge collision surface ${surface}`);
+    if (!geometry) throw new Error(`[world] could not merge collision surface ${impact.surface}`);
     const mesh = new THREE.Mesh(geometry, material);
-    mesh.name = `collide_${surface}`;
-    mesh.userData = { surface, ballisticSurface, sheetThickness };
-    mesh.matrixAutoUpdate = false;
-    mesh.updateMatrix();
+    mesh.name = `collide_${impact.surface}`;
+    Object.assign(mesh.userData, impact);
     root.add(mesh);
     collideTris += triangleCount(geometry);
-    if (parts.length > 1) for (const part of parts) part.dispose();
   }
 
   for (const mesh of instanceMeshes) root.add(mesh);

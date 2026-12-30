@@ -9,26 +9,17 @@
  */
 import assert from 'node:assert/strict';
 
-import * as THREE from 'three';
-
 import { AudioSystem } from '../../src/audio/index.ts';
-import { bindingLabel } from '../../src/core/bindings.ts';
+import { bindingLabel, DEFAULT_BINDINGS } from '../../src/core/bindings.ts';
 import type { EngineContext } from '../../src/core/context.ts';
 import type { EngineEventMap } from '../../src/core/events.ts';
-import { Input } from '../../src/core/input.ts';
+import type { Input } from '../../src/core/input.ts';
 import { MarketSystem } from '../../src/market/index.ts';
 import { Health } from '../../src/player/health.ts';
 import type { PlayerSystem } from '../../src/player/index.ts';
 import { HEALING } from '../../src/player/tuning.ts';
-import { AmmoPanel } from '../../src/ui/ammo.ts';
-import { Compass, ScoreBar } from '../../src/ui/compass.ts';
-import { DamageArcs } from '../../src/ui/damage.ts';
-import { HealthFx } from '../../src/ui/health.ts';
-import { Hitmarkers } from '../../src/ui/hitmarkers.ts';
 import { UiSystem } from '../../src/ui/index.ts';
-import { Killfeed } from '../../src/ui/killfeed.ts';
-import { MarketCountdown } from '../../src/ui/market.ts';
-import { Banner, Prompt } from '../../src/ui/prompts.ts';
+import { Prompt } from '../../src/ui/prompts.ts';
 import type { WeaponDef } from '../../src/weapons/defs.ts';
 import { WeaponSystem } from '../../src/weapons/index.ts';
 import { createTestContext, createTestInput } from '../lib/context.ts';
@@ -38,18 +29,11 @@ import {
   initializePlayer,
   initializeWeapons,
   presentationViewmodel,
-  setPlayerMotion,
 } from '../lib/player-fixture.ts';
 import { installUiDocument } from '../lib/ui-fixture.ts';
 
-let failures = 0;
-const check = (name: string, cond: boolean): void => {
-  if (cond) console.log(`  ok  ${name}`);
-  else {
-    failures++;
-    console.error(`FAIL  ${name}`);
-  }
-};
+// Unlike a bare assert, this does not narrow the state under test.
+const check = (name: string, cond: boolean): void => assert(cond, name);
 
 function makeHealth(): Health {
   return new Health(createTestContext(), null);
@@ -82,85 +66,58 @@ function makeHealth(): Health {
 class HealingWeapons extends WeaponSystem {
   begun = 0;
   ended = 0;
-  progress = 0;
-  busy = false;
   override beginHeal(): boolean {
-    if (this.busy) return false;
     this.begun++;
     return true;
   }
   override endHeal(): void {
     this.ended++;
   }
-  override setHealProgress(p: number): void {
-    this.progress = p;
-  }
+  override setHealProgress(): void {}
 }
-type HealEvent = EngineEventMap['player:heal'] & { type: 'player:heal' };
-function makePlayer(): {
+/** An injured player, already holding the heal key when `start` is set. */
+function makePlayer(start = true): {
   player: PlayerSystem;
-  input: SemanticInput;
+  input: Input;
   weapons: HealingWeapons;
-  events: HealEvent[];
+  events: EngineEventMap['player:heal'][];
 } {
-  const events: HealEvent[] = [];
-  const input: SemanticInput = {
-    frozen: false,
-    enabled: true,
-    fire: false,
-    firePressed: false,
-    ads: false,
-    wheel: 0,
-    _held: false,
-    _healPressed: false,
-    _actionsPressed: new Set<string>(),
-    action(name): boolean {
-      return name === 'heal' && this._held;
-    },
-    actionPressed(name): boolean {
-      return (name === 'heal' && this._healPressed) || this._actionsPressed.has(name);
-    },
-  };
+  const events: EngineEventMap['player:heal'][] = [];
+  const input = createTestInput();
   const weapons = new HealingWeapons();
-  const ctx = createTestContext({
-    input: fixture<Input>(input),
-    providers: { weapons, audio: new AudioSystem() },
-  });
-  ctx.camera.position.y = 1.6;
-  ctx.events.on('player:heal', (p): void => {
-    events.push({ type: 'player:heal', ...p });
-  });
+  const ctx = createTestContext({ input, providers: { weapons, audio: new AudioSystem() } });
+  ctx.events.on('player:heal', (p): number => events.push({ ...p }));
   const player = initializePlayer(ctx);
+  player.health.value = 40;
+  if (start) pressHeal(player, input);
   return { player, input, weapons, events };
 }
-interface SemanticInput {
-  frozen: boolean;
-  enabled: boolean;
-  fire: boolean;
-  firePressed: boolean;
-  ads: boolean;
-  wheel: number;
-  _held: boolean;
-  _healPressed: boolean;
-  _actionsPressed: Set<string>;
-  action(name: string): boolean;
-  actionPressed(name: string): boolean;
+function pressHeal(player: PlayerSystem, input: Input): void {
+  input.down.add('KeyH');
+  input._pressed.add('KeyH');
+  player.healCtrl.update(0);
+  input._pressed.clear();
+}
+const MOTIONS = ['sprinting', 'sliding', 'mantling', 'airborne', 'jumped'] as const;
+function setMotion(
+  { movement }: PlayerSystem,
+  motion: (typeof MOTIONS)[number],
+  active: boolean
+): void {
+  if (motion === 'mantling') movement.mantleMotion.active = active;
+  else if (motion === 'airborne') movement.grounded = !active;
+  else movement[motion] = active;
 }
 
 {
   const { player, input, weapons, events } = makePlayer();
-  player.health.value = 40;
-  input._healPressed = true;
-  input._held = true;
-  player.healCtrl.update(0);
-  input._healPressed = false;
   check('starts while injured with a bandage', player.healCtrl.active && weapons.begun === 1);
   player.healCtrl.update(1.5);
   check(
     'partial hold grants no health',
     player.health.value === 40 && player.healCtrl.bandages === 2
   );
-  input._held = false;
+  input.down.clear();
   player.healCtrl.update(0);
   check(
     'release cancels without consuming',
@@ -168,15 +125,12 @@ interface SemanticInput {
   );
   check(
     'cancel event fired',
-    events.some((e): boolean => e.type === 'player:heal' && e.phase === 'cancel')
+    events.some((e): boolean => e.phase === 'cancel')
   );
-  input._held = true;
-  input._healPressed = false;
+  input.down.add('KeyH');
   player.healCtrl.update(0);
   check('holding after cancel does not restart', !player.healCtrl.active);
-  input._healPressed = true;
-  player.healCtrl.update(0);
-  input._healPressed = false;
+  pressHeal(player, input);
   check(
     'fresh press restarts with no saved progress',
     player.healCtrl.active && player.healCtrl.progress === 0
@@ -188,13 +142,10 @@ interface SemanticInput {
   );
   check(
     'completion is atomic',
-    events.some(
-      (e): boolean => e.type === 'player:heal' && e.phase === 'complete' && e.amount === 50
-    )
+    events.some((e): boolean => e.phase === 'complete' && e.amount === 50)
   );
   check('weapon presentation ended on complete', weapons.ended >= 2);
-  input._held = true;
-  input._healPressed = false;
+  input.down.add('KeyH');
   player.healCtrl.update(0);
   check(
     'holding after complete does not spend another',
@@ -202,27 +153,9 @@ interface SemanticInput {
   );
 }
 
-{
-  const { player, input } = makePlayer();
-  player.health.value = 40;
-  input._healPressed = true;
-  input._held = true;
-  player.healCtrl.update(0);
-  input._healPressed = false;
-  player.healCtrl.elapsed = 2.99;
-  player.healCtrl.progress = 2.99 / HEALING.duration;
-  input.fire = true;
-  input.firePressed = true;
-  player.healCtrl.update(1 / 60);
-  check(
-    'final-frame fire cancels instead of completing',
-    !player.healCtrl.active && player.health.value === 40 && player.healCtrl.bandages === 2
-  );
-}
-
 // These requests are checked before weapons/UI run on the completion frame.
-// The semantic-only fixture deliberately exposes no raw key query.
 for (const request of [
+  'fire',
   'reload',
   'inspect',
   'grenade',
@@ -232,16 +165,12 @@ for (const request of [
   'slot2',
   'wheel-up',
   'wheel-down',
-]) {
+] as const) {
   const { player, input, events } = makePlayer();
-  player.health.value = 40;
-  input._healPressed = true;
-  input._held = true;
-  player.healCtrl.update(0);
-  input._healPressed = false;
   player.healCtrl.elapsed = HEALING.duration - 0.01;
-  if (request.startsWith('wheel')) input.wheel = request === 'wheel-up' ? 1 : -1;
-  else input._actionsPressed.add(request);
+  if (request === 'wheel-up') input.wheel = 1;
+  else if (request === 'wheel-down') input.wheel = -1;
+  else input._pressed.add(DEFAULT_BINDINGS[request][0]);
   player.healCtrl.update(1 / 60);
   check(
     `final-frame ${request} cancels without healing or spending`,
@@ -255,12 +184,7 @@ for (const request of [
 
 for (const guard of ['release', 'frozen', 'disabled', 'dead']) {
   const { player, input, events } = makePlayer();
-  player.health.value = 40;
-  input._healPressed = true;
-  input._held = true;
-  player.healCtrl.update(0);
-  input._healPressed = false;
-  if (guard === 'release') input._held = false;
+  if (guard === 'release') input.down.clear();
   if (guard === 'frozen') input.frozen = true;
   if (guard === 'disabled') input.enabled = false;
   if (guard === 'dead') player.health.dead = true;
@@ -275,14 +199,9 @@ for (const guard of ['release', 'frozen', 'disabled', 'dead']) {
   );
 }
 
-for (const request of ['flashlight', 'use', 'radioSend']) {
+for (const request of ['flashlight', 'use', 'radioSend'] as const) {
   const { player, input, events } = makePlayer();
-  player.health.value = 40;
-  input._healPressed = true;
-  input._held = true;
-  player.healCtrl.update(0);
-  input._healPressed = false;
-  input._actionsPressed.add(request);
+  input._pressed.add(DEFAULT_BINDINGS[request][0]);
   player.healCtrl.update(HEALING.duration);
   check(
     `${request} does not interrupt completion`,
@@ -292,21 +211,14 @@ for (const request of ['flashlight', 'use', 'radioSend']) {
   );
 }
 
-for (const motion of ['sprinting', 'sliding', 'mantling', 'airborne', 'jumped'] as const) {
-  const { player, input, events } = makePlayer();
-  player.health.value = 40;
-  input._healPressed = true;
-  input._held = true;
-  if (motion === 'jumped') player.movement.jumped = true;
-  else setPlayerMotion(player, motion, true);
-  player.healCtrl.update(0);
+for (const motion of MOTIONS) {
+  const { player, input, events } = makePlayer(false);
+  setMotion(player, motion, true);
+  pressHeal(player, input);
   check(`${motion} prevents starting`, !player.healCtrl.active);
-  if (motion === 'jumped') player.movement.jumped = false;
-  else setPlayerMotion(player, motion, false);
-  player.healCtrl.update(0);
-  input._healPressed = false;
-  if (motion === 'jumped') player.movement.jumped = true;
-  else setPlayerMotion(player, motion, true);
+  setMotion(player, motion, false);
+  pressHeal(player, input);
+  setMotion(player, motion, true);
   player.healCtrl.update(HEALING.duration);
   check(
     `${motion} wins over completion and preserves health/item`,
@@ -319,30 +231,23 @@ for (const motion of ['sprinting', 'sliding', 'mantling', 'airborne', 'jumped'] 
 }
 
 {
-  const { player, input } = makePlayer();
+  const { player, input } = makePlayer(false);
   player.health.value = 100;
-  input._healPressed = true;
-  input._held = true;
-  player.healCtrl.update(0);
+  pressHeal(player, input);
   check('full health cannot start', !player.healCtrl.active);
   player.health.value = 40;
   player.healCtrl.bandages = 0;
-  player.healCtrl.update(0);
+  pressHeal(player, input);
   check('empty inventory cannot start', !player.healCtrl.active);
   player.healCtrl.bandages = 2;
   player.health.dead = true;
   player.health.value = 0;
-  player.healCtrl.update(0);
+  pressHeal(player, input);
   check('dead player cannot start', !player.healCtrl.active);
 }
 
 {
-  const { player, input, weapons } = makePlayer();
-  player.health.value = 40;
-  input._healPressed = true;
-  input._held = true;
-  player.healCtrl.update(0);
-  input._healPressed = false;
+  const { player, weapons } = makePlayer();
   player.controlEnabled = false;
   player.healCtrl.update(0);
   check(
@@ -355,11 +260,8 @@ for (const motion of ['sprinting', 'sliding', 'mantling', 'airborne', 'jumped'] 
 {
   const { player } = makePlayer();
   check('starting loadout is 2', player.healCtrl.bandages === HEALING.startCount);
-  check(
-    'addBandages respects the carry limit',
-    player.healCtrl.add(8) === 2 && player.healCtrl.bandages === 4
-  );
-  check('add at cap is zero', player.healCtrl.add(1) === 0);
+  player.healCtrl.add(8);
+  check('added bandages respect the carry limit', player.healCtrl.bandages === 4);
   player.healCtrl.bandages = 1;
   player.healCtrl.reset();
   check(
@@ -370,15 +272,12 @@ for (const motion of ['sprinting', 'sliding', 'mantling', 'airborne', 'jumped'] 
 
 {
   const wp = new WeaponSystem();
-  const input = new Input(fixture<HTMLCanvasElement>({}), { sensitivity: 0.002, invertY: false });
+  const input = createTestInput();
   const ctx = createTestContext({ input });
-  ctx.camera.position.y = 1.6;
   const player = initializePlayer(ctx);
-  player.cancelHeal = (): boolean => {
+  player.cancelHeal = (): void => {
     wp.endHeal();
-    return true;
   };
-  player.setAdsProgress = (): void => {};
   const vm = presentationViewmodel(ctx);
   const patch: Partial<WeaponDef> = { label: 'test', magSize: 30, modes: ['auto'], rpm: 700 };
   initializeWeapons(wp, ctx, { player, viewmodel: vm, patch });
@@ -417,27 +316,16 @@ for (const motion of ['sprinting', 'sliding', 'mantling', 'airborne', 'jumped'] 
 }
 
 {
-  const input = new Input(fixture<HTMLCanvasElement>({}), { sensitivity: 0.002, invertY: false });
-  input.down.add('KeyH');
-  check('H activates healing only', input.action('heal') && !input.action('radio'));
-  input.down.delete('KeyH');
-  input.down.add('KeyX');
-  check('X activates the radio only', input.action('radio') && !input.action('heal'));
-  input.down.clear();
+  const input = createTestInput();
   let n = 0;
   const ev = (code: string): KeyboardEvent =>
     fixture<KeyboardEvent>({
       code,
-      ctrlKey: false,
-      metaKey: false,
-      altKey: false,
       preventDefault(): void {
         n++;
       },
     });
   const restoreDocument = installUiDocument();
-  input.pointerLocked = false;
-  input._gameplayFocus = false;
   n = 0;
   input._preventBrowserShortcut(ev('Space'));
   check('unlocked Space is not swallowed', n === 0);
@@ -468,12 +356,10 @@ for (const motion of ['sprinting', 'sliding', 'mantling', 'airborne', 'jumped'] 
     const input = createTestInput();
     input.down.add('KeyH');
     const market = new MarketSystem();
-    market.getHudState = (): typeof market._hud => market._hud;
     const providers: TestProviders = { weapons, audio: new AudioSystem(), market };
     const ctx: EngineContext = createTestContext({ input, providers });
     const player = initializePlayer(ctx);
     providers.player = player;
-    player.setAdsProgress = noop;
     player.health.value = 40;
     const patch: Partial<WeaponDef> = { magSize: 30, modes: ['semi'], spreadAds: 0.1 };
     initializeWeapons(weapons, ctx, { player, patch });
@@ -483,45 +369,9 @@ for (const motion of ['sprinting', 'sliding', 'mantling', 'airborne', 'jumped'] 
 
     const ui = new UiSystem();
     ui.ctx = ctx;
-    ui.fpsText = '— FPS';
-    ui.state = fixture<UiSystem['state']>({
-      healing: true,
-      bandages: 2,
-      healProgress: 0.3,
-      marketIn: 0,
-    });
-    ui._lastRaw = 0;
-    ui.hudTarget = ui.hudVisible = 1;
-    ui._blipCount = 0;
-    ui._blipView = [];
-    ui._playerPos = (): THREE.Vector3 => new THREE.Vector3();
-    ui._collectBlips = noop;
     ui.menu = fixture<UiSystem['menu']>({ open: false, update: noop });
     ui.gameOver = fixture<UiSystem['gameOver']>({ update: noop });
     ui.shop = fixture<UiSystem['shop']>({ update: noop });
-    ui.hit = new Hitmarkers();
-    ui.arcs = new DamageArcs();
-    ui.health = new HealthFx();
-    ui.ammo = new AmmoPanel();
-    ui.killfeed = new Killfeed();
-    ui.scoreBar = new ScoreBar();
-    ui.banner = new Banner();
-    ui.marketCountdown = new MarketCountdown(0);
-    ui.compass = new Compass();
-    ui.hit.update =
-      ui.arcs.update =
-      ui.health.update =
-      ui.ammo.update =
-      ui.killfeed.update =
-      ui.scoreBar.update =
-      ui.banner.update =
-      ui.marketCountdown.update =
-      ui.compass.update =
-        noop;
-    ui.centreLayer = fixture<HTMLElement & { _ows: Map<string, string> }>({
-      _ows: new Map(),
-      style: fixture<CSSStyleDeclaration>({ setProperty: noop }),
-    });
     const prompt = new RecordingPrompt();
     ui.prompt = prompt;
     weapons.ui = ui;
@@ -555,5 +405,4 @@ for (const motion of ['sprinting', 'sliding', 'mantling', 'airborne', 'jumped'] 
   }
 }
 
-console.log(failures === 0 ? '\nALL PASS' : `\n${failures} FAILURES`);
-process.exit(failures === 0 ? 0 : 1);
+console.log('bandage healing: hold, cancel, interrupt, weapon handoff and prompt ownership passed');

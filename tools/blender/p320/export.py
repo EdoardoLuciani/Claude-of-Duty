@@ -1,7 +1,9 @@
 """Unmodified stock Actions export of the atlas-backed mechanical skin."""
 import bpy
 import glb
+from common import fcurves, select_clip
 from review_hands import without_review_hands
+from weapon_kit.export import export_glb
 
 
 def sample_controls(asset):
@@ -20,16 +22,11 @@ def sample_controls(asset):
     for obj in objects:
         paths[obj] = {}
         for name, track in tracks[obj].items():
-            action = track.strips[0].action
-            paths[obj][name] = {curve.data_path for layer in action.layers for strip in layer.strips
-                               for bag in strip.channelbags for curve in bag.fcurves}
+            paths[obj][name] = {curve.data_path for curve in fcurves(track.strips[0].action)}
     samples = {}
     for name in tracks[objects[0]]:
         end = int(tracks[objects[0]][name].strips[0].action_frame_end)
-        for obj in objects:
-            obj.animation_data.action = None
-            for track in obj.animation_data.nla_tracks:
-                track.mute = track.name != name
+        select_clip(name)
         samples[name] = []
         for frame in range(end + 1):
             scene.frame_set(frame)
@@ -47,41 +44,23 @@ def sample_controls(asset):
                 setattr(obj, rotation, q)
                 for path in sorted(paths[obj][name]):
                     obj.keyframe_insert(path, frame=frame)
-            for layer in action.layers:
-                for strip in layer.strips:
-                    for bag in strip.channelbags:
-                        for curve in bag.fcurves:
-                            for key in curve.keyframe_points:
-                                key.interpolation = 'CONSTANT' if curve.data_path == 'scale' else 'LINEAR'
+            for curve in fcurves(action):
+                for key in curve.keyframe_points:
+                    key.interpolation = 'CONSTANT' if curve.data_path == 'scale' else 'LINEAR'
             strip = tracks[obj][name].strips[0]
             strip.action = action
             strip.action_slot = action.slots[0]
             obj.animation_data.action = None
             obj.animation_data.use_nla = True
-            tracks[obj][name].mute = True
-    for obj in objects:
-        tracks[obj]['Idle'].mute = False
-    scene.frame_set(0)
-    bpy.context.view_layer.update()
+    select_clip('Idle')
 
 
 def export_asset(asset, clips, output):
     with without_review_hands():
         sample_controls(asset)
-        bpy.ops.object.select_all(action='DESELECT')
-        for obj in asset.objects:
-            obj.select_set(True)
-        bpy.ops.export_scene.gltf(
-            filepath=str(output / 'p320-full-size.glb'), export_format='GLB', use_selection=True,
-            export_animations=True, export_animation_mode='ACTIONS', export_merge_animation='NLA_TRACK',
-            export_anim_single_armature=False,
-            export_frame_range=False, export_force_sampling=False,
-            export_optimize_animation_keep_anim_object=True,
-            export_sampling_interpolation_fallback='LINEAR', export_tangents=True, export_extras=True, export_yup=True,
-            export_materials='EXPORT', export_cameras=False, export_lights=False,
-        )
-    # Read-only validation; never repair the GLB, textures or animation samplers.
     path = output / 'p320-full-size.glb'
+    export_glb(path, asset)
+    # Read-only validation; never repair the GLB, textures or animation samplers.
     doc, binary = glb.read(path)
     glb.check_clips(doc, binary, clips)
     nodes = {node['name']: index for index, node in enumerate(doc['nodes']) if 'name' in node}

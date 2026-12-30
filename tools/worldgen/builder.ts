@@ -3,14 +3,14 @@ import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 import type { MaterialOptions } from '../../src/materials/index.ts';
 import { LIBRARY } from '../../src/materials/library.ts';
-import type { MaterialName } from '../../src/materials/library.ts';
 import type { SurfaceName } from '../../src/physics/surfaces.ts';
+import { PALETTE } from '../../src/world/palette.ts';
+import type { Finish } from '../../src/world/palette.ts';
 import { CELL_METRES } from '../../src/world/prop-merge.ts';
 import { compact } from './pack.ts';
-import { PALETTE as WORLD_PALETTE } from './palette.ts';
+import type { Impact } from './pack.ts';
 import { Accum, trs } from './util.ts';
 import type { AssemblyOptions } from './util.ts';
-export type { AssemblyOptions } from './util.ts';
 
 export interface PrototypeSpec {
   geo: THREE.BufferGeometry;
@@ -20,45 +20,39 @@ export interface PrototypeSpec {
   surface?: SurfaceName;
   ballisticSurface?: SurfaceName;
   sheetThickness?: number;
+  /** Radius in metres of the dust piled against the base of every grounded instance. */
   skirt?: number;
   castShadow?: boolean;
-  receiveShadow?: boolean;
   maxDist?: number;
 }
-export interface Prototype {
-  id: string;
-  geo: THREE.BufferGeometry | null;
-  visualOnly: boolean;
-  key: string;
-  surface: SurfaceName;
-  ballisticSurface: SurfaceName;
-  sheetThickness: number;
-  skirt: number;
-  castShadow: boolean;
-  receiveShadow: boolean;
-  maxDist: number;
+interface Prototype extends PrototypeSpec {
   matrices: THREE.Matrix4[];
 }
-export interface AssemblyMaterials {
-  get(name: string, opts: MaterialOptions): THREE.Material;
+
+const FINISHES: Partial<Record<string, Finish>> = PALETTE;
+
+function finish(key: string): Finish {
+  const found = FINISHES[key];
+  if (!found) throw new Error(`[world] unknown palette key "${key}"`);
+  return found;
 }
 
-const PALETTE: Partial<
-  Record<
-    string,
-    {
-      name: MaterialName;
-      opts: MaterialOptions;
-      surface: SurfaceName;
-      ballisticSurface?: SurfaceName;
-      sheetThickness?: number;
-    }
-  >
-> = WORLD_PALETTE;
+/** What a bullet or foot meets, for the collision bake. */
+function impact(
+  key: string,
+  { surface, ballisticSurface, sheetThickness }: Partial<Impact> = {}
+): Impact {
+  const base = finish(key);
+  return {
+    surface: surface ?? base.surface,
+    ballisticSurface: ballisticSurface ?? surface ?? base.ballisticSurface ?? base.surface,
+    sheetThickness: sheetThickness ?? base.sheetThickness ?? 0,
+  };
+}
 
 /** Whether a finish samples mesh UVs, in metres, instead of projecting along world axes. */
 const meshMapped = (key: string): boolean => {
-  const { mat }: { mat: MaterialOptions } = LIBRARY[PALETTE[key]!.name];
+  const { mat }: { mat: MaterialOptions } = LIBRARY[finish(key).name];
   return mat.uvMode === 'mesh';
 };
 
@@ -107,45 +101,17 @@ function splitCells(geo: THREE.BufferGeometry): THREE.BufferGeometry[] {
  */
 const _m = new THREE.Matrix4();
 const _xm = new THREE.Matrix4();
-const _v = new THREE.Vector3();
-const _q = new THREE.Quaternion();
-const _one = new THREE.Vector3(1, 1, 1);
-const _UP = new THREE.Vector3(0, 1, 0);
 
 export class Assembler {
-  declare materials: AssemblyMaterials;
-  declare xform: THREE.Matrix4;
-  declare _identity: boolean;
-  declare stats: { staticTris: number; instTris: number; instances: number; drawCalls: number };
-  declare _mats: Map<string, THREE.Material>;
-  declare _static: Map<string, Accum>;
-  declare _protos: Map<string, Prototype>;
-  declare _geoCache: Map<string, THREE.BufferGeometry>;
-  private readonly collisionGeometries: THREE.BufferGeometry[] = [];
-  declare meshes: THREE.Mesh[];
-  declare interiorLights: THREE.Vector3Like[];
-  declare ry: number | undefined;
-  constructor({ materials }: { materials: AssemblyMaterials }) {
-    this.materials = materials;
-    this._mats = new Map(); // palette key -> THREE.Material
-    this._static = new Map(); // palette key -> Accum
-    this._protos = new Map(); // id -> prototype and instance transforms
-    this._geoCache = new Map(); // kit piece key -> BufferGeometry
-    this.meshes = [];
-    /**
-     * LEVEL -> WORLD. The map is authored around a street running down -Z, then
-     * placed in the world so the canonical hero camera looks straight along it.
-     * Baking the transform in here (rather than rotating a parent Object3D)
-     * keeps every merged vertex, instance matrix, light and LOD bounding sphere
-     * in true world space — physics, culling and the
-     * world-space triplanar materials all stay honest.
-     */
-    this.xform = new THREE.Matrix4();
-    this._identity = true;
-    /** Filled by interiors.ts: where a bare bulb wants a point light. */
-    this.interiorLights = [];
-    this.stats = { staticTris: 0, instTris: 0, instances: 0, drawCalls: 0 };
-  }
+  /** LEVEL -> WORLD, set by setTransform. */
+  readonly xform = new THREE.Matrix4();
+  /** Filled by interiors.ts: where a bare bulb wants a point light. */
+  readonly interiorLights: THREE.Vector3Like[] = [];
+  readonly stats = { staticTris: 0, instTris: 0, instances: 0, drawCalls: 0 };
+  readonly _protos = new Map<string, Prototype>();
+  private identity = true;
+  private readonly materials = new Map<string, THREE.Material>();
+  private readonly batches = new Map<string, Accum>(); // by palette key
 
   // -------------------------------------------------------------- transform --
   /**
@@ -155,39 +121,24 @@ export class Assembler {
    * and light (rather than rotating a parent Object3D) keeps physics,
    * culling and the world-space triplanar materials honest.
    */
-  setTransform(ry: number, tx: number, tz: number): this {
-    _q.setFromAxisAngle(_UP, ry);
-    _v.set(tx, 0, tz);
-    _one.set(1, 1, 1);
-    this.xform.compose(_v, _q, _one);
-    this._identity = ry === 0 && tx === 0 && tz === 0;
-    this.ry = ry;
-    return this;
+  setTransform(ry: number, tx: number, tz: number): void {
+    trs(this.xform, tx, 0, tz, ry);
+    this.identity = false;
   }
 
   /** Compose the level transform onto a level-space matrix (shared scratch). */
-  _x(matrix: THREE.Matrix4 | null): THREE.Matrix4 | null {
-    if (this._identity) return matrix;
-    if (!matrix) return this.xform;
-    return _xm.copy(this.xform).multiply(matrix);
+  private toWorld(matrix: THREE.Matrix4): THREE.Matrix4 {
+    return this.identity ? matrix : _xm.copy(this.xform).multiply(matrix);
   }
 
-  // ------------------------------------------------------------- materials --
-  mat(key: string): THREE.Material {
-    let m = this._mats.get(key);
-    if (m) return m;
-    const def = PALETTE[key];
-    if (!def) {
-      console.warn(`[world] unknown palette key "${key}"`);
-      return this.mat('concrete');
-    }
-    m = this.materials.get(def.name, def.opts);
-    this._mats.set(key, m);
-    return m;
-  }
-
-  surfaceOf(key: string): SurfaceName {
-    return PALETTE[key]?.surface ?? 'concrete';
+  /** A stand-in the game replaces by `palette`; finishes share it where their GLB needs match. */
+  private material(key: string): THREE.Material {
+    const { name, opts } = finish(key);
+    const vertexColors = !!opts.vertexMasks;
+    return this.materials.getOrInsertComputed(
+      `${name}|${vertexColors}`,
+      (): THREE.Material => new THREE.MeshStandardMaterial({ name, vertexColors })
+    );
   }
 
   // --------------------------------------------------------- static batch --
@@ -197,111 +148,43 @@ export class Assembler {
     geo: THREE.BufferGeometry,
     matrix: THREE.Matrix4 | null = null,
     opts: AssemblyOptions | null = null
-  ): this {
-    const a = this._static.getOrInsertComputed(
-      key,
-      (name): Accum => new Accum(`world:${name}`, meshMapped(name))
-    );
-    a.add(geo, this._x(matrix), opts);
-    return this;
-  }
-
-  /** Convenience: a transformed box merged into the static batch. */
-  addBox(
-    key: string,
-    geo: THREE.BufferGeometry,
-    x: number,
-    y: number,
-    z: number,
-    ry = 0,
-    sx = 1,
-    sy = 1,
-    sz = 1,
-    opts: AssemblyOptions | null = null
-  ): this {
-    return this.add(key, geo, trs(_m, x, y, z, ry, sx, sy, sz), opts);
-  }
-
-  /**
-   * Geometry cache for kit pieces that repeat (window frames, sills, steps).
-   * Merged data is copied, so everything here is freed by releaseCache() once
-   * the level is built.
-   */
-  cache(key: string, factory: () => THREE.BufferGeometry): THREE.BufferGeometry {
-    return this._geoCache.getOrInsertComputed(key, factory);
-  }
-
-  /** Merge a one-off geometry and free it immediately. */
-  addOnce(
-    key: string,
-    geo: THREE.BufferGeometry,
-    matrix: THREE.Matrix4 | null,
-    opts: AssemblyOptions | null
-  ): this {
-    this.add(key, geo, matrix, opts);
-    geo.dispose();
-    return this;
-  }
-
-  releaseCache(): void {
-    for (const g of this._geoCache.values()) g.dispose();
-    this._geoCache.clear();
+  ): void {
+    this.batches
+      .getOrInsertComputed(key, (): Accum => new Accum(meshMapped(key)))
+      .add(geo, matrix ? this.toWorld(matrix) : this.identity ? null : this.xform, opts);
   }
 
   // ------------------------------------------------------------ instanced --
-  /**
-   * @param {string} id
-   * The assembler owns `geo` from here on; rendering, support and collision all use it.
-   */
+  /** The assembler owns `geo` from here on; rendering, support and collision all use it. */
   proto(id: string, spec: PrototypeSpec): void {
-    if (this._protos.has(id)) return;
-    this._protos.set(id, {
-      id,
-      geo: spec.geo,
-      visualOnly: spec.visualOnly ?? false,
-      key: spec.key,
-      surface: spec.surface ?? this.surfaceOf(spec.key),
-      ballisticSurface:
-        spec.ballisticSurface ??
-        spec.surface ??
-        PALETTE[spec.key]?.ballisticSurface ??
-        this.surfaceOf(spec.key),
-      sheetThickness: spec.sheetThickness ?? PALETTE[spec.key]?.sheetThickness ?? 0,
-      /**
-       * Radius, in metres, of the swept dust fillet to drop under every grounded
-       * instance of this prototype. Nothing in the frame currently
-       * touches anything: a crate meets the road on a razor-straight polygon
-       * edge with no darkening, no piled grit and no transition, which is what
-       * makes props read as decals pasted on. A low mound of the ground's own
-       * material against the base fixes it geometrically (so the AO pass and
-       * the sun both see it) rather than by painting a shadow.
-       */
-      skirt: spec.skirt ?? 0,
-      castShadow: spec.castShadow !== false,
-      receiveShadow: spec.receiveShadow !== false,
-      maxDist: spec.maxDist ?? 0,
-      matrices: [],
-    });
-  }
-
-  has(id: string): boolean {
-    return this._protos.has(id);
+    this._protos.set(id, { ...spec, matrices: [] });
   }
 
   /** Add an instance of a prototype with the given transform. */
-  place(id: string, matrix: THREE.Matrix4): this {
+  place(id: string, matrix: THREE.Matrix4): void {
     const p = this._protos.get(id);
-    if (!p) {
-      console.warn(`[world] no prop prototype "${id}"`);
-      return this;
-    }
-    p.matrices.push(this._x(matrix)!.clone());
-    return this;
+    if (!p) throw new Error(`[world] no prop prototype "${id}"`);
+    p.matrices.push(this.toWorld(matrix).clone());
   }
 
   /** Place with loose transform arguments — the common case. */
-  put(id: string, x: number, y: number, z: number, ry = 0, s = 1): this {
-    return this.putS(id, x, y, z, ry, s, s, s);
+  put(id: string, x: number, y: number, z: number, ry = 0, s = 1): void {
+    this.putS(id, x, y, z, ry, s, s, s);
+  }
+
+  putS(
+    id: string,
+    x: number,
+    y: number,
+    z: number,
+    ry: number,
+    sx: number,
+    sy: number,
+    sz: number,
+    rx = 0,
+    rz = 0
+  ): void {
+    this.place(id, trs(_m, x, y, z, ry, sx, sy, sz, rx, rz));
   }
 
   /** Pile dust around the base of every upright prop with a skirt, unless the prop stands on
@@ -309,7 +192,7 @@ export class Assembler {
   dust(): void {
     const protos = [...this._protos.values()];
     const solids = protos.flatMap(({ geo, visualOnly, matrices }): THREE.Box3[] => {
-      if (!geo || visualOnly) return [];
+      if (visualOnly) return [];
       geo.computeBoundingBox();
       return matrices.map((matrix): THREE.Box3 => geo.boundingBox!.clone().applyMatrix4(matrix));
     });
@@ -317,7 +200,7 @@ export class Assembler {
     const base = new THREE.Vector3();
     const scale = new THREE.Vector3();
     for (const { skirt, matrices } of protos) {
-      if (skirt === 0) continue;
+      if (!skirt) continue;
       for (const matrix of matrices) {
         scale.setFromMatrixScale(matrix);
         if (matrix.elements[5] < 0.9 * scale.y) continue;
@@ -341,138 +224,75 @@ export class Assembler {
     }
   }
 
-  putS(
-    id: string,
-    x: number,
-    y: number,
-    z: number,
-    ry: number,
-    sx: number,
-    sy: number,
-    sz: number,
-    rx = 0,
-    rz = 0
-  ): this {
-    trs(_m, x, y, z, ry, sx, sy, sz, rx, rz);
-    return this.place(id, _m);
-  }
-
   // ------------------------------------------------------------- finalize --
-  /** Build visuals; optionally emit the solid subset for collision cooking.
-   * Both outputs borrow this assembler's geometry/materials until disposal. */
-  finalize(root: THREE.Object3D, collisionSource: THREE.Object3D | null): this {
+  /** Build visuals, and the solid subset for collision cooking. Both share geometry. */
+  finalize(root: THREE.Object3D, collisionSource: THREE.Object3D): void {
     // --- merged static geometry ---
-    for (const [key, acc] of this._static) {
-      if (acc.empty) continue;
+    for (const [key, acc] of this.batches) {
       const source = acc.build();
       pack(source, key);
       const geo = mergeVertices(source);
-      source.dispose();
-      const mesh = new THREE.Mesh(geo, this.mat(key));
-      mesh.name = `world_${key}`;
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
-      mesh.matrixAutoUpdate = false;
-      mesh.userData.surface = this.surfaceOf(key);
-      mesh.userData.palette = key;
-      mesh.userData.ballisticSurface = PALETTE[key]?.ballisticSurface ?? this.surfaceOf(key);
-      mesh.userData.sheetThickness = PALETTE[key]?.sheetThickness ?? 0;
-      mesh.userData.collision = false; // cooked into a separate derived asset
-      mesh.updateMatrix();
-      if (collisionSource) {
-        const indices = geo.index!.array;
-        let count = indices.length;
-        for (const [start, end] of acc.visualRanges) count -= end - start;
-        if (count > 0) {
-          // Same index width as the render geometry, which shares its positions.
-          const physical =
-            indices instanceof Uint32Array ? new Uint32Array(count) : new Uint16Array(count);
-          let offset = 0;
-          let cursor = 0;
-          for (const [start, end] of acc.visualRanges) {
-            physical.set(indices.subarray(cursor, start), offset);
-            offset += start - cursor;
-            cursor = end;
-          }
-          physical.set(indices.subarray(cursor), offset);
-          // Index ranges survive the render weld; the cooker owns the physics weld.
-          const geometry = new THREE.BufferGeometry()
+      const material = this.material(key);
+      const name = `world_${key}`;
+      const indices = geo.index!.array;
+      let count = indices.length;
+      for (const [start, end] of acc.visualRanges) count -= end - start;
+      if (count > 0) {
+        // Same index width as the render geometry, which shares its positions.
+        const physical =
+          indices instanceof Uint32Array ? new Uint32Array(count) : new Uint16Array(count);
+        let offset = 0;
+        let cursor = 0;
+        for (const [start, end] of acc.visualRanges) {
+          physical.set(indices.subarray(cursor, start), offset);
+          offset += start - cursor;
+          cursor = end;
+        }
+        physical.set(indices.subarray(cursor), offset);
+        // Index ranges survive the render weld; the cooker owns the physics weld.
+        const collider = new THREE.Mesh(
+          new THREE.BufferGeometry()
             .setAttribute('position', geo.getAttribute('position'))
             .setAttribute('_solid', geo.getAttribute('_solid'))
-            .setIndex(new THREE.BufferAttribute(physical, 1));
-          const collider = mesh.clone();
-          collider.geometry = geometry;
-          this.collisionGeometries.push(geometry);
-          collisionSource.add(collider);
-        }
+            .setIndex(new THREE.BufferAttribute(physical, 1)),
+          material
+        );
+        collider.name = name;
+        Object.assign(collider.userData, impact(key));
+        collisionSource.add(collider);
       }
       geo.deleteAttribute('_solid');
-      acc.visualRanges.length = 0;
-      this.stats.staticTris += geo.index!.count / 3;
-      const cells = splitCells(geo);
-      for (const cell of cells) {
-        const part = mesh.clone();
-        part.geometry = cell;
-        root.add(part);
-        this.meshes.push(part);
+      this.stats.staticTris += indices.length / 3;
+      for (const cell of splitCells(geo)) {
+        const mesh = new THREE.Mesh(cell, material);
+        mesh.name = name;
+        mesh.userData.palette = key;
+        root.add(mesh);
         this.stats.drawCalls++;
       }
-      if (cells[0] !== geo) geo.dispose();
     }
+    this.batches.clear(); // frees the merged geometry before the nav and light bakes
 
     // --- instanced props ---
-    for (const p of this._protos.values()) {
+    for (const [id, p] of this._protos) {
       const n = p.matrices.length;
-      if (n === 0) {
-        p.geo!.dispose();
-        p.geo = null;
-        continue;
+      if (n === 0) continue;
+      pack(p.geo, p.key);
+      const mesh = new THREE.InstancedMesh(p.geo, this.material(p.key), n);
+      mesh.name = `prop_${id}`;
+      for (const [i, matrix] of p.matrices.entries()) mesh.setMatrixAt(i, matrix);
+      if (!p.visualOnly) {
+        const collider = mesh.clone();
+        Object.assign(collider.userData, impact(p.key, p));
+        collisionSource.add(collider);
       }
-      const geo = p.geo!;
-      pack(geo, p.key);
-      const im = new THREE.InstancedMesh(geo, this.mat(p.key), n);
-      im.name = `prop_${p.id}`;
-      im.castShadow = p.castShadow;
-      im.receiveShadow = p.receiveShadow;
-      im.matrixAutoUpdate = false;
-      im.userData.surface = p.surface;
-      im.userData.palette = p.key;
-      im.userData.ballisticSurface = p.ballisticSurface;
-      im.userData.sheetThickness = p.sheetThickness;
-      im.userData.castShadow = p.castShadow;
-      im.userData.receiveShadow = p.receiveShadow;
-      im.userData.collision = false;
-      if (p.maxDist > 0) im.userData.owLodDist = p.maxDist;
-      for (let i = 0; i < n; i++) im.setMatrixAt(i, p.matrices[i]);
-      im.instanceMatrix.needsUpdate = true;
-      im.computeBoundingSphere();
-      im.updateMatrix();
-      if (collisionSource && !p.visualOnly) collisionSource.add(im.clone());
-      root.add(im);
-      this.meshes.push(im);
+      mesh.userData.palette = p.key;
+      mesh.userData.castShadow = p.castShadow !== false;
+      if (p.maxDist) mesh.userData.owLodDist = p.maxDist;
+      root.add(mesh);
       this.stats.drawCalls++;
       this.stats.instances += n;
-      this.stats.instTris += (geo.index!.count / 3) * n;
-      p.matrices.length = 0;
+      this.stats.instTris += (p.geo.index!.count / 3) * n;
     }
-
-    return this;
-  }
-
-  dispose(): void {
-    this.releaseCache();
-    for (const m of this.meshes) {
-      // instanced meshes share a prototype geometry — the prototype frees it
-      if (!(m instanceof THREE.InstancedMesh)) m.geometry?.dispose();
-      m.parent?.remove(m);
-    }
-    this.meshes.length = 0;
-    for (const geo of this.collisionGeometries) geo.dispose();
-    this.collisionGeometries.length = 0;
-    for (const p of this._protos.values()) {
-      p.geo?.dispose();
-    }
-    this._protos.clear();
-    this._static.clear();
   }
 }

@@ -704,10 +704,4 @@ export class TemporalResolve {
     this.camera.projectionMatrix.copy(this.projection);
     this.camera.projectionMatrixInverse.copy(this.inverse);
   }
-  dispose(): void {
-    for (const node of this.computeNodes) node.dispose();
-    this.residualBuf.dispose();
-    for (const buffer of this.buffers) buffer.dispose();
-    for (const buffer of this.gradBuffers) buffer.dispose();
-  }
 }

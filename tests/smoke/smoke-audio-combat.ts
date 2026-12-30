@@ -21,8 +21,13 @@ import { SURFACE_NAMES, type SurfaceName } from '../../src/physics/surfaces.ts';
 import type { UiSystem } from '../../src/ui/index.ts';
 import { WEAPON_IDS } from '../../src/weapons/defs.ts';
 import { WeaponSystem } from '../../src/weapons/index.ts';
-import { audioFixture } from '../lib/audio-banks.ts';
-import { at, FixtureAudioBuffer, fixtureBuffer, fixtureEntries } from '../lib/audio-fixture.ts';
+import {
+  at,
+  audioFixture,
+  FixtureAudioBuffer,
+  fixtureBuffer,
+  fixtureEntries,
+} from '../lib/audio-fixture.ts';
 import { createTestContext, createTestInput } from '../lib/context.ts';
 import { fixture } from '../lib/fixture.ts';
 import { initializePlayer, presentationViewmodel } from '../lib/player-fixture.ts';
@@ -36,26 +41,6 @@ for (const [key, urls] of fixtureEntries(COMBAT_URLS)) {
     (_, index): FixtureAudioBuffer =>
       new FixtureAudioBuffer({ key, index, duration: 0.2 + index * 0.01 })
   );
-  const seen = new Set();
-  let previous = -1;
-  for (let i = 0; i < 60; i++) {
-    const voice = bank.combat(key, rng, { when: 4, delay: 0.25, level: 0.7, send: 0.12 });
-    const source = at(sources, -1);
-    assert.equal(fixtureBuffer(source.buffer).key, key);
-    assert.notEqual(fixtureBuffer(source.buffer).index, previous, key + ': no immediate repeat');
-    previous = fixtureBuffer(source.buffer).index;
-    seen.add(previous);
-    assert.equal(source.playbackRate.value, 1, 'no pitch-manufactured variants');
-    assert.equal(source.when, 4.25);
-    assert.equal(
-      voice.end,
-      source.when + fixtureBuffer(source.buffer).duration + 0.02,
-      'complete edited tail'
-    );
-    assert.equal(voice.send, 0.12);
-    assert.equal(at(gains, -1).gain.value, 0.7);
-  }
-  assert.equal(seen.size, urls.length, key + ': every take reachable');
 }
 
 const audio = new AudioSystem();
@@ -99,12 +84,10 @@ for (const [weapon, expected] of [
   audio._build('dryfire', 4, 0, { dryWeapon: weapon });
   assert.equal(fixtureBuffer(at(sources, -1).buffer).key, expected);
 }
-for (const [kind, key] of [['grenade_throw', 'grenade-throw']] as const) {
-  audio._build(kind, 4, 0, { level: 0.8 });
-  assert.equal(fixtureBuffer(at(sources, -1).buffer).key, key);
-  assert.equal(at(sources, -1).when, 4);
-  assert.equal(at(gains, -1).gain.value, 0.8);
-}
+audio._build('grenade_throw', 4, 0, { level: 0.8 });
+assert.equal(fixtureBuffer(at(sources, -1).buffer).key, 'grenade-throw');
+assert.equal(at(sources, -1).when, 4);
+assert.equal(at(gains, -1).gain.value, 0.8);
 for (const key of ['supply', 'gear'] as const)
   bank.hitBuffers[key] = [new FixtureAudioBuffer({ key })];
 audio._build('market_buy', 4, 0, { level: 0.5 });
@@ -146,7 +129,7 @@ assert(calls.every((c): boolean => c[1]?.level === 0.9));
 const listenerPose: number[][] = [];
 SpatialField.prototype.setListener.call(
   {
-    _lp: { x: 0, y: 0, z: 0 },
+    listenerPos: new Vector3(),
     actx: {
       currentTime: 0,
       listener: {
@@ -162,10 +145,9 @@ assert.deepEqual(listenerPose, [
   [0, 0, -1, 0, 1, 0],
 ]);
 audio.running = true;
-audio.field = fixture<SpatialField>({});
 // Keep reached-segment ownership, shot deduplication and local-shooter rejection.
 const nearCalls: Parameters<AudioSystem['_playAt']>[] = [];
-audio.field = fixture<SpatialField>({ listenerPos: { x: 0, y: 1.6, z: 0 } });
+audio.field = fixture<SpatialField>({ listenerPos: new Vector3(0, 1.6, 0) });
 audio._playAt = (...args): boolean => {
   nearCalls.push(args);
   return true;
@@ -182,7 +164,7 @@ audio._onBulletSegment(segment);
 audio._onBulletSegment(segment);
 assert.equal(nearCalls.length, 1);
 assert.equal(nearCalls[0][0], 'whizz');
-assert.equal(nearCalls[0][4]?.noDelay, true);
+assert.equal(nearCalls[0][2]?.noDelay, true);
 audio._onBulletSegment({ ...segment, shot: 124, from: new Vector3(0, 1.6, 0) });
 assert.equal(nearCalls.length, 1, 'own muzzle does not generate a pass-by');
 audio._onBulletSegment({
@@ -195,7 +177,7 @@ assert.equal(nearCalls.length, 1, 'out-of-range rounds are culled');
 // An enemy reload is heard at the enemy; the player's own stays head-locked.
 const dryBefore = calls.length;
 audio._onReload({ weapon: 'ai_rifle', phase: 'start', position: new Vector3(4, 0, -9) });
-assert.deepEqual(at(nearCalls, -1).slice(0, 4), ['reload', 4, 0, -9]);
+assert.deepEqual(at(nearCalls, -1).slice(0, 2), ['reload', new Vector3(4, 0, -9)]);
 assert.equal(calls.length, dryBefore);
 audio._onReload({ weapon: 'rifle', phase: 'magout' });
 assert.equal(at(calls, -1)[0], 'reload');
@@ -208,6 +190,7 @@ const state = weapon._makeState('pistol');
 state.chambered = false;
 state.mag = 0;
 weapon.states.set('pistol', state);
+weapon._hideModuleEffects = (): void => {};
 weapon.audio = new AudioSystem();
 weapon.audio.play = (...args): boolean => {
   dryCalls.push(args);

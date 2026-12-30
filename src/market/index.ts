@@ -6,10 +6,10 @@
  */
 
 import type { EngineContext, SystemId } from '../core/context.ts';
-import type { EngineEventMap } from '../core/events.ts';
 import { SESSION_MODE_POLICY } from '../core/playable-maps.ts';
 import type { Health } from '../player/health.ts';
 import type { PlayerSystem } from '../player/index.ts';
+import { HEALING, HEALTH } from '../player/tuning.ts';
 import {
   type AttachmentConfig,
   BASE_ATTACHMENTS,
@@ -17,10 +17,12 @@ import {
   SLOTS,
 } from '../weapons/attachment-rules.ts';
 import { WEAPON_DEFS, type WeaponId } from '../weapons/defs.ts';
+import { GRENADES_MAX } from '../weapons/grenade-hand.ts';
 import type { WeaponSystem } from '../weapons/index.ts';
+import { STRIKES_MAX } from '../weapons/strike-radio.ts';
 import { ATTACHMENT_CATALOG, ATTACHMENT_OFFERS } from './attachments.ts';
 
-type MarketItemId = WeaponId | 'ammo' | 'grenade' | 'armour' | 'bandage' | 'strike';
+export type MarketItemId = WeaponId | 'ammo' | 'grenade' | 'armour' | 'bandage' | 'strike';
 type MarketSlot = 'kit' | 'secondary' | 'primary' | 'strike';
 type MarketAction = 'buy' | 'equipped' | 'max';
 interface HudItem {
@@ -49,8 +51,6 @@ interface HudBuild {
   canConfirm: boolean;
 }
 interface HudState {
-  credits: number;
-  marketIn: number;
   items: HudItem[];
   build: HudBuild | null;
   attachments: Array<
@@ -59,7 +59,7 @@ interface HudState {
 }
 
 /** Looting time after a wave clear, before the shop pauses the wave countdown. */
-const MARKET_DELAY = 15;
+export const MARKET_DELAY = 15;
 
 /** Catalog order is the shop layout. Kits/strikes BUY (MAX at cap);
  *  guns are bought as builds (`beginBuild`/`confirmBuild`), EQUIPPED when owned. */
@@ -79,7 +79,7 @@ const CATALOG = [
     label: 'Grenade Pack',
     cost: 200,
     step: 1,
-    max: 6,
+    max: GRENADES_MAX,
     slot: 'kit',
     blurb: 'Frag · +1',
   },
@@ -87,8 +87,8 @@ const CATALOG = [
     id: 'armour',
     label: 'Armour Plate',
     cost: 250,
-    step: 50,
-    max: 150,
+    step: HEALTH.plateSize,
+    max: HEALTH.maxArmour,
     slot: 'kit',
     blurb: 'Ceramic · 25% then buffer',
   },
@@ -97,7 +97,7 @@ const CATALOG = [
     label: 'Bandage',
     cost: 100,
     step: 1,
-    max: 4,
+    max: HEALING.maxCount,
     slot: 'kit',
     blurb: 'Dressing · hold H · +50 HP',
   },
@@ -155,7 +155,7 @@ const CATALOG = [
     label: 'Missile Strike',
     cost: 600,
     step: 1,
-    max: 3,
+    max: STRIKES_MAX,
     slot: 'strike',
     blurb: 'AGM-114R · radio laser',
   },
@@ -170,11 +170,9 @@ export class MarketSystem {
   declare health: Health;
   declare credits: number;
   open: boolean = false;
-  delay: number = MARKET_DELAY;
   declare _marketAt: number;
   declare _pendingWave: number;
   _pending: { id: WeaponId; config: AttachmentConfig } | null = null;
-  _candidate = { ...BASE_ATTACHMENTS };
   _buildHud: HudBuild = {
     id: 'rifle',
     config: BASE_ATTACHMENTS,
@@ -186,10 +184,8 @@ export class MarketSystem {
     changed: false,
     canConfirm: false,
   };
-  // Preallocated HUD snapshot, pooled like every other subsystem's.
+  // Preallocated shop snapshot.
   _hud: HudState = {
-    credits: 0,
-    marketIn: 0,
     build: null,
     attachments: ATTACHMENT_CATALOG.map((entry): HudState['attachments'][number] => ({
       ...entry,
@@ -210,7 +206,6 @@ export class MarketSystem {
       action: 'buy',
     })),
   };
-  _off: Array<() => void> = [];
 
   async init(ctx: EngineContext): Promise<void> {
     this.ctx = ctx;
@@ -222,26 +217,19 @@ export class MarketSystem {
     this._marketAt = 0;
     this._pendingWave = 0;
 
-    const on = <K extends keyof EngineEventMap>(
-      type: K,
-      fn: (event: EngineEventMap[K]) => void
-    ): void => {
-      this._off.push(ctx.events.on(type, fn));
-    };
-
     // Credits mirror the score's rewards 1:1 (kills, headshots, wave bonuses
     // — see score:change in ARCHITECTURE.md); spending is the only divergence.
-    on('score:change', (e): void => {
+    ctx.events.on('score:change', (e): void => {
       this.credits += Math.max(0, e.delta);
     });
 
-    on('wave:complete', (e): void => {
+    ctx.events.on('wave:complete', (e): void => {
       // Arm the grace period; the shop opens from update() once it elapses.
       this._pendingWave = e.wave;
       this._marketAt = this.ctx.time.elapsed + MARKET_DELAY;
     });
 
-    on('game:restart', (): void => this.reset());
+    ctx.events.on('game:restart', (): void => this.reset());
   }
 
   _level(itemId: MarketItemId): number {
@@ -287,9 +275,8 @@ export class MarketSystem {
     if (!item || this._level(itemId) >= item.max || this.credits < item.cost) return false;
     if (itemId === 'grenade') this.weapons.grenade.add(item.step);
     else if (itemId === 'armour') this.health.addArmour(item.step);
-    else if (itemId === 'bandage') {
-      if (!this.player.addBandages(item.step)) return false;
-    } else if (itemId === 'ammo') this.weapons.refillAmmo();
+    else if (itemId === 'bandage') this.player.addBandages(item.step);
+    else if (itemId === 'ammo') this.weapons.refillAmmo();
     else this.weapons.radio.addStrikes(item.step);
     this.credits -= item.cost;
     return true;
@@ -351,28 +338,26 @@ export class MarketSystem {
     h.affordable = this.credits >= h.total;
     h.canConfirm = this.open && h.changed && h.available && h.affordable;
     for (const offer of this._hud.attachments) {
-      this._candidate.optic = config.optic;
-      this._candidate.muzzle = config.muzzle;
-      this._candidate.rail = config.rail;
-      this._candidate.foregrip = config.foregrip;
-      // Keep slot/id correlation explicit without allocating candidate objects per frame.
-      if (offer.slot === 'optic') this._candidate.optic = offer.id;
-      else if (offer.slot === 'muzzle') this._candidate.muzzle = offer.id;
-      else if (offer.slot === 'rail') this._candidate.rail = offer.id;
-      else this._candidate.foregrip = offer.id;
-      offer.compatible = isAttachmentConfig(this._candidate, id);
-      offer.available = offer.compatible && this.weapons.canConfigure(id, this._candidate);
+      // Allocates only while a draft is open, when the shop has paused the game.
+      const candidate: unknown = { ...config, [offer.slot]: offer.id };
+      offer.compatible = isAttachmentConfig(candidate, id);
+      offer.available =
+        isAttachmentConfig(candidate, id) && this.weapons.canConfigure(id, candidate);
     }
   }
 
-  /** Stable, allocation-free snapshot polled by the HUD and the shop overlay. */
-  getHudState(): HudState {
-    const h = this._hud;
+  /** Write the market's part of the HUD state. Polled by `ui` every lateUpdate. */
+  fillHud(h: { credits: number; marketIn: number }): void {
     h.credits = this.credits;
     h.marketIn =
       this._marketAt > 0 && !this.open
         ? Math.max(0, Math.ceil(this._marketAt - this.ctx.time.elapsed))
         : 0;
+  }
+
+  /** Stable snapshot polled by the shop overlay. */
+  getHudState(): HudState {
+    const h = this._hud;
     for (const it of h.items) {
       const lvl = this._level(it.id);
       it.level = lvl;
@@ -385,9 +370,8 @@ export class MarketSystem {
   }
 
   /** Cache payout. Separate from score:change so the record and the shop can diverge. */
-  addCredits(n: number): number {
+  addCredits(n: number): void {
     this.credits += n;
-    return this.credits;
   }
 
   reset(): void {
@@ -395,10 +379,5 @@ export class MarketSystem {
     this._marketAt = 0;
     this._pendingWave = 0;
     this.closeShop();
-  }
-
-  dispose(): void {
-    for (const off of this._off) off();
-    this._off.length = 0;
   }
 }

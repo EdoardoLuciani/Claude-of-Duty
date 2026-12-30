@@ -128,4 +128,4 @@ def author_actions(root,asset,rig,parts,forend,bolt,trigger,shell):
             key(rig,k*d,(.025*amount,-.13*amount,.24*amount),(-22*amount,20*amount,12*amount))
         events(name,d,[(.995,'end')]);finish(name)
     kit.review(root,'M590')
-    return clips,kit.controls
+    return clips

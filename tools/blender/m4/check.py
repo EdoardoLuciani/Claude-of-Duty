@@ -7,47 +7,27 @@ import math
 import sys
 from pathlib import Path
 import bpy
-import numpy as np
-from mathutils import Matrix, Vector
+from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import attachment_source
 import picatinny
+from common import select_clip, sweep
 from m4.geometry import GUARD_FRONT, OPTIC_GROOVE
+from weapon_kit.solids import C
 
 scene=bpy.context.scene;rig=bpy.data.objects['M4_RIG']
-CI=Matrix(((1,0,0),(0,0,1),(0,-1,0))).to_4x4()
+CI=C.inverted().to_4x4()
 meshes=[o for o in bpy.data.collections['M4A1 | authored components'].objects if o.type=='MESH']
 clips=json.loads(scene['clips'])
 def pick(prefix):return [o for o in meshes if o.name.startswith(prefix)]
-shown=None
-def pose(name,t=0):
-    global shown
-    for o in scene.objects if name!=shown else ():
-        if o.animation_data:
-            o.animation_data.action=None
-            for track in o.animation_data.nla_tracks:track.mute=track.name!=name
-    shown=name;frame=t*120;scene.frame_set(math.floor(frame),subframe=frame-math.floor(frame));bpy.context.view_layer.update()
-def geometry(objects,evaluated=False):
-    verts=[];faces=[];offset=0;to_rig=CI@rig.matrix_world.inverted()
-    for o in objects:
-        ev=o.evaluated_get(bpy.context.evaluated_depsgraph_get()) if evaluated else None
-        mesh=ev.to_mesh() if ev else o.data
-        # Boolean mouths are concave ngons: BVH's polygon fan can close their
-        # holes and report phantom intersections. Use actual rendered tessellation.
-        mesh.calc_loop_triangles()
-        points=np.empty((len(mesh.vertices),3),np.float32);mesh.vertices.foreach_get('co',points.ravel())
-        triangles=np.empty((len(mesh.loop_triangles),3),np.int32);mesh.loop_triangles.foreach_get('vertices',triangles.ravel())
-        if ev:ev.to_mesh_clear()
-        matrix=np.array(to_rig@o.matrix_world)
-        verts.append(points@matrix[:3,:3].T+matrix[:3,3]);faces.append(triangles+offset);offset+=len(points)
-    return np.concatenate(verts),np.concatenate(faces)
+def geometry(objects):return attachment_source.geometry(objects,CI@rig.matrix_world.inverted())
 def bounds(objects):
     verts,_=geometry(objects)
     return verts.min(0),verts.max(0)
 def gap(a,b):return max(max(b[0][i]-a[1][i],a[0][i]-b[1][i]) for i in range(3))
-def tree(objects,evaluated=False,epsilon=.000002):
-    vertices,faces=geometry(objects,evaluated)
+def tree(objects,epsilon=.000002):
+    vertices,faces=geometry(objects)
     return BVHTree.FromPolygons(vertices.tolist(),faces.tolist(),all_triangles=True,epsilon=epsilon)
 def attached(a,b):return bool(tree(a).overlap(tree(b)))
 def near(a,b,tolerance=.001):assert abs(a-b)<=tolerance,f'{a*1000:.3f} mm != {b*1000:.3f} mm'
@@ -56,47 +36,46 @@ stock=pick(('LMT ','SOPMOD '))
 charging=[o for o in meshes if o.parent and o.parent.name=='charging_handle']
 rear=pick('MaTech ')
 assert stock and charging and rear
-pose('Idle')
+select_clip('Idle')
 fixed_bounds={o:bounds([o]) for o in stock+rear}
 minimum_stock=math.inf;minimum_rear=math.inf;poses=0
 # AABB separation covers containment too. Components are kept separate so the
 # storage caps cannot inflate an empty space into a false single stock envelope.
 for name,info in clips.items():
-    duration=info['duration']
-    for frame in range(math.ceil(duration*120)+1):
-        pose(name,min(frame/120,duration));poses+=1
+    for time in sweep(name,info):
+        poses+=1
         for moving in charging:
             a=bounds([moving])
             for fixed in stock:
                 distance=gap(a,fixed_bounds[fixed]);minimum_stock=min(minimum_stock,distance)
-                assert distance>=.00045,f'{name}/{frame}: {moving.name} intersects stock/needs .45 mm separation ({distance*1000:.3f} mm)'
+                assert distance>=.00045,f'{name}/{time:.4f}: {moving.name} intersects stock/needs .45 mm separation ({distance*1000:.3f} mm)'
             for fixed in rear:
                 distance=gap(a,fixed_bounds[fixed]);minimum_rear=min(minimum_rear,distance)
-                assert distance>=.00045,f'{name}/{frame}: {moving.name} intersects MaTech/needs .45 mm separation ({distance*1000:.3f} mm)'
+                assert distance>=.00045,f'{name}/{time:.4f}: {moving.name} intersects MaTech/needs .45 mm separation ({distance*1000:.3f} mm)'
 print(f'M4_CHARGING_CLEARANCE_OK: {poses} poses, stock {minimum_stock*1000:.3f} mm, rear sight {minimum_rear*1000:.3f} mm')
 
 # Actual deformed glove/sleeve surfaces, not only the wrist/control origin.
 # Include arrival, pull, release and return, at keys and half-frame poses.
-pose('Idle');stock_tree=tree(stock)
+select_clip('Idle');stock_tree=tree(stock)
 hands=[o for o in bpy.data.collections['M4 | authored hands (shared appearance)'].objects if o.type=='MESH' and o.name.startswith('M4_left_')]
 assert len(hands)==2,'shared left-arm review skins'
 hand_poses=0
 for frame in range(math.floor(.75*2.9*240),math.ceil(2.9*240)+1):
-    pose('Reload_Empty',min(frame/240,2.9));hand_poses+=1
-    assert not tree(hands,True,0).overlap(stock_tree),f'Reload_Empty/{frame/240:.4f}: deformed charging hand/sleeve intersects stock'
+    select_clip('Reload_Empty',min(frame/240,2.9));hand_poses+=1
+    assert not tree(hands,0).overlap(stock_tree),f'Reload_Empty/{frame/240:.4f}: deformed charging hand/sleeve intersects stock'
 print(f'M4_HAND_STOCK_CLEARANCE_OK: {hand_poses} arrival/pull/release/return poses, actual shared review skins')
 
 # `contact.py` keeps the gloves out of the gun; this keeps the index on the trigger's face.
 glove=bpy.data.objects['M4_right_Glove'];blade=tree(pick('Curved trigger'))
 index={i for i,group in enumerate(glove.vertex_groups) if group.name.startswith('finger_0_')}
 for name,t in (('Idle',0),('Inspect',clips['Inspect']['duration']/3)):
-    pose(name,t)
-    skin,_=geometry([glove],True)
+    select_clip(name,t)
+    skin,_=geometry([glove])
     touching=[blade.find_nearest(skin[v.index]) for v in glove.data.vertices
               if v.groups and max(v.groups,key=lambda group:group.weight).group in index]
     assert any(normal.z<-.35 and distance<.0012 for _,normal,_,distance in touching),(name,'index no longer reaches the trigger face')
 
-pose('Idle')
+select_clip('Idle')
 upper=pick('Colt upper forging');lower=pick('Colt lower forging')
 fixed_channel=upper+pick(('Receiver end plate','Castle nut','Buffer extension','Upper receiver rail','Gas tube','Chamber extension'))
 fixed_trees=[(o.name,tree([o])) for o in fixed_channel]
@@ -105,8 +84,7 @@ head=[o for o in meshes if o.parent and o.parent.name=='bolt_head']
 # Sweep both exposed and enclosed mechanism surfaces, not just action endpoints.
 checked=set()
 for name in ('Fire','Last_Shot','Reload_Empty','Reload_Tactical'):
-    for frame in range(math.ceil(clips[name]['duration']*120)+1):
-        pose(name,min(frame/120,clips[name]['duration']))
+    for time in sweep(name,clips[name]):
         state=tuple(round(v,8) for obj in (bpy.data.objects['bolt'],bpy.data.objects['bolt_head'],bpy.data.objects['charging_handle']) for v in (*obj.location,*obj.rotation_quaternion))
         if state in checked:continue
         checked.add(state)
@@ -114,13 +92,13 @@ for name in ('Fire','Last_Shot','Reload_Empty','Reload_Tactical'):
         for moving in carrier+head+charging:
             bvh=tree([moving])
             for label,target in fixed_trees:
-                assert not bvh.overlap(target),f'{name}/{frame}: {moving.name} intersects {label}'
+                assert not bvh.overlap(target),f'{name}/{time:.4f}: {moving.name} intersects {label}'
         handle_tree=tree(charging)
         for moving in carrier+head:
-            assert not tree([moving]).overlap(handle_tree),f'{name}/{frame}: {moving.name} intersects the charging handle'
+            assert not tree([moving]).overlap(handle_tree),f'{name}/{time:.4f}: {moving.name} intersects the charging handle'
 print(f'M4_CHANNEL_CLEARANCE_OK: {len(checked)} distinct full-clip/midframe mechanism poses')
 
-pose('Idle')
+select_clip('Idle')
 tooth_z=OPTIC_GROOVE*.001+8.5*picatinny.PITCH
 assert attached(pick('MaTech rail base'),pick('Upper receiver rail tooth')),'MaTech foot is not seated on a real tooth'
 for side in (-1,1):
@@ -178,18 +156,18 @@ for ear in pick('GI guard mounting ear'):
     assert attached([ear],lower),'GI guard mounting ear is detached from receiver'
 for name in ('Fire','Last_Shot'):
     for frame in range(10):
-        pose(name,min(frame/120,.075))
+        select_clip(name,min(frame/120,.075))
         assert not attached(pick('Curved trigger'),pick('GI trigger guard')),'trigger intersects guard during pull'
-pose('Idle')
+select_clip('Idle')
 assert attached(pick('USGI floorplate'),pick('USGI formed aluminum body')),'magazine floorplate is detached from stamped walls'
 # Sample the magazines as they leave (after magout) and re-enter (before magin) the well.
 reload=clips['Reload_Tactical'];event={e['event']:e['time'] for e in reload['events']}
 for parent,anchor,offsets in [('magazine','magout',(0,.01,.02,.03)),('magazine_spare','magin',(-.04,-.01,0))]:
     magazine=[o for o in pick('USGI formed aluminum body') if o.parent.name==parent]
     for offset in offsets:
-        pose('Reload_Tactical',event[anchor]+offset*reload['duration'])
+        select_clip('Reload_Tactical',event[anchor]+offset*reload['duration'])
         assert not lower_tree.overlap(tree(magazine)),(parent,anchor,offset,'magazine clips the well')
-pose('Idle')
+select_clip('Idle')
 
 # Include the fasteners in the handguard exterior, not a shell-only envelope.
 guard=pick('RIS II')
@@ -247,7 +225,7 @@ print('M4_GEOMETRY_OK: supported assembly, open aligned irons, 368.300 mm barrel
 
 # Actual shared optics, including both deformed hands throughout every native clip.
 # The separate gauge check distinguishes rail seating from penetration.
-pose('Idle')
+select_clip('Idle')
 mounted={};loaded=[]
 for id in attachment_source.OPTICS:
     objects=attachment_source.seat(id,bpy.data.objects['MOUNT_optic'],'m4');loaded.extend(objects)
@@ -260,15 +238,14 @@ hands=[o for o in scene.objects if o.type=='MESH' and any('authored hands' in c.
 moving=[o for o in meshes if o.parent.name not in ('receiver','handguard','IRON_sights','IRON_sights_removed','MUZZLE_device','MUZZLE_device_removed')]
 count=0
 for name,info in clips.items():
-    for frame in range(math.ceil(info['duration']*120)+1):
-        pose(name,min(frame/120,info['duration']))
-        skin=tree(hands,True,0)
+    for time in sweep(name,info):
+        skin=tree(hands,0)
         mechanism=tree([o for o in moving if min(o.scale)>.5])
         for id,target in mounted.items():
-            assert not target.overlap(skin),(id,name,frame,'optic/hand intersection')
-            assert not target.overlap(mechanism),(id,name,frame,'optic/mechanism intersection')
+            assert not target.overlap(skin),(id,name,time,'optic/hand intersection')
+            assert not target.overlap(mechanism),(id,name,time,'optic/mechanism intersection')
         count+=1
-pose('Idle')
+select_clip('Idle')
 for obj in loaded:bpy.data.objects.remove(obj,do_unlink=True)
 print('M4_OPTIC_CLEARANCE_OK:',count,'120Hz poses; four real optics, both hands and mechanisms; no contact-window exemptions')
 from rail_modules import check_rail_modules

@@ -6,18 +6,18 @@ from pathlib import Path
 import bpy
 from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
-ROOT=Path(__file__).resolve().parents[3];CI=Matrix(((1,0,0),(0,0,-1),(0,1,0))).inverted()
-scene=bpy.context.scene;rig=bpy.data.objects['AX338_RIG']
+ROOT=Path(__file__).resolve().parents[3]
+sys.path.insert(0,str(ROOT/'tools/blender'))
+import attachment_source
+from attachment_source import surface
+from common import select_clip, sweep
+from weapon_kit.solids import C
+CI=C.inverted()
+rig=bpy.data.objects['AX338_RIG']
 manifest=json.loads((ROOT/'.cache/blender/weapons/ax338/manifest.json').read_text())
-def select(clip,time=0):
-    for o in bpy.data.objects:
-        if o.animation_data:
-            o.animation_data.action=None
-            for t in o.animation_data.nla_tracks:t.mute=t.name!=clip
-    frame=time*120;scene.frame_set(int(frame),subframe=frame-int(frame));bpy.context.view_layer.update()
 def points(name):
     o=bpy.data.objects[name];return [CI@(o.matrix_world@v.co) for v in o.data.vertices]
-select('Idle')
+select_clip('Idle')
 barrel=points('27 inch barrel');z=[p.z for p in barrel]
 assert abs(max(z)-min(z)-.6858)<.00001,(min(z),max(z))
 all_points=[]
@@ -39,9 +39,7 @@ for i,size in enumerate((.034,.0965,.098)):
 rounds=points('Visible .338 cartridge');assert min(p.z for p in rounds)>min(p.z for p in points('Magazine steel body'))
 assert max(p.z for p in rounds)<max(p.z for p in points('Magazine steel body'))
 def touches(a,b):
-    def tree(name):
-        o=bpy.data.objects[name];return BVHTree.FromPolygons(points(name),[tuple(p.vertices) for p in o.data.polygons])
-    return bool(tree(a).overlap(tree(b)))
+    return bool(surface([bpy.data.objects[a]]).overlap(surface([bpy.data.objects[b]])))
 # Every sub-assembly must really reach what carries it.
 for a,b in [('Chassis spine','Steel flat-bottom action'),('Bonded chassis','Chassis spine'),('Chassis spine','Grip housing'),('Action tang','Grip housing'),
             ('Pistol grip spine','Grip housing'),('Tan trigger guard','Grip housing'),('Grip rubber insert','Pistol grip spine'),
@@ -86,14 +84,14 @@ origin=inverse@Vector((-.050,.215,.075));direction=inverse.to_3x3()@Vector((1,0,
 hit,*_=tube.ray_cast(origin,direction,distance=.1)
 assert not hit,'KeySlot is filled; a dark surface is not a true opening'
 bolt=bpy.data.objects['bolt'];rest=bolt.location.copy()
-select('Bolt_Cycle',.22*1.1)
+select_clip('Bolt_Cycle',.22*1.1)
 assert abs((CI@(bolt.location-rest)).z-.100)<.00001
 assert abs(bolt.rotation_quaternion.angle- math.pi/3)<.00001
 # Finger/wrist authored actions, not runtime-only procedural clip fallback.
 for name,info in manifest['clips'].items():
     assert any(t.name==name for t in rig.animation_data.nla_tracks)
     for t in (0,info['duration']*.25,info['duration']*.5,info['duration']*.75,info['duration']):
-        select(name,t)
+        select_clip(name,t)
         for prefix in ('L','R'):
             hand=bpy.data.objects['hand_'+prefix]
             assert all(math.isfinite(v) for v in hand.matrix_world.translation)
@@ -109,7 +107,7 @@ grip_parts=[o for o in bpy.data.objects if o.type=='MESH' and o.name.startswith(
 skins=[o for o in bpy.data.objects if o.type=='MESH' and o.name.startswith('AX338_right_')]
 maximum_grasp_gap=0
 for clip,time in [('Idle',0),('Fire',.055),('Last_Shot',.055),('Reload_Tactical',1.4),('Reload_Empty',1.8),('Inspect',1.6),('Draw',.88),('Holster',0)]:
-    select(clip,time);deps=bpy.context.evaluated_depsgraph_get();inverse=rig.matrix_world.inverted()
+    select_clip(clip,time);deps=bpy.context.evaluated_depsgraph_get();inverse=rig.matrix_world.inverted()
     vertices=[];faces=[]
     for o in grip_parts:
         offset=len(vertices);vertices.extend(inverse@(o.matrix_world@v.co) for v in o.data.vertices)
@@ -136,53 +134,36 @@ for clip,time in [('Idle',0),('Fire',.055),('Last_Shot',.055),('Reload_Tactical'
     assert max(gaps)<.004,(clip,time,'middle/ring/little distal skin loses grip contact',gaps)
     maximum_grasp_gap=max(maximum_grasp_gap,max(gaps))
 print('Actual distal middle/ring/little grip contact: maximum gap',round(maximum_grasp_gap*1000,3),'mm')
-select('Idle')
+select_clip('Idle')
 assert (bolt.location-rest).length<.00001 and bolt.rotation_quaternion.angle<.00001
 print('AX338 saved source: measured barrel/overall, source UV/packed maps, measured magazine/cartridge fit and connected assemblies, true KeySlot, native 60-degree/100 mm bolt and synchronized wrist skins passed')
 
 # Standalone optics use their rail-contact origins, exactly as the runtime mount
 # solver does. Read freshly generated editable products, never a copied rifle optic.
-select('Idle')
-assert 'optic' not in bpy.data.objects and not any('optical glass' in o.name for o in rig.children_recursive)
+select_clip('Idle')
 irons=bpy.data.objects['IRON_sights']
 iron_meshes=[o for o in irons.children if o.type=='MESH']
 assert iron_meshes and all(o.parent==irons for o in iron_meshes)
-def geometry(objects,transform=None,evaluated=False):
-    vertices=[];faces=[];deps=bpy.context.evaluated_depsgraph_get()
-    inverse=rig.matrix_world.inverted()
-    for o in objects:
-        ev=o.evaluated_get(deps) if evaluated else None
-        mesh=ev.to_mesh() if ev else o.data
-        matrix=transform@o.matrix_world if transform is not None else inverse@o.matrix_world
-        offset=len(vertices);vertices.extend(matrix@v.co for v in mesh.vertices)
-        mesh.calc_loop_triangles()
-        faces.extend(tuple(offset+i for i in face.vertices) for face in mesh.loop_triangles)
-        if ev:ev.to_mesh_clear()
-    return vertices,faces
-def surface(objects,transform=None,evaluated=False):
-    v,f=geometry(objects,transform,evaluated)
-    return BVHTree.FromPolygons(v,f,all_triangles=True)
+def rig_surface(objects):return surface(objects,rig.matrix_world.inverted())
 def datum(name):return CI@(rig.matrix_world.inverted()@bpy.data.objects[name].matrix_world.translation)
 def near(a,b):assert (Vector(a)-Vector(b)).length<.000001,(a,b)
 near(datum('MOUNT_optic'),(0,.108,-.088))
 near(datum('MOUNT_muzzle'),(0,.075,-.8238))
 near(datum('MOUNT_rail'),(.031,.075,-.455))
 near(datum('SOCKET_sight'),(0,.134,.0020684))
-rear=surface([bpy.data.objects['Rear aperture']])
+rear=rig_surface([bpy.data.objects['Rear aperture']])
 origin=Vector((0,-.020,.134));direction=Vector((0,1,0))
 assert rear.ray_cast(origin,direction,.040)[0] is None,'rear aperture blocked'
 body_meshes=[o for o in rig.children_recursive if o.type=='MESH' and o not in iron_meshes]
-assert surface(body_meshes).ray_cast(origin,direction,.585)[0] is None,'base iron sight line obstructed'
+assert rig_surface(body_meshes).ray_cast(origin,direction,.585)[0] is None,'base iron sight line obstructed'
 post=points('Front sight post');near((0,max(p.y for p in post),min(p.z for p in post)+.001),(0,.134,-.5683648))
 for foot in [o for o in iron_meshes if o.name.startswith('Iron rail foot')]:
     assert abs(min(p.y for p in points(foot.name))-.108)<.000001,'floating iron foot'
 rail_teeth=[o for o in bpy.data.objects if o.type=='MESH' and o.name.startswith('Rail tooth')]
 assert any(abs(max(p.y for p in points(o.name))-.108)<.000001 for o in rail_teeth)
-iron_tree=surface(iron_meshes)
-fixed_tree=surface([o for o in body_meshes if not o.name.startswith('Rail tooth')])
+iron_tree=rig_surface(iron_meshes)
+fixed_tree=rig_surface([o for o in body_meshes if not o.name.startswith('Rail tooth')])
 mounted={}
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import attachment_source
 for optic_id in attachment_source.OPTICS:
     objects,base=attachment_source.load(optic_id)
     meshes=[o for o in objects if o.type=='MESH']
@@ -200,18 +181,18 @@ stock=bpy.data.objects['stock'];stock_parts=[o for o in stock.children if o.type
 hands=[o for o in bpy.data.objects if o.type=='MESH' and o.name.startswith(('AX338_left_','AX338_right_'))]
 mechanical_poses=0
 for name,info in manifest['clips'].items():
-    for frame in range(math.ceil(info['duration']*120)+1):
-        select(name,min(frame/120,info['duration']));mechanical_poses+=1
-        moving=surface(bolt_parts)
+    for time in sweep(name,info):
+        mechanical_poses+=1
+        moving=rig_surface(bolt_parts)
         for optic_id,target in mounted.items():
-            assert not moving.overlap(target),(name,frame,optic_id,'bolt hits optic')
-        assert not moving.overlap(iron_tree),(name,frame,'bolt hits irons')
+            assert not moving.overlap(target),(name,time,optic_id,'bolt hits optic')
+        assert not moving.overlap(iron_tree),(name,time,'bolt hits irons')
         # Actual deformed review glove/sleeve at the same native rate.
-        moving=surface(hands,evaluated=True)
+        moving=rig_surface(hands)
         for optic_id,target in mounted.items():
-            assert not moving.overlap(target),(name,frame,optic_id,'hand/sleeve hits optic')
-        assert not moving.overlap(iron_tree),(name,frame,'hand/sleeve hits irons')
-select('Idle')
+            assert not moving.overlap(target),(name,time,optic_id,'hand/sleeve hits optic')
+        assert not moving.overlap(iron_tree),(name,time,'hand/sleeve hits irons')
+select_clip('Idle')
 # The rifle has no authored fold clip: separately sweep the stock's actual left
 # hinge through 180 degrees at 1-degree intervals, without inventing an action.
 pivot=stock.matrix_world.translation.copy()

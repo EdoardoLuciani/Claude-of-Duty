@@ -50,14 +50,13 @@ export function transferInputs(
   root: string,
   collisionAsset: string,
   transform: readonly number[],
-  configHash: unknown
+  skyConfigHash: string
 ): TransferInputs {
-  check(typeof configHash === 'string' && /^[a-f\d]{64}$/.test(configHash), 'skyConfigHash');
   const { latitudeDeg, northAngleDeg, dayOfYear } = new Celestial().site;
   return {
     collisionAsset,
     transform,
-    skyConfigHash: configHash,
+    skyConfigHash,
     bakeSourceHash: hashFiles(root, sourceClosure(root, ['tools/worldgen/transfer-bake.ts'])),
     latitudeDeg,
     northAngleDeg,

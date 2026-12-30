@@ -5,7 +5,6 @@ import type { MeshStandardNodeMaterial, Renderer, Texture } from 'three/webgpu';
 
 import type { EngineContext, SystemId } from '../core/context.ts';
 import { loadGLTF } from '../core/gltf-loader.ts';
-import { applyDefinedPatch } from '../core/patch.ts';
 import { isSingleMaterialMesh } from '../core/three-guards.ts';
 import { bakeShared } from './forge-tsl.ts';
 import { LIBRARY } from './library.ts';
@@ -41,7 +40,6 @@ export class MaterialSystem {
   private readonly surfaces = new WeakMap<Material, { params: SurfaceParams; maps: SurfaceMaps }>();
   private readonly maps = new Map<string, SurfaceMaps>();
   private readonly materials = new Map<string, MeshStandardNodeMaterial>();
-  private readonly owned: Array<{ dispose(): void }> = [];
   declare private shared: Texture;
 
   static readonly id = 'materials';
@@ -52,9 +50,7 @@ export class MaterialSystem {
     const renderer = ctx.get('render').renderer;
     this.renderer = renderer;
     const { quality } = ctx.config;
-    const shared = bakeShared(renderer, quality === 'low' ? 512 : 1024);
-    this.owned.push(shared);
-    this.shared = shared.texture;
+    this.shared = bakeShared(renderer, quality === 'low' ? 512 : 1024);
 
     const clear = texel(255, 255, 255, 255);
     clear.colorSpace = SRGBColorSpace;
@@ -73,18 +69,16 @@ export class MaterialSystem {
   }
 
   /** Serve the maps of a texture GLB: one carrier triangle per set, of which only the material
-   * matters. The material system owns the textures from here on. */
+   * matters. */
   addCarriers(
     scene: Object3D,
     read: (material: MeshStandardMaterial) => [name: string, maps: SurfaceMaps]
   ): void {
     scene.traverse((object): void => {
       if (!isSingleMaterialMesh(object)) return;
-      const { material, geometry } = object;
+      const { material } = object;
       if (!(material instanceof MeshStandardMaterial)) return;
       this.addMaps(...read(material));
-      material.dispose();
-      geometry.dispose();
     });
   }
 
@@ -99,7 +93,6 @@ export class MaterialSystem {
         for (const mip of map.mipmaps) mip.data = new Uint8Array();
       };
     }
-    this.owned.push(...textures);
     this.maps.set(name, maps);
   }
 
@@ -116,9 +109,7 @@ export class MaterialSystem {
     { three, ...surface }: MaterialOptions
   ): MeshStandardNodeMaterial {
     const def: { mat: Partial<SurfaceParams>; three?: SurfaceMaterialOptions } = LIBRARY[name];
-    const params: SurfaceParams = { ...DEFAULT_PARAMS };
-    applyDefinedPatch(params, def.mat);
-    applyDefinedPatch(params, surface);
+    const params: SurfaceParams = { ...DEFAULT_PARAMS, ...def.mat, ...surface };
     const parallaxLayers = { low: 8, medium: 12, high: 14, ultra: 14 }[this.ctx.config.quality];
     const maps = this.maps.get(name)!;
     const under = params.under && this.maps.get(params.under.name)!;
@@ -141,13 +132,5 @@ export class MaterialSystem {
       scale: 1 / (params.scale * maps.metres),
       threshold: material.alphaTest,
     };
-  }
-
-  dispose(): void {
-    for (const material of this.materials.values()) material.dispose();
-    for (const resource of this.owned) resource.dispose();
-    this.materials.clear();
-    this.maps.clear();
-    this.owned.length = 0;
   }
 }

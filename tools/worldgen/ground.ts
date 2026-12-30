@@ -2,8 +2,7 @@ import * as THREE from 'three';
 
 import type { Assembler } from './builder.ts';
 import { BED, BOX, BOX_SOFT, IDENT, LL } from './kit.ts';
-import { ALLEYS, STREET } from './level/layout.ts';
-import { ALLEY_MOUTHS, TERRAIN_HALF, TERRAIN_SEGMENTS, terrainVertexY } from './queries.ts';
+import { ALLEYS, BUILDINGS, STREET } from './level/layout.ts';
 import { fbm3, paintMasks } from './util.ts';
 
 /** The pavements run on past the street, up to the houses that close it. */
@@ -12,6 +11,35 @@ const PAVEMENT_END = 48.4;
 /** One finish for all packed earth. The terrain lies millimetres under the alley slabs, too close
  * for the depth buffer to separate from afar. */
 const DIRT: [number, number, number] = [0.2, 0.5, 0.2];
+
+const ALLEY_MOUTHS: { side: number; z0: number; z1: number }[] = [];
+for (const [x0, z0, x1, z1] of ALLEYS) {
+  const mouth = { z0: z0 - 0.2, z1: z1 + 0.2 };
+  if (x0 >= STREET.kerb - 0.5) ALLEY_MOUTHS.push({ side: 1, ...mouth });
+  if (x1 <= -STREET.kerb + 0.5) ALLEY_MOUTHS.push({ side: -1, ...mouth });
+}
+
+const TERRAIN_STEP = 4;
+const TERRAIN_HALF = 84;
+const TERRAIN_SEGMENTS = (TERRAIN_HALF * 2) / TERRAIN_STEP;
+/** Sculpted ground: sunk under the street, flush with the alley slabs round them. */
+function terrainVertexY(x: number, z: number): number {
+  let away = Math.max(Math.abs(x) - STREET.kerb, STREET.zMin - z, z - STREET.zMax);
+  if (away <= 0) return -0.05;
+  for (const [x0, z0, x1, z1] of ALLEYS) {
+    away = Math.min(away, Math.max(x0 - x, x - x1, z0 - z, z - z1));
+  }
+  const rise = Math.min(1, Math.max(0, (away - TERRAIN_STEP) / 8));
+  const y = (fbm3(x * 0.045, 7.3, z * 0.045, 3) - 0.5) * 1.1 * rise + 0.055;
+  // Every vertex of a quad under a low ground floor stays below its slab.
+  const underFloor = BUILDINGS.some(
+    (b): boolean =>
+      b.interiorFloors !== undefined &&
+      Math.abs(x - b.x) < b.w / 2 + TERRAIN_STEP &&
+      Math.abs(z - b.z) < b.d / 2 + TERRAIN_STEP
+  );
+  return underFloor ? Math.min(y, 0.12) : y;
+}
 
 /** Split a run into equal pieces of about `size`. */
 function each(
@@ -49,7 +77,6 @@ export function buildGround(A: Assembler): void {
   for (let i = 0; i < pa.count; i++) pa.setY(i, terrainVertexY(pa.getX(i), pa.getZ(i)));
   terrain.computeVertexNormals();
   A.add('dirt', terrain, null, { masks: DIRT });
-  terrain.dispose();
 
   // ---------------------------------------------------------------- road --
   const roadLen = zMax - zMin;
@@ -76,7 +103,6 @@ export function buildGround(A: Assembler): void {
   });
   road.translate(0, 0, (zMin + zMax) / 2);
   A.add('road_dust', road);
-  road.dispose();
 
   // ------------------------------------------------------- pavement slabs --
   for (const side of [-1, 1]) {
@@ -86,7 +112,7 @@ export function buildGround(A: Assembler): void {
       const to = Math.min(zMax, mouth.z1);
       A.add(
         'dirt',
-        BOX(A),
+        BOX,
         LL(
           IDENT,
           (side * (KB + HW)) / 2,
@@ -111,7 +137,7 @@ export function buildGround(A: Assembler): void {
       each(from, z0, 6, (z, length): void => {
         A.add(
           'paving',
-          BOX(A),
+          BOX,
           LL(IDENT, (side * (KB + inner)) / 2, (WH - BED) / 2, z, 0, KB - inner, WH + BED, length),
           {
             masks: [0.3, 0.45, 0.2],
@@ -121,7 +147,7 @@ export function buildGround(A: Assembler): void {
       each(from, z0, 1.2, (z, length): void => {
         A.add(
           'limestone',
-          BOX_SOFT(A),
+          BOX_SOFT,
           LL(IDENT, side * (HW + 0.11), WH / 2 + 0.01, z, 0, 0.22, WH + 0.02, length),
           {
             masks: [0.6, 0.35, 0.1],
@@ -136,7 +162,7 @@ export function buildGround(A: Assembler): void {
   for (const [x0, z0, x1, z1] of ALLEYS) {
     A.add(
       'dirt',
-      BOX(A),
+      BOX,
       LL(IDENT, (x0 + x1) / 2, (0.06 - BED) / 2, (z0 + z1) / 2, 0, x1 - x0, 0.06 + BED, z1 - z0),
       { masks: DIRT }
     );

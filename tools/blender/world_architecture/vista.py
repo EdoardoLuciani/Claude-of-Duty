@@ -8,7 +8,7 @@ from kit import module
 WALL, STONE = 'plaster_white', 'limestone'
 
 
-def ring(m, key, r, z, n, size, tilt=0.):
+def ring(m, key, r, z, n, size):
     for k in range(n):
         a = math.tau * k / n
         m.box(key, (r * math.cos(a), r * math.sin(a), z), size, 0, turn=Matrix.Rotation(a, 3, 'Z'), hide='x')

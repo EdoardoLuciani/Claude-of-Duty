@@ -2,9 +2,8 @@ import * as THREE from 'three';
 import type { Material } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
-import { disposeMaterials } from '../core/dispose-materials.ts';
 import { adoptSurface } from '../core/packed-surface.ts';
-import { isSingleMaterialMesh, isTexture } from '../core/three-guards.ts';
+import { isSingleMaterialMesh } from '../core/three-guards.ts';
 import {
   BANDAGE_SEGMENT_INDICES,
   BANDAGE_SEGMENTS,
@@ -20,7 +19,6 @@ export async function loadBandage(): Promise<{
   roll: THREE.Group;
   body: BandageMesh;
   tail: BandageMesh;
-  dispose(): void;
 }> {
   const gltf = await new GLTFLoader().loadAsync('models/player/bandage.glb');
 
@@ -67,19 +65,5 @@ export async function loadBandage(): Promise<{
   const tail = new THREE.Mesh(geometry, material);
   tail.frustumCulled = false;
   tail.visible = false;
-  return {
-    wrap,
-    roll,
-    body,
-    tail,
-    dispose(): void {
-      disposeMaterials({
-        materials: new Set([material]),
-        textures: new Set(Object.values(material).filter(isTexture)),
-      });
-      wrap.geometry.dispose();
-      body.geometry.dispose();
-      geometry.dispose();
-    },
-  };
+  return { wrap, roll, body, tail };
 }

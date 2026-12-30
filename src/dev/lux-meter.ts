@@ -47,7 +47,7 @@ export async function measureField(
     const p = await render.renderer.readRenderTargetPixelsAsync(target, 0, 0, 1, 1);
     return [p[0], p[1], p[2]].map((c): number => c * SCENE_LUX);
   } finally {
-    pass.dispose();
+    pass.material.dispose();
     target.dispose();
   }
 }

@@ -6,8 +6,7 @@ import { clips } from './authored/ax338/manifest.json' with { type: 'json' };
 import type { WeaponAnimation } from './runtime-types.ts';
 
 const ALIASES = { ...MAGAZINE_ALIASES, cycle: 'Bolt_Cycle' };
-export const AX338: AuthoredWeaponSpec<'sniper'> = {
-  id: 'sniper',
+export const AX338: AuthoredWeaponSpec = {
   url: 'models/weapons/ax338.runtime.glb',
   rig: 'AX338_RIG',
   clips,
@@ -15,9 +14,10 @@ export const AX338: AuthoredWeaponSpec<'sniper'> = {
   hands: { sides },
   ejectDir: [0.88, 0.4, 0.22],
   shell: { caseLen: 0.0697, rimR: 0.0074 },
+  createAnimation: createAX338Animation,
 };
 
-export function createAX338Animation(model: AuthoredWeapon<'sniper'>): WeaponAnimation {
+function createAX338Animation(model: AuthoredWeapon): WeaponAnimation {
   const rig = createAuthoredRig(model, { scaled: ['magazine', 'magazine_spare'] });
   const { node } = rig;
   const bolt = node('bolt');
@@ -48,7 +48,7 @@ export function createAX338Animation(model: AuthoredWeapon<'sniper'>): WeaponAni
       clipName: string,
       clipTime: number,
       empty: boolean,
-      magazineLoaded = !empty
+      magazineLoaded: boolean
     ): void {
       sampleAuthoredFire(this, clips, dt, clipName, clipTime, empty);
       magazineRound.visible = magazineLoaded;

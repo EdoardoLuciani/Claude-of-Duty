@@ -4,28 +4,11 @@ import * as THREE from 'three';
 
 import type { Agent } from '../../src/ai/agent.ts';
 import { AttachmentQueries, NAV_CANCELLED, NAV_PENDING } from '../../src/ai/attachment-queries.ts';
-import type { ClientMessage } from '../../src/ai/attachment-types.ts';
 import { PhysicsSystem } from '../../src/physics/index.ts';
 import { makeAgent, makeAi, makeRng } from '../lib/agent-fixture.ts';
-import { fixture } from '../lib/fixture.ts';
+import { MovementWorker } from '../lib/attachment-worker-fixture.ts';
 import { testNav } from '../lib/test-nav.ts';
 
-function fakeWorker(): Worker {
-  const messages: ClientMessage[] = [];
-  return fixture<Worker>({
-    onmessage: null,
-    onerror: null,
-    onmessageerror: null,
-    postMessage(this: Worker, message: ClientMessage): void {
-      messages.push(structuredClone(message));
-      if (message.type === 'init')
-        queueMicrotask((): void => {
-          this.onmessage?.(new MessageEvent('message', { data: { type: 'ready' } }));
-        });
-    },
-    terminate(): void {},
-  });
-}
 const nav = await testNav(),
   oracle = await testNav();
 assert.ok(nav.physics instanceof PhysicsSystem);
@@ -54,9 +37,9 @@ nav._checkAttachment = function (...args): boolean {
   checks++;
   return check.apply(this, args);
 };
-nav._probe.move = function (...args): number {
+nav._probe.move = function (...args): void {
   moves++;
-  return move.apply(this, args);
+  move.apply(this, args);
 };
 const baseline = agent();
 assert.equal(baseline.a.search.buildCandidates(), undefined);
@@ -65,7 +48,9 @@ const expected = baseline.a.positions.candidates
   .map((p): THREE.Vector3Tuple => p.toArray());
 assert.equal(checks, 5);
 assert.equal(moves, 10, 'original ready-but-unscoped repro ran ten native moves');
-nav.worker = new AttachmentQueries(nav, { workerFactory: (): Worker => fakeWorker() });
+nav.worker = new AttachmentQueries(nav, {
+  workerFactory: (): MovementWorker => new MovementWorker(),
+});
 const worker = nav.worker;
 const respond = (): void => {
   for (const job of worker.jobs.values()) {
@@ -78,14 +63,13 @@ const respond = (): void => {
       height,
       steps
     );
-    worker.receive({ type: 'result', id: job.id, value, ms: 0, moves: 0 });
+    worker.receive({ type: 'result', id: job.id, value });
   }
 };
-const complete = (a: Agent): undefined => {
-  let result;
+const complete = (a: Agent): void => {
   for (let tries = 0; tries < 40; tries++) {
-    result = a.search.buildCandidates();
-    if (result !== NAV_PENDING && result !== NAV_CANCELLED) return result;
+    const result = a.search.buildCandidates();
+    if (result !== NAV_PENDING && result !== NAV_CANCELLED) return;
     respond();
   }
   assert.fail('search failed to complete within bounded retries');
@@ -99,13 +83,13 @@ try {
     NAV_PENDING,
     'not ready must not evaluate synchronous eligibility'
   );
-  assert.equal(worker.stats.submitted, 0);
+  assert.equal(worker.nextId, 0);
   assert.equal(trial.draws(), 0);
   await worker.start();
   assert.equal(a.search.buildCandidates(), NAV_PENDING);
   assert.equal(checks, 0);
   assert.equal(moves, 0);
-  assert.equal(worker.stats.submitted, 1);
+  assert.equal(worker.nextId, 1);
   assert.equal(
     a.travel.hasMoveTarget || a.travel.pathPending,
     false,
@@ -118,7 +102,7 @@ try {
   assert.equal(a.search.buildCandidates(), NAV_PENDING);
   assert.equal(scope.unsent, unsent);
   assert.equal(scope.used, used, 'retry scratch is reused');
-  assert.equal(worker.stats.submitted, 1, 'retry deduplicates the exact proof');
+  assert.equal(worker.nextId, 1, 'retry deduplicates the exact proof');
   respond();
   assert.equal(complete(a), undefined);
   assert.deepEqual(
@@ -130,7 +114,6 @@ try {
   assert.equal(trial.a.rng.float(), baseline.a.rng.float(), 'next seeded draw also matches');
   assert.equal(checks, 0);
   assert.equal(moves, 0, 'oracle replay uses separate scratch, never gameplay main-thread motor');
-  assert.equal(worker.samples.length, 0, 'normal play records no detailed samples');
 
   // A seeded ring point at the baked floor edge needs a nonzero attachment.
   // Delaying it must not change the draws used to construct that intent.
@@ -179,7 +162,7 @@ try {
   assert.equal(elevated.travel.hasMoveTarget, false);
   worker.failure(new Error('search transport failure'));
   assert.throws(
-    (): typeof NAV_PENDING | typeof NAV_CANCELLED | undefined => elevated.search.buildCandidates(),
+    (): void | typeof NAV_PENDING | typeof NAV_CANCELLED => elevated.search.buildCandidates(),
     /search transport failure/
   );
   assert.equal(checks, 0, 'worker failure never falls back to synchronous eligibility');
@@ -188,9 +171,5 @@ try {
   );
 } finally {
   nav.dispose();
-  assert.ok(nav.physics instanceof PhysicsSystem);
-  nav.physics.dispose();
   oracle.dispose();
-  assert.ok(oracle.physics instanceof PhysicsSystem);
-  oracle.physics.dispose();
 }

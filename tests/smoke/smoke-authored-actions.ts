@@ -4,7 +4,6 @@ import * as THREE from 'three';
 
 import {
   createAuthoredActions,
-  disposeAuthoredMixer,
   MAGAZINE_ALIASES,
   sampleAuthoredAction,
   sampleAuthoredFire,
@@ -79,9 +78,6 @@ sampleAuthoredAction(native, 'Idle', 0.25);
 assert.equal(native.time, 0.25);
 assert.equal(root.position.x, 0.5);
 assert.equal(fireAction.isRunning(), false);
-disposeAuthoredMixer(native);
-assert.equal(mixer.stats.actions.inUse, 0);
-assert.equal(mixer.stats.actions.total, 0);
 
 // Shared receiver methods retain side-specific authored wrists and every joint.
 const nodes = new Map<string, THREE.Object3D>();
@@ -132,24 +128,13 @@ for (const [target, source] of [
   for (let j = 0; j < 2; j++)
     assert(target.thumb.joints[j].quaternion.equals(source.thumb[j + 1].quaternion));
 }
-// A composed rig owns one mixer, independent hand state and only its supplied finishes.
+// A composed rig owns one mixer and independent hand state.
 for (const [name, node] of nodes) {
   node.name = name;
   root.add(node);
 }
-const material = new THREE.MeshPhysicalMaterial();
-const texture = new THREE.Texture();
-let disposed = 0;
-material.addEventListener('dispose', (): number => disposed++);
-texture.addEventListener('dispose', (): number => disposed++);
-const model = { root, animations, materials: new Set([material]), textures: new Set([texture]) };
-const first = createAuthoredRig(model);
-const second = createAuthoredRig({
-  ...model,
-  root: root.clone(),
-  materials: new Set(),
-  textures: new Set(),
-});
+const first = createAuthoredRig({ root, animations });
+const second = createAuthoredRig({ root: root.clone(), animations });
 assert.notEqual(first.mixer, second.mixer);
 assert.notEqual(first.poseQ, second.poseQ);
 first.reset();
@@ -178,9 +163,4 @@ composed.reset();
 assert.equal(composed.fireTime, Infinity);
 assert.deepEqual(samples.pop(), ['Idle', 0]);
 assert.equal(second.fireTime, Infinity);
-first.dispose();
-second.dispose();
-assert.equal(disposed, 2);
-assert.equal(model.materials.size, 0);
-assert.equal(model.textures.size, 0);
 console.log('ok  smoke-authored-actions');

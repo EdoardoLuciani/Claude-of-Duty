@@ -92,7 +92,6 @@ export class Engine {
       rng: this.rng,
       get: <K extends SystemId>(id: K): EngineSystems[K] => this.registry.get(id),
       peek: <K extends SystemId>(id: K): EngineSystems[K] | null => this.registry.peek(id),
-      has: (id: SystemId): boolean => this.registry.has(id),
     };
 
     this._onResize = (): void => this.resize();
@@ -135,17 +134,13 @@ export class Engine {
     this.camera.updateProjectionMatrix();
     this.viewCamera.aspect = w / h;
     this.viewCamera.updateProjectionMatrix();
-    let system = 'events';
-    try {
-      for (const sys of this.registry.with('resize')) {
-        system = this.registry.idOf(sys);
+    for (const sys of this.registry.with('resize')) {
+      try {
         sys.resize(w, h, this.ctx);
-        if (this.hasError()) return;
+      } catch (err) {
+        this.fail(this.registry.idOf(sys), 'resize', err);
       }
-      system = 'events';
-      this.events.emit('resize', { width: w, height: h });
-    } catch (err) {
-      this.fail(system, 'resize', err);
+      if (this.hasError()) return;
     }
   }
 
@@ -265,26 +260,20 @@ export class Engine {
   async dispose(): Promise<void> {
     this.stop();
     removeEventListener('resize', this._onResize);
+    this.events.clear();
     const errors = [];
     try {
       await this.input.detach();
     } catch (error) {
       errors.push(error);
     }
-    try {
-      for (const sys of [...this.registry.ordered].reverse()) {
-        try {
-          await sys.dispose?.();
-        } catch (error) {
-          errors.push(error);
-          console.error(
-            `[engine] ${String('id' in sys.constructor ? sys.constructor.id : undefined)} dispose failed`,
-            error
-          );
-        }
+    for (const sys of [...this.registry.ordered].reverse()) {
+      try {
+        await sys.dispose?.();
+      } catch (error) {
+        errors.push(error);
+        console.error(`[engine] ${this.registry.idOf(sys)} dispose failed`, error);
       }
-    } finally {
-      this.events.clear();
     }
     if (errors.length) throw new AggregateError(errors, 'Engine teardown failed');
   }

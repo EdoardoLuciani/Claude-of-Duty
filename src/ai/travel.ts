@@ -18,9 +18,6 @@ export class Travel {
   readonly route: NavRoute;
   pathPending = false;
   hasMoveTarget = false;
-  declare pathReason: string | null;
-  declare pathStartSurface: number;
-  declare pathGoalSurface: number;
   path: THREE.Vector3[] = [];
   pathLen: number = 0;
   pathIndex: number = 0;
@@ -30,11 +27,10 @@ export class Travel {
   coverPathMax: number = Infinity;
   /** Destination of a path request deferred by the frame budget. */
   pendingDest: THREE.Vector3 = new THREE.Vector3();
-  private readonly completion = createPathCompletion();
+  /** The last resolved request; deferrals leave it alone. */
+  readonly completion = createPathCompletion();
   pathOutcome: string | null = null;
   pathObjective: string | null = null;
-  pathReqFloor: number = NaN;
-  pathResFloor: number = NaN;
   /** The pending request waits on background proofs from the actor's current foot position. */
   waitingNav = false;
 
@@ -71,13 +67,10 @@ export class Travel {
       agent.climb.live.deferred = true;
       return false;
     }
-    agent.navStart.radius = agent.navGoal.radius = agent.radius;
-    agent.navStart.height = agent.navGoal.height = agent.height;
     if (!this.pathPending) this.waitingNav = false;
     this.pathObjective =
       PATH_OBJECTIVE[agent.state] ??
       (agent.cover ? 'cover' : agent.role === 'wrap' ? 'wrap' : 'move');
-    const dy = dest.y;
     if (
       !agent.cover ||
       agent.coverPos.distanceToSquared(dest) > 0.01 ||
@@ -90,17 +83,12 @@ export class Travel {
     const result = agent.ai.requestPath(agent, dest, this.completion);
     this.pathOutcome = result.outcome;
     if (result.outcome === 'deferred') {
-      // A deferral leaves the active route and the last resolved diagnostics alone.
+      // A deferral leaves the active route alone.
       this.pathPending = true;
       if (result.reason === 'attachment-pending') this.waitingNav = true;
       return false;
     }
-    const { count: n, reason } = result;
-    this.pathReqFloor = dy;
-    this.pathResFloor = result.resolvedFloor;
-    this.pathReason = reason;
-    this.pathStartSurface = result.startSurface;
-    this.pathGoalSurface = result.goalSurface;
+    const n = result.count;
     this.pathPending = false;
     const coverPathMax = this.coverPathMax;
     this.waitingNav = false;
@@ -138,7 +126,7 @@ export class Travel {
   /** The route exists but the soldier cannot physically walk it. */
   failExecution(): void {
     this.pathOutcome = 'invalid';
-    this.pathReason = 'execution-blocked';
+    this.completion.reason = 'execution-blocked';
     if (this.pathObjective === 'local') this.pathObjective = 'move';
     this.fail();
   }

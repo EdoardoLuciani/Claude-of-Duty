@@ -1,6 +1,6 @@
 import type { WindowState } from '../kit.ts';
 
-type WindowDetail = 'broken' | 'grille' | 'shutters' | 'oriel';
+type WindowDetail = 'broken' | 'grille' | 'shutters';
 type FrontageBay =
   | 'blank'
   | 'door'

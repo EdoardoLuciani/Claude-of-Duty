@@ -27,7 +27,7 @@ import {
   Vector3,
 } from 'three/webgpu';
 
-import type { AiActor } from '../ai/index.ts';
+import type { Agent } from '../ai/agent.ts';
 import type { StaticWorld } from '../physics/bvh.ts';
 import { makeHitRecord } from '../physics/math.ts';
 import { MASK } from '../physics/surfaces.ts';
@@ -79,7 +79,7 @@ export class LocalSkyProbes {
   private readonly integrate;
   private readonly traced = Array.from(
     { length: SITES },
-    (): { p: Vector3; actor: AiActor | null; sun: number; usable: boolean } => ({
+    (): { p: Vector3; actor: Agent | null; sun: number; usable: boolean } => ({
       p: new Vector3(Infinity, 0, 0),
       actor: null,
       sun: -1,
@@ -95,7 +95,7 @@ export class LocalSkyProbes {
   private readonly viewFrom = new Vector3(Infinity, 0, 0);
   private viewSettle = 0;
   private lastTime = 0;
-  // Character cubes refresh only with new rays, as before.
+  // Character cubes refresh only with new rays or light.
   private readonly refresh = uniform(1);
   private readonly origin = new Vector3();
   private readonly point = new Vector3();
@@ -362,10 +362,5 @@ export class LocalSkyProbes {
 
   dispose(): void {
     this.trace.dispose();
-    this.gather.dispose();
-    this.integrate.dispose();
-    this.hits.dispose();
-    this.rays.dispose();
-    this.cube.dispose();
   }
 }

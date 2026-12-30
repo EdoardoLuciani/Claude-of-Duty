@@ -1,12 +1,12 @@
 #!/usr/bin/env bun
 // Offline shared-hand contact fitting. Blender owns the subsequent curves.
 import assert from 'node:assert/strict';
-import { writeFileSync } from 'node:fs';
 
 import * as THREE from 'three';
 
-import { Arm } from '../../../src/weapons/hands.ts';
+import type { Arm } from '../../../src/weapons/hands.ts';
 import {
+  armAt,
   basis,
   fitFinger,
   fitGrip,
@@ -17,6 +17,7 @@ import {
   type HandSideReference,
   type Side,
   snapshotFingers,
+  writeReference,
 } from '../hand-reference.ts';
 
 const snapshot = (arm: Arm): HandPose => ({
@@ -47,32 +48,21 @@ const grips: Record<Side, GripFrame> = {
   right: { pos: [0.03, -0.11, 0.16], finger: [0, 0.111, -0.9938], back: [1, 0, 0] },
   left: { pos: [-0.067, -0.043, -0.115], finger: [0.7, -0.1, -0.71], back: [-0.14, -0.985, 0.001] },
 };
-const sides: Partial<
-  Record<
-    Side,
-    HandSideReference & {
-      thumb: THREE.Vector3Tuple;
-      indexed?: HandPose;
-      pads?: THREE.Vector3Tuple[];
-    }
-  >
-> = {};
+const sides: Partial<Record<Side, HandSideReference & { indexed?: HandPose }>> = {};
 const result = { grips, sides };
 for (const side of ['right', 'left'] as const) {
-  const g = grips[side];
-  const arm = new Arm(side === 'left' ? -1 : 1, { scale: side === 'left' ? 0.97 : 1 });
   // Fit the curl at the bare handguard; the authored wrist sits lower and farther back.
-  arm.hand.position.fromArray(side === 'left' ? [-0.067, -0.022, -0.125] : g.pos);
-  arm.hand.quaternion.copy(basis(g.finger, g.back));
+  const arm = armAt(
+    side,
+    side === 'left' ? { ...grips.left, pos: [-0.067, -0.022, -0.125] } : grips.right
+  );
   arm.setPose(side === 'right' ? 'gripRifle' : 'clamp');
   if (side === 'left') {
     fitToCylinder(arm, 'mpx', [0, 0.005, 0], [0, 0, 1], 0.025, 0.0015);
-    const thumb: THREE.Vector3Tuple = [-0.024, 0.038, -0.166];
-    fitGrip(arm, 'mpx', { thumb, thumbPole: [-0.55, 0.55, -0.63] });
+    fitGrip(arm, 'mpx', { thumb: [-0.024, 0.038, -0.166], thumbPole: [-0.55, 0.55, -0.63] });
     result.sides.left = {
       quaternion: arm.hand.quaternion.toArray(),
       grip: structuredClone(handPose(arm, 'mpx')),
-      thumb,
     };
   } else {
     const pads: THREE.Vector3Tuple[] = [
@@ -82,23 +72,18 @@ for (const side of ['right', 'left'] as const) {
       [-0.017, -0.127, 0.084],
     ];
     for (let i = 0; i < 4; i++) fitFinger(arm, i, pads[i], 'MPX', i === 0);
-    const thumb: THREE.Vector3Tuple = [-0.022, -0.067, 0.067],
-      grip = thumbPose(arm, 'mpx', thumb);
+    const grip = thumbPose(arm, 'mpx', [-0.022, -0.067, 0.067]);
     for (const joint of arm.fingers[0].joints) joint.rotation.x = -0.05;
     fitFinger(arm, 0, [0.029, -0.039, -0.014], 'MPX', true);
     result.sides.right = {
       quaternion: arm.hand.quaternion.toArray(),
       grip,
       indexed: snapshot(arm),
-      pads,
-      thumb,
     };
   }
 }
 const magazine: GripFrame = { pos: [-0.04, -0.135, -0.005], finger: [0, 0, -1], back: [-1, 0, 0] };
-const left = new Arm(-1, { scale: 0.97 });
-left.hand.position.fromArray(magazine.pos);
-left.hand.quaternion.copy(basis(magazine.finger, magazine.back));
+const left = armAt('left', magazine);
 left.setPose('wrap');
 // Side-face patches at the frozen photo-registered curve stations. Every
 // finger stays on the body below the well; none reaches up into the guard.
@@ -109,20 +94,13 @@ const pads: THREE.Vector3Tuple[] = [
   [0.0145, -0.164, -0.111],
 ];
 for (let i = 0; i < 4; i++) fitFinger(left, i, pads[i], 'MPX');
-const thumb: THREE.Vector3Tuple = [0.021, -0.11, -0.092];
 const magazineContact = {
   pos: magazine.pos,
   quaternion: left.hand.quaternion.toArray(),
-  pose: thumbPose(left, 'magazine', thumb),
-  pads,
-  thumb,
+  pose: thumbPose(left, 'magazine', [0.021, -0.11, -0.092]),
 };
-const catchThumb: THREE.Vector3Tuple = [-0.0325, -0.043, -0.034];
 const magazineRelease = {
-  pos: magazine.pos,
-  quaternion: left.hand.quaternion.toArray(),
-  pose: thumbPose(left, 'magazineRelease', catchThumb, [-1, 0, 0]),
-  thumb: catchThumb,
+  pose: thumbPose(left, 'magazineRelease', [-0.0325, -0.043, -0.034], [-1, 0, 0]),
 };
 const bolt: GripFrame = {
   pos: [-0.075, -0.11, 0.016],
@@ -154,12 +132,10 @@ const restLeft = {
   quaternion: basis([-0.05, 0.0242, -0.9985], [-0.9, 0.4153, 0.0557]).toArray(),
   pose: rest,
 };
-writeFileSync(
-  new URL('../../../src/weapons/authored/sig-mpx/hand-reference.json', import.meta.url),
-  JSON.stringify(
-    { ...result, magazine: magazineContact, magazineRelease, boltRelease, restLeft },
-    null,
-    2
-  ) + '\n'
-);
-console.log('MPX shared-hand pads/thumbs fitted; regenerate Blender actions after edits.');
+writeReference('sig-mpx', {
+  ...result,
+  magazine: magazineContact,
+  magazineRelease,
+  boltRelease,
+  restLeft,
+});

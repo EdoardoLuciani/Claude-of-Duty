@@ -6,7 +6,6 @@ import * as THREE from 'three';
 import type { MeshStandardNodeMaterial } from 'three/webgpu';
 
 import type { EngineContext, SystemId } from '../core/context.ts';
-import { disposeMaterials } from '../core/dispose-materials.ts';
 import { loadGLTF, prefetchGLTFs } from '../core/gltf-loader.ts';
 import { hasOwn } from '../core/guards.ts';
 import { adoptSurface } from '../core/packed-surface.ts';
@@ -28,7 +27,7 @@ export function prefetchSoldiers(): void {
 
 type Vec3 = [number, number, number];
 /** Working points of the carried rifle, in actor bind space. */
-interface SoldierWeapon {
+export interface SoldierWeapon {
   muzzle: Vec3;
   foregrip: Vec3;
   magBottom: Vec3;
@@ -77,7 +76,6 @@ async function loadSoldier(
     const joints = mesh.skeleton.bones.map((bone): number => RIG.names.indexOf(bone.name));
     const skin = mesh.geometry.getAttribute('skinIndex');
     for (let i = 0; i < skin.array.length; i++) skin.array[i] = joints[skin.array[i]];
-    mesh.skeleton.dispose();
     levels.push(mesh.geometry);
     if (!material) {
       material = adoptSurface(mesh.material);
@@ -115,18 +113,5 @@ export class SoldierSystem {
       model.catch((): void => {}); // The AI system awaits it later and reports the failure.
       this.models.set(name, model);
     }
-  }
-
-  async dispose(): Promise<void> {
-    for (const result of await Promise.allSettled(this.models.values())) {
-      if (result.status === 'rejected') continue;
-      const { levels, material } = result.value;
-      for (const geometry of levels) geometry.dispose();
-      disposeMaterials({
-        materials: new Set([material]),
-        textures: new Set(Object.values(material).filter(isTexture)),
-      });
-    }
-    this.models.clear();
   }
 }

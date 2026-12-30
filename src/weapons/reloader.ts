@@ -24,7 +24,6 @@ export class Reloader {
     const s = weapons.state;
     if (
       weapons.disabled ||
-      !s ||
       weapons.reloading ||
       weapons.switching ||
       weapons.cycling ||
@@ -80,7 +79,7 @@ export class Reloader {
   chamber(onlyWhileCycling = false): void {
     const { weapons } = this;
     const s = weapons.state;
-    if (s && !s.chambered && s.mag > 0 && (!onlyWhileCycling || weapons.cycling)) {
+    if (!s.chambered && s.mag > 0 && (!onlyWhileCycling || weapons.cycling)) {
       s.mag--;
       s.chambered = true;
     }
@@ -90,7 +89,6 @@ export class Reloader {
   complete(empty: boolean): void {
     const { weapons } = this;
     const s = weapons.state;
-    if (!s) return;
     const spares = s.spares;
     // Commit both sides of the swap at magin. Cancelling before it changes neither.
     const next = spares[0];
@@ -111,7 +109,7 @@ export class Reloader {
   private insertShell(): boolean {
     const { weapons } = this;
     const s = weapons.state;
-    if (!s || (s.chambered && s.mag >= s.def.magSize)) return false;
+    if (s.chambered && s.mag >= s.def.magSize) return false;
     const spares = s.spares;
     const last = spares.length - 1;
     if (last < 0) return false;
@@ -126,7 +124,7 @@ export class Reloader {
   private continueTube(): void {
     const { weapons } = this;
     const s = weapons.state;
-    if (!this.tubeLoop || !s || s.spares.length === 0 || s.mag >= s.def.magSize) {
+    if (!this.tubeLoop || s.spares.length === 0 || s.mag >= s.def.magSize) {
       this.tubeLoop = false;
       return;
     }
@@ -135,9 +133,7 @@ export class Reloader {
 
   emit(phase: ReloadPhase): void {
     const { weapons } = this;
-    const current = weapons.current;
-    if (!current) return;
-    this.payload.weapon = current;
+    this.payload.weapon = weapons.current;
     this.payload.phase = phase;
     weapons.ctx.events.emit('weapon:reload', this.payload);
   }

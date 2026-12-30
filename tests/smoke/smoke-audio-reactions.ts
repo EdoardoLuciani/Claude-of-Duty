@@ -9,8 +9,13 @@ import { WeaponSampleBank } from '../../src/audio/samples.ts';
 import type { SpatialField } from '../../src/audio/spatial.ts';
 import { Rng } from '../../src/core/rng.ts';
 import { PhysicsSystem } from '../../src/physics/index.ts';
-import { audioFixture } from '../lib/audio-banks.ts';
-import { at, FixtureAudioBuffer, fixtureBuffer, fixtureEntries } from '../lib/audio-fixture.ts';
+import {
+  at,
+  audioFixture,
+  FixtureAudioBuffer,
+  fixtureBuffer,
+  fixtureEntries,
+} from '../lib/audio-fixture.ts';
 import { createTestContext } from '../lib/context.ts';
 import { fixture } from '../lib/fixture.ts';
 
@@ -37,9 +42,9 @@ audio.samples = bank;
 audio.rng = rng;
 assert(audio._build('bark', 1, 8, { bark: 'hurt', voice: 1 }).end > 1);
 assert.equal(fixtureBuffer(at(sources, -1).buffer).key, 'reaction-1-hurt');
-const calls: Array<{ kind: string; opts: Parameters<AudioSystem['bark']>[2] }> = [];
-audio._playAt = (kind, _x, _y, _z, opts): boolean => {
-  calls.push({ kind, opts });
+const calls: Array<{ kind?: string | undefined; voice?: number | undefined }> = [];
+audio._playAt = (kind, _at, { bark, voice }): boolean => {
+  if (kind === 'bark') calls.push({ kind: bark, voice });
   return true;
 };
 audio._lastReactionEnd = 10;
@@ -51,43 +56,30 @@ audio._callouts.forget = (voice): void => {
   forgotten.push(voice);
 };
 actx.currentTime = 9;
-assert.equal(audio.bark('hurt', { x: 1, y: 1, z: 1 }), false, 'duration-aware reaction gate');
+assert.equal(audio._react('hurt', { x: 1, y: 1, z: 1 }, 0), false, 'duration-aware reaction gate');
 assert.equal(
-  audio.bark('grenade', { x: 1, y: 1, z: 1 }),
+  audio._callout('grenade', { x: 1, y: 1, z: 1 }, 0),
   true,
   'reaction tail never blocks tactical warning'
 );
-assert.equal(audio.bark('death', { x: 1, y: 1, z: 1 }, { force: true, voice: 1 }), true);
-assert.equal(at(calls, -1).opts?.voice, 1);
-assert.equal(at(calls, -1).opts?.bark, 'death');
+assert.equal(audio._react('death', { x: 1, y: 1, z: 1 }, 1), true);
+assert.deepEqual(calls, [{ kind: 'death', voice: 1 }]);
 const actor = { id: 31 };
 calls.length = 0;
 audio.ctx = createTestContext({ rng, providers: { physics: new PhysicsSystem() } });
 audio.ui = (): boolean => false;
 rng.float = (): number => 0;
-audio.bark = (kind, _pos, opts): boolean => {
-  calls.push({ kind, opts });
+audio._react = (kind, _pos, voice): boolean => {
+  calls.push({ kind, voice });
   return true;
 };
 audio._onDamageDealt({ target: actor, point: new Vector3(1, 1, 1), killed: false, amount: 0 });
 audio._onDeath({ actor, point: new Vector3(1, 1, 1), impulse: new Vector3() });
 assert.deepEqual(forgotten, [31], "death cancels the speaker's callouts");
-assert.equal(
-  at(
-    calls.filter((c): boolean => c.kind === 'hurt'),
-    0
-  ).opts?.voice,
-  31
-);
-assert.equal(
-  at(
-    calls.filter((c): boolean => c.kind === 'death'),
-    0
-  ).opts?.voice,
-  31
-);
-bank.dispose();
-assert.deepEqual(bank.hitBuffers, {});
+assert.deepEqual(calls, [
+  { kind: 'hurt', voice: 31 },
+  { kind: 'death', voice: 31 },
+]);
 console.log(
   'Recorded nonverbal identity, variants, no synthesis fallback, duration gating and damage/death ownership'
 );

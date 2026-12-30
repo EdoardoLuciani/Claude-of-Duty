@@ -15,25 +15,20 @@ import { acquireSeconds, TACTICS } from '../../src/ai/tuning.ts';
 import { EventBus } from '../../src/core/registry.ts';
 import { STRIKE_DUST } from '../../src/core/strike-dust.ts';
 import type { PhysicsSystem } from '../../src/physics/index.ts';
-import { PlayerSystem } from '../../src/player/index.ts';
+import { type PlayerStance, STANCE } from '../../src/player/tuning.ts';
 import { BASE_ATTACHMENTS, buildDef } from '../../src/weapons/attachment-rules.ts';
 import type { BuiltWeaponDef, MuzzleId } from '../../src/weapons/attachment-rules.ts';
 import { makeAgent, makeAi } from '../lib/agent-fixture.ts';
-import {
-  brainAnimator,
-  brainPhysics,
-  BrainPlayer,
-  coverPoint,
-  disposeMesh,
-} from '../lib/ai-brain-fixture.ts';
+import { brainAnimator, brainPhysics, BrainPlayer, coverPoint } from '../lib/ai-brain-fixture.ts';
 import { NativeWorker } from '../lib/attachment-worker-fixture.ts';
 import { createTestContext } from '../lib/context.ts';
 import { fixture as partialFixture } from '../lib/fixture.ts';
 import { loadMap, physicsFor } from '../lib/nav240/fixtures.ts';
+import { addBox, boxMesh } from '../lib/static-world.ts';
 
 const v = (x = 0, y = 0, z = 0): THREE.Vector3 => new THREE.Vector3(x, y, z);
 function fixture(
-  height = 1.78,
+  stance: PlayerStance = 'stand',
   barrier = 0,
   width = 5
 ): {
@@ -41,19 +36,15 @@ function fixture(
   ai: AiSystem;
   phys: PhysicsSystem;
   player: BrainPlayer;
-  scene: THREE.Scene;
-  dispose(): void;
 } {
   const scene = new THREE.Scene();
   if (barrier) {
-    const wall = new THREE.Mesh(new THREE.BoxGeometry(width, barrier, 0.15));
-    wall.position.set(0, barrier / 2, 9);
-    scene.add(wall);
+    scene.add(boxMesh(0, barrier / 2, 9, width, barrier, 0.15));
   }
   const phys = physicsFor(scene),
-    player = new BrainPlayer(phys, height);
+    player = new BrainPlayer(phys, stance);
   player.position.set(0, 0, 10);
-  player.fitHitbox();
+  player._syncHitbox();
   const ai = makeAi();
   ai.ctx = createTestContext({ providers: { player } });
   const a = makeAgent({ ai, phys, yaw: 0 });
@@ -63,19 +54,12 @@ function fixture(
     ai,
     phys,
     player,
-    scene,
-    dispose(): void {
-      phys.dispose();
-      scene.traverse((o): void => {
-        disposeMesh(o);
-      });
-    },
   };
 }
 
 // Each stance can expose a damageable head without exposing the chest.
-for (const height of [1.78, 1.12, 0.7]) {
-  const f = fixture(height, height * 0.62 + 0.16),
+for (const stance of ['stand', 'crouch', 'prone'] as const) {
+  const f = fixture(stance, STANCE[stance].height * 0.62 + 0.16),
     { a, ai, phys, player } = f;
   assert.equal(phys.lineOfSight(a.eye, ai.playerPosition(v())), false);
   const head = ai.playerPosition(v(), 1);
@@ -99,16 +83,10 @@ for (const height of [1.78, 1.12, 0.7]) {
   a.alertness = 0;
   a.sense(0.1);
   assert.equal(a.targetVisible, false, 'head fallback cannot bypass the view cone');
-  f.dispose();
 }
 {
-  const f = fixture(1.78, 1.25);
-  const beam = new THREE.Mesh(new THREE.BoxGeometry(5, 2, 0.15));
-  beam.position.set(0, 2.55, 9);
-  f.scene.add(beam);
-  f.scene.updateMatrixWorld(true);
-  f.phys.addStatic(beam, 'concrete');
-  f.phys.rebuildStatic();
+  const f = fixture('stand', 1.25);
+  addBox(f.phys, [0, 2.55, 9, 5, 2, 0.15]);
   f.a.sense(0.01);
   assert.equal(
     f.a.targetSample,
@@ -116,7 +94,6 @@ for (const height of [1.78, 1.12, 0.7]) {
     'upper-body slit remains visible when both chest and head are blocked'
   );
   assert.equal(f.a.targetVisible, true);
-  f.dispose();
 }
 // Strike dust hides the player like a wall, until it thins out.
 {
@@ -136,14 +113,12 @@ for (const height of [1.78, 1.12, 0.7]) {
   f.ai.ctx.time.elapsed += STRIKE_DUST.seconds;
   f.a.sense(0.01);
   assert.equal(f.a.targetVisible, true, 'and clears');
-  f.dispose();
 }
 {
-  const f = fixture(1.78, 4);
+  const f = fixture('stand', 4);
   for (let i = 0; i < 100; i++) f.a.sense(0.02);
   assert.equal(f.a.hasTarget, false, 'fully concealed body never acquires');
   assert.equal(f.a.targetVisible, false);
-  f.dispose();
 }
 {
   const f = fixture();
@@ -162,19 +137,14 @@ for (const height of [1.78, 1.12, 0.7]) {
   );
   f.a.sense(0.01);
   assert.equal(f.a.targetVisible, false, 'disabled/dead hitbox is not a target');
-  f.dispose();
 }
 // Gameplay lean, not camera bob/recoil, moves the damageable upper capsule.
 {
-  const f = fixture(1.78, 3, 0.5),
+  const f = fixture('stand', 3, 0.5),
     { player, a, phys } = f;
-  player.movement.renderPosition.copy(player.position);
-  player.movement.stance = 'stand';
   player.movement.leanAmount = 1;
   player.movement.leanOffsetX = 0.36;
-  player.movement.leanOffsetZ = 0;
-  player.health.dead = false;
-  PlayerSystem.prototype._syncHitbox.call(player);
+  player._syncHitbox();
   assert.equal(player.hitbox.ax, 0);
   assert.equal(player.hitbox.bx, 0.36);
   assert.equal(player.hitbox.radius, 0.3, 'do not inflate the player');
@@ -183,7 +153,6 @@ for (const height of [1.78, 1.12, 0.7]) {
   const eye = a.eye,
     dir = a.lastKnown.clone().sub(eye).normalize();
   assert.equal(phys.raycast(eye, dir, 20, phys.LAYER.PLAYER).actor, player);
-  f.dispose();
 }
 // Impact spam cannot relocate or refresh a suspect, nor stack penetration exits.
 {
@@ -217,7 +186,6 @@ for (const height of [1.78, 1.12, 0.7]) {
   events.emit('weapon:fire', {
     actor: null,
     weapon: buildDef('sniper', BASE_ATTACHMENTS),
-    seed: 0,
     origin: v(0, 2, 20),
     dir: v(0, 0, -1),
   });
@@ -233,7 +201,6 @@ for (const height of [1.78, 1.12, 0.7]) {
   assert.equal(a.lastKnownKind, 'gunfire');
   assert.ok(a.lastKnown.equals(known));
   assert.equal(a.hasTarget, false);
-  for (const off of ai._off) off();
 }
 
 // The player's build sets how far the report carries.
@@ -246,7 +213,7 @@ for (const height of [1.78, 1.12, 0.7]) {
     ai.agents.length = 0;
     ai.agents.push(a);
     const origin = a.position.clone().add(v(0, 0, distance));
-    events.emit('weapon:fire', { actor: null, weapon, seed: 0, origin, dir: v(0, 0, -1) });
+    events.emit('weapon:fire', { actor: null, weapon, origin, dir: v(0, 0, -1) });
     return a.lastKnownKind === 'gunfire';
   };
   const rifle = (muzzle: MuzzleId | null): BuiltWeaponDef =>
@@ -260,7 +227,6 @@ for (const height of [1.78, 1.12, 0.7]) {
   assert.ok(!heard(suppressed, mid), 'a suppressor shortens the report');
   assert.ok(!heard(bare, far));
   assert.ok(heard(brake, far), 'a brake carries farther');
-  for (const off of ai._off) off();
 }
 
 // Narrow wall: local firing step. Wide wall on flat ground: no local step
@@ -271,9 +237,7 @@ for (const width of [1, 14]) {
     [0, -0.2, 6, 20, 0.4, 26],
     [0, 0.7, 2, width, 1.4, 0.25],
   ]) {
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d));
-    mesh.position.set(x, y, z);
-    scene.add(mesh);
+    scene.add(boxMesh(x, y, z, w, h, d));
   }
   const phys = physicsFor(scene),
     bake = await bakePhysicsNav(phys, new THREE.Box3().setFromObject(scene));
@@ -299,7 +263,7 @@ for (const width of [1, 14]) {
     lastKnownAge: 0,
     visualAge: 0,
     ctx: createTestContext(),
-    animator: brainAnimator({ muzzleWorld: v(), muzzleDir: v(0, 0, 1) }),
+    animator: brainAnimator(),
     grenade: { held: false },
     rifle: { ammo: 100, burstCooldown: 0 },
   });
@@ -317,8 +281,6 @@ for (const width of [1, 14]) {
       before = nav.stats.queries;
     ai._pathBudget = 2;
     a.ctx.time.elapsed += dt;
-    a.rifle.fireCooldown -= dt;
-    a.rifle.burstCooldown -= dt;
     a.travel.repathTimer -= dt;
     if (a.travel.pathPending) a.travel.goTo(a.travel.pendingDest);
     a.think(dt);
@@ -358,7 +320,6 @@ for (const width of [1, 14]) {
   a.rifle.laneBlockedTime = 0;
   a.reposition.active = false;
   a.reposition.retryAt = 0;
-  a.phys = phys;
   a.phys.lineOfSight = (): boolean => true;
   a.animator.muzzleDir.set(1, 0, 0);
   a.wantFire = true;
@@ -374,13 +335,7 @@ for (const width of [1, 14]) {
   a.rifle.update(1 / 60);
   assert.equal(a.rifle.laneBlockedTime, 0, 'reload is not a blocked-position failure');
   nav.dispose();
-  phys.dispose();
-  scene.traverse((o): void => {
-    disposeMesh(o);
-  });
 }
-
-// Only adapt browser transport; route eligibility uses the production worker.
 
 // Exact September 27 eye-height clues. Native v2 connects only the first roof;
 // the second remains disconnected and must retain visible observation alternatives.
@@ -415,7 +370,7 @@ const map = await loadMap(),
       lastKnownKind: 'visual',
       lastKnownAge: 0,
       visualAge: 0,
-      animator: brainAnimator({ muzzleWorld: v() }),
+      animator: brainAnimator(),
     });
   ai.agents.push(a);
   a.controller = map.physics.createCharacter({
@@ -471,7 +426,7 @@ for (const [from, target, reachable] of [
     lastKnown: v(...target),
     lastKnownAge: 0,
     lastKnownKind: 'gunfire',
-    animator: brainAnimator({ muzzleWorld: v() }),
+    animator: brainAnimator(),
   });
   ai.agents.push(a);
   const origin = a.lastKnown.clone(),
@@ -536,7 +491,7 @@ for (const [from, target, reachable] of [
           await new Promise((resolve): NodeJS.Timeout => setTimeout(resolve, 1));
         }
       } while (result === NAV_PENDING);
-      assert.ok(pending > 0 && service.stats.submitted > 0, 'actual asynchronous worker proof');
+      assert.ok(pending > 0 && service.nextId > 0, 'actual asynchronous worker proof');
       assert.ok(typeof result === 'number' && result > 0, grid.lastReason ?? 'no route reason');
       assert.equal(grid.lastReason, 'complete');
       assert.equal(
@@ -634,7 +589,7 @@ for (const deferred of [false, true]) {
     lastKnownAge: TACTICS.suppressFireAge + 0.1,
     visualAge: TACTICS.suppressFireAge + 0.1,
     ctx: createTestContext(),
-    animator: brainAnimator({ muzzleWorld: v() }),
+    animator: brainAnimator(),
     grenade: { held: false },
     travel: { repathTimer: 10 },
     rifle: { muzzleBlocked: true },
@@ -663,7 +618,7 @@ for (const deferred of [false, true]) {
   }
   assert.equal(a.state, 'alert');
   assert.equal(a.hasTarget, true, 'retain acquisition memory');
-  assert.ok(service.stats.submitted > 0, 'real worker admission, not an unscoped success');
+  assert.ok(service.nextId > 0, 'real worker admission, not an unscoped success');
   assert.equal(
     a.travel.route.ladderSteps.length,
     1,
@@ -710,5 +665,4 @@ for (const deferred of [false, true]) {
   grid.worker = null;
 }
 grid.dispose();
-map.physics.dispose();
 console.log('ok smoke-ai-observation');

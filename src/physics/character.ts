@@ -4,6 +4,7 @@
  * descent snap refuses unwalkable faces.
  */
 
+import { DEG } from '../core/math.ts';
 import type { StaticWorld } from './bvh.ts';
 import { makeHitRecord } from './math.ts';
 import { MASK, SURFACE_PROPS, surfaceName } from './surfaces.ts';
@@ -14,8 +15,6 @@ interface CharacterOptions {
   stepHeight?: number;
   slopeLimit?: number;
   snapDistance?: number;
-  mask?: number;
-  maxIterations?: number;
   position?: { x: number; y: number; z: number };
 }
 interface CharacterVector {
@@ -24,7 +23,7 @@ interface CharacterVector {
   z: number;
 }
 
-const MAX_PLANES = 5;
+const MAX_ITERATIONS = 5; // each adds at most one clip plane
 const SKIN = 0.008;
 
 export class CharacterController {
@@ -34,39 +33,31 @@ export class CharacterController {
   declare stepHeight: number;
   declare slopeLimit: number;
   declare snapDistance: number;
-  declare mask: number;
-  declare maxIterations: number;
 
   /** Feet position (bottom of the capsule), the authoritative transform. */
   position: CharacterVector = { x: 0, y: 0, z: 0 };
   /** Velocity is owned by the caller; move() clips it against contacts. */
   velocity: CharacterVector = { x: 0, y: 0, z: 0 };
   grounded: boolean = false;
-  wasGrounded: boolean = false;
   groundNormal: CharacterVector = { x: 0, y: 1, z: 0 };
   groundSurface: number = 0;
   touchingCeiling: boolean = false;
   touchingWall: boolean = false;
-  wallNormal: CharacterVector = { x: 0, y: 0, z: 0 };
   lastMoveBlocked: boolean = false;
   /** Impact speed along the ground normal on the frame we landed. */
   landingSpeed: number = 0;
-  enabled: boolean = true;
   // preallocated scratch
   _hit: ReturnType<typeof makeHitRecord> = makeHitRecord();
   _hit2: ReturnType<typeof makeHitRecord> = makeHitRecord();
-  _planes: Float32Array = new Float32Array(MAX_PLANES * 3);
-  _startPos: CharacterVector = { x: 0, y: 0, z: 0 };
+  _planes: Float32Array = new Float32Array(MAX_ITERATIONS * 3);
 
   constructor(world: StaticWorld, opts: CharacterOptions = {}) {
     this.world = world;
     this.radius = opts.radius ?? 0.32;
     this.height = opts.height ?? 1.78; // total capsule height, feet to crown
     this.stepHeight = opts.stepHeight ?? 0.42;
-    this.slopeLimit = opts.slopeLimit ?? 50 * (Math.PI / 180);
+    this.slopeLimit = opts.slopeLimit ?? 50 * DEG;
     this.snapDistance = opts.snapDistance ?? 0.32;
-    this.mask = opts.mask ?? MASK.CHARACTER;
-    this.maxIterations = opts.maxIterations ?? 5;
 
     if (opts.position) this.setPosition(opts.position.x, opts.position.y, opts.position.z);
   }
@@ -94,21 +85,17 @@ export class CharacterController {
   teleport(x: number, y: number, z: number): void {
     this.setPosition(x, y, z);
     this.velocity.x = this.velocity.y = this.velocity.z = 0;
-    this.grounded = false;
-    this.touchingCeiling = false;
     this.touchingWall = false;
     this.depenetrate(8);
     this.probeGround();
   }
 
   /**
-   * Change capsule height keeping the feet planted. Returns false if standing
-   * up is blocked by a ceiling (caller stays crouched).
+   * Change capsule height keeping the feet planted. A ceiling that blocks standing
+   * up leaves the height unchanged.
    */
-  setHeight(h: number): boolean {
-    if (h > this.height && !this.canFit(h)) return false;
-    this.height = h;
-    return true;
+  setHeight(h: number): void {
+    if (h <= this.height || this.canFit(h)) this.height = h;
   }
 
   /** Would a capsule of `h` metres fit at the current feet position? */
@@ -125,14 +112,14 @@ export class CharacterController {
       p1y,
       this.position.z,
       r - 0.01,
-      this.mask
+      MASK.CHARACTER
     );
     return n === 0;
   }
 
   /**
    * Resolve a displacement. `dx/dy/dz` are metres for this step (the caller has
-   * already multiplied by dt). Returns the distance actually travelled.
+   * already multiplied by dt).
    *
    * Grounded moves use the step-offset scheme: lift the capsule by stepHeight,
    * slide horizontally, then drop back down. A tread shorter than stepHeight is
@@ -141,14 +128,8 @@ export class CharacterController {
    * nose at a shallow angle, so a "detect the wall then retry higher" scheme
    * never gets enough forward travel in one 8 ms step to clear the nose.
    */
-  move(dx: number, dy: number, dz: number): number {
-    if (!this.enabled) return 0;
-    const st = this._startPos;
-    st.x = this.position.x;
-    st.y = this.position.y;
-    st.z = this.position.z;
-    this.wasGrounded = this.grounded;
-    this.touchingCeiling = false;
+  move(dx: number, dy: number, dz: number): void {
+    const wasGrounded = this.grounded;
     this.touchingWall = false;
     this.lastMoveBlocked = false;
 
@@ -156,20 +137,24 @@ export class CharacterController {
 
     const jumping = dy > 1e-6;
     const useStepOffset =
-      this.wasGrounded && !jumping && this.stepHeight > 1e-4 && dx * dx + dz * dz > 1e-10;
+      wasGrounded && !jumping && this.stepHeight > 1e-4 && dx * dx + dz * dz > 1e-10;
 
     if (!useStepOffset) {
       this._slide(dx, dy, dz);
     } else {
       // 1. lift — a low ceiling shortens the lift automatically
-      const lift = this._sweepMove(0, this.stepHeight, 0);
+      let lift = this._sweepVertical(1, this.stepHeight);
+      if (lift < 0) {
+        lift = this.stepHeight;
+        this.position.y += lift;
+      }
       // 2. horizontal
       this._slide(dx, 0, dz);
       // 3. drop back down, plus this step's gravity, plus the stair-descent snap
       const want = lift + Math.max(0, -dy);
       const snap = this.snapDistance;
       const yBefore = this.position.y;
-      const dropped = this._sweepDown(want + snap);
+      const dropped = this._sweepVertical(-1, want + snap);
       if (dropped < 0) {
         // Nothing under us: fall exactly what was asked, no more.
         this.position.y = yBefore - want;
@@ -182,20 +167,17 @@ export class CharacterController {
     this.depenetrate(3);
     this.probeGround();
 
-    if (this.grounded && !this.wasGrounded) {
+    if (this.grounded && !wasGrounded) {
       this.landingSpeed = -Math.min(0, this.velocity.y);
     }
-
-    return Math.hypot(this.position.x - st.x, this.position.y - st.y, this.position.z - st.z);
   }
 
-  /** Collide-and-slide core. Returns true if any plane stopped us. */
-  _slide(dx: number, dy: number, dz: number): boolean {
+  /** Collide-and-slide core. */
+  _slide(dx: number, dy: number, dz: number): void {
     const planes = this._planes;
     let planeCount = 0;
-    let blocked = false;
 
-    for (let iter = 0; iter < this.maxIterations; iter++) {
+    for (let iter = 0; iter < MAX_ITERATIONS; iter++) {
       const dist = Math.hypot(dx, dy, dz);
       if (dist < 1e-6) break;
       const inv = 1 / dist;
@@ -217,7 +199,7 @@ export class CharacterController {
         uy,
         uz,
         dist + SKIN,
-        this.mask,
+        MASK.CHARACTER,
         hit
       );
 
@@ -228,7 +210,7 @@ export class CharacterController {
         break;
       }
 
-      blocked = true;
+      this.lastMoveBlocked = true;
       const advance = Math.max(0, Math.min(hit.t - SKIN, dist));
       this.position.x += ux * advance;
       this.position.y += uy * advance;
@@ -251,7 +233,6 @@ export class CharacterController {
       // probeGround() reports grounded = false, so the caller keeps applying
       // gravity and the character slides straight back down.
 
-      if (planeCount >= MAX_PLANES) break;
       planes[planeCount * 3] = nx;
       planes[planeCount * 3 + 1] = ny;
       planes[planeCount * 3 + 2] = nz;
@@ -338,8 +319,6 @@ export class CharacterController {
 
       if (dx * dx + dy * dy + dz * dz < 1e-12) break;
     }
-    this.lastMoveBlocked = blocked;
-    return blocked;
   }
 
   _classifyContact(
@@ -354,13 +333,8 @@ export class CharacterController {
       this.groundNormal.y = ny;
       this.groundNormal.z = nz;
       this.groundSurface = hit.surface;
-    } else if (ny < -0.5) {
-      this.touchingCeiling = true;
-    } else {
+    } else if (ny >= -0.5) {
       this.touchingWall = true;
-      this.wallNormal.x = nx;
-      this.wallNormal.y = ny;
-      this.wallNormal.z = nz;
     }
   }
 
@@ -374,14 +348,12 @@ export class CharacterController {
     }
   }
 
-  /** Single swept translation with no sliding. Returns distance travelled. */
-  _sweepMove(dx: number, dy: number, dz: number): number {
-    const dist = Math.hypot(dx, dy, dz);
-    if (dist < 1e-7) return 0;
-    const inv = 1 / dist;
-    const ux = dx * inv,
-      uy = dy * inv,
-      uz = dz * inv;
+  /**
+   * Sweep straight up (`dir` 1) or down (-1) by up to `dist` without sliding.
+   * Returns the distance moved, or -1 if nothing was hit (the capsule is then
+   * left where it started).
+   */
+  _sweepVertical(dir: 1 | -1, dist: number): number {
     const hit = this._hit2;
     const ok = this.world.sweepCapsule(
       this.position.x,
@@ -391,53 +363,23 @@ export class CharacterController {
       this.p1y,
       this.position.z,
       this.radius,
-      ux,
-      uy,
-      uz,
-      dist + SKIN,
-      this.mask,
-      hit
-    );
-    const adv = ok ? Math.max(0, Math.min(hit.t - SKIN, dist)) : dist;
-    this.position.x += ux * adv;
-    this.position.y += uy * adv;
-    this.position.z += uz * adv;
-    return adv;
-  }
-
-  /**
-   * Sweep straight down up to `dist`. Returns the drop distance, or -1 if
-   * nothing was hit (the capsule is then left where it started).
-   */
-  _sweepDown(dist: number): number {
-    const hit = this._hit2;
-    const r = this.radius;
-    const ok = this.world.sweepCapsule(
-      this.position.x,
-      this.position.y + r,
-      this.position.z,
-      this.position.x,
-      this.position.y + this.height - r,
-      this.position.z,
-      r,
       0,
-      -1,
+      dir,
       0,
       dist + SKIN,
-      this.mask,
+      MASK.CHARACTER,
       hit
     );
     if (!ok) return -1;
     const adv = Math.max(0, Math.min(hit.t - SKIN, dist));
-    this.position.y -= adv;
+    this.position.y += dir * adv;
     return adv;
   }
 
   /** Push the capsule out of anything it currently overlaps. */
-  depenetrate(iterations: number): number {
+  depenetrate(iterations: number): void {
     const w = this.world;
     const startY = this.position.y;
-    let moved = 0;
     for (let it = 0; it < iterations; it++) {
       const n = w.overlapCapsule(
         this.position.x,
@@ -447,7 +389,7 @@ export class CharacterController {
         this.p1y,
         this.position.z,
         this.radius,
-        this.mask
+        MASK.CHARACTER
       );
       if (n === 0) break;
       const c = w.contacts;
@@ -478,12 +420,10 @@ export class CharacterController {
       this.position.x += px * s;
       this.position.y += py * s;
       this.position.z += pz * s;
-      moved += l * s;
       if (l < 1e-4) break;
     }
     // Never resolve overlap by tunneling through the floor.
     if (this.position.y < startY) this.position.y = startY;
-    return moved;
   }
 
   /**
@@ -495,7 +435,7 @@ export class CharacterController {
    * normal is steeper than the slope limit. The wide one is the fallback for
    * standing on a narrow beam, where the thin trace would miss entirely.
    */
-  probeGround(): boolean {
+  probeGround(): void {
     const probe = 0.06;
     const hit = this._hit;
     const w = this.world;
@@ -512,7 +452,7 @@ export class CharacterController {
       -1,
       0,
       probe,
-      this.mask,
+      MASK.CHARACTER,
       hit
     );
 
@@ -530,7 +470,7 @@ export class CharacterController {
         -1,
         0,
         probe,
-        this.mask,
+        MASK.CHARACTER,
         hit
       );
       // A surface with any meaningful upward component supports us even if it
@@ -562,11 +502,9 @@ export class CharacterController {
         1,
         0,
         0.06,
-        this.mask,
+        MASK.CHARACTER,
         ch
       ) && ch.ny < -0.4;
-
-    return this.grounded;
   }
 
   /** Friction coefficient of whatever we are standing on. */
@@ -592,7 +530,7 @@ export class CharacterController {
         y + height - this.radius,
         z,
         this.radius - 0.005,
-        this.mask
+        MASK.CHARACTER
       ) === 0
     );
   }

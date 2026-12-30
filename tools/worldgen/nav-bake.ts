@@ -18,18 +18,17 @@ import {
   validateNativeNav,
 } from '../lib/nav-format.ts';
 
-export interface NavBakeResult {
+interface NavBakeResult {
   buffer: Uint8Array;
   polygons: number;
   coverCount: number;
   components: number;
-  bakeMs: number;
 }
 
 // Sample walkable boundaries on EVERY floor. No top-down single-height grid.
 // Runtime scoring/claims remain in CoverMap; these are static physical probes.
-function bakeCover(nav: SurfaceNav, phys: PhysicsSystem): (BakedCoverPoint & { score: number })[] {
-  const points: (BakedCoverPoint & { score: number })[] = [],
+function bakeCover(nav: SurfaceNav, phys: PhysicsSystem): BakedCoverPoint[] {
+  const points: BakedCoverPoint[] = [],
     seen = new Set<string>(),
     p = new THREE.Vector3(),
     out = new THREE.Vector3();
@@ -108,7 +107,6 @@ function bakeCover(nav: SurfaceNav, phys: PhysicsSystem): (BakedCoverPoint & { s
               high,
               surface: ref,
               claimed: -1,
-              score: 0,
             });
             break;
           }
@@ -129,7 +127,6 @@ export async function bakePhysicsNav(
   await SurfaceNav.prefetch();
   const positions = phys.staticWorld.pos.subarray(0, phys.triangleCount * 9);
   const indices = Uint32Array.from({ length: positions.length / 3 }, (_, i): number => i);
-  const start = performance.now();
   const ladders = checkedLadderDescriptors(volumes);
   const generated = generateTiledNavMesh(positions, indices, {
     ...NAV_CONFIG,
@@ -194,7 +191,6 @@ export async function bakePhysicsNav(
       polygons: nav.components.size,
       coverCount: points.length,
       components: new Set(nav.components.values()).size,
-      bakeMs: performance.now() - start,
     };
   } finally {
     nav.dispose();

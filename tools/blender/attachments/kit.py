@@ -3,7 +3,6 @@
 +Y points forward and +Z up, with the origin at the mounting datum. `finish` bakes the parts into one
 mesh with one material; an optic's glass stays a second, transparent mesh."""
 from math import copysign, cos, radians, sin, tau
-from pathlib import Path
 
 import bpy
 from mathutils import Matrix, Vector
@@ -15,7 +14,6 @@ from prop_kit.finishes import Canvas, Ink
 from prop_kit.shapes import extrude, frame, stack
 from weapon_kit.bake import Workshop, facing, join
 
-ROOT = Path(__file__).resolve().parents[3]
 FORWARD, BACK, RIGHT, LEFT, UP, DOWN = (0, 1, 0), (0, -1, 0), (1, 0, 0), (-1, 0, 0), (0, 0, 1), (0, 0, -1)
 # Local (across, up, along) axes of an outline extruded or revolved along each axis.
 FRAMES = {'x': ((0, 1, 0), (0, 0, 1), (1, 0, 0)), 'y': ((1, 0, 0), (0, 0, 1), (0, 1, 0)), 'z': ((1, 0, 0), (0, 1, 0), (0, 0, 1))}
@@ -83,7 +81,7 @@ class Attachment:
 
     def __init__(self, id, size, finishes, density={}):
         self.id = id
-        self.out = output(ROOT / '.cache/blender/attachments' / id)
+        self.out = output(f'attachments/{id}')
         (self.out / 'textures').mkdir(exist_ok=True)
         bpy.ops.wm.read_factory_settings(use_empty=True)
         self.scene = bpy.context.scene
@@ -130,7 +128,6 @@ class Attachment:
     def glass(self, shape, color):
         """The attachment's see-through window."""
         mat = bpy.data.materials.new('glass')
-        mat.use_nodes = True
         shader = mat.node_tree.nodes['Principled BSDF']
         for key, value in {'Base Color': (*color, 1), 'Roughness': .04, 'Alpha': .13}.items():
             shader.inputs[key].default_value = value

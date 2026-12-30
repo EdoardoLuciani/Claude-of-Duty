@@ -15,14 +15,8 @@ for (const failure of [null, 'thrown', 'graph']) {
   render.warmGraph = async (): ReturnType<RenderSystem['warmGraph']> => {
     log.push('graph');
     if (failure === 'graph') throw Error('graph failure');
-    return { ms: 0, geometries: 0, frameUnchanged: true };
   };
-  engine.ctx = createTestContext({
-    engine,
-    scene: engine.scene,
-    viewScene: engine.viewScene,
-    providers: { render },
-  });
+  engine.ctx = createTestContext({ providers: { render } });
   registry.addConstructor(WorldSystem);
   for (const dep of WorldSystem.deps) addLifecycle(registry, dep, {});
   addLifecycle(registry, 'early', {
@@ -62,6 +56,7 @@ for (const failure of [null, 'thrown', 'graph']) {
     `one shared graph warm, cleanups in reverse even after failure: ${failure}`
   );
   assert.equal(result.ok, failure === null, `aggregate warmup status: ${failure}`);
+  if (!result.ok) assert.match(result.reason, /failure/);
 }
 
 console.log('one shared warmup: failure status and staging cleanup preserved');

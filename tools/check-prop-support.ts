@@ -6,7 +6,6 @@ import * as THREE from 'three';
 
 import { buildWorld } from '#worldgen/build';
 import { Assembler } from '#worldgen/builder';
-import { PLACEMENTS } from '#worldgen/placement';
 
 import { isMesh } from '../src/core/three-guards.ts';
 import { StaticWorld } from '../src/physics/bvh.ts';
@@ -31,7 +30,6 @@ const candidates = new Set([
   'barrel_rust',
   'barrel_wood',
   'block_big',
-  'block_small',
   'bottle',
   'box_card_a',
   'box_card_b',
@@ -75,13 +73,8 @@ const candidates = new Set([
 ]);
 /** Fixed furniture that other props rest on. */
 const supports = new Set(['tray', 'wall_shelf', 'workbench', 'shop_counter']);
-const key = (name: string, p: readonly number[]): string =>
-  `${name}:${p.map((n): string => n.toFixed(3)).join(',')}`;
-const ids = new Map(
-  PLACEMENTS.map(({ prototype, id, position }): [string, string] => [key(prototype, position), id])
-);
 const material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
-const assembler = new Assembler({ materials: { get: (): THREE.Material => material } });
+const assembler = new Assembler();
 const visible = new THREE.Group();
 const canonical = new THREE.Group();
 buildWorld(assembler);
@@ -116,8 +109,7 @@ for (const child of canonical.children) {
   if (!candidate && !supports.has(name)) continue;
   // The audit owns these meshes. Cache connected components on the shared
   // prototype, while registering separate physics object IDs per instance.
-  if (!geometry.hasAttribute('_solid'))
-    geometry.setAttribute('_solid', new THREE.BufferAttribute(solidIds(geometry).ids, 1));
+  geometry.setAttribute('_solid', new THREE.BufferAttribute(solidIds(geometry).ids, 1));
   if (!geometry.boundingBox) geometry.computeBoundingBox();
   mesh.geometry = geometry;
   mesh.name = name;
@@ -159,7 +151,7 @@ for (const prop of props) {
   if (!sampled || nearest < minGap) continue;
   const position = new THREE.Vector3().setFromMatrixPosition(prop.matrix).toArray();
   results.push({
-    name: ids.get(key(prop.name, position)) ?? prop.name,
+    name: prop.name,
     position,
     gap: Number.isFinite(nearest) ? nearest : null,
   });
@@ -176,6 +168,4 @@ else {
     `${results.length} possible floats out of ${props.length} solid props (gap ≥ ${minGap} m)`
   );
 }
-assembler.dispose();
-material.dispose();
 if (values.check && results.length) process.exitCode = 1;

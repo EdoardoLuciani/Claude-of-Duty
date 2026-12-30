@@ -1,14 +1,10 @@
-import type { EngineSystems } from './context.ts';
 import type { Engine } from './engine.ts';
 import { errorMessage } from './guards.ts';
 
 /** Strict-WebGPU material warmup; never creates or requests a WebGL context. */
 export async function prewarm(
   engine: Engine
-): Promise<
-  | { ok: false; reason: string }
-  | { ok: true; ms: number; graph: Awaited<ReturnType<EngineSystems['render']['warmGraph']>> }
-> {
+): Promise<{ ok: false; reason: string } | { ok: true; ms: number }> {
   const render = engine.ctx.get('render');
   const start = performance.now();
   const cleanups: Array<() => void> = [];
@@ -24,8 +20,8 @@ export async function prewarm(
       const cleanup = await system.prewarmMaterials?.(engine.ctx);
       if (cleanup) cleanups.push(cleanup);
     }
-    const graph = await render.warmGraph();
-    return { ok: true, ms: Math.round(performance.now() - start), graph };
+    await render.warmGraph();
+    return { ok: true, ms: Math.round(performance.now() - start) };
   } catch (error) {
     return { ok: false, reason: errorMessage(error) };
   } finally {

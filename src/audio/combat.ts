@@ -1,5 +1,5 @@
 import { clamp } from '../core/math.ts';
-import type { SurfaceName } from '../physics/surfaces.ts';
+import type { SurfaceBank } from './physical.ts';
 import { recordingUrls } from './recordings.ts';
 /** Required recorded combat foley; source crops and design limits live beside the assets. */
 
@@ -9,9 +9,7 @@ export const COMBAT_URLS = {
   'casing-metal': recordingUrls('combat/casing-metal', 3),
   'casing-wood': recordingUrls('combat/casing-wood', 3),
   'casing-earth': recordingUrls('combat/casing-earth', 3),
-  'casing-foliage': recordingUrls('combat/casing-foliage', 2),
   'casing-soft': recordingUrls('combat/casing-soft', 3),
-  'casing-water': recordingUrls('combat/casing-water', 3),
   'dry-ar': recordingUrls('combat/dry-ar', 3),
   'dry-pistol': recordingUrls('combat/dry-pistol', 3),
   'dry-smg': recordingUrls('combat/dry-smg', 3),
@@ -28,7 +26,7 @@ export const COMBAT_MIX = {
   handlingSend: 0.05,
 } as const;
 
-export const CASING_BANK: Record<SurfaceName, CombatKind> = {
+export const CASING_BANK: SurfaceBank<CombatKind> = {
   concrete: 'casing-concrete',
   asphalt: 'casing-concrete',
   plaster: 'casing-concrete',
@@ -37,11 +35,9 @@ export const CASING_BANK: Record<SurfaceName, CombatKind> = {
   wood: 'casing-wood',
   dirt: 'casing-earth',
   sand: 'casing-earth',
-  foliage: 'casing-foliage',
   fabric: 'casing-soft',
   rubber: 'casing-soft',
   flesh: 'casing-soft',
-  water: 'casing-water',
 };
 
 const DRY_BANK: Record<string, CombatKind> = {

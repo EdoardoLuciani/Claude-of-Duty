@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 
 import { AudioSystem } from '../../src/audio/index.ts';
 import { bindingLabel, bindingLabels, DEFAULT_BINDINGS } from '../../src/core/bindings.ts';
-import type { ActionId } from '../../src/core/bindings.ts';
 import { createConfig } from '../../src/core/config.ts';
 import {
   loadPreferences,
@@ -12,28 +11,26 @@ import {
 import { CONTROL_SECTIONS } from '../../src/ui/controls.ts';
 import { PauseMenu } from '../../src/ui/menu.ts';
 import { Prompt } from '../../src/ui/prompts.ts';
+import { fixtureKeys } from '../lib/audio-fixture.ts';
 import { createTestContext, createTestInput } from '../lib/context.ts';
 import type { TestProviders } from '../lib/context.ts';
-import { deleteGlobal, installUiDocument, memoryStorage, UiPlayer } from '../lib/ui-fixture.ts';
+import { initializePlayer } from '../lib/player-fixture.ts';
+import { deleteGlobal, installUiDocument, memoryStorage } from '../lib/ui-fixture.ts';
 
 installUiDocument();
 const makeEl = (): HTMLDivElement => document.createElement('div');
-function isActionId(value: string): value is ActionId {
-  return Object.hasOwn(DEFAULT_BINDINGS, value);
-}
 const controls = CONTROL_SECTIONS.flatMap(
   (section): (typeof CONTROL_SECTIONS)[number]['controls'] => section.controls
 );
 const labels = new Set(controls.flatMap((control): readonly string[] => control.keys));
-for (const action of Object.keys(DEFAULT_BINDINGS)) {
-  if (!isActionId(action)) continue;
+for (const action of fixtureKeys(DEFAULT_BINDINGS)) {
   for (const label of bindingLabels(action))
     assert.ok(labels.has(label), `${action}: missing ${label}`);
 }
 assert.ok(labels.has('Mouse') && labels.has('Mouse wheel'), 'mouse reference retained');
 // Gameplay eligibility belongs to smoke-intel; this suite
 // owns canonical labels, DOM accessibility, pause/focus and contextual prompts.
-const events: ['ui:pause', { paused: boolean }][] = [];
+const pauses: boolean[] = [];
 const controlChanges: boolean[] = [];
 const lockRequests: string[] = [];
 const providers: TestProviders = { audio: new AudioSystem() };
@@ -46,14 +43,12 @@ input.requestFullscreen = (): void => {
 };
 const ctx = createTestContext({ input, providers });
 ctx.time.scale = 0.5;
-const player = new UiPlayer(ctx);
+const player = initializePlayer(ctx);
 player.setControlEnabled = (value: boolean): void => {
   controlChanges.push(value);
 };
 providers.player = player;
-ctx.events.on('ui:pause', (payload): void => {
-  events.push(['ui:pause', payload]);
-});
+ctx.events.on('ui:pause', ({ paused }): number => pauses.push(paused));
 const menu = new PauseMenu(makeEl(), ctx);
 menu.worldScale.set(75);
 assert.equal(ctx.config.worldScale, 0.75, 'world resolution applies without a preset reload');
@@ -150,16 +145,7 @@ assert.equal(menu.root.open, false);
 assert.equal(ctx.time.scale, 0.5);
 assert.deepEqual(lockRequests, ['pointer', 'fullscreen'], 'resume requests mouse capture first');
 assert.deepEqual(controlChanges, [false, true]);
-assert.deepEqual(
-  events.filter(([name]): boolean => name === 'ui:pause'),
-  [
-    ['ui:pause', { paused: true }],
-    ['ui:pause', { paused: false }],
-  ]
-);
-menu.dispose();
-assert('removed' in menu.root);
-assert.equal(menu.root.removed, true);
+assert.deepEqual(pauses, [true, false]);
 const prompt = new Prompt();
 assert.equal(prompt.key, bindingLabel('use'), 'initial prompt key derives from interact');
 prompt.set({ text: 'ammo', progress: 0.4 });

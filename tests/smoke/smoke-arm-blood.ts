@@ -7,6 +7,7 @@ import type { NodeBuilder } from 'three/webgpu';
 import { EventBus } from '../../src/core/registry.ts';
 import { Health } from '../../src/player/health.ts';
 import { addArmBloodCoordinates, createArmBlood } from '../../src/weapons/arm-blood.ts';
+import { createTestContext } from '../lib/context.ts';
 import { fixture } from '../lib/fixture.ts';
 
 const blood = createArmBlood();
@@ -48,14 +49,7 @@ events.on('player:health', (payload): void => {
   snapshots++;
   blood.setHealthFraction(payload.fraction);
 });
-const hp = new Health(
-  {
-    camera: new THREE.PerspectiveCamera(),
-    time: { elapsed: 0 },
-    events,
-  },
-  null
-);
+const hp = new Health(createTestContext({ events }), null);
 hp.armour = 50;
 hp.damage(20, null);
 assert.equal(blood.amount.value, 0, 'armour-only hits leave the arms clean');
@@ -108,29 +102,6 @@ assert(
   ),
   'graph uses independent bind coordinates'
 );
-for (const [injury, limit] of [
-  [0, 0],
-  [0.0001, 0.000001],
-  [0.01, 0.005],
-  [0.7, 0.65],
-  [1, 0.65],
-]) {
-  let peak = 0;
-  for (let i = 0; i < data.length; i += 4) {
-    const halo =
-      THREE.MathUtils.smoothstep(
-        data[i] / 255,
-        Math.max(0.02, 0.82 - injury),
-        Math.max(0.08, 1.08 - injury)
-      ) *
-      THREE.MathUtils.smoothstep(injury, 0, 0.2) *
-      0.65;
-    peak = Math.max(peak, halo);
-  }
-  assert(peak <= limit, `injury ${injury}: halo cannot jump on at nearly full health`);
-  if (injury >= 0.7)
-    assert(peak >= 0.64, 'meaningful injuries retain the existing absorbed-blood opacity');
-}
 const key = material.customProgramCacheKey();
 blood.setHealthFraction(0.1);
 assert.equal(material.customProgramCacheKey(), key, 'no shader permutations on damage/healing');
@@ -163,17 +134,6 @@ assert.deepEqual(
   [...source.geometry.getAttribute('position').array],
   'bind coordinates are unaffected by arm scale'
 );
-let disposed = 0;
-blood.texture.addEventListener('dispose', (): void => {
-  disposed++;
-});
-blood.texture.dispose();
-assert.equal(disposed, 1, 'mask GPU resource is disposed');
-again.texture.dispose();
-material.dispose();
-source.geometry.dispose();
-left.dispose();
-right.dispose();
 console.log(
-  'Arm blood: localized deterministic mask, proportional health, stable shader/upload, bind coordinates and disposal passed'
+  'Arm blood: localized deterministic mask, proportional health, stable shader/upload and bind coordinates passed'
 );

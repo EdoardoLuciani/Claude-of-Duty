@@ -148,7 +148,7 @@ def build_geometry(shop, materials):
             return [(x,y,z) for y,z in half] + [(x,-y,z) for y,z in reversed(half)]
         # The rounded rear corner sits against the lower's raised shoulder.
         upper = loft('VIRTUS upper forging', [section(*at) for at in [(-.1478,.0120),(-.1468,.0035),(-.1435,-.0015),
-            (-.1380,-.0045),(-.1310,-.0062),(.0780,-.0062)]], coating, bevel=.0006, rounded=False)
+            (-.1380,-.0045),(-.1310,-.0062),(.0780,-.0062)]], coating, bevel=.0006)
         # Left: the low field round the sling plate, the rear groove and the step under it.
         relief(upper, 1, [(.0900,.0272),(-.0515,.0272),(-.0515,.0185),(-.0465,.0144),(.0165,.0144),(.0213,.0105),
             (.0213,.0085),(.0080,-.0042),(.0080,-.0100),(.0900,-.0100)], wall, field)
@@ -178,7 +178,7 @@ def build_geometry(shop, materials):
         loft('Brass deflector', [[(x,y,z) for x,z in outline] for y,outline in
             [(-.0210,[(-.0738,.0268),(-.0614,.0276),(-.0520,.0226),(-.0520,.0042),(-.0592,.0038),(-.0738,.0111)]),
              (-.0335,[(-.0640,.0238),(-.0595,.0243),(-.0545,.0212),(-.0545,.0072),(-.0580,.0066),(-.0640,.0128)])]],
-            coating, bevel=.0012, rounded=False)
+            coating, bevel=.0012)
         cylinder('Forward assist housing',(-.096,-.0285,.0065), .0080, .026, coating)
         cylinder('Forward assist tail',(-.079,-.0275,.0065), .0052, .010, coating)
         cylinder('Forward assist button', (-.1145,-.0285,.0065), .0086, .0105, steel)
@@ -315,7 +315,7 @@ def build_geometry(shop, materials):
             cylinder('Backup sight hinge',(leaf,0,.0550),.0021,.0244,steel,'Y',vertices=16)
             cylinder('Backup sight knob',(leaf,-.0132,.0550),.0042,.0050,steel,'Y',vertices=20,bevel=.0006)
             box('Folded backup sight leaf',(x-.006,0,.0540),(.019,.0130,.0040),polymer,folded)
-            standing = lambda name,outline,thick,mat: loft(name,[[(leaf+dx,y,z) for y,z in outline] for dx in (-thick/2,thick/2)],mat,irons,.0005,False)
+            standing = lambda name,outline,thick,mat: loft(name,[[(leaf+dx,y,z) for y,z in outline] for dx in (-thick/2,thick/2)],mat,irons,.0005)
             if x < 0:
                 # Hinge-supported aperture leaf: an actual open bore, not glass.
                 standing('Rear sight leaf stalk',[(-.0066,.0520),(.0066,.0520),(.0066,.0590),(.0040,.0655),(.0034,.0722),(-.0034,.0722),(-.0040,.0655),(-.0066,.0590)],
@@ -336,7 +336,7 @@ def build_geometry(shop, materials):
         # Seen from above: a tapered T whose raised rib closes round the pivots.
         half = [(-.1715,.0078),(-.1745,.0150),(-.1762,.0225),(-.1782,.0246),(-.1806,.0238),(-.1870,.0195),(-.1950,.0100)]
         outline = half + [(x,-y) for x,y in reversed(half)]
-        flat = lambda name,points,low,high,bevel: loft(name,[[(x,y,z) for x,y in points] for z in (low,high)],anodized,handle,bevel,False)
+        flat = lambda name,points,low,high,bevel: loft(name,[[(x,y,z) for x,y in points] for z in (low,high)],anodized,handle,bevel)
         flat('Ambidextrous charging handle',outline,.0270,.0352,.0011)
         arc = [math.radians(100+i*16) for i in range(11)]
         rim = lambda r: [(-.1760+r*math.cos(a),r*1.25*math.sin(a)) for a in arc]
@@ -366,7 +366,7 @@ def build_geometry(shop, materials):
         stock_body=profile('Stock butt frame',[(-.304,.028),(-.429,.028),(-.436,.024),
             (-.432,-.027),(-.427,-.075),(-.424,-.090),(-.398,-.090),(-.390,-.086),
             (-.388,-.080),(-.392,-.072),(-.399,-.063),(-.395,-.057),(-.365,-.025),
-            (-.340,-.021),(-.323,.000),(-.304,.000)],.037,polymer,stock,.0025,rounded=True)
+            (-.340,-.021),(-.323,.000),(-.304,.000)],.037,polymer,stock,.0025)
         cut(stock_body,profile('CUT',[(-.409,-.054),(-.384,-.028),(-.381,-.026),
             (-.379,-.028),(-.406,-.059),(-.410,-.060)],.052,None,None,.002))
         for side in (-1,1):
@@ -380,7 +380,7 @@ def build_geometry(shop, materials):
                 (-.371,-.0125),(-.340,-.0075)],.001,materials['stipple'],stock,.001,y=side*.0197)
         profile('Rubber recoil pad',[(-.428,.029),(-.441,.027),(-.446,.016),(-.437,-.075),
             (-.433,-.089),(-.427,-.092),(-.418,-.089),(-.423,-.073),(-.431,.018)],
-            .040,rubber,stock,.002,rounded=True)
+            .040,rubber,stock,.002)
         # The latch rides the underside of the spine within the tapered shoulder.
         profile('Length adjustment latch',[(-.353,.0030),(-.320,.0030),(-.327,-.008),
             (-.344,-.019),(-.353,-.017)],.022,polymer,stock,.0012)
@@ -394,9 +394,9 @@ def build_geometry(shop, materials):
         outline = [(rear,z) for z,rear,_ in sections]
         outline += [(-.016,-.185),(.047,-.168)]
         outline += [(front,z) for z,_,front in reversed(sections)]
-        profile('Curved .300 magazine shell', outline, .025, smoke, mag, .0016, rounded=True)
+        profile('Curved .300 magazine shell', outline, .025, smoke, mag, .0016)
         profile('Magazine base plate', [(-.020,-.181),(.048,-.162),(.051,-.171),(-.017,-.191)],
-                .028, polymer, mag, .0012, rounded=True)
+                .028, polymer, mag, .0012)
         for z,rear,front in sections[2:]:
             for x in (rear,front):
                 box('Magazine edge traction rib', (x,0,z), (.0022,.023,.003), smoke, mag, .0006)

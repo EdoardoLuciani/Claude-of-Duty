@@ -1,6 +1,7 @@
 """Author one enemy soldier: sculpt every part, reduce, unwrap, bake one atlas and export with LODs.
 
-Run: bun tools/blender/soldiers/reference.ts && blender -b --python tools/blender/soldiers/build.py -- vanguard
+Run: bun tools/blender/soldiers/reference.ts .cache/blender/soldiers/vanguard
+Then: blender -b --python tools/blender/soldiers/build.py -- vanguard
 Original geometry and textures; no external assets or add-ons. Actor metres, Y-up, facing +Z."""
 import multiprocessing
 import sys
@@ -24,7 +25,7 @@ from player_arms.sculpt import Nearest
 from project import Runtime, Source, compose, openness, project, texels
 from rifle import sockets
 from rig import NAMES, OUT, RIG
-from texture_maps import finish_image, map_textures
+from texture_maps import finish_image, map_occlusion, map_textures
 from uniform import body_field, clothed_form
 
 ATLAS_SIZE = 2048
@@ -283,14 +284,9 @@ report('sculpts projected')
 # ---- material, rig and levels of detail ----------------------------------------
 images = [finish_image(f'{name}_{kind}', maps[kind], OUT, color=kind == 'color') for kind in ('color', 'surface', 'normal')]
 material = bpy.data.materials.new('Soldier')
-material.use_nodes = True
 material.use_backface_culling = True
 channels = map_textures(material, *images)
-settings = bpy.data.node_groups.new('glTF Material Output', 'ShaderNodeTree')
-settings.interface.new_socket(name='Occlusion', in_out='INPUT', socket_type='NodeSocketFloat')
-extra = material.node_tree.nodes.new('ShaderNodeGroup')
-extra.node_tree = settings
-material.node_tree.links.new(channels['Red'], extra.inputs['Occlusion'])
+map_occlusion(material, channels['Red'])
 
 armature = bpy.data.armatures.new('Runtime bind rig')
 rig = bpy.data.objects.new('Soldier', armature)
@@ -334,6 +330,6 @@ for socket_name, point in sockets(look).items():
 low_y, high_y = np.concatenate(rest)[:, 1].min(), np.concatenate(rest)[:, 1].max()
 assert abs(low_y) < .006 and 1.78 < high_y < 1.87, (low_y, high_y)
 bpy.ops.object.select_all(action='SELECT')
-bpy.ops.export_scene.gltf(filepath=str(OUT / f'{name}.glb'), export_format='GLB', use_selection=True, export_animations=False, export_skins=True,
-                          export_tangents=True, export_yup=True, export_apply=False, export_influence_nb=4)
+bpy.ops.export_scene.gltf(filepath=str(OUT / f'{name}.glb'), export_format='GLB', use_selection=True, export_animations=False,
+                          export_tangents=True)
 report(' / '.join(f'{len(o.data.polygons)}' for o in levels) + f' triangles, {len(full.data.vertices)} vertices')

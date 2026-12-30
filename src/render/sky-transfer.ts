@@ -307,14 +307,4 @@ export class SkyTransfer {
       })
       .toVec4();
   }
-  dispose(): void {
-    this.local.dispose();
-    this.volume.dispose();
-    this.skyKernel.dispose();
-    this.sectorKernel.dispose();
-    this.sectors.dispose();
-    this.scatter.dispose();
-    this.bounce.dispose();
-    for (const texture of [this.chart, this.cones, this.resolved]) texture.dispose();
-  }
 }

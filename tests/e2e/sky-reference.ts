@@ -17,7 +17,7 @@ import {
   launchChromium,
   stopDevServer,
 } from '../../tools/lib/browser-harness.ts';
-import { parseWorldManifest } from '../../tools/lib/model-metadata-parse.ts';
+import { readWorldManifest } from '../../tools/lib/model-metadata-parse.ts';
 import { waitForGame } from '../../tools/lib/native-render.ts';
 import { hashFiles, sourceClosure } from '../../tools/lib/source-hash.ts';
 import { type IncidentLight, reference, type SurfaceProbe } from '../lib/diffuse-reference.ts';
@@ -66,7 +66,7 @@ try {
       '../../public/models/world/' + (map === 'courtyard' ? '' : 'training/'),
       import.meta.url
     );
-    const meta = parseWorldManifest(await Bun.file(new URL('level.json', dir)).json());
+    const meta = readWorldManifest(new URL('level.json', dir));
     const collision = gunzipSync(await Bun.file(new URL(meta.assets.collision, dir)).bytes());
     const w = physicsFor(
       (await new GLTFLoader().parseAsync(new Uint8Array(collision).buffer, '')).scene

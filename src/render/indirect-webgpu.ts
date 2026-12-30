@@ -61,45 +61,30 @@ function isLightingContext(value: unknown): value is LightingNodeContext {
 }
 export class IndirectLighting {
   transfer: SkyTransfer | null = null;
-  private _patches = new Map<MeshStandardNodeMaterial, () => void>();
+  private _patched = new WeakSet<Material>();
   constructor(
     private readonly ctx: Pick<EngineContext, 'viewCamera'>,
     private readonly renderer: Renderer
   ) {}
   patch(material: Material): void {
-    if (!(material instanceof MeshStandardNodeMaterial) || this._patches.has(material)) return;
+    if (!(material instanceof MeshStandardNodeMaterial) || this._patched.has(material)) return;
     // oxlint-disable-next-line typescript/unbound-method -- preserve hook identity; call with its original receiver below.
     const original = material.setupEnvironment;
-    const restore = (): void => {
-      material.setupEnvironment = original;
-      material.removeEventListener('dispose', restore);
-      this._patches.delete(material);
-      material.needsUpdate = true;
-    };
-    this._patches.set(material, restore);
-    material.addEventListener('dispose', restore);
+    this._patched.add(material);
     const renderer = this.renderer,
       viewCamera = this.ctx.viewCamera;
-    const wrapEnvironment = (node: Node, view: boolean): IndirectEnvironmentNode =>
-      new IndirectEnvironmentNode(node, this, view);
     // NodeMaterial's public lighting hook: preserve the actual environment
     // sampling and modify the indirect terms in the same PBR lighting context.
-    material.setupEnvironment = function (builder: NodeBuilder): EnvironmentNode | null {
+    material.setupEnvironment = (builder: NodeBuilder): EnvironmentNode | null => {
       const env = original.call(material, builder);
       // Other renderers (the market preview) share these materials but not
       // this device's lighting field.
       if (builder.renderer !== renderer) return env;
       // Shared library materials can appear in BOTH passes; the camera tells them apart.
       return env && env.envNode !== null
-        ? wrapEnvironment(env.envNode, builder.camera === viewCamera)
+        ? new IndirectEnvironmentNode(env.envNode, this, builder.camera === viewCamera)
         : env;
     };
     material.needsUpdate = true; // also correct materials compiled before they were registered
-  }
-
-  dispose(): void {
-    // Shared materials can outlive the renderer that supplied their lighting.
-    for (const restore of this._patches.values()) restore();
-    this.transfer?.dispose();
   }
 }

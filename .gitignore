@@ -10,18 +10,9 @@ __pycache__/
 
 # Build output
 dist/
-playable-snapshot/
-perf-candidate/
-perf-cand2/
 
 # Capture output (regenerate with tools/capture.ts).
 shots/
-
-# Agent scratch
-demo/
-.tmp-demo/
-.tmp-rend/
-revcrops/
 
 # Generated models, including the world (tools/build-assets.ts).
 public/models/

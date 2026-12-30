@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 
+import type { PALETTE } from '../../../src/world/palette.ts';
 import type { Assembler } from '../builder.ts';
 import { awning, BOX_THIN, worldOf } from '../kit.ts';
-import type { PALETTE } from '../palette.ts';
 import { trs } from '../util.ts';
 import { BAY_SHIFT, TRAINING_STATION } from './training-layout.ts';
 
@@ -28,7 +28,7 @@ function box(
   roll = 0,
   masks = WORN
 ): void {
-  A.add(key, BOX_THIN(A), trs(matrix, x, y, z, yaw, w, h, d, pitch, roll), { masks });
+  A.add(key, BOX_THIN, trs(matrix, x, y, z, yaw, w, h, d, pitch, roll), { masks });
 }
 
 function equipmentShed(A: Assembler): void {
@@ -161,7 +161,7 @@ export function dressTraining(A: Assembler): void {
     [21.26 + BAY_SHIFT, -7.5, Math.PI / 2, 'fabric_red'],
   ] as const) {
     const wall = new THREE.Matrix4().makeRotationY(yaw).setPosition(x, 0, z);
-    awning(A, wall, 0, 2.41, 5.4, null, { depth: 1.95, key: cloth, key2: cloth, legs: true });
+    awning(A, wall, 0, 2.41, 5.4, null, { depth: 1.95, keys: [cloth, cloth], legs: true });
     const inside = x - Math.sign(x) * 1.04;
     A.put('table', inside, 0, z, yaw);
     A.put('chair', inside, 0, z + 1.37, 0.18);

@@ -14,7 +14,7 @@ import {
 import type { WeaponSystem } from './index.ts';
 
 export const GRENADES_PER_LIFE = 2;
-const GRENADES_MAX = 6; // bought at the market, +1 per pack
+export const GRENADES_MAX = 6; // bought at the market, +1 per pack
 const GRENADE_SPEED = 15; // m/s — SHORT throw keeps roughly today's reach
 const GRENADE_LONG_SPEED = 30; // m/s — LONG throw, over double the reach
 const GRENADE_SHORT_UP = 1.2; // vertical bias (m/s) of the short toss

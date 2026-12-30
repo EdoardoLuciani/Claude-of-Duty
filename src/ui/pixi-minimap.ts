@@ -2,18 +2,20 @@ import { Container, Graphics, Sprite, Text, Texture } from 'pixi.js';
 
 import { clamp01, DEG } from '../core/math.ts';
 import type { WorldManifest, WorldMinimap } from '../core/model-metadata.ts';
+import { HUD_INK, HUD_MUTED } from './pixi-type.ts';
 
-export interface MapBlip {
-  x: number;
-  z: number;
-  fade: number;
+/** An enemy contact at its last seen position. */
+interface MapBlip {
+  hudX: number;
+  hudZ: number;
+  hudFade: number;
 }
 export interface MinimapState {
   x: number;
   z: number;
   heading: number;
   fov: number;
-  blips: MapBlip[];
+  blips: readonly MapBlip[];
   pulses: { x: number; y: number; z: number; radius: number }[] | null;
   pulseTime: number;
   playerY: number;
@@ -23,7 +25,6 @@ const SIZE = 178,
   HALF = SIZE / 2,
   VIEW_SPAN = 60,
   ppm = SIZE / VIEW_SPAN;
-const INK = 0xe7f2ef;
 
 function move(node: Container, x: number, y: number): boolean {
   const changed = node.x !== x || node.y !== y;
@@ -55,6 +56,7 @@ export class PixiMinimap {
     opacity: number;
   }[] = [];
   private contacts: Graphics[] = [];
+  private pulseLayer = new Container();
   private pulses: { node: Container; ring: Graphics; text: Text; radius: number }[] = [];
   private fov = -1;
   textResolution = 1;
@@ -89,14 +91,13 @@ export class PixiMinimap {
       this.viewport.addChild(contact);
     }
     this.player.position.set(HALF, HALF);
-    // Add player last again after dynamic pools so it always owns the centre.
-    this.viewport.addChild(this.player);
+    this.viewport.addChild(this.pulseLayer, this.player);
     this.stage.addChild(
       new Graphics().rect(0, 0, SIZE, SIZE).stroke({ color: 0x85a5ab, alpha: 0.7, width: 1 })
     );
-    const north = this.label('N', 10, INK);
+    const north = this.label('N', 10, HUD_INK);
     north.position.set(HALF, 8);
-    const zone = this.label(`MAP     ·     ${VIEW_SPAN} M`, 9, 0xa9bac5);
+    const zone = this.label(`MAP     ·     ${VIEW_SPAN} M`, 9, HUD_MUTED);
     zone.position.set(HALF, SIZE + 12);
     this.stage.addChild(north, zone);
   }
@@ -172,15 +173,15 @@ export class PixiMinimap {
     for (let i = 0; i < Math.max(count, this.contactCount); i++) {
       const node = this.contacts[i],
         b = i < count ? s.blips[i] : undefined;
-      const dx = b ? (b.x - x) * ppm + HALF : 0,
-        dy = b ? (b.z - z) * ppm + HALF : 0;
+      const dx = b ? (b.hudX - x) * ppm + HALF : 0,
+        dy = b ? (b.hudZ - z) * ppm + HALF : 0;
       const visible =
-        !!b && dx >= 9 && dx <= SIZE - 9 && dy >= 9 && dy <= SIZE - 9 && b.fade > 0.01;
+        !!b && dx >= 9 && dx <= SIZE - 9 && dy >= 9 && dy <= SIZE - 9 && b.hudFade > 0.01;
       if (node.visible !== visible) changed = true;
       node.visible = visible;
       if (!b || !visible) continue;
       changed = move(node, dx, dy) || changed;
-      const alpha = clamp01(b.fade);
+      const alpha = clamp01(b.hudFade);
       if (node.alpha !== alpha) changed = true;
       node.alpha = alpha;
     }
@@ -199,7 +200,7 @@ export class PixiMinimap {
         node.addChild(ring, text);
         entry = { node, ring, text, radius: -1 };
         this.pulses.push(entry);
-        this.viewport.addChild(node);
+        this.pulseLayer.addChild(node);
       }
       if (!entry) continue;
       if (entry.node.visible !== !!pulse) changed = true;
@@ -223,8 +224,6 @@ export class PixiMinimap {
         changed = true;
       }
     }
-    if (this.viewport.children.at(-1) !== this.player)
-      this.viewport.setChildIndex(this.player, this.viewport.children.length - 1);
     return changed;
   }
 }

@@ -1,16 +1,12 @@
-"""Armature, skin weights and hand poses. Joint positions are the runtime contact solver's."""
+"""Armature and skin weights. Joint positions are the runtime contact solver's."""
 import bpy
 import numpy as np
-from mathutils import Matrix, Quaternion, Vector
+from mathutils import Vector
 
 from common import active
-from skeleton import (ELBOW_Z, LENGTHS, SHOULDER_Z, THUMB_AXIS, THUMB_LENGTHS, THUMB_NAIL, THUMB_REST, THUMB_ROOT, eq,
-                      finger_axis, finger_root, finger_splay)
+from skeleton import (ELBOW_Z, LENGTHS, SHOULDER_Z, THUMB_AXIS, THUMB_LENGTHS, THUMB_NAIL, THUMB_ROOT, finger_axis,
+                      finger_root)
 from sculpt import smoothstep
-
-# Game axes to Blender axes, for rotations.
-TO_BLENDER = Matrix(((1, 0, 0), (0, 0, -1), (0, 1, 0)))
-REST = eq(THUMB_REST).to_matrix()
 
 
 def xyz(p):
@@ -114,34 +110,3 @@ def skin_weights(p, names, topology=None):
     np.put_along_axis(out, keep, 0, 1)
     out[out < .004] = 0
     return out / out.sum(1)[:, None]
-
-
-def pose_rig(rig, pose, amounts):
-    """Apply a game-space hand pose. `amounts` holds one blend per digit, thumb last."""
-    for pb in rig.pose.bones:
-        pb.rotation_mode = 'XYZ'
-        pb.rotation_euler = (0, 0, 0)
-    bones = rig.pose.bones
-    rest = [finger_splay(i) for i in range(4)]
-    spread = np.subtract(pose.get('fingerSpread', rest), rest)
-    for i in range(4):
-        for j in range(3):
-            curl = -pose['fingers'][i][j] * amounts[i]
-            bones[f'finger_{i}_{j}'].rotation_euler.x = curl
-            bones[f'finger_{i}_{j}_flex'].rotation_euler.x = curl * .5
-        # The runtime turns the finger root about the dorsal axis, which carries both bones.
-        fan = Matrix.Rotation(spread[i] * amounts[i], 3, 'Z')
-        for name in (f'finger_{i}_0', f'finger_{i}_0_flex'):
-            b = bones[name]
-            local = b.bone.matrix_local.to_3x3()
-            b.rotation_euler = (local.inverted() @ fan @ local @ b.rotation_euler.to_matrix()).to_euler('XYZ')
-    target = eq(pose['thumbBase']).to_matrix()
-    local = (TO_BLENDER @ REST.inverted() @ target @ TO_BLENDER.inverted()).to_quaternion()
-    k = amounts[4]
-    # Axis-angle, because timing overshoots past 1 and slerp clamps.
-    axis, angle = local.to_axis_angle()
-    bones['thumb_base'].rotation_euler = Quaternion(axis, angle * k).to_euler('XYZ')
-    bones['thumb_web'].rotation_euler = Quaternion(axis, angle * k * .5).to_euler('XYZ')
-    for j in range(2):
-        bones[f'thumb_{j}'].rotation_euler.x = -pose['thumb'][j] * k
-    bones['thumb_1_flex'].rotation_euler.x = -pose['thumb'][1] * k * .5

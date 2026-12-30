@@ -8,8 +8,6 @@ singleQuote = true
 trailingComma = "es5"
 ignorePatterns = [
   "src/weapons/authored/**",
-  "tools/blender/**/*.json",
-  "src/weapons/hand-poses.ts",
   "src/weapons/bandage-path.ts",
   "tools/worldgen/level/placements/**",
 ]
@@ -59,11 +57,7 @@ rules = { "no-restricted-imports" = [
 ] }
 
 [[lint.overrides]]
-files = [
-  "tools/worldgen/level/placements/**",
-  "tools/worldgen/level/room-fixtures.ts",
-  "tools/worldgen/level/roof-fixtures.ts",
-]
+files = ["tools/worldgen/level/placements/**", "tools/worldgen/level/room-fixtures.ts"]
 rules = { "oxc/approx-constant" = "off" }
 
 [[lint.overrides]]

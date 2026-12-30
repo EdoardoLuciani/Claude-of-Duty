@@ -7,8 +7,10 @@
 import * as THREE from 'three';
 
 import type { EventWeapon } from '../core/events.ts';
-import type { PhysicsHit, PhysicsSystem } from './index.ts';
+import type { Collider, PhysicsHit, PhysicsSystem } from './index.ts';
 import { makeHitRecord, rayCapsule, rayCapsuleFar } from './math.ts';
+import type { Ragdoll } from './ragdoll.ts';
+import type { RigidBody } from './rigidbody.ts';
 import type { SurfaceName } from './surfaces.ts';
 import { MASK, SURFACE_PROPS, surfaceName } from './surfaces.ts';
 
@@ -16,25 +18,21 @@ export const MAX_BULLET_LAYERS = 6;
 const EPS = 0.0001;
 const STEP = 0.0002;
 type Vec3Like = { x: number; y: number; z: number };
-type Collider = PhysicsSystem['colliders'][number];
-type PhysicsBody = PhysicsSystem['bodies']['bodies'][number];
-type RagdollBody = PhysicsSystem['ragdolls'][number];
 interface ShotImpact {
   point: THREE.Vector3;
   normal: THREE.Vector3;
   incident: THREE.Vector3;
   surface: SurfaceName;
-  surfaceIndex: number;
   exit: boolean;
   damage: number;
   amount: number;
-  distance: number;
-  object: unknown;
   actor: unknown;
   part: string | null;
   collider: Collider | null;
-  body: PhysicsBody | null;
-  ragdoll: RagdollBody | null;
+  body: RigidBody | null;
+  ragdoll: Ragdoll | null;
+  shooter: unknown;
+  shot: number;
 }
 interface TraceSegment {
   from: THREE.Vector3;
@@ -63,7 +61,7 @@ interface ShotResult {
   stopReason: string;
 }
 interface ShotOptions {
-  deferActorDamage?: boolean;
+  /** Timed rounds: end at the first exit with a continuation, and leave actor damage to the caller. */
   stopAtExit?: boolean;
   ignoreActors?: unknown[];
   layers?: number;
@@ -79,14 +77,8 @@ interface ShotOptions {
   dragK: number;
   damage: number;
   penetration: number;
-  rng?: { gauss(): number } | null;
   mask?: number;
-  emit?: boolean;
 }
-type BallisticsPhysics = Pick<
-  PhysicsSystem,
-  'colliders' | 'staticWorld' | 'nextShotId' | 'raycastCoords' | 'emitImpact' | 'emitBulletSegment'
->;
 interface ThicknessResult {
   distance: number;
   point: THREE.Vector3;
@@ -94,18 +86,17 @@ interface ThicknessResult {
 }
 export type ActorRegionImpact = Pick<
   ShotImpact,
-  'point' | 'normal' | 'incident' | 'damage' | 'amount' | 'distance' | 'actor' | 'part' | 'collider'
+  'point' | 'normal' | 'incident' | 'damage' | 'amount' | 'actor' | 'part' | 'collider'
 >;
 interface ResolvedPath {
   from: THREE.Vector3;
   to: THREE.Vector3;
-  distance: number;
   damage: number;
   endDamage: number;
 }
 
 export class Ballistics {
-  declare phys: BallisticsPhysics;
+  declare phys: PhysicsSystem;
 
   rng: { gauss(): number } | null = null;
   _impacts: ShotImpact[] = [];
@@ -131,22 +122,12 @@ export class Ballistics {
     speed: 800,
     stopReason: 'range',
   };
-  _paths: ResolvedPath[] = Array.from(
-    { length: MAX_BULLET_LAYERS * 2 },
-    (): {
-      from: THREE.Vector3;
-      to: THREE.Vector3;
-      distance: number;
-      damage: number;
-      endDamage: number;
-    } => ({
-      from: new THREE.Vector3(),
-      to: new THREE.Vector3(),
-      distance: 0,
-      damage: 0,
-      endDamage: 0,
-    })
-  );
+  _paths: ResolvedPath[] = Array.from({ length: MAX_BULLET_LAYERS * 2 }, (): ResolvedPath => ({
+    from: new THREE.Vector3(),
+    to: new THREE.Vector3(),
+    damage: 0,
+    endDamage: 0,
+  }));
   _pathCount: number = 0;
   _hitActors: unknown[] = [];
   _exit: ReturnType<typeof makeHitRecord> = makeHitRecord();
@@ -156,7 +137,7 @@ export class Ballistics {
     normal: new THREE.Vector3(),
   };
 
-  constructor(phys: BallisticsPhysics) {
+  constructor(phys: PhysicsSystem) {
     this.phys = phys;
     for (let i = 0; i < MAX_BULLET_LAYERS * 2; i++) {
       this._impacts.push({
@@ -164,17 +145,16 @@ export class Ballistics {
         normal: new THREE.Vector3(),
         incident: new THREE.Vector3(),
         surface: 'concrete',
-        surfaceIndex: 0,
         exit: false,
         damage: 0,
         amount: 0,
-        distance: 0,
-        object: null,
         actor: null,
         part: null,
         collider: null,
         body: null,
         ragdoll: null,
+        shooter: null,
+        shot: 0,
       });
     }
     for (let i = 0; i <= MAX_BULLET_LAYERS; i++) {
@@ -182,7 +162,7 @@ export class Ballistics {
     }
   }
 
-  /** Returns a pooled ShotResult, valid until the next call. Damage is muzzle damage. */
+  /** Returns a pooled, unpublished ShotResult, valid until the next call. Damage is muzzle damage. */
   fire(o: ShotOptions): ShotResult {
     const phys = this.phys;
     const result = this.result;
@@ -191,7 +171,7 @@ export class Ballistics {
     impacts.length = segments.length = this._hitActors.length = this._pathCount = 0;
     if (o.ignoreActors) for (const actor of o.ignoreActors) this._hitActors.push(actor);
     result.continuation = null;
-    result.deferActorDamage = o.deferActorDamage === true;
+    result.deferActorDamage = o.stopAtExit === true;
     result.origin.copy(o.from ?? o.origin);
     result.shooter = o.shooter ?? null;
     result.weapon = o.weapon ?? null;
@@ -215,7 +195,7 @@ export class Ballistics {
     let speed = result.speed;
     let damage = o.damage;
     let power = o.penetration;
-    const rng = o.rng ?? this.rng;
+    const rng = this.rng;
     const mask = o.mask ?? MASK.BULLET;
     result.end.set(ox, oy, oz);
 
@@ -248,7 +228,7 @@ export class Ballistics {
         damage *= decay * decay;
         power *= decay;
       }
-      this._recordPath(segment.from, segment.to, travelled, segStartDamage, damage);
+      this._recordPath(segment.from, segment.to, segStartDamage, damage);
       result.end.copy(hit.point);
       if (!hit.hit) {
         result.stopReason = 'range';
@@ -258,7 +238,7 @@ export class Ballistics {
       travelled += hit.distance;
       remaining -= hit.distance;
       const props = SURFACE_PROPS[hit.ballisticSurfaceIndex];
-      this._push(hit.point, hit.normal, dx, dy, dz, false, damage, travelled, hit);
+      this._push(hit.point, hit.normal, dx, dy, dz, false, damage, hit);
       if (hit.actor) this._hitActors.push(hit.actor);
 
       const budget = props.penDepth * power;
@@ -298,8 +278,7 @@ export class Ballistics {
       }
 
       const fraction = thick.distance / budget;
-      const entryDamage = damage,
-        entryDistance = travelled;
+      const entryDamage = damage;
       // Penetration scales with speed, so using `fraction` of the depth budget costs that share
       // of the speed, and layers add up to one wall of their total depth; kinetic energy (v^2)
       // and penetration (v) follow.
@@ -309,8 +288,8 @@ export class Ballistics {
       power *= speedRatio;
       travelled += thick.distance;
       remaining -= thick.distance;
-      this._recordPath(hit.point, thick.point, entryDistance, entryDamage, damage);
-      this._push(thick.point, thick.normal, dx, dy, dz, true, damage, travelled, hit);
+      this._recordPath(hit.point, thick.point, entryDamage, damage);
+      this._push(thick.point, thick.normal, dx, dy, dz, true, damage, hit);
       result.end.copy(thick.point);
       if (power < 0.02 || damage < 1) {
         result.stopReason = 'exhausted';
@@ -369,7 +348,6 @@ export class Ballistics {
     }
 
     this._selectActorRegions();
-    if (o.emit !== false) this.publish(result);
     return result;
   }
 
@@ -412,17 +390,10 @@ export class Ballistics {
     }
   }
 
-  _recordPath(
-    from: THREE.Vector3,
-    to: THREE.Vector3,
-    distance: number,
-    damage: number,
-    endDamage: number
-  ): void {
+  _recordPath(from: THREE.Vector3, to: THREE.Vector3, damage: number, endDamage: number): void {
     const p = this._paths[this._pathCount++];
     p.from.copy(from);
     p.to.copy(to);
-    p.distance = distance;
     p.damage = damage;
     p.endDamage = endDamage;
   }
@@ -485,7 +456,6 @@ export class Ballistics {
           )
           .normalize();
         if (hit.normal.lengthSq() < EPS) hit.normal.copy(hit.incident).negate();
-        hit.distance = p.distance + t;
         hit.damage = p.damage + ((p.endDamage - p.damage) * t) / length;
         hit.amount = hit.damage * scale;
         hit.part = c.part;
@@ -566,7 +536,6 @@ export class Ballistics {
     dz: number,
     exit: boolean,
     damage: number,
-    distance: number,
     hit: PhysicsHit
   ): void {
     const result = this.result.impacts;
@@ -574,18 +543,17 @@ export class Ballistics {
     r.point.copy(point);
     r.normal.copy(normal);
     r.incident.set(dx, dy, dz);
-    r.surfaceIndex = hit.surfaceIndex;
     r.surface = surfaceName(hit.surfaceIndex);
     r.exit = exit;
     r.damage = damage;
     r.amount = damage * (hit.collider?.damageScale ?? 1);
-    r.distance = distance;
-    r.object = hit.object;
     r.actor = hit.actor;
     r.part = hit.part;
     r.collider = hit.collider;
     r.body = hit.body;
     r.ragdoll = hit.ragdoll;
+    r.shooter = this.result.shooter;
+    r.shot = this.result.shot;
     result.push(r);
   }
 }

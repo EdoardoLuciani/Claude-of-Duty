@@ -9,19 +9,14 @@ import * as THREE from 'three';
  */
 import { STATE } from '../../src/ai/agent-state.ts';
 import type { Agent } from '../../src/ai/agent.ts';
-import { AiSystem } from '../../src/ai/index.ts';
+import type { AiSystem } from '../../src/ai/index.ts';
 import { SurfaceNav } from '../../src/ai/nav.ts';
 import type { PathResult } from '../../src/ai/path-result.ts';
 import { Squad } from '../../src/ai/squad.ts';
 import { PhysicsSystem } from '../../src/physics/index.ts';
 import { WorldSystem } from '../../src/world/index.ts';
-import {
-  type AgentPatch,
-  makeAgent as initializedAgent,
-  makeAi,
-  makeRng,
-} from '../lib/agent-fixture.ts';
-import { brainAnimator, brainPhysics } from '../lib/ai-brain-fixture.ts';
+import { makeAgent, makeAi, makeRng } from '../lib/agent-fixture.ts';
+import { brainPhysics, trackingAgent } from '../lib/ai-brain-fixture.ts';
 import { createTestContext } from '../lib/context.ts';
 import { loadMap } from '../lib/nav240/fixtures.ts';
 import { makeWalker } from '../lib/nav240/harness.ts';
@@ -33,27 +28,6 @@ const disconnected = await testNav([
   [0, 0, 0, 1.2, 1.2],
   [10, 0, 10, 1.2, 1.2],
 ]);
-
-function makeAgent(over: AgentPatch = {}): Agent {
-  const rng = over.rng ?? makeRng();
-  const ai = over.ai ?? makeAi();
-  const a = initializedAgent(
-    {
-      viewRange: 80,
-      eyeHeight: 1.5,
-      viewCos: Math.cos((100 * Math.PI) / 180 / 2),
-      rng,
-      ai,
-      phys: brainPhysics(),
-      animator: brainAnimator({}),
-      rifle: { range: 80 },
-      travel: { repathTimer: 5 },
-    },
-    over
-  );
-  if (!ai.agents.includes(a)) ai.agents.push(a);
-  return a;
-}
 
 function pump(agents: Agent | Agent[], dt = 1 / 20): void {
   const list = Array.isArray(agents) ? agents : [agents];
@@ -69,7 +43,7 @@ function countPaths(
   let total = 0;
   let maxFrame = 0;
   let frameSolves = 0;
-  const orig = AiSystem.prototype.requestPath.bind(ai);
+  const orig = ai.requestPath.bind(ai);
   ai.requestPath = (...args): PathResult => {
     total++;
     const n = orig(...args);
@@ -86,7 +60,10 @@ function countPaths(
 
 /* ---- proximity cannot bypass physical/floor-aware path arrival -------- */
 for (const goal of [new THREE.Vector3(0.8, 0, 0), new THREE.Vector3(0, 0.2, 0)]) {
-  const a = makeAgent({ state: STATE.PATROL, travel: { hasMoveTarget: true, moveTarget: goal } });
+  const a = trackingAgent({
+    state: STATE.PATROL,
+    travel: { hasMoveTarget: true, moveTarget: goal },
+  });
   let advances = 0;
   a.patrol.next = (): boolean => {
     advances++;
@@ -106,16 +83,12 @@ for (const goal of [new THREE.Vector3(0.8, 0, 0), new THREE.Vector3(0, 0.2, 0)])
   const a = makeWalker({ grid: connected, physics }, start, 1);
   a.state = STATE.PATROL;
   a.patrol.points = [goal];
-  a.patrol.index = 0;
   a.rng = makeRng();
-  a.patrol.failStreak = 0;
-  a.patrol.wait = 0;
-  a.patrol.holding = false;
   a.travel.goTo(goal);
   a.recovery.count = 3;
   a.recovery.origin.copy(a.position);
   a.recovery.start();
-  assert.equal(a.travel.pathReason, 'execution-blocked');
+  assert.equal(a.travel.completion.reason, 'execution-blocked');
   assert.equal(a.travel.pathObjective, 'patrol', 'exhaustion must retain the patrol handoff');
   assert.equal(a.patrol.failStreak, 1);
   assert.equal(a.patrol.wait, 0.35);
@@ -141,22 +114,15 @@ for (const goal of [new THREE.Vector3(0.8, 0, 0), new THREE.Vector3(0, 0.2, 0)])
   assert.ok(a.position.distanceTo(start) >= 3.6, 'reset requires real sustained progress');
   assert.equal(a.recovery.count, 0);
   assert.equal(a.patrol.failStreak, 0);
-  assert.ok(a.controller);
-  connected.physics.removeCharacter(a.controller);
 
   const blocked = makeWalker({ grid: connected, physics }, start, 2);
   blocked.state = STATE.PATROL;
   blocked.patrol.points = [goal];
-  blocked.patrol.index = 0;
   blocked.rng = makeRng();
-  blocked.patrol.failStreak = 0;
-  blocked.patrol.wait = 0;
-  blocked.patrol.holding = false;
   const controller = blocked.controller;
   assert.ok(controller);
-  controller.move = (): number => {
+  controller.move = (): void => {
     controller.lastMoveBlocked = true;
-    return 0;
   };
   const unstick = blocked.recovery.sidestep.bind(blocked.recovery);
   let probes = 0,
@@ -189,16 +155,14 @@ for (const goal of [new THREE.Vector3(0.8, 0, 0), new THREE.Vector3(0, 0.2, 0)])
   assert.ok(holdFrames >= 60, 'repeated execution failure must reach the patrol hold');
   assert.ok(blocked.position.equals(start), 'fault-injected movement must stay blocked');
   assert.equal(blocked.recoveries.length, 0, 'no relocation credited as progress');
-  connected.physics.removeCharacter(controller);
 }
 
 /* ---- invalid / disconnected goals: skip, back off, hold ---------------- */
 {
   const ai = makeAi(disconnected);
   ai.pathsPerFrame = 2;
-  const a = makeAgent({
+  const a = trackingAgent({
     ai,
-    id: 1,
     position: new THREE.Vector3(0, 0, 0),
     state: STATE.PATROL,
     patrol: { points: [new THREE.Vector3(10, 0, 10), new THREE.Vector3(10, 0, 9)] },
@@ -227,9 +191,8 @@ for (const goal of [new THREE.Vector3(0.8, 0, 0), new THREE.Vector3(0, 0.2, 0)])
 /* ---- valid patrol actually moves --------------------------------------- */
 {
   const ai = makeAi(connected);
-  const a = makeAgent({
+  const a = trackingAgent({
     ai,
-    id: 2,
     position: new THREE.Vector3(1, 0, 1),
     state: STATE.PATROL,
     patrol: { points: [new THREE.Vector3(8, 0, 8)] },
@@ -244,9 +207,8 @@ for (const goal of [new THREE.Vector3(0.8, 0, 0), new THREE.Vector3(0, 0.2, 0)])
   assert.ok(a.travel.hasMoveTarget || a.position.distanceTo(new THREE.Vector3(8, 0, 8)) < 2);
 
   // arrived at the only endpoint: stop spending the budget so others can move
-  const late = makeAgent({
+  const late = trackingAgent({
     ai,
-    id: 12,
     position: new THREE.Vector3(2, 0, 2),
     state: STATE.PATROL,
     patrol: { points: [new THREE.Vector3(9, 0, 3)] },
@@ -268,7 +230,7 @@ for (const goal of [new THREE.Vector3(0.8, 0, 0), new THREE.Vector3(0, 0.2, 0)])
   const ai = makeAi(connected);
   ai.pathsPerFrame = 2;
   const agents = [0, 1, 2].map((id): Agent =>
-    makeAgent({
+    trackingAgent({
       ai,
       id: id + 1,
       position: new THREE.Vector3(1 + id, 0, 1),
@@ -301,9 +263,8 @@ for (const goal of [new THREE.Vector3(0.8, 0, 0), new THREE.Vector3(0, 0.2, 0)])
 /* ---- exhausted search then failing patrol does not loop-flood ---------- */
 {
   const ai = makeAi(disconnected);
-  const a = makeAgent({
+  const a = trackingAgent({
     ai,
-    id: 4,
     position: new THREE.Vector3(0, 0, 0),
     patrol: { points: [new THREE.Vector3(10, 0, 10)] },
   });
@@ -328,8 +289,8 @@ for (const goal of [new THREE.Vector3(0.8, 0, 0), new THREE.Vector3(0, 0.2, 0)])
 /* ---- spawn-to-patrol validation: capsule is not enough ----------------- */
 {
   const ai = makeAi(disconnected);
-  const island = { position: new THREE.Vector3(0, 0, 0), yaw: 0, tag: 'test' };
-  const far = { position: new THREE.Vector3(10, 0, 10), yaw: 0, tag: 'test' };
+  const island = { position: new THREE.Vector3(0, 0, 0), yaw: 0 };
+  const far = { position: new THREE.Vector3(10, 0, 10), yaw: 0 };
   const world = new WorldSystem();
   world.spawnPoints = [island, far];
   ai.ctx = createTestContext({ providers: { world } });
@@ -337,14 +298,9 @@ for (const goal of [new THREE.Vector3(0.8, 0, 0), new THREE.Vector3(0, 0.2, 0)])
   ai.phys.checkCapsule = (): boolean => true;
   ai.phys.groundHeight = (): number => 0;
   ai.rng = makeRng(0.2);
-  ai.agents = [];
-  ai.squads = [];
-  ai._v = new THREE.Vector3();
-  ai._v2 = new THREE.Vector3();
-  ai._v3 = new THREE.Vector3();
   ai.playerPosition = (out): THREE.Vector3 => out.set(80, 0, 80);
   ai.spawn = (variant, p, yaw, opts): Agent => {
-    const a = initializedAgent({
+    const a = makeAgent({
       position: p.clone(),
       variantName: variant,
       yaw: yaw ?? 0,
@@ -354,12 +310,12 @@ for (const goal of [new THREE.Vector3(0.8, 0, 0), new THREE.Vector3(0, 0.2, 0)])
     return a;
   };
   ai.createSquad = (): Squad => new Squad(ai, makeRng());
-  const made = AiSystem.prototype.populate.call(ai, { squads: 1, perSquad: 2 });
+  const made = ai.populate({ squads: 1, perSquad: 2 });
   assert.equal(made, 0, 'disconnected capsule spawn must not count as a patrol route');
 
   ai.grid = connected;
   ai.agents.length = 0;
-  const madeOk = AiSystem.prototype.populate.call(ai, { squads: 1, perSquad: 2 });
+  const madeOk = ai.populate({ squads: 1, perSquad: 2 });
   assert.ok(madeOk > 0, 'connected spawn+route must still populate');
   for (const a of ai.agents) {
     assert.ok(
@@ -376,9 +332,8 @@ for (const goal of [new THREE.Vector3(0.8, 0, 0), new THREE.Vector3(0, 0.2, 0)])
     [19, 0, 19, 4, 4],
   ]);
   const ai = makeAi(grid);
-  const a = makeAgent({
+  const a = trackingAgent({
     ai,
-    id: 11,
     position: new THREE.Vector3(1, 0, 1),
     state: STATE.PATROL,
     patrol: { points: [new THREE.Vector3(19, 0, 19)] },
@@ -390,7 +345,7 @@ for (const goal of [new THREE.Vector3(0.8, 0, 0), new THREE.Vector3(0, 0.2, 0)])
     solverPops++;
     return solve(...args);
   };
-  const orig = AiSystem.prototype.requestPath.bind(ai);
+  const orig = ai.requestPath.bind(ai);
   ai.requestPath = (...args): PathResult => {
     req++;
     return orig(...args);
@@ -421,7 +376,7 @@ for (const goal of [new THREE.Vector3(0.8, 0, 0), new THREE.Vector3(0, 0.2, 0)])
   const ai = makeAi(grid);
   ai.pathsPerFrame = 2;
   const agents = recorded.map((r): Agent =>
-    makeAgent({
+    trackingAgent({
       ai,
       id: r.id,
       position: r.position.clone(),

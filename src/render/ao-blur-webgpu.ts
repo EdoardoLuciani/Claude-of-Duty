@@ -12,7 +12,7 @@ export function createAoBilateralBlur(
   linearDepth: TextureNode,
   rawDepth: TextureNode,
   camera: Camera
-): { textureNode: RTTNode; setScale(scale: number): void; dispose(): void } {
+): { textureNode: RTTNode; setScale(scale: number): void } {
   const blur = (input: Node, direction: Node<'vec2'>): Node<'float'> =>
     Fn((): Node<'float'> => {
       const center = linearDepth.sample(screenUV).r;
@@ -31,10 +31,6 @@ export function createAoBilateralBlur(
     setScale(scale): void {
       horizontal.setResolutionScale(scale);
       vertical.setResolutionScale(scale);
-    },
-    dispose(): void {
-      vertical.dispose();
-      horizontal.dispose();
     },
   };
 }

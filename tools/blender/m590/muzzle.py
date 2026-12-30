@@ -1,13 +1,13 @@
 """M590-owned 12g can fit. Actual surfaces/skins; no rail/optic fit edits."""
-import math
 import bpy
 from mathutils import Vector
 
 import attachment_source
+from common import select_clip, sweep
 
 
-def check_muzzle(manifest, rig_transform, meshes, review, pose, tree, point, basis):
-    pose('Idle')
+def check_muzzle(clips, rig_transform, meshes, review, tree, point, basis):
+    select_clip('Idle')
     mount = bpy.data.objects['MOUNT_muzzle']
     assert mount.parent.name == 'receiver'
     assert (point(mount)-Vector((0, .068, -.6672884763))).length < 1e-7
@@ -44,14 +44,13 @@ def check_muzzle(manifest, rig_transform, meshes, review, pose, tree, point, bas
     moving = [o for o in meshes if o.parent.name in ('forend', 'bolt', 'trigger', 'shell_insert')]
     hands = [o for o in review.objects if o.type == 'MESH']
     count = 0
-    for name, clip in manifest['clips'].items():
-        for frame in range(math.ceil(clip['duration']*120)+1):
-            pose(name, min(frame/120, clip['duration']))
-            assert (point(exit)-expected).length < 1e-7, (name, frame, 'can must follow receiver, not pump')
+    for name, clip in clips.items():
+        for time in sweep(name, clip):
+            assert (point(exit)-expected).length < 1e-7, (name, time, 'can must follow receiver, not pump')
             visible = [o for o in moving if o.parent.name != 'shell_insert' or o.parent.scale.x > .5]
-            assert not can.overlap(tree(visible+hands)), (name, frame, 'can crosses mechanism/support or firing hand')
+            assert not can.overlap(tree(visible+hands)), (name, time, 'can crosses mechanism/support or firing hand')
             count += 1
-    pose('Idle')
+    select_clip('Idle')
     for obj in loaded + laser:
         bpy.data.objects.remove(obj, do_unlink=True)
     print('M590_SUPPRESSOR12G_CLEARANCE_OK:', count, '120Hz poses; both deformed hands, full 89mm pump stroke, shell/bolt/trigger; front blade/cheeks, cap, lug, TOR Mini and clamps clear; exit', tuple(expected))

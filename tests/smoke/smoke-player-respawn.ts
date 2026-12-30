@@ -22,16 +22,14 @@ interface RespawnFixture {
   populate: () => number;
 }
 function fixture(dead: boolean, stance: PlayerStance): RespawnFixture {
-  const spawn = { position: new THREE.Vector3(12, 2, 20), yaw: 0.7, tag: 'test' };
+  const spawn = { position: new THREE.Vector3(12, 2, 20), yaw: 0.7 };
   const world = flatWorld();
-  world.spawnPoints = [spawn, { position: new THREE.Vector3(-60, 2, -40), yaw: 0, tag: 'test' }];
+  world.spawnPoints = [spawn, { position: new THREE.Vector3(-60, 2, -40), yaw: 0 }];
   const events = new EventBus();
   const physics = new PhysicsSystem();
   physics.groundHeight = (): number => 2;
   const providers: TestProviders = { world, physics };
   const ctx = createTestContext({ events, providers });
-  ctx.time.elapsed = 10;
-  ctx.config.fov = 75;
   const player = initializePlayer(ctx);
   providers.player = player;
   player.movement.teleport(-35, 0, -45);
@@ -54,7 +52,6 @@ function fixture(dead: boolean, stance: PlayerStance): RespawnFixture {
 
   const ai = new AiSystem();
   ai.ctx = ctx;
-  ai._v3 = new THREE.Vector3();
   const placementOrigins: THREE.Vector3[] = [];
   ai.playerPosition = function (out, sample): THREE.Vector3 {
     const result = AiSystem.prototype.playerPosition.call(this, out, sample);
@@ -120,23 +117,27 @@ for (const dead of [true, false]) {
   ai.cover = emptyCover(new PhysicsSystem());
   ai.populate = (): number => 6;
   ctx.config.deterministic = false;
-  ctx.time.elapsed = 60;
   ai.startWave(2);
 
+  const nextWaveIn = (): number => {
+    const hud = { wave: 0, enemiesRemaining: 0, waveIncoming: false, nextWaveIn: 0 };
+    ai.fillHud(hud);
+    return hud.nextWaveIn;
+  };
   const starts: number[] = [];
   ctx.events.on('wave:start', ({ wave }): void => {
     starts.push(wave);
   });
   ctx.events.on('wave:complete', (): never => assert.fail('no clear before the first wave'));
   ai.resetForNewGame();
-  assert.equal(ai.getWaveState().nextIn, OPENING_WAVE_DELAY);
+  assert.equal(nextWaveIn(), OPENING_WAVE_DELAY);
   ctx.time.elapsed += OPENING_WAVE_DELAY - 0.5;
   ai._updateWaves(ctx);
   assert.deepEqual(starts, []);
   ctx.time.elapsed += 0.5;
   ai._updateWaves(ctx);
   assert.deepEqual(starts, [1]);
-  assert.equal(ai.getWaveState().incoming, false);
+  assert.equal(ai._wavePending, false);
 
   // `?enemies=0` never queues a wave, including after a restart.
   Object.defineProperty(globalThis, 'location', {
@@ -148,7 +149,7 @@ for (const dead of [true, false]) {
     ctx.time.elapsed += OPENING_WAVE_DELAY + 1;
     ai._updateWaves(ctx);
     assert.deepEqual(starts, [1]);
-    assert.equal(ai.getWaveState().incoming, false);
+    assert.equal(ai._wavePending, false);
   } finally {
     Reflect.deleteProperty(globalThis, 'location');
   }

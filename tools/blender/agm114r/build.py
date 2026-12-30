@@ -16,7 +16,6 @@ from prop_kit.finishes import Canvas, Ink, glass, metal, paint, rubber
 from prop_kit.shapes import extrude, fillet, lathe, stack
 from reflectance import ALUMINUM
 
-OUT = HERE.parents[2] / '.cache/blender/weapons/agm114r'
 LENGTH, RADIUS, SPAN = 1630, 89, 165    # 64 in, 7 in across, 13 in tip to tip
 DOME, NOZZLE = 51, 40
 RAIL = -pi / 2
@@ -166,4 +165,4 @@ def build(folder):
 
 
 if __name__ == '__main__':
-    build(output(OUT))
+    build(output('weapons/agm114r'))

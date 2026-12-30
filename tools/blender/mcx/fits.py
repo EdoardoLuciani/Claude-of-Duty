@@ -2,28 +2,20 @@
 
 Finite 120 Hz source samples, not continuous collision or human visual acceptance.
 """
+import json
+
 import bpy
 from mathutils import Vector
-from mcx.review_hands import review_tracks, select_review_clip
 
 import attachment_source
-
-
-def points(obj, inverse):
-    evaluated = obj.evaluated_get(bpy.context.evaluated_depsgraph_get())
-    mesh = evaluated.to_mesh()
-    vertices = [inverse @ evaluated.matrix_world @ v.co for v in mesh.vertices]
-    evaluated.to_mesh_clear()
-    return vertices
+from common import select_clip, sweep
 
 
 def check_attachment_fits():
     scene = bpy.context.scene
     rig = bpy.data.objects['MCX_RIG']
     asset = bpy.data.collections['MCX VIRTUS | authored components']
-    select_review_clip('Idle')
-    scene.frame_set(0)
-    bpy.context.view_layer.update()
+    select_clip('Idle')
     inverse = rig.matrix_world.inverted()
     installed = bpy.data.objects['IRON_sights']
     folded = bpy.data.objects['IRON_sights_removed']
@@ -55,11 +47,10 @@ def check_attachment_fits():
             if overlap and slot == 'muzzle' and obj.name in ('Barrel under vented guard','Muzzle thread'):
                 # The direct-thread shoulder is intentional coplanar contact,
                 # never permission for the can to cross into the barrel body.
-                weapon_points = points(obj,inverse)
-                can_points = [p for mesh in meshes for p in points(mesh,inverse)]
-                assert max(p.x for p in weapon_points) <= .278601
-                assert min(p.x for p in can_points) >= .273999
-                assert obj.name == 'Muzzle thread' or max(p.x for p in weapon_points) <= .274001
+                weapon_front = attachment_source.geometry([obj],inverse)[0][:,0].max()
+                assert weapon_front <= .278601
+                assert attachment_source.geometry(meshes,inverse)[0][:,0].min() >= .273999
+                assert obj.name == 'Muzzle thread' or weapon_front <= .274001
             else:
                 assert not overlap, (id,'fixed collision',obj.name)
         if slot == 'optic':
@@ -87,11 +78,8 @@ def check_attachment_fits():
     count = 0
     checked = set()
     try:
-        for track in review_tracks():
-            select_review_clip(track['name'])
-            for time in track['times']:
-                frame = time*60
-                scene.frame_set(int(frame),subframe=frame%1)
+        for name, clip in json.loads(scene['clips']).items():
+            for time in sweep(name, clip):
                 inverse = rig.matrix_world.inverted()
                 moving = [o for o in asset.objects if o.type == 'MESH' and o.parent not in (*fixed_parents, installed, folded, device)]
                 # Rigid mechanism states repeat during held review poses.
@@ -100,13 +88,13 @@ def check_attachment_fits():
                     checked.add(state)
                     mechanism = attachment_source.surface(moving,inverse)
                     for id,surface in attachments:
-                        assert not surface.overlap(mechanism), (track['name'],time,id,'mechanism collision')
+                        assert not surface.overlap(mechanism), (name,time,id,'mechanism collision')
                 skin = attachment_source.surface(hands,inverse)
                 for id,surface in attachments:
-                    assert not surface.overlap(skin), (track['name'],time,id,'review hand collision')
+                    assert not surface.overlap(skin), (name,time,id,'review hand collision')
                 count += 1
     finally:
         for obj in loaded:
             bpy.data.objects.remove(obj,do_unlink=True)
-        select_review_clip('Idle')
+        select_clip('Idle')
     print('MCX_ATTACHMENT_FITS_OK:',count,'120Hz poses; Railway/ACOG installed irons, PM II folded irons; all optics + suppressor; mechanisms and both review arms')

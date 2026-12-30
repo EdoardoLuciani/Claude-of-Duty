@@ -20,7 +20,7 @@ export function paintPlane(
   h: number,
   yaw = 0
 ): void {
-  A.add(key, PANE(A), trs(matrix, x, y, z, yaw, w, h, 1, -Math.PI / 2), PAINT);
+  A.add(key, PANE, trs(matrix, x, y, z, yaw, w, h, 1, -Math.PI / 2), PAINT);
 }
 
 export function paintRing(
@@ -35,7 +35,7 @@ export function paintRing(
 ): void {
   const geo =
     inner > 0 ? new THREE.RingGeometry(inner, outer, 64) : new THREE.CircleGeometry(outer, 64);
-  A.addOnce(key, geo, trs(matrix, x, y, z, 0, 1, 1, 1, flat ? -Math.PI / 2 : 0), PAINT);
+  A.add(key, geo, trs(matrix, x, y, z, 0, 1, 1, 1, flat ? -Math.PI / 2 : 0), PAINT);
 }
 
 // A small geometric sign alphabet. Each pair is a point on the letter's
@@ -100,13 +100,11 @@ export function paintText(
           (pair): THREE.Vector2 =>
             new THREE.Vector2(left + i * 8.5 + Number(pair[0]), 4 - Number(pair[1]))
         );
-      const stroke = SVGLoader.pointsToStroke(points, style);
-      acc.add(stroke);
-      stroke.dispose();
+      acc.add(SVGLoader.pointsToStroke(points, style));
     }
   }
   const scale = height / 9.44;
-  A.addOnce(
+  A.add(
     key,
     acc.build(),
     trs(matrix, x, y, z, yaw, scale, scale, 1, flat ? -Math.PI / 2 : 0),

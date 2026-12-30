@@ -6,12 +6,9 @@ import { queryIdentity } from './attachment-types.ts';
 import type {
   ClientMessage,
   LadderQuery,
-  LadderQueryOptions,
   PlanningJob,
   PlanningScope,
-  QueryCosts,
   QueryKey,
-  QuerySample,
   WorkerMessage,
 } from './attachment-types.ts';
 import type { LadderCursor, LadderDescriptor, LadderDirection } from './ladder.ts';
@@ -32,40 +29,22 @@ export class AttachmentQueries {
   current: PlanningScope | null = null;
   private connection: AttachmentConnection | null = null;
   error: Error | null = null;
-  samples: QuerySample[] = [];
-  costs: QueryCosts | null = null;
   nav: SurfaceNav;
   workerFactory: () => Worker;
-  profile: boolean;
-  collectSamples: boolean;
   nextId = 0;
   ready = false;
   paused = false;
   disposed = false;
   frame = 0;
-  stats = {
-    submitted: 0,
-    completed: 0,
-    cancelled: 0,
-    stale: 0,
-    maxPending: 0,
-    superseded: 0,
-    droppedSamples: 0,
-    decisions: 0,
-  };
   constructor(
     nav: SurfaceNav,
     {
       workerFactory = (): Worker =>
         new Worker(new URL('./attachment-worker.ts', import.meta.url), { type: 'module' }),
-      profile = false,
-      collectSamples = profile,
-    }: { workerFactory?: () => Worker; profile?: boolean; collectSamples?: boolean }
+    }: { workerFactory?: () => Worker } = {}
   ) {
     this.nav = nav;
     this.workerFactory = workerFactory;
-    this.profile = profile;
-    this.collectSamples = collectSamples;
   }
   get worker(): Worker | null {
     return this.connection?.worker ?? null;
@@ -81,8 +60,7 @@ export class AttachmentQueries {
     const world = this.nav.physics.staticWorld,
       c = this.nav._probe;
     try {
-      if (!c || c.world !== world)
-        throw new Error('[ai worker] controller collision world mismatch');
+      if (c.world !== world) throw new Error('[ai worker] controller collision world mismatch');
       const current = (): boolean => !this.disposed && !this.error;
       const data = await querySnapshot(world, current);
       if (!data || !current()) return;
@@ -92,9 +70,6 @@ export class AttachmentQueries {
         stepHeight: c.stepHeight,
         slopeLimit: c.slopeLimit,
         snapDistance: c.snapDistance,
-        maxIterations: c.maxIterations,
-        mask: c.mask,
-        enabled: c.enabled,
       };
       const connection = (this.connection = new AttachmentConnection(
         this.workerFactory(),
@@ -103,9 +78,6 @@ export class AttachmentQueries {
           world: data.snapshot,
           controller,
           gravity: this.nav.physics.gravity,
-          mask: this.nav.physics.MASK,
-          profile: this.profile,
-          repeatState: this.nav.repeatState,
         },
         data.transfer,
         (message): void => this.receive(message),
@@ -132,8 +104,7 @@ export class AttachmentQueries {
     if (this.error) throw this.error;
     const now = performance.now();
     for (const [key, scope] of this.scopes) {
-      if ((scope.actor >= 0 && !alive.has(scope.actor)) || frame - scope.lastFrame > 120)
-        this.cancel(key);
+      if (!alive.has(scope.actor) || frame - scope.lastFrame > 120) this.cancel(key);
     }
     for (const job of this.jobs.values())
       if (now - job.sent > ATTACHMENT_DEADLINE_MS)
@@ -154,13 +125,8 @@ export class AttachmentQueries {
     if (!scope) {
       scope = {
         actor,
-        kind,
         proofs: new Map(),
-        started: performance.now(),
-        frame: this.frame,
         waiting: false,
-        gapFrames: 0,
-        attempts: 0,
         lastFrame: this.frame,
         pending: false,
         unsent: [],
@@ -176,18 +142,10 @@ export class AttachmentQueries {
       previous &&
       (!origin || previous[0] !== origin.x || previous[1] !== origin.y || previous[2] !== origin.z)
     ) {
-      this.stats.superseded++;
       this.cancel(key);
       return NAV_CANCELLED;
     }
-    if (!scope.waiting) {
-      scope.started = performance.now();
-      scope.frame = this.frame;
-      scope.gapFrames = 0;
-      scope.attempts = 0;
-      scope.waitOrigin = null;
-    } else scope.gapFrames += Math.max(0, this.frame - scope.lastFrame - 1);
-    scope.attempts++;
+    if (!scope.waiting) scope.waitOrigin = null;
     scope.origin = origin;
     scope.lastFrame = this.frame;
     scope.pending = false;
@@ -211,26 +169,11 @@ export class AttachmentQueries {
         scope.proofs.delete(job.identity);
       }
     if (obsolete.length) this.send({ type: 'cancel', ids: obsolete });
-    this.stats.cancelled += obsolete.length;
     if (scope.unsent.length) this.send({ type: 'queries', jobs: scope.unsent });
     // fn() may have queued requests.
     if (scope.pending) {
       scope.waiting = true;
       return NAV_PENDING;
-    }
-    if (scope.waiting) {
-      this.stats.decisions++;
-      if (this.collectSamples)
-        this.record({
-          type: 'decision',
-          actor,
-          kind,
-          frame: this.frame,
-          ms: performance.now() - scope.started,
-          frames: this.frame - scope.frame,
-          attempts: scope.attempts,
-          gapFrames: scope.gapFrames,
-        });
     }
     scope.waiting = false;
     return value;
@@ -243,10 +186,8 @@ export class AttachmentQueries {
     maxSteps: number,
     immediate: (() => boolean | null) | null = null
   ): boolean {
-    const scope = this.current;
-    if (!scope) throw new Error('[ai worker] query outside planning scope');
     const key = [from.x, from.y, from.z, to.x, to.y, to.z, radius, height, maxSteps];
-    return this.submit(key, from === scope.origin, immediate);
+    return this.submit(key, from, immediate);
   }
   // Static full ladder proof; no immediate/main-thread motor fallback.
   checkLadder(
@@ -254,40 +195,23 @@ export class AttachmentQueries {
     direction: LadderDirection,
     foot: Vector3Like,
     cursor: Readonly<LadderCursor>,
-    options: LadderQueryOptions
+    radius: number,
+    height: number
   ): boolean {
-    if (!this.current) throw new Error('[ai worker] query outside planning scope');
-    const c = this.nav._probe;
-    if (!c) throw new Error('[ai worker] missing controller');
-    const {
-      stepHeight = c.stepHeight,
-      snapDistance = c.snapDistance,
-      slopeLimit = c.slopeLimit,
-      maxIterations = c.maxIterations,
-      mask = c.mask,
-      enabled = c.enabled,
-    } = options;
     // Copy the live foot and cursor: the key outlives this call.
     const key: LadderQuery = {
-      kind: 'ladder',
       descriptor,
       direction,
       foot: { x: foot.x, y: foot.y, z: foot.z },
       cursor: { ...cursor },
-      radius: options.radius,
-      height: options.height,
-      stepHeight,
-      snapDistance,
-      slopeLimit,
-      maxIterations,
-      mask,
-      enabled,
+      radius,
+      height,
     };
-    return this.submit(key, foot === this.current.origin);
+    return this.submit(key, foot);
   }
   submit(
     key: QueryKey,
-    liveOrigin: boolean,
+    from: Vector3Like,
     immediate: (() => boolean | null) | null = null
   ): boolean {
     const scope = this.current;
@@ -304,10 +228,7 @@ export class AttachmentQueries {
       }
     }
     scope.pending = true;
-    if (liveOrigin)
-      scope.waitOrigin = Array.isArray(key)
-        ? key.slice(0, 3)
-        : [key.foot.x, key.foot.y, key.foot.z];
+    if (from === scope.origin) scope.waitOrigin = [from.x, from.y, from.z];
     if (proof) {
       scope.used.add(proof.id);
       return false;
@@ -319,41 +240,21 @@ export class AttachmentQueries {
         key,
         identity,
         scope,
-        frame: this.frame,
         sent: performance.now(),
       };
     scope.proofs.set(identity, { id });
     this.jobs.set(id, job);
     scope.used.add(id);
     scope.unsent.push({ id, key, actor: scope.actor });
-    this.stats.submitted++;
-    this.stats.maxPending = Math.max(this.stats.maxPending, this.jobs.size);
     return false;
   }
   receive(message: Extract<WorkerMessage, { type: 'result' }>): void {
     if (this.disposed || this.error) return;
     const job = this.jobs.get(message.id);
-    this.costs = message.costs ?? this.costs;
-    if (this.collectSamples)
-      this.record({
-        type: 'query',
-        actor: job?.scope.actor ?? null,
-        kind: job?.scope.kind ?? null,
-        frame: job?.frame ?? null,
-        key: this.profile ? (job?.key ?? null) : undefined,
-        ms: message.ms,
-        roundTripMs: job ? performance.now() - job.sent : null,
-        queueMs: message.queueMs ?? null,
-        moves: message.moves,
-      });
-    if (!job) {
-      this.stats.stale++;
-      return;
-    }
+    if (!job) return;
     this.jobs.delete(job.id);
     job.scope.proofs.delete(job.identity);
     this.remember(job.identity, message.value);
-    this.stats.completed++;
   }
   remember(key: string, value: boolean): void {
     if (this.proofs.size === MAX_PROOFS && !this.proofs.has(key)) {
@@ -361,13 +262,6 @@ export class AttachmentQueries {
       if (first !== undefined) this.proofs.delete(first);
     }
     this.proofs.set(key, value);
-  }
-  record(sample: QuerySample): void {
-    if (this.samples.length === 2048) {
-      this.samples.shift();
-      this.stats.droppedSamples++;
-    }
-    this.samples.push(sample);
   }
   cancel(key: string): void {
     const scope = this.scopes.get(key);
@@ -379,7 +273,6 @@ export class AttachmentQueries {
         this.jobs.delete(id);
       }
     if (ids.length && this.connection) this.send({ type: 'cancel', ids });
-    this.stats.cancelled += ids.length;
     this.scopes.delete(key);
   }
   failure(error: unknown): Error {
@@ -395,6 +288,5 @@ export class AttachmentQueries {
   dispose(): void {
     this.disposed = true;
     this.closeConnection();
-    this.clear();
   }
 }

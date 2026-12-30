@@ -5,8 +5,7 @@ import { loadGLTF, prefetchGLTFs } from '../core/gltf-loader.ts';
 import { hasOwn } from '../core/guards.ts';
 import { DEG, luminance } from '../core/math.ts';
 import type { WorldManifest } from '../core/model-metadata.ts';
-import type { Rng } from '../core/rng.ts';
-import { isInstancedMesh, isMesh } from '../core/three-guards.ts';
+import { isInstancedMesh, isSingleMaterialMesh } from '../core/three-guards.ts';
 import { SURFACES_URL } from '../materials/index.ts';
 import type { MaterialOptions } from '../materials/index.ts';
 import type { SurfaceMaps } from '../materials/shader-tsl.ts';
@@ -39,28 +38,21 @@ type WorldMesh = THREE.Mesh<THREE.BufferGeometry, THREE.Material> & {
 
 export class WorldSystem {
   declare ctx: EngineContext;
-  declare rng: Rng;
   declare materials: EngineSystems['materials'];
-  declare renderSystem: EngineSystems['render'];
-  _mats: Map<keyof typeof PALETTE, WorldMaterial> = new Map();
   meshes: WorldMesh[] = [];
-  collisionMeshes: WorldMesh[] = [];
   lodGroups: WorldMesh[] = [];
   _v: THREE.Vector3 = new THREE.Vector3();
   declare root: THREE.Group;
-  declare collisionRoot: THREE.Group;
   declare _xform: THREE.Matrix4;
   declare _inv: THREE.Matrix4;
   declare buildings: WorldManifest['buildings'];
-  declare spawnPoints: Array<{ position: THREE.Vector3; yaw: number; tag: string }>;
+  declare spawnPoints: Array<{ position: THREE.Vector3; yaw: number }>;
   declare bounds: THREE.Box3;
   declare stats: WorldManifest['stats'];
   declare queries: WorldQueries;
-  declare intelMarkers: Array<{ id: string; tag: string; x: number; y: number; z: number }>;
-  declare _collisionMaterial: THREE.MeshBasicMaterial;
-  declare _outage: { elapsed: number };
-  declare _streetlightPower: number;
-  declare _offRestart: () => void;
+  declare intelMarkers: Array<{ id: string; x: number; y: number; z: number }>;
+  readonly _outage: { elapsed: number } = { elapsed: -1 };
+  _streetlightPower: number = 1;
   readonly practicals: {
     light: THREE.PointLight | THREE.SpotLight;
     day: number;
@@ -68,17 +60,17 @@ export class WorldSystem {
     street: boolean;
   }[] = [];
   declare lampLens: WorldMaterial;
-  declare _lampMix: number;
-  declare _lampPower: number;
+  _lampMix: number = -1;
+  _lampPower: number = -1;
 
   static readonly id = 'world';
   static readonly deps: SystemId[] = ['materials', 'physics', 'models'];
 
   async init(ctx: EngineContext): Promise<void> {
     this.ctx = ctx;
-    this.rng = ctx.rng.fork(); // preserve the subsystem RNG fork order
+    ctx.rng.fork(); // preserve the subsystem RNG fork order
     this.materials = ctx.get('materials');
-    this.renderSystem = ctx.get('render');
+    const render = ctx.get('render');
 
     const started = performance.now();
     const [assets, atlas] = await Promise.all([
@@ -102,13 +94,10 @@ export class WorldSystem {
     this._xform = new THREE.Matrix4().fromArray(meta.transform);
     this._inv = this._xform.clone().invert();
     this.buildings = meta.buildings;
-    this.spawnPoints = meta.spawns.map(
-      (spawn): { position: THREE.Vector3; yaw: number; tag: string } => ({
-        position: new THREE.Vector3().fromArray(spawn.position),
-        yaw: spawn.forward ? Math.atan2(-spawn.forward[0], -spawn.forward[2]) : spawn.yaw,
-        tag: spawn.tag,
-      })
-    );
+    this.spawnPoints = meta.spawns.map((spawn): { position: THREE.Vector3; yaw: number } => ({
+      position: new THREE.Vector3().fromArray(spawn.position),
+      yaw: spawn.forward ? Math.atan2(-spawn.forward[0], -spawn.forward[2]) : spawn.yaw,
+    }));
     this.bounds = new THREE.Box3(
       new THREE.Vector3().fromArray(meta.bounds.min),
       new THREE.Vector3().fromArray(meta.bounds.max)
@@ -116,9 +105,8 @@ export class WorldSystem {
     this.stats = meta.stats;
     this.queries = new WorldQueries(meta);
     this.intelMarkers = (meta.WORLD?.MARKERS?.INTEL ?? []).map(
-      (marker): { id: string; tag: string; x: number; y: number; z: number } => ({
+      (marker): { id: string; x: number; y: number; z: number } => ({
         id: marker.id,
-        tag: marker.tag ?? marker.id,
         x: marker.position[0],
         y: marker.position[1],
         z: marker.position[2],
@@ -127,25 +115,20 @@ export class WorldSystem {
 
     ctx.scene.add(this.root);
     this.root.updateWorldMatrix(true, true);
-    const placeholders = new Set<THREE.Material>();
     const shadowCasters: StaticShadowCaster[] = [];
     const adopt = (mesh: WorldMesh): void => {
       mesh.castShadow = mesh.userData.castShadow !== false;
-      mesh.receiveShadow = mesh.userData.receiveShadow !== false;
-      mesh.userData.collision = false;
+      mesh.receiveShadow = true;
       mesh.matrixAutoUpdate = false; // GLB does not persist the assembler's flag
       this.meshes.push(mesh);
       shadowCasters.push({ mesh, cutout: this.materials.shadowCutout(mesh.material) });
     };
     const props: THREE.InstancedMesh<THREE.BufferGeometry, WorldMaterial>[] = [];
     this.root.traverse((object): void => {
-      if (!isMesh(object)) return;
+      if (!isSingleMaterialMesh(object)) return;
       const palette: unknown = object.userData.palette;
       if (typeof palette !== 'string' || !hasOwn(PALETTE, palette))
         throw new Error(`[world] unknown palette on ${object.name}`);
-      if (Array.isArray(object.material))
-        object.material.forEach((m): Set<THREE.Material> => placeholders.add(m));
-      else placeholders.add(object.material);
       const mesh = Object.assign(object, { material: this._material(palette) });
       if (isInstancedMesh(mesh)) props.push(mesh);
       else adopt(mesh);
@@ -157,52 +140,40 @@ export class WorldSystem {
       mesh.intersectsFrustum = (frustum): boolean => frustum.intersectsBox(box);
       if (mesh.userData.owLodDist) this.lodGroups.push(mesh);
     }
-    for (const mesh of props) {
-      mesh.removeFromParent();
-      mesh.geometry.dispose();
-    }
+    for (const mesh of props) mesh.removeFromParent();
     props.length = 0; // the closures above share this scope and would keep every source prop
-    for (const material of placeholders) material.dispose();
     this.root.matrixAutoUpdate = false;
-    this.renderSystem.setStaticShadowCasters(shadowCasters);
+    render.setStaticShadowCasters(shadowCasters);
 
-    this.collisionRoot = collision;
-    this.collisionRoot.name = 'world_collision';
-    this.collisionRoot.visible = false;
-    this.root.add(this.collisionRoot);
-    this._collisionMaterial = new THREE.MeshBasicMaterial({ visible: false });
-    const collisionPlaceholders = new Set<THREE.Material>();
+    collision.name = 'world_collision';
+    collision.visible = false;
+    this.root.add(collision);
+    const material = new THREE.MeshBasicMaterial({ visible: false });
     const physics = ctx.get('physics');
-    this.collisionRoot.traverse((object): void => {
-      if (!isMesh(object)) return;
+    collision.traverse((object): void => {
+      if (!isSingleMaterialMesh(object)) return;
       const surface = parseSurfaceName(object.userData.surface);
-      if (Array.isArray(object.material))
-        object.material.forEach((m): Set<THREE.Material> => collisionPlaceholders.add(m));
-      else collisionPlaceholders.add(object.material);
       object.visible = false;
       object.matrixAutoUpdate = false;
-      const collider: WorldMesh = Object.assign(object, { material: this._collisionMaterial });
-      this.collisionMeshes.push(collider);
-      physics.addStatic(collider, surface);
+      object.material = material;
+      physics.addStatic(object, surface);
     });
-    for (const material of collisionPlaceholders) material.dispose();
     physics.rebuildStatic();
-    this.renderSystem.setSkyTransfer(assets.skyBytes!, this._inv);
+    render.setSkyTransfer(assets.skyBytes!, this._inv);
     assets.skyBytes = undefined;
 
     this._addLights(meta.lights);
-    this.renderSystem.setLampShadows(
+    render.setLampShadows(
       this.practicals
         .map((p): THREE.Light => p.light)
         .filter((light): light is THREE.SpotLight => light instanceof THREE.SpotLight),
       (origin, direction, far): number =>
         Math.min(far, physics.raycast(origin, direction, far, physics.MASK.SIGHT).distance)
     );
-    this._outage = { elapsed: -1 };
-    this._streetlightPower = 1;
-    this._offRestart = ctx.events.on('game:restart', (): void => {
+    ctx.events.on('game:restart', (): void => {
       this._outage.elapsed = -1;
-      this.setStreetlightPower(1);
+      this._streetlightPower = 1;
+      this.updatePracticalLights(ctx.get('sky').sunAltitude);
     });
     const ms = performance.now() - started;
     console.info(
@@ -213,19 +184,17 @@ export class WorldSystem {
   }
 
   _material(key: keyof typeof PALETTE): WorldMaterial {
-    return this._mats.getOrInsertComputed(key, (name): WorldMaterial => {
-      const def = PALETTE[name];
-      // Store the sunward face of slabs and walls in the shadow map. With
-      // back-face depth, the receiver bias can pull a joist or trim on the
-      // shaded side in front of its blocker. Leave sheet/cutout rules alone.
-      const opts: MaterialOptions = def.opts;
-      const masonry =
-        def.surface === 'concrete' || def.surface === 'plaster' || def.surface === 'asphalt';
-      return this.materials.get(
-        def.name,
-        masonry ? { ...opts, three: { shadowSide: THREE.FrontSide, ...opts.three } } : opts
-      );
-    });
+    const def = PALETTE[key];
+    // Store the sunward face of slabs and walls in the shadow map. With
+    // back-face depth, the receiver bias can pull a joist or trim on the
+    // shaded side in front of its blocker. Leave sheet/cutout rules alone.
+    const opts: MaterialOptions = def.opts;
+    const masonry =
+      def.surface === 'concrete' || def.surface === 'plaster' || def.surface === 'asphalt';
+    return this.materials.get(
+      def.name,
+      masonry ? { ...opts, three: { shadowSide: THREE.FrontSide, ...opts.three } } : opts
+    );
   }
 
   // ----------------------------------------------------------------- lights --
@@ -253,11 +222,9 @@ export class WorldSystem {
       this.practicals.push({ light, day, night, street });
     }
     this.lampLens = this._material('lamp_lens');
-    this._lampMix = -1;
-    this._lampPower = -1;
     // Keep these same light instances visible on WebGPU. TSL hashes light
-    // IDs (not just the count): toggling the old black ballast or distance
-    // culling practicals rebuilt every lit material during moving combat.
+    // IDs (not just the count): distance culling practicals would rebuild
+    // every lit material during moving combat.
   }
 
   // ---------------------------------------------------------------- runtime --
@@ -271,15 +238,9 @@ export class WorldSystem {
 
     const sky = ctx.get('sky');
     if (!ctx.config.deterministic && dt > 0 && !ctx.get('player').dead) {
-      this._streetlightPower = tickStreetlightOutage(this._outage, dt, sky.timeOfDay);
+      this._streetlightPower = tickStreetlightOutage(this._outage, dt, sky.hour);
     }
     this.updatePracticalLights(sky.sunAltitude);
-  }
-
-  /** Capture/debug control; automatic outages are disabled in captures. */
-  setStreetlightPower(power: number): void {
-    this._streetlightPower = Math.max(0, Math.min(1, power));
-    this.updatePracticalLights(this.ctx.get('sky').sunAltitude);
   }
 
   updatePracticalLights(alt: number): void {
@@ -312,20 +273,5 @@ export class WorldSystem {
   /** World-space ladder catch containing this point, or null. */
   ladderAt(x: number, y: number, z: number): ReturnType<WorldQueries['ladderAt']> {
     return this.queries.ladderAt(x, y, z);
-  }
-
-  dispose(): void {
-    this._offRestart();
-    this.renderSystem.setStaticShadowCasters([]);
-    const geometries = new Set<THREE.BufferGeometry>();
-    for (const mesh of this.meshes) geometries.add(mesh.geometry);
-    for (const mesh of this.collisionMeshes) geometries.add(mesh.geometry);
-    for (const geometry of geometries) geometry.dispose();
-    this.root.removeFromParent();
-    this._collisionMaterial.dispose();
-    this.practicals.length = 0;
-    this.meshes.length = 0;
-    this.collisionMeshes.length = 0;
-    this.lodGroups.length = 0;
   }
 }

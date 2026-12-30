@@ -7,7 +7,6 @@ import type { combatLane as CombatLane } from './combat-fixture.ts';
 interface CombatBlock {
   start: number;
   frames: number;
-  livingFrames: number;
   activeAiFrames: number;
   aiShots: number;
   playerShots: number;
@@ -40,13 +39,12 @@ export interface CombatReport {
 export function createCombatProfile(
   engine: Engine,
   combatLane: typeof CombatLane,
-  { realtime = false, agents = 5 }: { realtime?: boolean; agents?: number }
+  { realtime, agents }: { realtime: boolean; agents: number }
 ): {
   report: CombatReport;
   activity(): Pick<CombatReport, 'playerShots' | 'aiShots' | 'impacts'>;
-  before(frame: number, actionFrame?: number): void;
+  before(frame: number, actionFrame: number): void;
   after(): void;
-  dispose(): void;
 } {
   const ctx = engine.ctx,
     ai = ctx.get('ai'),
@@ -115,29 +113,27 @@ export function createCombatProfile(
     yawTravel: 0,
     frames: 0,
   };
-  const off = [
-    ctx.events.on('weapon:fire', (e): void => {
-      if (!bucket) return;
-      if (e.actor === player) {
-        report.playerShots++;
-        bucket.playerShots++;
-      } else if (e.weapon === 'ai_rifle') {
-        report.aiShots++;
-        bucket.aiShots++;
-      }
-    }),
-    ctx.events.on('weapon:reload', (e): void => {
-      if (!bucket || e.weapon === 'ai_rifle') return;
-      if (e.phase === 'start') report.reloadStarts++;
-      if (e.phase === 'end') report.reloadEnds++;
-    }),
-    ctx.events.on('bullet:impact', (): void => {
-      if (bucket) report.impacts++;
-    }),
-    ctx.events.on('damage:taken', (e): void => {
-      if (bucket) report.damageTaken += e.amount;
-    }),
-  ];
+  ctx.events.on('weapon:fire', (e): void => {
+    if (!bucket) return;
+    if (e.actor === player) {
+      report.playerShots++;
+      bucket.playerShots++;
+    } else if (e.weapon === 'ai_rifle') {
+      report.aiShots++;
+      bucket.aiShots++;
+    }
+  });
+  ctx.events.on('weapon:reload', (e): void => {
+    if (!bucket || e.weapon === 'ai_rifle') return;
+    if (e.phase === 'start') report.reloadStarts++;
+    if (e.phase === 'end') report.reloadEnds++;
+  });
+  ctx.events.on('bullet:impact', (): void => {
+    if (bucket) report.impacts++;
+  });
+  ctx.events.on('damage:taken', (e): void => {
+    if (bucket) report.damageTaken += e.amount;
+  });
   const setKey = (key: string, down: boolean): void => {
     if (down !== input.down.has(key)) input._queueTransition(key, down);
   };
@@ -149,13 +145,12 @@ export function createCombatProfile(
     activity(): Pick<CombatReport, 'playerShots' | 'aiShots' | 'impacts'> {
       return { playerShots: report.playerShots, aiShots: report.aiShots, impacts: report.impacts };
     },
-    before(frame: number, actionFrame = frame): void {
+    before(frame: number, actionFrame: number): void {
       // Warmup is not credited as measured action coverage.
       if (frame >= 0 && frame % report.blockFrames === 0) {
         bucket = {
           start: frame,
           frames: 0,
-          livingFrames: 0,
           activeAiFrames: 0,
           aiShots: 0,
           playerShots: 0,
@@ -186,7 +181,6 @@ export function createCombatProfile(
       if (bucket) {
         const distance = Math.hypot(player.position.x - x, player.position.z - z);
         bucket.frames++;
-        bucket.livingFrames++;
         if (ai.agents.some((a): boolean => a.hasTarget && a.targetVisible)) bucket.activeAiFrames++;
         bucket.distance += distance;
         report.frames++;
@@ -201,18 +195,6 @@ export function createCombatProfile(
       lastYaw = player.yaw;
       lastWeapon = weapons.activeId;
     },
-    dispose(): void {
-      for (const unsubscribe of off) unsubscribe();
-      for (const key of ['KeyW', 'KeyS', 'Mouse0', 'KeyR', 'Digit1', 'Digit2']) {
-        input.down.delete(key);
-        for (let i = input._pendingCodes.length - 1; i >= 0; i--) {
-          if (input._pendingCodes[i] !== key) continue;
-          input._pendingCodes.splice(i, 1);
-          input._pendingStates.splice(i, 1);
-        }
-      }
-      input._rawLook.x = input._rawLook.y = 0;
-    },
   };
 }
 
@@ -224,8 +206,7 @@ export function validateCombatProfile(report: CombatReport | null): asserts repo
   require(report.frames >= 900 && report.frames % 900 === 0, 'complete 900-frame cycles required');
   require(report.blocks.length === report.frames / 300, 'missing combat blocks');
   for (const block of report.blocks) {
-    require(block.frames === 300 &&
-      block.livingFrames === block.frames, `not living throughout block ${block.start}`);
+    require(block.frames === 300, `incomplete block ${block.start}`);
     require(block.activeAiFrames >= block.frames / 2 &&
       block.aiShots > 0, `no sustained AI combat in block ${block.start}`);
     require(block.distance > 1, `no player movement in block ${block.start}`);

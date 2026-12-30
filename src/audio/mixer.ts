@@ -7,23 +7,23 @@
 import { hasOwn } from '../core/guards.ts';
 import { clamp } from '../core/math.ts';
 import type { Rng } from '../core/rng.ts';
-import { biquad, gain, osc } from './dsp.ts';
-import { generateIR, IR_SPECS, type SpaceName, type SpaceWeights } from './ir.ts';
+import { biquad, gain, holdParam, osc } from './dsp.ts';
+import { generateIR, IR_SPECS, SPACE_KEYS, type SpaceName, type SpaceWeights } from './ir.ts';
 export type BusName = keyof typeof BUS_DEFS;
 interface MixerBus {
   input: AudioNode;
   level: GainNode;
   send: GainNode;
-  comp: DynamicsCompressorNode | null;
   /** Optional post-muffle output at the same logical level (tinnitus). */
   direct: GainNode | null;
   baseTrim: number;
   volume: number;
   shop: number;
   duckAmount: number;
-  duckHold?: number;
+  duckHold: number;
 }
 interface ReverbSpace {
+  name: SpaceName;
   conv: ConvolverNode;
   gain: GainNode;
   live: boolean;
@@ -48,14 +48,6 @@ interface PendingConcussion {
 const TINNITUS_GAIN = 0.008;
 const HEARING_SETTLE_SECONDS = 0.03;
 
-// All callers replace hearing automation at the current audio time. Sample
-// before cancelling, then anchor the new envelope to avoid jumping back to an
-// old target. No future-time hold or value-curve cancellation is needed here.
-function holdHearingParam(param: AudioParam, time: number): void {
-  const value = param.value;
-  param.cancelScheduledValues(time);
-  param.setValueAtTime(value, time);
-}
 const CONCUSSION_CUTOFF_RATIO = 0.075; // full concussion bottoms out at 1.5 kHz
 
 /** One authored level per category. `shop` dips the field while the supply
@@ -88,12 +80,10 @@ const BUS_DEFS = {
 export const BUS_NAMES = Object.keys(BUS_DEFS).filter((name): name is BusName =>
   hasOwn(BUS_DEFS, name)
 );
-const preparedContexts = new WeakMap<BaseAudioContext, Promise<void>>();
 
 export class Mixer {
   actx!: BaseAudioContext;
   rng!: Rng;
-  masterVolume!: number;
   masterSum!: GainNode;
   energyMix!: AudioWorkletNode;
   masterGain!: GainNode;
@@ -107,28 +97,13 @@ export class Mixer {
   reverbSend!: GainNode;
   sendHP!: BiquadFilterNode;
   sendLP!: BiquadFilterNode;
-  spaceNames!: SpaceName[];
   reverbReturn!: GainNode;
-  /** Load the local audio-thread processor once per context; no silent fallback. */
+  /** Load the local audio-thread processor; no silent fallback. */
   static prepare(actx: BaseAudioContext): Promise<void> {
-    return preparedContexts.getOrInsertComputed(actx, (context): Promise<void> =>
-      context.audioWorklet.addModule(new URL('./energy-worklet.ts', import.meta.url).href)
-    );
+    return actx.audioWorklet.addModule(new URL('./energy-worklet.ts', import.meta.url).href);
   }
 
-  /**
-   * @param {BaseAudioContext} actx
-   * @param {import('../core/rng.ts').Rng} rng
-   */
-  spaces: Partial<Record<SpaceName, ReverbSpace>> = {};
-  _irReady: boolean = false;
-  spaceWeights: SpaceWeights = {
-    tight: 0,
-    room: 0,
-    street: 0.35,
-    tunnel: 0,
-    open: 0.65,
-  };
+  spaces: ReverbSpace[] = [];
   /* ---- tinnitus (built on demand, torn down when silent) -------- */
   _tin: TinnitusVoice | null = null;
   _pendingConcussion: PendingConcussion | null = null;
@@ -143,10 +118,6 @@ export class Mixer {
   ) {
     this.actx = actx;
     this.rng = rng;
-    // User volume is last. Category balance and summation headroom belong
-    // upstream of the single shared peak-safety processor.
-    this.masterVolume = opts.masterVolume ?? 1;
-
     /* ---- master chain (built first, everything hangs off it) ------ */
     this.masterSum = gain(actx, 1);
     // Linked RMS and peak constraints share one lookahead and one applied gain.
@@ -158,7 +129,9 @@ export class Mixer {
       channelCountMode: 'explicit',
       channelInterpretation: 'speakers',
     });
-    this.masterGain = gain(actx, this.masterVolume);
+    // User volume is last. Category balance and summation headroom belong
+    // upstream of the single shared peak-safety processor.
+    this.masterGain = gain(actx, opts.masterVolume ?? 1);
 
     this.masterSum.connect(this.energyMix);
     this.energyMix.connect(this.masterGain);
@@ -169,7 +142,7 @@ export class Mixer {
     // the whole world without touching the HUD or the tinnitus tone.
     this.worldSum = gain(actx, 1);
     this.muffleLP = biquad(actx, 'lowpass', 20000, 0.5);
-    this.muffleHS = biquad(actx, 'highshelf', 3500, 0.7, 0);
+    this.muffleHS = biquad(actx, 'highshelf', 3500, 0.7);
     this.muffleGain = gain(actx, 1);
     // Complementary routing weights, not additional volume controls. Healthy
     // hearing is a true dry bypass; the live filters never touch that signal.
@@ -208,12 +181,12 @@ export class Mixer {
         input: comp ?? level,
         level,
         send: gain(actx, def.trim * volume),
-        comp,
         direct,
         baseTrim: def.trim,
         volume,
         shop: 1,
         duckAmount: 0,
+        duckHold: 0,
       };
     };
     this.buses = {
@@ -241,9 +214,6 @@ export class Mixer {
     this.reverbSend.connect(this.sendHP);
     this.sendHP.connect(this.sendLP);
 
-    this.spaceNames = Object.keys(IR_SPECS).filter((name): name is SpaceName =>
-      hasOwn(IR_SPECS, name)
-    );
     // Wet return. The send chain already scales with distance and the IRs are
     // peak-normalised to 0.42. The real firearm recordings already contain
     // their outdoor decay, so this return only establishes the local space;
@@ -252,43 +222,32 @@ export class Mixer {
     this.reverbReturn.connect(this.worldSum);
   }
 
-  /**
-   * Render the impulse responses. Split out from the constructor because it is
-   * the single most expensive thing this subsystem does (~15 ms for all five)
-   * and we only want to pay it once audio is actually going to be heard.
-   */
+  /** Render the impulse responses, all silent until setSpace weighs them. */
   buildReverbs(): void {
-    if (this._irReady) return;
     const actx = this.actx;
-    for (const name of this.spaceNames) {
+    for (const name of SPACE_KEYS) {
       const conv = actx.createConvolver();
       conv.normalize = false;
       conv.buffer = generateIR(actx, this.rng.fork(), IR_SPECS[name]);
-      const g = gain(actx, this.spaceWeights[name]);
-      const live = this.spaceWeights[name] > 0.012;
-      if (live) this.sendLP.connect(conv);
+      const g = gain(actx, 0);
       conv.connect(g);
       g.connect(this.reverbReturn);
-      this.spaces[name] = { conv, gain: g, live };
+      this.spaces.push({ name, conv, gain: g, live: false });
     }
-    this._irReady = true;
   }
 
   /**
    * Blend weights from the space probe. Ramped so doorways do not click.
    *
    * Convolvers whose weight has fallen to nothing are unplugged from the send:
-   * a 2.8 s stereo convolution is the most expensive node in the graph and
-   * there is no reason to compute three of them into a zero gain. Typically two
+   * stereo convolution is the most expensive node in the graph and there is
+   * no reason to compute three of them into a zero gain. Typically two
    * of the five are live at any moment.
    */
-  setSpace(weights: Partial<Record<SpaceName, number>>, smooth: number): void {
+  setSpace(weights: SpaceWeights, smooth: number): void {
     const t = this.actx.currentTime;
-    for (const name of this.spaceNames) {
-      const w = clamp(weights[name] ?? 0, 0, 1);
-      this.spaceWeights[name] = w;
-      const s = this.spaces[name];
-      if (!s) continue;
+    for (const s of this.spaces) {
+      const w = weights[s.name];
       s.gain.gain.setTargetAtTime(w, t, smooth);
       const want = w > 0.012;
       if (want === s.live) continue;
@@ -353,25 +312,31 @@ export class Mixer {
     this.deafness = level;
     const t = this.actx.currentTime;
     const ramp = Math.max(0.001, attack);
-    const cutoff = 20000 * Math.pow(CONCUSSION_CUTOFF_RATIO, level);
     // A retrigger can interrupt the finite healthy-settle ramp. Hold the actual
     // current values before replacing automation, rather than jumping backward.
-    holdHearingParam(this.muffleLP.frequency, t);
-    holdHearingParam(this.muffleHS.gain, t);
-    holdHearingParam(this.muffleGain.gain, t);
-    this.muffleLP.frequency.setTargetAtTime(clamp(cutoff, 320, 20000), t, ramp);
-    this.muffleHS.gain.setTargetAtTime(-8 * level, t, ramp);
-    this.muffleGain.gain.setTargetAtTime(1 - 0.3 * level, t, ramp);
+    holdParam(this.muffleLP.frequency, t);
+    holdParam(this.muffleHS.gain, t);
+    holdParam(this.muffleGain.gain, t);
+    this._muffle(ramp);
     this._fadeHearing(1, t + ramp * 3);
     this._concussionAttackUntil = t + ramp * 3;
     this._startTinnitus(level, Math.max(0.03, ramp));
   }
 
+  /** Move the world muffle toward the current deafness. */
+  _muffle(smooth: number): void {
+    const t = this.actx.currentTime;
+    const cutoff = 20000 * Math.pow(CONCUSSION_CUTOFF_RATIO, this.deafness);
+    this.muffleLP.frequency.setTargetAtTime(cutoff, t, smooth);
+    this.muffleHS.gain.setTargetAtTime(-8 * this.deafness, t, smooth);
+    this.muffleGain.gain.setTargetAtTime(1 - 0.3 * this.deafness, t, smooth);
+  }
+
   /** Linear complementary fades: equal-power would boost these correlated paths. */
   _fadeHearing(wet: number, end: number): void {
     const t = this.actx.currentTime;
-    holdHearingParam(this.muffleDry.gain, t);
-    holdHearingParam(this.muffleWet.gain, t);
+    holdParam(this.muffleDry.gain, t);
+    holdParam(this.muffleWet.gain, t);
     this.muffleDry.gain.linearRampToValueAtTime(1 - wet, end);
     this.muffleWet.gain.linearRampToValueAtTime(wet, end);
   }
@@ -421,24 +386,31 @@ export class Mixer {
     };
   }
 
+  /** Finish at EXACT dry/unity values in finite time. The filters stay continuous in the
+   * muted branch; do not sweep poles through Nyquist. */
+  _settleHearing(): number {
+    const t = this.actx.currentTime;
+    const end = t + HEARING_SETTLE_SECONDS;
+    this._fadeHearing(0, end);
+    holdParam(this.muffleGain.gain, t);
+    this.muffleGain.gain.linearRampToValueAtTime(1, end);
+    holdParam(this.muffleLP.frequency, t);
+    holdParam(this.muffleHS.gain, t);
+    this.muffleLP.frequency.setTargetAtTime(20000, t, 0.25);
+    this.muffleHS.gain.setTargetAtTime(0, t, 0.25);
+    return end;
+  }
+
   /** New runs must settle hearing even while Start suspends gameplay updates. */
   resetHearing(): void {
     this._pendingConcussion = null;
     this._concussionAttackUntil = 0;
     this.deafness = 0;
-    const t = this.actx.currentTime;
-    const end = t + HEARING_SETTLE_SECONDS;
-    this._fadeHearing(0, end);
-    holdHearingParam(this.muffleGain.gain, t);
-    this.muffleGain.gain.linearRampToValueAtTime(1, end);
-    holdHearingParam(this.muffleLP.frequency, t);
-    holdHearingParam(this.muffleHS.gain, t);
-    this.muffleLP.frequency.setTargetAtTime(20000, t, 0.25);
-    this.muffleHS.gain.setTargetAtTime(0, t, 0.25);
+    const end = this._settleHearing();
     const tin = this._tin;
     if (!tin) return;
     this._tin = null;
-    holdHearingParam(tin.g.gain, t);
+    holdParam(tin.g.gain, this.actx.currentTime);
     tin.g.gain.linearRampToValueAtTime(0, end);
     // Native time and source completion, not a future gameplay frame, own cleanup.
     tin.sources[0].addEventListener(
@@ -464,9 +436,8 @@ export class Mixer {
     for (const name of BUS_NAMES) {
       const b = this.buses[name];
       if (b.duckAmount <= 0) continue;
-      const duckHold = b.duckHold ?? 0;
-      if (duckHold > 0) {
-        b.duckHold = duckHold - dt;
+      if (b.duckHold > 0) {
+        b.duckHold -= dt;
         continue;
       }
       b.duckAmount = Math.max(0, b.duckAmount - dt * 2.6);
@@ -478,21 +449,8 @@ export class Mixer {
       // Recovery is slow at first then quick — matches how temporary threshold
       // shift actually behaves, and it feels dramatic.
       this.deafness = Math.max(0, this.deafness - dt * (0.1 + this.deafness * 0.22));
-      if (this.deafness === 0) {
-        // Finish at EXACT dry/unity values in finite time. Keep filter state
-        // continuous in the muted branch; do not sweep poles through Nyquist.
-        const end = t + HEARING_SETTLE_SECONDS;
-        this._fadeHearing(0, end);
-        this.muffleLP.frequency.setTargetAtTime(20000, t, 0.25);
-        this.muffleHS.gain.setTargetAtTime(0, t, 0.25);
-        holdHearingParam(this.muffleGain.gain, t);
-        this.muffleGain.gain.linearRampToValueAtTime(1, end);
-      } else {
-        const cutoff = 20000 * Math.pow(CONCUSSION_CUTOFF_RATIO, this.deafness);
-        this.muffleLP.frequency.setTargetAtTime(clamp(cutoff, 1200, 20000), t, 0.25);
-        this.muffleHS.gain.setTargetAtTime(-8 * this.deafness, t, 0.25);
-        this.muffleGain.gain.setTargetAtTime(1 - 0.3 * this.deafness, t, 0.25);
-      }
+      if (this.deafness === 0) this._settleHearing();
+      else this._muffle(0.25);
     }
 
     if (this._tin) {
@@ -506,14 +464,13 @@ export class Mixer {
   }
 
   setMasterVolume(v: number): void {
-    this.masterVolume = clamp(v, 0, 1);
-    this.masterGain.gain.setTargetAtTime(this.masterVolume, this.actx.currentTime, 0.03);
+    this.masterGain.gain.setTargetAtTime(v, this.actx.currentTime, 0.03);
   }
 
   /** Linear user gain for one category, including voices already playing. */
   setBusVolume(name: BusName, v: number): void {
     const b = this.buses[name];
-    b.volume = clamp(v, 0, 1);
+    b.volume = v;
     this._setBusLevel(b, 0.05);
   }
 
@@ -535,42 +492,5 @@ export class Mixer {
     b.level.gain.setTargetAtTime(value, t, smooth);
     b.send.gain.setTargetAtTime(value, t, smooth);
     b.direct?.gain.setTargetAtTime(value, t, smooth);
-  }
-
-  dispose(): void {
-    this._pendingConcussion = null;
-    if (this._tin) {
-      for (const source of this._tin.sources) source.stop();
-      disconnectTinnitus(this._tin);
-      this._tin = null;
-    }
-    for (const space of Object.values(this.spaces)) {
-      space.conv.disconnect();
-      space.conv.buffer = null;
-      space.gain.disconnect();
-    }
-    this.spaces = {};
-    for (const b of Object.values(this.buses)) {
-      b.level.disconnect();
-      b.send.disconnect();
-      b.direct?.disconnect();
-      b.comp?.disconnect();
-    }
-    this.reverbSend.disconnect();
-    this.sendHP.disconnect();
-    this.sendLP.disconnect();
-    this.reverbReturn.disconnect();
-    this.worldSum.disconnect();
-    this.muffleLP.disconnect();
-    this.muffleHS.disconnect();
-    this.muffleGain.disconnect();
-    this.muffleDry.disconnect();
-    this.muffleWet.disconnect();
-    this.masterSum.disconnect();
-    this.energyMix.onprocessorerror = null;
-    this.energyMix.port.postMessage('stop');
-    this.energyMix.disconnect();
-    this.energyMix.port.close();
-    this.masterGain.disconnect();
   }
 }

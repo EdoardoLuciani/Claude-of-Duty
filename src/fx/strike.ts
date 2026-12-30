@@ -13,11 +13,6 @@ import {
 } from './particles.ts';
 import { cone, discOn, V } from './util.ts';
 
-type StrikeFx = Pick<
-  FxSystem,
-  'rng' | 'pScale' | 'emitLit' | 'addSmokeColumn' | 'physics' | '_tmpA' | '_tmpB'
->;
-
 /** Pulverised masonry and street dust, darker where it is thrown up as soil. */
 function dustColor(shade: number): void {
   setSpawnColorRamp(SP, 0.8 * shade, 0.69 * shade, 0.55 * shade, 0.76, 0.67, 0.55);
@@ -30,7 +25,7 @@ function dustColor(shade: number): void {
  * a dust front that follows the street, dust that hangs and blocks sight, and a tall smoke
  * column over the crater.
  */
-export function strikeDebris(fx: StrikeFx, p: Vector3Like, R: number): void {
+export function strikeDebris(fx: FxSystem, p: Vector3Like, R: number): void {
   const { rng, physics, _tmpA: from, _tmpB: dir } = fx;
   const q = fx.pScale;
 
@@ -139,7 +134,7 @@ export function strikeDebris(fx: StrikeFx, p: Vector3Like, R: number): void {
     fx.emitLit(s);
   }
 
-  fx.addSmokeColumn(p.x, p.y + 0.5, p.z, {
+  fx.ambience.addColumn(p.x, p.y + 0.5, p.z, {
     radius: R * 0.16,
     duration: 13,
     rate: 5,

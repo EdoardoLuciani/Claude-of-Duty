@@ -22,8 +22,8 @@ export const SNIPER_RETICLE = {
 /** Tangent-plane projection: NDC per mrad, from the live world camera's vFOV.
  * Linear mil graduations use the usual small-angle reticle approximation.
  */
-export function sniperMradScale(verticalFovDegrees: number, zoom = 1): number {
-  return (0.001 * zoom) / Math.tan((verticalFovDegrees * Math.PI) / 360);
+export function sniperMradScale(verticalFovDegrees: number): number {
+  return 0.001 / Math.tan((verticalFovDegrees * Math.PI) / 360);
 }
 
 /** Analytic coverage in angular coordinates; derivatives track render resolution

@@ -11,8 +11,6 @@ import type { Agent } from '../../src/ai/agent.ts';
 import { fireJitter, hudContact } from '../../src/ai/contact.ts';
 import { AiSystem } from '../../src/ai/index.ts';
 import type { EngineEventMap } from '../../src/core/events.ts';
-import { UiSystem } from '../../src/ui/index.ts';
-import type { MapBlip } from '../../src/ui/pixi-minimap.ts';
 import { makeAgent } from '../lib/agent-fixture.ts';
 import { brainPhysics, BrainPlayer } from '../lib/ai-brain-fixture.ts';
 import { createTestContext } from '../lib/context.ts';
@@ -143,15 +141,9 @@ const frustum = new THREE.Frustum().setFromProjectionMatrix(
 );
 const hudAgent = (x: number, z: number, extra: Partial<Agent> = {}): Agent =>
   makeAgent({
-    alive: true,
-    team: 1,
     crouch: true,
-    scale: 1,
-    speed: 0,
     state: 'combat',
     position: new THREE.Vector3(x, 0, z),
-    lastSeen: -Infinity,
-    lastFired: -Infinity,
     lastSeenX: x,
     lastSeenZ: z,
     ...extra,
@@ -180,10 +172,6 @@ ai.phys.lineOfSight = (_from, to): boolean => {
   return true;
 };
 ai._frustum = frustum;
-ai._v = new THREE.Vector3();
-ai._v2 = new THREE.Vector3();
-ai._v3 = new THREE.Vector3();
-ai._lastHeardPing = -Infinity;
 ai._updateContacts(ctx);
 assert.equal(front.lastSeen, 10, 'unblocked enemy in front is visible');
 assert.equal(front.lastSeenX, 0);
@@ -214,26 +202,12 @@ assert.equal(front.lastSeenX, 3, 'new snapshot after the previous contact dies')
 assert.equal(front.lastSeenZ, -12);
 
 // UI consumes the AI-filtered snapshot, rather than repeating its visibility rules.
-ai._hudList = [];
-for (const flags of [
-  { alive: false },
-  { staged: { update(): void {} } },
-  { silentDeath: true },
-  { team: 0 },
-])
+for (const flags of [{ alive: false }, { staged: { update(): void {} } }])
   ai.agents.push(hudAgent(0, -5, { lastSeen: 14, ...flags }));
-const ui = new UiSystem();
-ui.ctx = createTestContext({ providers: { ai } });
-ui._blips = Array.from({ length: 48 }, (): MapBlip => ({
-  x: 0,
-  z: 0,
-  fade: 1,
-}));
-ui._collectBlips();
-assert.equal(ui._blipCount, 1, 'only the live, visible enemy reaches the UI');
-assert.deepEqual(ui._blips[0], { x: 3, z: -12, fade: 1 });
+const contacts = ai.getHudActors();
+assert.equal(contacts.length, 1, 'only the live, visible enemy reaches the UI');
+assert.deepEqual([contacts[0].hudX, contacts[0].hudZ, contacts[0].hudFade], [3, -12, 1]);
 ctx.time.elapsed = 17;
-ui._collectBlips();
-assert.equal(ui._blipCount, 0, 'expired contacts clear the UI snapshot');
+assert.equal(ai.getHudActors().length, 0, 'expired contacts clear the snapshot');
 
 console.log('  ok  contact minimap rules');

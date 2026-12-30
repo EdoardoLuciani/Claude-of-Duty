@@ -9,24 +9,9 @@ import { luminance } from '../core/math.ts';
 
 const SIZE = 33;
 type GradeVector = readonly [number, number, number];
-interface GradePreset {
-  slope: GradeVector;
-  offset: GradeVector;
-  power: GradeVector;
-  shadowTint: GradeVector;
-  highlightTint: GradeVector;
-  saturation: number;
-  contrast: number;
-  pivot: number;
-  highlightDesat: number;
-  toe: number;
-  shoulder: number;
-  shoulderSoft: number;
-}
-
 // Neutral-but-cinematic default: slightly cool shadows, warm highlights,
 // a touch of contrast, mild highlight desaturation.
-const GRADE: GradePreset = {
+const GRADE = {
   slope: [1.0, 0.995, 0.985],
   offset: [-0.004, -0.002, 0.004],
   power: [1.0, 1.005, 1.02],
@@ -43,29 +28,19 @@ const GRADE: GradePreset = {
   toe: 0.008,
   // Display-space knee: roll off contrast outputs above 1 without flattening highlights.
   shoulder: 0.6,
-  // Softness uses post-contrast units. Normalisation in shoulderParams makes
+  // Softness uses post-contrast units. Normalisation by NORM makes
   // scurve(1) == 1 so display white remains reachable.
   shoulderSoft: 1.2,
 };
 
-/**
- * Shoulder constants: knee, softness, and the normaliser that
- * makes the curve land on 1.0 at input 1.0.
- */
-function shoulderParams(g: GradePreset): { k: number; s: number; norm: number } {
-  const k = Math.min(0.98, Math.max(0.05, g.shoulder));
-  const s = Math.max(1e-3, g.shoulderSoft);
-  // Largest post-contrast value an in-gamut input (1.0) can produce.
-  const cMax = g.pivot * Math.pow(1 / g.pivot, g.contrast);
-  const norm = 1 - Math.exp(-Math.max(cMax - k, 1e-3) / s);
-  return { k, s, norm };
-}
+const { shoulder: KNEE, shoulderSoft: SOFT } = GRADE;
+// Largest post-contrast value an in-gamut input (1.0) can produce, and the
+// normaliser that makes the curve land on 1.0 there.
+const C_MAX = GRADE.pivot * Math.pow(1 / GRADE.pivot, GRADE.contrast);
+const NORM = 1 - Math.exp(-(C_MAX - KNEE) / SOFT);
 
-function applyGrade(
-  rgb: GradeVector,
-  g: GradePreset,
-  sh: { k: number; s: number; norm: number }
-): [number, number, number] {
+function applyGrade(rgb: GradeVector): GradeVector {
+  const g = GRADE;
   let r = rgb[0];
   let gg = rgb[1];
   let b = rgb[2];
@@ -100,28 +75,23 @@ function applyGrade(
     const t = Math.max(0, x);
     // contrast as a power about the pivot: the pivot itself never moves
     let c = t <= 0 ? 0 : g.pivot * Math.pow(t / g.pivot, g.contrast);
-    // Normalise the soft shoulder by sh.norm to reach white at input 1.
-    if (c > sh.k) {
-      c = sh.k + (1 - sh.k) * ((1 - Math.exp(-(c - sh.k) / sh.s)) / sh.norm);
+    // Normalise the soft shoulder by NORM to reach white at input 1.
+    if (c > KNEE) {
+      c = KNEE + (1 - KNEE) * ((1 - Math.exp(-(c - KNEE) / SOFT)) / NORM);
     }
     return g.toe + (1 - g.toe) * Math.min(1, c);
   };
   return [scurve(r), scurve(gg), scurve(b)];
 }
 
-export function createGradeLut(): {
-  texture: THREE.Data3DTexture;
-  size: number;
-} {
-  const sh = shoulderParams(GRADE);
+export function createGradeLut(): THREE.Data3DTexture {
   const n = SIZE;
   const data = new Uint8Array(n * n * n * 4);
   let p = 0;
   for (let z = 0; z < n; z++) {
     for (let y = 0; y < n; y++) {
       for (let x = 0; x < n; x++) {
-        const inp: GradeVector = [x / (n - 1), y / (n - 1), z / (n - 1)];
-        const out = applyGrade(inp, GRADE, sh);
+        const out = applyGrade([x / (n - 1), y / (n - 1), z / (n - 1)]);
         data[p++] = Math.round(out[0] * 255);
         data[p++] = Math.round(out[1] * 255);
         data[p++] = Math.round(out[2] * 255);
@@ -140,5 +110,5 @@ export function createGradeLut(): {
   tex.unpackAlignment = 1;
   tex.needsUpdate = true;
   tex.name = 'ow-grade-lut';
-  return { texture: tex, size: n };
+  return tex;
 }

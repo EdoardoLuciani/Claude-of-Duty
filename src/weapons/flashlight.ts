@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type NodeBuilder from 'three/src/nodes/core/NodeBuilder.js';
 import { type Node, SpotLightNode } from 'three/webgpu';
 
-import type { EngineSystems } from '../core/context.ts';
+import type { EngineContext } from '../core/context.ts';
 import { DEG, luminance } from '../core/math.ts';
 import { MASK } from '../physics/surfaces.ts';
 import { SCENE_LUX } from '../sky/atmosphere.ts';
@@ -50,7 +50,7 @@ MountedSpot.registerNode(BeamNode);
 export class WeaponFlashlight {
   readonly light = new MountedSpot(FLASHLIGHT.color, 0, FLASHLIGHT.range, FLASHLIGHT.angle, 1, 2);
 
-  constructor(scene: THREE.Scene, shadowMapSize: number) {
+  constructor(private readonly ctx: EngineContext) {
     const light = this.light;
     const { r, g, b } = light.color;
     light.color.multiplyScalar(1 / luminance(r, g, b));
@@ -58,12 +58,12 @@ export class WeaponFlashlight {
     // A valid direction for shadow prewarm before any held weapon can emit.
     light.target.position.z = -1;
     light.castShadow = true;
-    light.shadow.mapSize.setScalar(Math.min(FLASHLIGHT.shadowMapSize, shadowMapSize));
+    light.shadow.mapSize.setScalar(Math.min(FLASHLIGHT.shadowMapSize, ctx.config.q.shadowMapSize));
     light.shadow.camera.near = FLASHLIGHT.shadowNear;
     light.shadow.bias = FLASHLIGHT.shadowBias;
     light.shadow.normalBias = FLASHLIGHT.shadowNormalBias;
     light.shadow.autoUpdate = false;
-    scene.add(light, light.target);
+    ctx.scene.add(light, light.target);
   }
 
   /** Stop emission without touching the installed module's switch. */
@@ -73,27 +73,18 @@ export class WeaponFlashlight {
   }
 
   /** Sample the live emitter after the final viewmodel pose; there is no camera fallback. */
-  update(
-    camera: THREE.PerspectiveCamera,
-    viewCamera: THREE.PerspectiveCamera,
-    emitter: THREE.Object3D,
-    physics: EngineSystems['physics']
-  ): void {
+  update(emitter: THREE.Object3D): void {
     const light = this.light;
     const direction = light.target.position;
     // Hold the switch state if the first-person model briefly crosses a wall.
     // Don't project from its far side, or past a surface inside the shadow near plane.
     const blocked =
-      !sampleMountedEmitter(camera, viewCamera, emitter, physics, light.position, direction) ||
-      physics.raycastAny(light.position, direction, FLASHLIGHT.shadowNear, MASK.WORLD);
+      !sampleMountedEmitter(this.ctx, emitter, light.position, direction) ||
+      this.ctx
+        .get('physics')
+        .raycastAny(light.position, direction, FLASHLIGHT.shadowNear, MASK.WORLD);
     direction.add(light.position);
     light.intensity = blocked ? 0 : FLASHLIGHT.peakCd / SCENE_LUX;
     light.shadow.needsUpdate = !blocked;
-  }
-
-  dispose(): void {
-    this.light.removeFromParent();
-    this.light.target.removeFromParent();
-    this.light.dispose();
   }
 }

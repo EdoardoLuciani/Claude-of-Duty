@@ -1,10 +1,7 @@
 import * as THREE from 'three';
 
-import { disposeMaterials } from '../core/dispose-materials.ts';
-import { isSkinnedMesh } from '../core/three-guards.ts';
 import {
   createAuthoredActions,
-  disposeAuthoredMixer,
   MAGAZINE_ALIASES,
   sampleAuthoredAction,
 } from './authored-actions.ts';
@@ -17,12 +14,11 @@ import {
   type HandSide,
 } from './authored-hands.ts';
 import { requiredNode } from './authored-model.ts';
-import type { WeaponModelRecord } from './runtime-types.ts';
+import type { AuthoredWeapon } from './authored-weapon.ts';
 
-type RigModel = Pick<WeaponModelRecord, 'root' | 'animations' | 'materials' | 'textures'> &
-  Partial<Pick<WeaponModelRecord, 'aliases'>>;
+type RigModel = Pick<AuthoredWeapon, 'root' | 'animations'> &
+  Partial<Pick<AuthoredWeapon, 'aliases'>>;
 export interface AuthoredRig {
-  model: RigModel;
   root: THREE.Object3D;
   mixer: THREE.AnimationMixer;
   actions: Record<string, THREE.AnimationAction>;
@@ -38,15 +34,8 @@ export interface AuthoredRig {
   _sample(name: string, time: number): void;
   fire(): void;
   reset(): void;
-  dispose(): void;
   handTarget(side: HandSide, position: THREE.Vector3, quaternion: THREE.Quaternion): void;
   applyHands(left: HandRig, right: HandRig): void;
-}
-
-function sampleAuthoredPose(state: AuthoredRig, name: string, time: number): void {
-  sampleAuthoredAction(state, name, time);
-  state.root.updateMatrix();
-  state.poseQ.copy(state.root.quaternion);
 }
 
 interface RigOptions {
@@ -54,7 +43,7 @@ interface RigOptions {
   scaled?: readonly string[];
 }
 
-/** Shared native mixer, hands, scale-driven part visibility and disposal; weapon
+/** Shared native mixer, hands and scale-driven part visibility; weapon
  * modules own their mechanisms. Spread into the final adapter before use: its receiver
  * owns the mutable clocks.
  * Keep receiver methods (not arrows); reset must dispatch the adapter's _sample override,
@@ -66,7 +55,6 @@ export function createAuthoredRig(model: RigModel, { scaled = [] }: RigOptions =
   const node = (name: string): THREE.Object3D => requiredNode(root, name);
   const hidden = scaled.map(node);
   return {
-    model,
     root,
     mixer,
     actions: createAuthoredActions(mixer, model.animations),
@@ -79,7 +67,9 @@ export function createAuthoredRig(model: RigModel, { scaled = [] }: RigOptions =
     aliases: model.aliases ?? MAGAZINE_ALIASES,
     node,
     _sample(name: string, time: number): void {
-      sampleAuthoredPose(this, name, time);
+      sampleAuthoredAction(this, name, time);
+      this.root.updateMatrix();
+      this.poseQ.copy(this.root.quaternion);
       for (const part of hidden) part.visible = part.scale.x > 0.5;
     },
     fire(): void {
@@ -91,14 +81,5 @@ export function createAuthoredRig(model: RigModel, { scaled = [] }: RigOptions =
     },
     handTarget: authoredHandTarget,
     applyHands: applyAuthoredHands,
-    dispose(): void {
-      disposeAuthoredMixer(this);
-      const skeletons = new Set<THREE.Skeleton>();
-      root.traverse((object): void => {
-        if (isSkinnedMesh(object)) skeletons.add(object.skeleton);
-      });
-      for (const skeleton of skeletons) skeleton.dispose();
-      disposeMaterials(model);
-    },
   };
 }

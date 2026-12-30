@@ -23,7 +23,7 @@ export type ReloadPhase =
   'start' | 'magout' | 'magin' | 'end' | 'shellin' | 'pump' | 'charge' | 'boltopen' | 'boltclose';
 
 /** Footstep cadence; land is the touchdown after a drop. */
-export type Gait = 'walk' | 'run' | 'sprint' | 'crouch' | 'land';
+export type Gait = 'walk' | 'run' | 'crouch' | 'land';
 
 /** Spoken tactical intents currently backed by local recordings; grenade means our throw. */
 export type AiCalloutKind = 'spot' | 'reload' | 'grenade';
@@ -46,7 +46,6 @@ interface DamageDealtEvent {
   source?: unknown;
   weapon?: EventWeapon;
   shot?: number;
-  explosion?: boolean;
 }
 export interface BulletSegmentEvent {
   from: Vector3;
@@ -65,9 +64,6 @@ interface BulletImpactEvent {
   exit: boolean;
   shooter?: unknown;
   shot?: number;
-  surfaceIndex?: number;
-  object?: unknown;
-  body?: unknown;
   actor?: unknown;
   part?: unknown;
 }
@@ -77,7 +73,6 @@ export interface EngineEventMap {
     weapon: EventWeapon;
     origin: Vector3;
     dir: Vector3;
-    seed: number;
     intensity?: number;
     light?: number;
     flashScale?: number;
@@ -94,7 +89,6 @@ export interface EngineEventMap {
     velocity: Vector3;
     actor?: unknown;
     weapon?: EventWeapon;
-    fxClass?: string;
     caseLen?: number;
     caseRadius?: number;
     spin?: number;
@@ -136,8 +130,6 @@ export interface EngineEventMap {
     surface: SurfaceName;
     running: boolean;
     stance: PlayerStance;
-    left?: boolean;
-    speed?: number;
   };
   'ai:footstep': {
     position: Vector3;
@@ -151,14 +143,9 @@ export interface EngineEventMap {
     sprinting: boolean;
     sliding: boolean;
     ads: boolean;
-    adsProgress: number;
     state: PlayerState;
     grounded: boolean;
-    airborne: boolean;
     mantling: boolean;
-    lean: number;
-    speed: number;
-    health: number;
   };
   'player:jump': { position: Vector3 };
   'player:mantle': { kind: string; height: number };
@@ -171,15 +158,8 @@ export interface EngineEventMap {
     bandages: number;
     reason: string;
   };
-  'player:health': {
-    health: number;
-    fraction: number;
-    low: boolean;
-    suppression: number;
-    dead: boolean;
-    effect: number;
-  };
-  'player:heartbeat': { strength: number; fraction: number };
+  'player:health': { fraction: number };
+  'player:heartbeat': { strength: number };
   'ammo:pickup': {
     amount: number;
     pack: AmmoPack;
@@ -187,7 +167,6 @@ export interface EngineEventMap {
     weapon: EventWeapon;
     position: Vector3;
   };
-  'intel:spawn': { id: string; position: Vector3 };
   'intel:available': { count: number };
   'intel:noise': { position: Vector3; loudness: number };
   'intel:operation': { active: boolean; position: Vector3 };
@@ -210,7 +189,6 @@ export interface EngineEventMap {
     source?: unknown;
   };
   'engine:error': EngineError;
-  resize: { width: number; height: number };
   'ui:pause': { paused: boolean };
 }
 export type EngineEventName = keyof EngineEventMap;

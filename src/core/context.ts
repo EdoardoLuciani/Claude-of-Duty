@@ -73,5 +73,4 @@ export interface EngineContext {
   rng: Rng;
   get<K extends SystemId>(id: K): EngineSystems[K];
   peek<K extends OptionalSystemId>(id: K): EngineSystems[K] | null;
-  has(id: SystemId): boolean;
 }

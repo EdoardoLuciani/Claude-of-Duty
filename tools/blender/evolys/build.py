@@ -1,9 +1,8 @@
 """Source-first FN EVOLYS 7.62 game art. Blender 5.3.1; no old weapon inputs.
 blender -b -t 2 --python-exit-code 1 --python tools/blender/evolys/build.py
-Optional: -- --output /absolute/directory --render --quick
+Optional: -- --output /absolute/directory --quick
 Reference/photo-inferred datums and regeneration caveats: asset README.md.
 """
-import argparse
 import json
 import math
 import sys
@@ -15,16 +14,17 @@ ROOT=Path(__file__).resolve().parents[3]
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import glb
 import picatinny
-from common import active
+from common import active, select_clip
+from prop_kit.bake import output
 from prop_kit.finishes import cloth
 from prop_kit.shapes import circle
 from reflectance import STEEL
-from review_hands import without_review_hands
+from sampled_actions import prepare_export_actions
 from evolys.actions import author_actions
-from evolys.export import prepare_export_actions
-from evolys.geometry import BORE, CROWN, FACE, FEED, FRONT_SIGHT, HINGE, KNOB, LOWER_RAIL, MUZZLE, RAIL_TOP, REAR_SIGHT, SIGHT_Y, SLOT_ONE, STOCK, build_geometry
+from evolys.geometry import BORE, CROWN, FEED, FRONT_SIGHT, HINGE, KNOB, LOWER_RAIL, MUZZLE, RAIL_TOP, REAR_SIGHT, SIGHT_Y, SLOT_ONE, STOCK, build_geometry
 from weapon_kit.bake import Workshop, join, spares
 from weapon_kit.detail import Detail
+from weapon_kit.export import export_glb
 from weapon_kit.shapes import eased
 from weapon_kit.finishes import NYLON, bright as polished, cartridge, coated, copper as jacket, moulded, phosphate, rubber as rubbered, sight as matte
 from weapon_kit.solids import C, drive_heads, in_mm
@@ -126,9 +126,7 @@ def detail(d):
     d.rows('Pouch zip', at(-78.6, -98, -103.5), (-1, 0, 0), (0, 1, 0), 32, 2.2, (1.2, 3.6), .5, raised=True)
 
 
-def build(output, render=False, quick=False):
-    OUT=output
-    OUT.mkdir(parents=True,exist_ok=True)
+def build(out):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene=bpy.context.scene;scene.render.fps=120;scene.unit_settings.system='METRIC'
     def xyz(v):return C@Vector(v)
@@ -141,9 +139,8 @@ def build(output, render=False, quick=False):
     rigid={name:empty(name,pivots.get(name,(0,0,0)),rig) for name in ('receiver','handguard','stock','IRON_sights','MUZZLE_device','MUZZLE_device_removed',
                                                                      'feed_cover','charging_handle','bolt','trigger','pouch','pouch_spare')}
     body,hg,stock,irons,device,adapter,cover,charging,bolt,trigger,pouch,spare=rigid.values()
-    adapter.hide_render=True;adapter.hide_viewport=True
-    data=bpy.data.armatures.new('Belt bones');belt=bpy.data.objects.new('belt_rig',data);asset.objects.link(belt);belt.parent=rig
-    shop=Workshop('EVOLYS',OUT/'textures',apart=('feed_cover','charging_handle','bolt','pouch','pouch_spare','belt_rig','IRON_sights','MUZZLE_device','MUZZLE_device_removed'),density=TEXELS)
+    data=bpy.data.armatures.new('Belt bones');belt=bpy.data.objects.new('belt_rig',data);asset.objects.link(belt);belt.parent=rig;belt.rotation_mode='QUATERNION'
+    shop=Workshop('EVOLYS',out/'textures',apart=('feed_cover','charging_handle','bolt','pouch','pouch_spare','belt_rig','IRON_sights','MUZZLE_device','MUZZLE_device_removed'),density=TEXELS)
     mats={name:shop.finish(name,make) for name,make in FINISHES.items()}
     # Shared rail modules: grips underneath, lights and lasers on the charging side.
     mounts={'MOUNT_foregrip':empty('MOUNT_foregrip',(0,LOWER_RAIL,-363.725),hg),'MOUNT_rail':empty('MOUNT_rail',(34,LOWER_RAIL+65,-373.725),hg)}
@@ -196,60 +193,25 @@ def build(output, render=False, quick=False):
     for name,pos,parent in [('SOCKET_muzzle',(0,BORE,MUZZLE),rig),('SOCKET_ejection',(31,62,-97),rig),('SOCKET_sight',(0,SIGHT_Y,REAR_SIGHT),rig),('SOCKET_pouch',(0,-50,FEED+2),rig)]:empty(name,pos,parent)
     bpy.context.view_layer.update()
     clips=author_actions(ROOT,asset,rig,[rig,cover,charging,bolt,trigger,pouch,spare],belt,belt_pos)
-    for o in bpy.data.objects:
-        if o.animation_data:
-            o.animation_data.action=None
-            for track in o.animation_data.nla_tracks:track.mute=track.name!='Idle'
-    scene.frame_set(0);bpy.context.view_layer.update()
-    # Studio lights/cameras are saved for editable source review, never exported.
-    scene.world=bpy.data.worlds.new('EVOLYS studio');scene.world.use_nodes=True;scene.world.node_tree.nodes['Background'].inputs[0].default_value=(.24,.27,.32,1);scene.world.node_tree.nodes['Background'].inputs[1].default_value=.45
-    for name,loc,power,size in [('key',(1.2,1.7,.7),180,2),('fill',(-1,.8,-.6),110,2),('rim',(0,.4,-1.2),140,1.5)]:
-        d=bpy.data.lights.new(name,'AREA');d.energy=power;d.shape='DISK';d.size=size;o=bpy.data.objects.new(name,d);scene.collection.objects.link(o);o.location=xyz(loc);o.rotation_euler=(xyz((0,.04,-.1))-o.location).to_track_quat('-Z','Y').to_euler()
-    for name,direction in [('hero',(1,.35,1)),('left',(-1,.03,0)),('right',(1,.03,0)),('top',(0,1,.02)),('feed_detail',(-1,.3,.4))]:
-        d=bpy.data.cameras.new(name);o=bpy.data.objects.new(name,d);scene.collection.objects.link(o)
-        center=xyz((0,.035,-.10));rotation=xyz(direction).to_track_quat('Z','Y');o.rotation_euler=rotation.to_euler();o.location=center+rotation@Vector((0,0,2))
-        d.type='ORTHO';d.ortho_scale=1.12
-        if name=='hero':scene.camera=o
-    scene.render.engine='BLENDER_EEVEE';scene.eevee.taa_render_samples=48;scene.eevee.use_raytracing=False
-    scene.render.resolution_x=1600;scene.render.resolution_y=900;scene.render.resolution_percentage=50 if quick else 100
-    if quick:scene.eevee.taa_render_samples=12
-    scene.render.film_transparent=True;scene.view_settings.view_transform='AgX'
+    select_clip('Idle')
     scene['clips']=json.dumps(clips)
-    notes=bpy.data.texts.new('START HERE');notes.write('FN EVOLYS 7.62 / CURRENT STOCK / REMOVABLE IRONS / NO BIPOD\nOriginal game art, not a scan or certified CAD. Reference/photo caveats are in README.md.\nEight weapon/wrist/finger clips at 120 fps; belt_rig is a single batched skinned linked belt.\nShared review skins are not exported. Runtime ammunition controls belt-tail visibility.\nPacked original PBR maps. Select matching NLA tracks on every control and arm for review.\nGenerated preview: edit tools/blender/evolys/geometry.py, build.py and export.py; calibration and shared review arms are read-only inputs. Regeneration overwrites manual edits.\n')
-    bpy.ops.wm.save_as_mainfile(filepath=str(OUT/'fn-evolys-762.blend'))
-    if render:
-        (OUT/'renders').mkdir(exist_ok=True)
-        for name in ('hero','left','right','top','feed_detail'):
-            scene.camera=bpy.data.objects[name];scene.render.filepath=str(OUT/'renders'/(name+'.png'));bpy.ops.render.render(write_still=True)
+    notes=bpy.data.texts.new('START HERE');notes.write('FN EVOLYS 7.62 / CURRENT STOCK / REMOVABLE IRONS / NO BIPOD\nOriginal game art, not a scan or certified CAD. Reference/photo caveats are in README.md.\nEight weapon/wrist/finger clips at 120 fps; belt_rig is a single batched skinned linked belt.\nShared review skins are not exported. Runtime ammunition controls belt-tail visibility.\nPacked original PBR maps. Select matching NLA tracks on every control and arm for review.\nGenerated preview: edit tools/blender/evolys/geometry.py, build.py and actions.py; calibration and shared review arms are read-only inputs. Regeneration overwrites manual edits.\n')
+    bpy.ops.wm.save_as_mainfile(filepath=str(out/'fn-evolys-762.blend'))
     # Save the editable original actions first; prepare only the in-memory runtime copy.
-    prepare_export_actions(asset, clips)
+    prepare_export_actions([o for o in asset.objects if o.animation_data],clips,step_constant=True)
     # One mesh per assembly sharing a rigid transform, preserving all hinge nodes.
     for parent in (stock,irons,device,adapter,cover,charging,bolt,trigger,pouch,spare):
         join([o for o in asset.objects if o.type=='MESH' and o.parent==parent],parent.name+'_mesh')
     # The receiver and handguard never move against the rig, so they share one draw.
     join([o for o in asset.objects if o.type=='MESH' and o.parent in (body,hg)],'static_surfaces').parent=rig
-    adapter.hide_viewport=False
-    bpy.ops.object.select_all(action='DESELECT')
-    for o in asset.objects:o.select_set(True)
-    bpy.context.view_layer.objects.active=rig
-    with without_review_hands():
-        bpy.ops.export_scene.gltf(filepath=str(OUT/'fn-evolys-762.glb'),export_format='GLB',use_selection=True,export_animations=True,export_animation_mode='ACTIONS',export_anim_single_armature=False,export_merge_animation='NLA_TRACK',export_frame_range=False,export_force_sampling=False,export_optimize_animation_keep_anim_object=True,export_sampling_interpolation_fallback='LINEAR',export_tangents=True,export_extras=True,export_yup=True,export_cameras=False,export_lights=False)
-    doc,binary=glb.read(OUT/'fn-evolys-762.glb');glb.check_clips(doc,binary,clips)
-    stats=glb.summary(OUT/'fn-evolys-762.glb',doc)
-    manifest={'asset':'FN EVOLYS 7.62 / revised stock / removable rail irons / 100-round pouch / no optic / no bipod','units':'metres','clips':clips,'stats':stats,'measured':glb.measure(OUT/'fn-evolys-762.glb'),'textureResolution':shop.size[0],'belt':{'rounds':8,'pitch':.0127,'fireDuration':60/700,'rig':'belt_rig'},'dimensions':{'barrel':.406,'retractedOverall':.948,'barrelFace':FACE*.001,'barrelCrown':CROWN*.001,'muzzle':MUZZLE*.001},'source':'tools/blender/evolys/build.py + tools/blender/evolys/geometry.py + tools/blender/evolys/export.py + tools/blender/evolys/actions.py + tools/blender/evolys/hand-reference.ts'}
-    (OUT/'manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')
+    export_glb(out/'fn-evolys-762.glb',asset)
+    doc,binary=glb.read(out/'fn-evolys-762.glb');glb.check_clips(doc,binary,clips)
+    stats=glb.summary(out/'fn-evolys-762.glb',doc)
+    manifest={'clips':clips,'measured':glb.measure(out/'fn-evolys-762.glb'),'belt':{'rounds':8}}
+    (out/'manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')
     assert stats['triangles']<36000 and stats['primitives']==12 and stats['materials']==1 and stats['images']==3,stats
     print('EVOLYS export:',json.dumps(stats))
 
 
-def main():
-    parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--output',type=Path,default=ROOT/'.cache/blender/weapons/fn-evolys-762')
-    parser.add_argument('--render',action='store_true')
-    parser.add_argument('--quick',action='store_true',help='Reduce preview resolution/samples only')
-    args=parser.parse_args(sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else [])
-    build(args.output.resolve(),args.render,args.quick)
-
-
-if __name__=='__main__':
-    main()
+if __name__ == '__main__':
+    build(output(ROOT / '.cache/blender/weapons/fn-evolys-762'))

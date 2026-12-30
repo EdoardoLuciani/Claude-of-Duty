@@ -19,10 +19,9 @@ import {
 import { HalfFloatType, StorageTexture, Vector2 } from 'three/webgpu';
 import type { Node, TextureNode } from 'three/webgpu';
 
-import type { VolumetricBuildOptions } from '../sky/volumetrics.ts';
+import type { FogBuilder } from '../sky/volumetrics.ts';
 import { unpackSurfaceZ } from './temporal-resolve.ts';
 
-type FogBuilder = (inputs: VolumetricBuildOptions) => Node<'vec3'> | Node<'vec4'>;
 /** Relative depth difference at which a half-resolution sample's weight halves;
  * the quadratic falloff lets the closest-depth sample dominate across edges. */
 const DEPTH_TOLERANCE = 0.02;
@@ -35,12 +34,13 @@ const SKY_DEPTH = 1e9;
  * texture directly so haze does not materialize an extra identity RTT. */
 export function createFogCompute(
   fog: FogBuilder,
-  inputs: VolumetricBuildOptions & { depth: TextureNode; resolvedSurface?: TextureNode }
+  depth: TextureNode,
+  /** Temporally resolved world: colour, with packed surface depth in alpha. */
+  surface: TextureNode
 ): {
   computeNodes: readonly [ComputeNode, ComputeNode];
   textureNode: TextureNode;
   setSize(width: number, height: number, worldWidth: number, worldHeight: number): void;
-  dispose(): void;
 } {
   const output = new StorageTexture();
   output.type = HalfFloatType;
@@ -56,7 +56,6 @@ export function createFogCompute(
   const halfSize = uniform(new Vector2(1, 1));
   const size = uniform(new Vector2(1, 1));
   const world = uniform(new Vector2(1, 1));
-  const depth = inputs.depth;
   const depthAt = (pixel: Node<'vec2'>): Node<'float'> => {
     const uv = pixel.add(0.5).div(world);
     return depth.sample(uv).r;
@@ -105,7 +104,7 @@ export function createFogCompute(
           select(pickDepth.greaterThanEqual(SKY_DEPTH), float(0), pickDepth)
         );
         const inscatter = fog({
-          ...inputs,
+          color: surface,
           depth: stored,
           uv: coordinate.div(world),
           inscatterOnly: true,
@@ -119,12 +118,8 @@ export function createFogCompute(
     If(globalId.x.lessThan(size.x.toUint()).and(globalId.y.lessThan(size.y.toUint())), (): void => {
       // Match fragment pixel centres.
       const coordinate = globalId.xy.toVec2().add(0.5);
-      const texelColor = inputs.resolvedSurface
-        ? textureLoad(inputs.resolvedSurface, ivec2(globalId.xy)).toVar()
-        : null;
-      const pixelDepth = (
-        texelColor ? unpackSurfaceZ(texelColor.a).toFloat() : depth.sample(coordinate.div(size)).r
-      ).toVar();
+      const texelColor = textureLoad(surface, ivec2(globalId.xy)).toVar();
+      const pixelDepth = unpackSurfaceZ(texelColor.a).toFloat().toVar();
       // Bilinear footprint over the four nearest half-resolution texels, reweighted
       // by depth similarity. Sky samples (depth 0) carry no weight; a thin silhouette
       // retained by display-res history can see only sky taps, so clamp the divisor (sum is 0).
@@ -152,8 +147,7 @@ export function createFogCompute(
         weight.addAssign(w);
       }
       const color = fog({
-        ...inputs,
-        color: texelColor ?? inputs.color,
+        color: texelColor,
         depth: pixelDepth,
         uv: coordinate.div(size),
         inscatter: sum.div(max(weight, 1e-6)),
@@ -180,12 +174,6 @@ export function createFogCompute(
       dispatch[1] = Math.ceil(height / 8);
       halfDispatch[0] = Math.ceil(halfSize.value.x / 8);
       halfDispatch[1] = Math.ceil(halfSize.value.y / 8);
-    },
-    dispose(): void {
-      marchNode.dispose();
-      compositeNode.dispose();
-      half.dispose();
-      output.dispose();
     },
   };
 }

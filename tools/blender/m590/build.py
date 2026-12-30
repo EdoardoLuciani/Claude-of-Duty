@@ -1,28 +1,31 @@
 """Manufacturer-reference 590A1 SKU50774 exterior. Game metres, -Z forward.
 blender -b --threads 4 --python-exit-code 1 --python tools/blender/m590/build.py
-Optional -- --output /absolute/scratch/directory --render --quick. No runtime dependency.
+Optional -- --output /absolute/scratch/directory --quick. No runtime dependency.
 """
-import argparse
 import json
 import math
 from pathlib import Path
 import sys
 import bpy
 from mathutils import Vector, Matrix
+from mathutils.bvhtree import BVHTree
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import glb
 import picatinny
-from review_hands import without_review_hands
+from common import active, select_clip
 from m590.actions import author_actions
 ROOT=Path(__file__).resolve().parents[3]
 from m590.export_actions import check_shell_beats, key_shell_visibility
 from m590.skin import build_mechanical_skin
+from prop_kit.bake import output
 from reflectance import STEEL
 from sampled_actions import prepare_export_actions
 from weapon_kit.bake import Workshop, join
 from weapon_kit.detail import Detail
+from weapon_kit.export import export_glb
 from weapon_kit.shapes import eased, skin
 from weapon_kit.finishes import BLACK, CUT, NYLON, PHOSPHATE, bright, cartridge, coated, moulded, painted, rubber as rubbered, sight as matte
+from weapon_kit.solids import C
 
 HULL=(.19,.006,.009)
 PORT,MUZZLE=(20,132,63),(0,662,68)    # soot sources in asset millimetres
@@ -87,18 +90,12 @@ def detail(d,muzzle):
 # Side saddle: five rounds, brass up, between the pump hand's rearmost reach and the loading thumb.
 SADDLE,SADDLE_X=[-.1420+i*.0215 for i in range(5)],-.0342
 
-def build(output, render=False, quick=False):
-    OUT=output
-    OUT.mkdir(parents=True,exist_ok=True)
+def build(out):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene=bpy.context.scene;scene.unit_settings.system='METRIC';scene.unit_settings.scale_length=1;scene.render.fps=120
     asset=bpy.data.collections.new('M590 | authored components');scene.collection.children.link(asset)
-    shop=Workshop('M590',OUT/'textures',apart=('forend','bolt','trigger','shell_insert'),density=TEXELS)
-    studio=bpy.data.collections.new('STUDIO | excluded from export');scene.collection.children.link(studio)
-    C=Matrix(((1,0,0),(0,0,-1),(0,1,0)))
+    shop=Workshop('M590',out/'textures',apart=('forend','bolt','trigger','shell_insert'),density=TEXELS)
     def xyz(v):return C@Vector(v)
-    def active(o):
-        bpy.ops.object.select_all(action='DESELECT');o.select_set(True);bpy.context.view_layer.objects.active=o
     def empty(name,loc=(0,0,0),parent=None):
         o=bpy.data.objects.new(name,None);asset.objects.link(o);o.parent=parent;o.location=xyz(loc);o.empty_display_size=.008;return o
     # Factory SKU50774: manufacturer nominal anchors, not old game-art scale.
@@ -170,7 +167,6 @@ def build(output, render=False, quick=False):
     # Keep the button's support through Z .032; only the exposed continuation tapers.
     profile('Rear tang',[(.021,.058),(.033,.058),(.033,.07415),(.025,.076),(.021,.07692)],.029,bevel=.0004)
     safety_top=lambda z:.076+(.025-z)*(.003/.013)
-    from mathutils.bvhtree import BVHTree
     bpy.context.view_layer.update()
     verts=[];faces=[]
     for o in (receiver,bpy.data.objects['Rear tang']):
@@ -267,14 +263,8 @@ def build(output, render=False, quick=False):
         cyl('Saddle rim',(SADDLE_X,.0819,z),.01105,.002,brass,axis='Y',sides=24)
         cyl('Saddle primer',(SADDLE_X,.0830,z),.0026,.0004,wear,axis='Y',sides=12)
     laser_z=-.575  # Full fixture clears the cap fluting, ahead of pump travel.
-    mounts={
-        'optic':{'pos':[0,rail_top,-.168],'rot':[0,0,0],'parent':'receiver'},
-        'muzzle':{'pos':[0,.068,muzzle_z-.012],'rot':[0,0,0],'parent':'receiver'},
-        'rail':{'pos':[0,.009,laser_z],'rot':[0,0,0],'parent':'receiver'},
-    }
-    for name,data in mounts.items():
-        mount=empty('MOUNT_'+name,data['pos'],body)
-        mount.rotation_euler=(C@Matrix.Rotation(data['rot'][2],3,'Z')@C.inverted()).to_euler()
+    for name,pos in (('optic',(0,rail_top,-.168)),('muzzle',(0,.068,muzzle_z-.012)),('rail',(0,.009,laser_z))):
+        empty('MOUNT_'+name,pos,body)
     # Fixed magazine-tube clamps, ahead of the pump and behind the clean-out
     # cap. The short underside rail never follows the moving forend.
     # Keep the rear clamp just forward of the barrel lug as well.
@@ -381,66 +371,14 @@ def build(output, render=False, quick=False):
     bpy.context.view_layer.update()
     detail(Detail(shop,asset,xyz,(1,0,0),(0,0,1),(0,1,0)),muzzle_z)
     shop.run(asset)
-    clips,controls=author_actions(ROOT,asset,rig,[rig,body,forend,bolt,trigger,shell],forend,bolt,trigger,shell)
+    clips=author_actions(ROOT,asset,rig,[rig,body,forend,bolt,trigger,shell],forend,bolt,trigger,shell)
     scene['clips']=json.dumps(clips);scene['basis']='game (x,y,z) -> Blender (x,-z,y); export_yup=True'
-    scene.frame_start=0;scene.frame_end=360
-
-    def pose(name,t=0):
-        for o in scene.objects:
-            if o.animation_data:
-                o.animation_data.action=None
-                for track in o.animation_data.nla_tracks:track.mute=track.name!=name
-        f=t*120;scene.frame_set(math.floor(f),subframe=f-math.floor(f));bpy.context.view_layer.update()
-    def aim(o,target):o.rotation_euler=(Vector(target)-o.location).to_track_quat('-Z','Y').to_euler()
-    def camera(name,loc,target,scale):
-        d=bpy.data.cameras.new(name);d.type='ORTHO';d.ortho_scale=scale
-        o=bpy.data.objects.new(name,d);studio.objects.link(o);o.location=xyz(loc);aim(o,xyz(target));return o
-    cams={
-        'hero':camera('hero',(.65,.40,.95),(0,.025,-.13),1.25),
-        'left':camera('left',(-1.5,.03,-.14),(0,.03,-.14),1.12),
-        'right':camera('right',(1.5,.03,-.14),(0,.03,-.14),1.12),
-        'loading':camera('loading',(-.32,-.35,.22),(0,.03,-.04),.38),
-        'hands':camera('hands',(-.40,.25,.14),(0,.00,-.20),.85),
-        'sights':camera('sights',(0,.096,.14),(0,.096,muzzle_z),.070),
-    }
-    for name,pos,power,color,size in [('Key',(-.3,.7,-.1),80,(1,.92,.83),.8),('Fill',(.4,.3,.2),50,(.82,.9,1),.6),('Rim',(.1,.3,-.6),65,(1,1,1),.5)]:
-        d=bpy.data.lights.new(name,'AREA');d.energy=power;d.color=color;d.size=size
-        o=bpy.data.objects.new(name,d);studio.objects.link(o);o.location=xyz(pos);aim(o,xyz((0,.03,-.12)))
-    scene.world=bpy.data.worlds.new('World')
-    scene.world.color=(.12,.12,.12)
-    # Preserve the original preview's effective node background after factory reset.
-    scene.world.use_nodes=True
-    background=scene.world.node_tree.nodes.get('Background')
-    background.inputs['Color'].default_value=(0.05087608844041824,)*3+(1,)
-    background.inputs['Strength'].default_value=1
-    scene.render.engine='BLENDER_EEVEE';scene.eevee.taa_render_samples=32
-    scene.render.resolution_x=1600;scene.render.resolution_y=900;scene.render.resolution_percentage=100
-    scene.render.image_settings.file_format='PNG';scene.render.film_transparent=False;scene.view_settings.view_transform='AgX';scene.view_settings.exposure=-1.8
-    if quick:
-        scene.render.resolution_percentage=50;scene.eevee.taa_render_samples=8
-    scene.camera=cams['hero'];pose('Idle')
-    vertices=[C.inverted().to_4x4()@rig.matrix_world.inverted()@o.matrix_world@v.co for o in asset.objects if o.type=='MESH' and o.parent!=shell for v in o.data.vertices]
-    bounds=[[min(v[i] for v in vertices) for i in range(3)],[max(v[i] for v in vertices) for i in range(3)]]
+    select_clip('Idle')
     notes=bpy.data.texts.new('M590_README');notes.write('GENERATED PREVIEW: edit tools/blender/m590/; rebuild from Python, not this blend.\nFactory590A1 SKU50774 exterior reconstruction, metres. Manufacturer nominal OAL1003.3mm / barrel469.9mm / LOP352.425mm; local profiles remain photo estimates. Native seven NLA actions.\nSelect matching NLA tracks on all objects; review skins excluded from GLB.89mm stroke is provisional, not certified factory travel.\nRuntime owns reactive recoil and live casing pools; this asset has no Fire action or spent case.\n')
     bpy.context.preferences.filepaths.save_version=0
-    bpy.ops.wm.save_as_mainfile(filepath=str(OUT/'m590.blend'),compress=True)
-    if render:
-        render_dir=OUT/'renders'
-        render_dir.mkdir(parents=True,exist_ok=True)
-        hc=bpy.data.collections['M590 | authored hands (shared appearance)'];hc.hide_render=True
-        for name,cam in cams.items():
-            scene.camera=cam;scene.render.filepath=str(render_dir/(name+'.png'));bpy.ops.render.render(write_still=True)
-        hc.hide_render=False;scene.camera=cams['hands']
-        inspect_samples=[phase*clips['Inspect']['duration'] for phase in (.23,.48,.71)]
-        for name,times in {'Pump':[0,.144,.2475,.369,.45],'Reload_Tactical':[0,.187,.32,.451,.462,.55],
-                           'Reload_Empty':[.209,.418,.57,.646,.665,.741,.836,.8835,.95],'Inspect':inspect_samples}.items():
-            for t in times:
-                pose(name,t);scene.render.filepath=str(render_dir/f'{name}-{t:.4f}.png');bpy.ops.render.render(write_still=True)
+    bpy.ops.wm.save_as_mainfile(filepath=str(out/'m590.blend'),compress=True)
     # The preview is saved; restore identity/scale-one parents, including the hidden hull, and join its parts in memory.
-    for o in scene.objects:
-        if o.animation_data:
-            for track in o.animation_data.nla_tracks:track.mute=True
-    scene.frame_set(0)
+    select_clip(None)
     for o in [rig,body,forend,shell]:o.location=(0,0,0);o.rotation_quaternion=(1,0,0,0);o.scale=(1,1,1)
     bolt.location=xyz((0,.068,breech_z+.024));trigger.location=xyz((0,.022,-.002))
     bpy.context.view_layer.update()
@@ -449,52 +387,15 @@ def build(output, render=False, quick=False):
     prepare_export_actions([o for o in asset.objects if o.animation_data], clips, step_constant=True)
     key_shell_visibility(shell, clips)
     build_mechanical_skin(asset, [body,forend,bolt,trigger], clips)
-    bpy.ops.object.select_all(action='DESELECT')
-    for o in asset.objects:o.select_set(True)
-    bpy.context.view_layer.objects.active=rig
-    with without_review_hands():
-        bpy.ops.export_scene.gltf(filepath=str(OUT/'m590.glb'),export_format='GLB',use_selection=True,
-            export_animations=True,export_animation_mode='ACTIONS',export_merge_animation='NLA_TRACK',export_frame_range=False,
-            export_force_sampling=False,export_optimize_animation_keep_anim_object=True,
-            export_sampling_interpolation_fallback='LINEAR',export_tangents=True,export_extras=True,export_yup=True,export_cameras=False,export_lights=False)
-    doc,binary=glb.read(OUT/'m590.glb')
+    export_glb(out/'m590.glb',asset)
+    doc,binary=glb.read(out/'m590.glb')
     glb.check_clips(doc,binary,clips);check_shell_beats(doc,binary,clips)
-    stats=glb.summary(OUT/'m590.glb',doc)
+    stats=glb.summary(out/'m590.glb',doc)
     assert stats['triangles']<36000 and stats['primitives']==2 and stats['materials']==1 and stats['images']==3,stats
-    ref=json.loads((ROOT/'src/weapons/authored/m590/hand-reference.json').read_text())
-    manifest={'asset':'Mossberg 590A1 Tactical SKU50774 base / 18.5-inch / 6+1 / AIMPRO-style integrated sight rail / fixed synthetic stock / tri-rail',
-        'status':'Provisional runtime review prototype; strict 1:1 and final human visual/gameplay approval pending',
-        'units':'metres','blenderForward':'+Y','blenderUp':'+Z','runtimeBasis':'-Z forward / +Y up / +X right; no adapter basis transform',
-        'source':'tools/blender/m590/build.py + tools/blender/m590/ + tools/blender/m590/actions.py + tools/blender/m590/hand-reference.ts','stats':stats,'measured':glb.measure(OUT/'m590.glb'),'clips':clips,
-        'aliases':{'pump':'Pump','reloadTac':'Reload_Tactical','reloadEmpty':'Reload_Empty','inspect':'Inspect','draw':'Draw','holster':'Holster'},
-        'textures':{'resolution':shop.size[0],'packed':True,'embedded':True,'method':'one baked atlas: base colour, packed occlusion/roughness/metalness and tangent normals; no photographic inputs'},
-        'dimensions':{'sourceBounds':bounds,'caseLength':.07,'rimRadius':.01105,'barrelLength':BARREL,'exposedBarrelLength':-.194-muzzle_z,'overallLength':OAL,'lengthOfPull':LOP,'nominalBarrelInches':18.5,
-                      'triggerFace':list(trigger_patch),'buttCenter':[0,butt_y,butt_z],'closedBreech':[0,.068,breech_z],'barrelCrown':[0,.068,muzzle_z]},
-        'reference':{'manufacturer':'O.F. Mossberg & Sons','model':'590A1 Tactical','sku':'50774','year':2016,'stock':'fixed black synthetic, no positions',
-                     'specification':'https://resources.mossberg.com/hubfs/press_releases/Mossberg-Introduces-7-Shot-Versions-of-590A1-and-590-PR-1-4-2016-FINAL.pdf',
-                     'photoCatalog':'https://resources.mossberg.com/hubfs/eBook_PDF/Mossberg-2016-NewProducts.pdf','photoPage':2,'photoSide':'right/ejection'},
-        'sockets':sockets,'mounts':mounts,
-        'ejectionDirection':[.84,.42,.28],'mechanism':{'stroke':ref['pump']['stroke'],'boltRest':[0,.068,breech_z+.024],'triggerPivot':[0,.022,-.002],'triggerPull':-.28},
-        'shell':{'caseLen':.07,'rimR':.01105},'fxClass':'shotgun','opticGlass':None,'contactWindows':ref['contactWindows'],
-        'notes':['Manufacturer nominal barrel/OAL/LOP anchors; local exterior profile estimates from catalog photograph, not manufacturing CAD.',
-                 'No exported arms, spent case, optic, baked shot recoil, or gameplay balance changes.',
-                 'shell_insert is not a detachable magazine; adapter owns visibility from authored scale.',
-                 'Low receiver rail with integrated rear ghost ring; no removable irons.',
-                 'Five-round side saddle is fixed dressing; its rounds are never consumed.',
-                 '12g adapter remains permanent under the suppressor fit (suppressor12g can); TOR Mini uses a fixed forward magazine-tube clamp rail.',
-                 'SOCKET_muzzle emits at the adapter exit/MOUNT_muzzle; DATUM_barrel_crown preserves the original factory barrel measurement.']}
-    (OUT/'manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')
+    manifest={'clips':clips,'measured':glb.measure(out/'m590.glb')}
+    (out/'manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')
     print('M590_EXPORT_STATS',json.dumps(stats))
 
 
-def main():
-    parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--output',type=Path,default=ROOT/'.cache/blender/weapons/m590')
-    parser.add_argument('--render',action='store_true')
-    parser.add_argument('--quick',action='store_true',help='Preview resolution/samples only')
-    args=parser.parse_args(sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else [])
-    build(args.output.resolve(),args.render,args.quick)
-
-
-if __name__=='__main__':
-    main()
+if __name__ == '__main__':
+    build(output(ROOT / '.cache/blender/weapons/m590'))

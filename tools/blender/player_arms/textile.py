@@ -11,7 +11,7 @@ THREAD = np.array((.035, .085, .19))   # coloured selvedge yarn
 LAYERS = 15                            # wound layers between the core and the rim
 
 
-def ripple(shape, waves, seed, decay=.8):
+def ripple(shape, waves, seed):
     """Smooth noise repeating over the tile, roughly within -1..1; `waves` bounds (x, y) cycles."""
     rng = np.random.default_rng(seed)
     y, x = np.mgrid[0:shape[0], 0:shape[1]] / np.array(shape)[:, None, None] * tau
@@ -19,7 +19,7 @@ def ripple(shape, waves, seed, decay=.8):
     total = 0
     for _ in range(14):
         a, b = (int(rng.integers(-n, n + 1)) for n in waves)
-        weight = 1 / (1 + np.hypot(a / waves[0], b / waves[1])) ** decay
+        weight = 1 / (1 + np.hypot(a / waves[0], b / waves[1])) ** .8
         out += weight * np.sin(a * x + b * y + rng.uniform(0, tau))
         total += weight ** 2
     return out / np.sqrt(total)
@@ -30,8 +30,8 @@ def shrink(x):
     return x.reshape(h, OVER, w, OVER, -1).mean((1, 3)).squeeze()
 
 
-def crepe(tile, width=.044):
-    """`tile` metres of cloth per repeat. Returns linear color, packed occlusion/roughness/
+def crepe(tile, width):
+    """`tile` metres of cloth, `width` across, per repeat. Returns linear color, packed occlusion/roughness/
     metalness, height in texels, and where the strip ends and the coil begins across U."""
     shape = HEIGHT * OVER, WIDTH * OVER
     v, u = np.mgrid[0:shape[0], 0:shape[1]].astype(np.float32)

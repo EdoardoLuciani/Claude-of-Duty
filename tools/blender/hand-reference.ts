@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { writeFileSync } from 'node:fs';
 
 import {
   Euler,
@@ -11,7 +12,7 @@ import {
   type Vector3Tuple,
 } from 'three';
 
-import { type Arm, handBasis, type HandPoseData } from '../../src/weapons/hands.ts';
+import { Arm, handBasis, type HandPoseData } from '../../src/weapons/hands.ts';
 
 const THUMB_LENGTH = 0.05;
 const FINGER_RADII = [
@@ -53,6 +54,24 @@ export function basis(finger: Vector3Tuple, back: Vector3Tuple): Quaternion {
   return new Quaternion().setFromRotationMatrix(
     new Matrix4().makeBasis(new Vector3().crossVectors(y, z), y, z)
   );
+}
+/** An arm with its wrist at a hold, wearing `asset`'s glove if given. */
+export function armAt(
+  side: Side,
+  { pos, finger, back }: GripFrame,
+  asset?: Parameters<Arm['attachAsset']>[0]
+): Arm {
+  const arm = new Arm(side === 'left' ? -1 : 1, { scale: side === 'left' ? 0.97 : 1 });
+  if (asset) arm.attachAsset(asset);
+  arm.hand.position.fromArray(pos);
+  arm.hand.quaternion.copy(basis(finger, back));
+  return arm;
+}
+/** Write a gun's calibration, which its Blender actions read. */
+export function writeReference(id: string, data: object): void {
+  const file = new URL(`../../src/weapons/authored/${id}/hand-reference.json`, import.meta.url);
+  writeFileSync(file, JSON.stringify(data, null, 2) + '\n');
+  console.log(`${id} hand reference written; rebuild its Blender actions.`);
 }
 export function handPose(arm: Arm, name: string): HandPose {
   const pose = arm.poses.get(name);

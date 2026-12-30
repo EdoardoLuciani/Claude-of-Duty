@@ -25,10 +25,10 @@ def arch(half, apex, steps, grow=0.):
     return out
 
 
-def merlons(m, key, x0, x1, y, z, broken=()):
+def merlons(m, x0, x1, y, z, broken):
     """Stepped Islamic merlons on a solid blocking course. The course is tall enough to cross a
     whole-metre row of the baked light; thinner stones up here would come out black."""
-    m.box(key, ((x0 + x1) / 2, y, z + .275), (x1 - x0 + .02, .42, .55), .03, solid=True, hide='z')
+    m.box('ashlar', ((x0 + x1) / 2, y, z + .275), (x1 - x0 + .02, .42, .55), .03, solid=True, hide='z')
     m.moulding('limestone', [(y - .2, z - .02), (y - .3, z), (y - .33, z + .05), (y - .33, z + .1), (y - .2, z + .15)],
                x0 - .06, x1 + .06)
     z += .41
@@ -41,7 +41,7 @@ def merlons(m, key, x0, x1, y, z, broken=()):
             steps = [(.40, 0), (.40, .20), (.22, .28), (.05, .42)]
         right = [(cx + a, z + .14 + b) for a, b in steps]
         left = [(cx - a, z + .14 + b * (.8 if k in broken else 1)) for a, b in steps]
-        m.prism(key, right + left[::-1], y - .17, y + .17, .022, hide='')
+        m.prism('ashlar', right + left[::-1], y - .17, y + .17, .022, hide='')
 
 
 def corbel_table(m, x0, x1, y, z):
@@ -106,7 +106,7 @@ def city_gate(m):
         for x, side in ((x0, -1), (x1, 1)):
             corner_stones(m, x, y0, .8, top - .5, side)
     x0, x1, top = WEST
-    merlons(m, 'ashlar', x0, x1, FRONT - .01, top, broken=(1, 4))
+    merlons(m, x0, x1, FRONT - .01, top, broken=(1, 4))
     for k in range(3):
         niche(m, (x0 + x1) / 2 + (k - 1) * 1.85, top * .56, .86, 1.75, FRONT)
     niche(m, (x0 + x1) / 2, 1.35, 1.1, 1.7, FRONT)
@@ -116,7 +116,7 @@ def city_gate(m):
     cx, cy = (x0 + x1) / 2, (y0 + BACK) / 2
     niche(m, cx, top * .55, .95, 2.1, y0)
     niche(m, cx, 1.5, .8, 1.6, y0)
-    merlons(m, 'ashlar', x0, x1, y0 - .01, top, broken=(0,))
+    merlons(m, x0, x1, y0 - .01, top, broken=(0,))
     inset = .28
     mass(m, 'plaster_cream', x0 + inset, x1 - inset, top - .12, TOWER, y0 + .75)
     ty = y0 + .75
@@ -172,4 +172,4 @@ def city_gate(m):
     # rampart: a ledge, a raised deck for the sandbags and the parapet in front of it
     m.box('roof_screed', (0, FRONT - .38 + .4, BODY + .11), (SPAN + 1.4, .82, .22), .02, solid=True)
     m.box('concrete', (0, FRONT + 1.675, BODY + .18), (SPAN + 1.2, 1.85, .36), .02, solid=True)
-    merlons(m, 'ashlar', -half - .55, half + .55, FRONT - .01, BODY + .22, broken=(2, 5))
+    merlons(m, -half - .55, half + .55, FRONT - .01, BODY + .22, broken=(2, 5))

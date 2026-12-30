@@ -21,9 +21,9 @@ import type { Rng } from '../core/rng.ts';
 import { STRIKE_DUST } from '../core/strike-dust.ts';
 import type { PhysicsSystem } from '../physics/index.ts';
 import { BASE_ATTACHMENTS, buildDef } from '../weapons/attachment-rules.ts';
-import { isAliveTeammate } from './actor.ts';
 import { Agent } from './agent.ts';
 import type { AgentOptions } from './agent.ts';
+import type { FloorHit } from './animator.ts';
 import { AttachmentQueries } from './attachment-queries.ts';
 import { GroundShadows } from './grounding.ts';
 import { pickSquadAnchors } from './intent.ts';
@@ -41,16 +41,6 @@ const BODY_REACH = 1.5;
  * export loads, so rebuilding a gun does not make the world stale. */
 const BULLET_DRAG = buildDef('rifle', BASE_ATTACHMENTS).dragK;
 
-export interface AiStats {
-  pathsDeferred: number;
-}
-interface GroundProbe {
-  y: number;
-  nx: number;
-  ny: number;
-  nz: number;
-  hit: boolean;
-}
 interface GrenadeArc {
   dx: number;
   dz: number;
@@ -64,6 +54,12 @@ interface GrenadeArc {
 interface WaveConfig {
   squads: number;
   perSquad: number;
+}
+export interface WaveHudState {
+  wave: number;
+  enemiesRemaining: number;
+  waveIncoming: boolean;
+  nextWaveIn: number;
 }
 interface SpawnAnchor {
   position: THREE.Vector3;
@@ -116,8 +112,6 @@ function sphereReachesView(
   return false;
 }
 
-export type AiActor = Agent;
-
 export class AiSystem {
   readonly ladderClaims = new Map<number, Agent>();
   private readonly _ladderQueue = new Map<number, Agent[]>();
@@ -126,7 +120,7 @@ export class AiSystem {
   root: THREE.Group = new THREE.Group();
   declare ground: GroundShadows;
   _variants: Map<VariantName, SoldierModel> = new Map();
-  agents: AiActor[] = [];
+  agents: Agent[] = [];
   squads: Squad[] = [];
   /** Assigned once by init(); missing or incompatible navigation fails boot. */
   declare grid: SurfaceNav;
@@ -136,34 +130,21 @@ export class AiSystem {
   _waveRemaining: number = 0;
   _wavePending: boolean = false;
   _nextWaveAt: number = 0;
-  _waveState: {
-    number: number;
-    remaining: number;
-    incoming: boolean;
-    nextIn: number;
-  } = {
-    number: 0,
-    remaining: 0,
-    incoming: false,
-    nextIn: 0,
-  };
   /** Total gameplay seconds between waves. The countdown pauses at the shop,
    *  halfway through (see MARKET_DELAY in market/index.ts). */
   waveDelay: number = 30;
-  _hudList: AiActor[] = [];
+  _hudList: Agent[] = [];
   _lastHeardPing: number = -Infinity;
   /** Seconds a corpse stays before it despawns (shrinks and is removed). */
   corpseTtl: number = 30;
-  stats: AiStats = {
-    pathsDeferred: 0,
-  };
+  stats = { pathsDeferred: 0 };
   /* scratch */
   _v: THREE.Vector3 = new THREE.Vector3();
   _v2: THREE.Vector3 = new THREE.Vector3();
   _v3: THREE.Vector3 = new THREE.Vector3();
+  _path: THREE.Line3 = new THREE.Line3();
   _crackDir: THREE.Vector3 = new THREE.Vector3();
   _crackPoint: THREE.Vector3 = new THREE.Vector3();
-  _probe: GroundProbe = { y: 0, nx: 0, ny: 1, nz: 0, hit: false };
   _fireEvent: EngineEventMap['weapon:fire'] & {
     intensity: number;
     light: number;
@@ -173,7 +154,6 @@ export class AiSystem {
     weapon: 'ai_rifle',
     origin: new THREE.Vector3(),
     dir: new THREE.Vector3(),
-    seed: 0,
     // Sprites and light are gained SEPARATELY: see _flashGain/_flashLight.
     // The sprites have to read as fire at 25 m; the punctual light must not
     // turn the shooter into the brightest object in the frame.
@@ -206,7 +186,6 @@ export class AiSystem {
   _sphere: THREE.Sphere = new THREE.Sphere();
   _sweep: THREE.Sphere = new THREE.Sphere();
   _sun: THREE.Vector3 = new THREE.Vector3(0, 1, 0);
-  _off: Array<() => void> = [];
   private readonly _planningAlive = new Set<number>();
   declare phys: PhysicsSystem;
 
@@ -226,10 +205,8 @@ export class AiSystem {
 
     this.rng.fork(); // Unused; dropping it would shift every seeded actor stream.
     // Contact occlusion under every actor. Without it the cast shadow alone
-    // leaves them hovering: see grounding.js.
+    // leaves them hovering: see grounding.ts.
     this.ground = new GroundShadows(this.root, 16);
-
-    this.stats.pathsDeferred = 0;
 
     this._wireEvents(ctx);
     for (const [name, model] of ctx.get('soldiers').models) this._variants.set(name, await model);
@@ -269,12 +246,7 @@ export class AiSystem {
   }
 
   _wireEvents(ctx: EngineContext): void {
-    const on = <K extends keyof EngineEventMap>(
-      t: K,
-      fn: (event: EngineEventMap[K]) => void
-    ): number => this._off.push(ctx.events.on(t, fn));
-
-    on('weapon:fire', (e): void => {
+    ctx.events.on('weapon:fire', (e): void => {
       const w = e.weapon;
       // Player shots carry their build; our own carry only an id and are ignored.
       if (w === null || typeof w !== 'object' || !w.reportRange) return;
@@ -285,23 +257,26 @@ export class AiSystem {
       }
     });
 
-    on('bullet:segment', (e): void => {
+    ctx.events.on('bullet:segment', (e): void => {
       this._hearCrack(e);
+      this._path.set(e.from, e.to);
       for (const a of this.agents) {
         if (!a.alive || a === e.shooter) continue;
-        const d = this._distanceToSegment(a.position, e.from, e.to, a.eyeHeight);
+        const chest = this._v.copy(a.position);
+        chest.y += a.eyeHeight * 0.7;
+        const d = this._path.closestPointToPoint(chest, true, this._v2).distanceTo(chest);
         if (d < 2.6) a.suppressByShot(e.shot, 0.45 * (1 - d / 2.6) + 0.12);
       }
     });
 
-    on('bullet:impact', (e): void => {
+    ctx.events.on('bullet:impact', (e): void => {
       for (const a of this.agents) {
         if (!a.alive) continue;
         a.hearImpact(e.point);
       }
     });
 
-    on('damage:dealt', (e): void => {
+    ctx.events.on('damage:dealt', (e): void => {
       if (!(e.target instanceof Agent)) return;
       const a = e.target;
       if (!a.alive) return;
@@ -316,7 +291,7 @@ export class AiSystem {
       if (!a.alive) e.killed = true;
     });
 
-    on('explosion', (e): void => {
+    ctx.events.on('explosion', (e): void => {
       const radius = e.radius;
       if (e.kind === 'bomb') {
         const { x, y, z } = e.position;
@@ -340,8 +315,7 @@ export class AiSystem {
         a.suppress(1.4 * f * exposure);
         // Damage flows through the shared damage:dealt chain so a kill is
         // credited to the thrower (score + killfeed) exactly like a gunshot.
-        // Amount is pre-falloff; the listener above skips its range falloff
-        // for `explosion` events. Vectors are copied: listeners may keep them.
+        // `point` is scratch, valid only during the event.
         this.ctx.events.emit('damage:dealt', {
           target: a,
           amount: e.damage * f * f * exposure,
@@ -350,21 +324,20 @@ export class AiSystem {
           point: this._v3.copy(a.eye),
           incident: this._v.clone(),
           source: e.source,
-          explosion: true,
         });
       }
     });
 
-    on('player:footstep', (e): void => {
+    ctx.events.on('player:footstep', (e): void => {
       const loud = e.running ? 24 : 11;
       for (const a of this.agents) if (a.alive) a.hear(e.position, loud);
     });
 
-    on('intel:noise', (e): void => {
+    ctx.events.on('intel:noise', (e): void => {
       for (const a of this.agents) if (a.alive) a.hear(e.position, e.loudness);
     });
 
-    on('game:restart', (): void => this.resetForNewGame());
+    ctx.events.on('game:restart', (): void => this.resetForNewGame());
   }
 
   /** A supersonic round's crack leaves its path at the Mach angle: soldiers ahead of that front
@@ -389,23 +362,6 @@ export class AiSystem {
     }
   }
 
-  _distanceToSegment(
-    point: THREE.Vector3Like,
-    from: THREE.Vector3Like,
-    to: THREE.Vector3Like,
-    eyeH: number
-  ): number {
-    const px = point.x - from.x,
-      py = point.y + eyeH * 0.7 - from.y,
-      pz = point.z - from.z;
-    const dx = to.x - from.x,
-      dy = to.y - from.y,
-      dz = to.z - from.z;
-    const length2 = dx * dx + dy * dy + dz * dz;
-    const t = length2 > 0 ? Math.max(0, Math.min(1, (px * dx + py * dy + pz * dz) / length2)) : 0;
-    return Math.hypot(px - dx * t, py - dy * t, pz - dz * t);
-  }
-
   variant(name: VariantName): SoldierModel {
     const model = this._variants.get(name);
     if (!model) throw new Error(`[ai] soldier "${name}" is not loaded`);
@@ -420,12 +376,7 @@ export class AiSystem {
     if (phys.triangleCount <= 0) throw new Error('[ai] no collision for navigation');
     const t0 = performance.now();
     const nav = await SurfaceNav.load(navBytes, phys);
-    nav.worker = new AttachmentQueries(nav, {
-      // Node fixtures have no location.
-      profile: new URLSearchParams(
-        (globalThis as Partial<typeof globalThis>).location?.search ?? ''
-      ).has('aiWorkerProfile'),
-    });
+    nav.worker = new AttachmentQueries(nav);
     await nav.worker.start();
     this.grid = nav;
     this.cover = new CoverMap(nav, phys);
@@ -435,7 +386,7 @@ export class AiSystem {
   }
 
   /** Floor probe used by foot IK and spawning. */
-  probeGround(x: number, z: number, fromY: number, out: GroundProbe): boolean {
+  probeGround(x: number, z: number, fromY: number, out: FloorHit): boolean {
     const phys = this.phys;
     const h = phys.raycastCoords(x, fromY, z, 0, -1, 0, 3.2, phys.MASK.WORLD);
     if (!h.hit) return false;
@@ -443,7 +394,6 @@ export class AiSystem {
     out.nx = h.normal.x;
     out.ny = h.normal.y;
     out.nz = h.normal.z;
-    out.hit = true;
     return true;
   }
 
@@ -511,11 +461,7 @@ export class AiSystem {
    */
   spawnPlayerCorpse(position: THREE.Vector3, yaw: number, impulse: THREE.Vector3 | null): Agent {
     const feet = this._v3.copy(position).clone();
-    const corpse = this.spawn('vanguard', feet, yaw, {
-      team: 0,
-      silentDeath: true,
-    });
-    corpse.isPlayerCorpse = true;
+    const corpse = this.spawn('vanguard', feet, yaw, { silentDeath: true });
     const point = feet.clone();
     point.y += 1.15;
     corpse.die(point, impulse, 70);
@@ -530,19 +476,14 @@ export class AiSystem {
    */
   populate(opts: WaveConfig): number {
     const spawns = this.ctx.get('world').spawnPoints;
-    if (!spawns.length) return 0;
     const player = this.playerPosition(this._v3).clone();
     const ranked = spawns
-      .map((s, i): { s: { position: THREE.Vector3; yaw: number }; i: number; d: number } => ({
-        s,
-        i,
-        d: s.position.distanceTo(player),
+      .map((spawn): { spawn: SpawnAnchor; d: number } => ({
+        spawn,
+        d: spawn.position.distanceTo(player),
       }))
-      .sort((a, b): number => b.d - a.d)
-      .filter(
-        (e: { s: { position: THREE.Vector3; yaw: number }; i: number; d: number }): boolean =>
-          e.d > 18
-      );
+      .filter((e): boolean => e.d > 18)
+      .sort((a, b): number => b.d - a.d);
     if (!ranked.length) return 0;
 
     const { squads, perSquad: per } = opts;
@@ -551,13 +492,13 @@ export class AiSystem {
     let made = 0;
     for (let q = 0; q < anchors.length; q++) {
       let squad = null;
-      const anchor = anchors[q].s;
+      const anchor = anchors[q].spawn;
       // patrol locally around this anchor, not along the far-spawn spine
       const route = [anchor.position.clone()];
       const others = spawns
-        .filter((s: { position: THREE.Vector3; yaw: number }): boolean => s !== anchor)
+        .filter((s): boolean => s !== anchor)
         .sort(
-          (a: { position: THREE.Vector3 }, b: { position: THREE.Vector3 }): number =>
+          (a, b): number =>
             a.position.distanceTo(anchor.position) - b.position.distanceTo(anchor.position)
         )
         .slice(0, 2);
@@ -573,9 +514,7 @@ export class AiSystem {
           VARIANT_NAMES[(q * per + m) % VARIANT_NAMES.length],
           p,
           anchor.yaw + this.rng.signed() * 0.7,
-          {
-            patrol: usable,
-          }
+          { patrol: usable }
         );
         squad.add(a);
         made++;
@@ -655,7 +594,7 @@ export class AiSystem {
     const now = this.ctx.time.elapsed;
     out.length = 0;
     for (const a of this.agents) {
-      if (!a.alive || a.staged || a.silentDeath || a.team === 0) continue;
+      if (!a.alive || a.staged) continue;
       const c = hudContact(now, a);
       if (!c) continue;
       a.hudX = c.x;
@@ -682,7 +621,7 @@ export class AiSystem {
     let heardDistSq = Infinity;
     for (let i = 0; i < this.agents.length; i++) {
       const a = this.agents[i];
-      if (!a.alive || a.staged || a.silentDeath || a.team === 0) continue;
+      if (!a.alive || a.staged) continue;
       const dx = a.position.x - player.x;
       const dz = a.position.z - player.z;
       const distSq = dx * dx + dz * dz;
@@ -725,21 +664,14 @@ export class AiSystem {
     }
   }
 
-  /** Stable, allocation-free wave snapshot for gameplay and HUD consumers. */
-  getWaveState(): {
-    number: number;
-    remaining: number;
-    incoming: boolean;
-    nextIn: number;
-  } {
-    const s = this._waveState;
-    s.number = this._wave;
-    s.remaining = this._waveRemaining;
-    s.incoming = this._wavePending;
-    s.nextIn = this._wavePending
+  /** Write the wave's part of the HUD state. */
+  fillHud(h: WaveHudState): void {
+    h.wave = this._wave;
+    h.enemiesRemaining = this._waveRemaining;
+    h.waveIncoming = this._wavePending;
+    h.nextWaveIn = this._wavePending
       ? Math.max(0, Math.ceil(this._nextWaveAt - this.ctx.time.elapsed))
       : 0;
-    return s;
   }
 
   createSquad(): Squad {
@@ -816,17 +748,17 @@ export class AiSystem {
       maxDist: COMBAT.maxRange,
       dragK: BULLET_DRAG,
       speed: COMBAT.muzzleVelocity,
-      mask: agent.staged?.noDamage ? phys.MASK.BULLET & ~phys.LAYER.PLAYER : phys.MASK.BULLET,
-      emit: false,
+      mask: agent.staged ? phys.MASK.BULLET & ~phys.LAYER.PLAYER : phys.MASK.BULLET,
     });
     if (
       shot.impacts.some(
-        (hit): boolean => !hit.exit && hit.actor !== agent && isAliveTeammate(hit.actor, agent.team)
+        (hit): boolean =>
+          !hit.exit && hit.actor !== agent && hit.actor instanceof Agent && hit.actor.alive
       )
     )
       return false;
 
-    if (!ctx.config.deterministic && !agent.staged && !agent.silentDeath && agent.team !== 0) {
+    if (!ctx.config.deterministic && !agent.staged) {
       const p = this.playerPosition(this._v);
       const dx = agent.position.x - p.x;
       const dz = agent.position.z - p.z;
@@ -845,8 +777,6 @@ export class AiSystem {
     fe.dir.copy(dir);
     fe.intensity = this._flashGain();
     fe.light = this._flashLight();
-    fe.flashScale = 0.8;
-    fe.seed = (agent.id * 2654435761 + ctx.time.frame) >>> 0;
     ctx.events.emit('weapon:fire', fe);
 
     // ejected case
@@ -856,7 +786,7 @@ export class AiSystem {
     ctx.events.emit('weapon:shell', se);
 
     phys.publishBullet(shot);
-    if (ctx.has('telemetry')) {
+    if (ctx.peek('telemetry')) {
       const hit = shot.impacts.find((i): unknown => !i.exit && i.actor) ?? shot.impacts.at(0);
       ctx.events.emit('shot:resolved', {
         shooter: agent,
@@ -958,10 +888,6 @@ export class AiSystem {
     return true;
   }
 
-  _updateGrenades(dt: number): void {
-    updateGrenades(this._grenades, dt, this.ctx, this.phys);
-  }
-
   update(dt: number, ctx: EngineContext): void {
     this._planningAlive.clear();
     for (const a of this.agents) if (a.alive && !a.staged) this._planningAlive.add(a.id);
@@ -983,7 +909,7 @@ export class AiSystem {
       if (a.alive) {
         if (a.staged) a.staged.update(a, dt);
         else a.update(dt);
-        if (!a.staged && !a.silentDeath && a.team !== 0) waveAlive++;
+        if (!a.staged && !a.silentDeath) waveAlive++;
       } else if (a.deadTime !== undefined) {
         a.deadTime += dt;
         // Unlimited waves mean unlimited corpses: despawn after the TTL so a
@@ -1011,7 +937,7 @@ export class AiSystem {
         }
       }
     }
-    this._updateGrenades(dt);
+    updateGrenades(this._grenades, dt, ctx, this.phys);
     this._updateContacts(ctx);
     this._waveRemaining = waveAlive;
 
@@ -1312,16 +1238,6 @@ export class AiSystem {
   }
 
   dispose(): void {
-    for (const off of this._off) off();
-    for (const a of this.agents) a.dispose();
-    this.agents.length = 0;
-    this.ladderClaims.clear();
-    this._ladderQueue.clear();
-    this.squads.length = 0;
-    clearGrenades(this._grenades, this.phys);
-    this.ground.dispose();
     this.grid.dispose();
-    this._variants.clear();
-    this.root.parent?.remove(this.root);
   }
 }

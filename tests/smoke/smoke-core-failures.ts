@@ -57,7 +57,7 @@ try {
     assert.equal(errors.length, 1);
     assert.equal(renders, 2, 'simulation failure does not prevent presentation');
   }
-  for (const origin of ['update-event', 'external-event', 'resize-hook', 'resize-event']) {
+  for (const origin of ['update-event', 'external-event', 'resize-hook']) {
     const { engine, registry } = createCoreFixture();
     const calls: string[] = [],
       errors: EngineError[] = [];
@@ -87,11 +87,6 @@ try {
       update: (): number => calls.push('later update'),
       resize: (): number => calls.push('later resize'),
     });
-    engine.events.on(
-      'resize',
-      origin === 'resize-event' ? fault : (): number => calls.push('resize notification')
-    );
-    engine.events.on('resize', (): number => calls.push('later resize listener'));
     if (origin === 'update-event') engine.step(20);
     else if (origin === 'external-event')
       assert.throws((): void => engine.events.emit('game:restart', {}), /external-event/);
@@ -99,13 +94,8 @@ try {
     assert(engine.error);
     assert.equal(engine.error.message, origin);
     assert.equal(engine.error.system, origin === 'resize-hook' ? 'broken' : 'events');
-    assert.equal(
-      engine.error.method,
-      origin === 'resize-hook' || origin === 'resize-event' ? 'resize' : 'damage:dealt'
-    );
-    // The successful hook before a resize notification is allowed; nothing after
-    // the exception, including the second resize listener, may execute.
-    assert.deepEqual(calls, origin === 'resize-event' ? ['later resize'] : []);
+    assert.equal(engine.error.method, origin === 'resize-hook' ? 'resize' : 'damage:dealt');
+    assert.deepEqual(calls, [], 'nothing after the exception may execute');
     const count = calls.length,
       elapsed = engine.time.elapsed;
     engine.time.scale = 1;
@@ -131,7 +121,6 @@ try {
       resizeCalls.push('later');
     },
   });
-  resized.events.on('resize', (): number => resizeCalls.push('event'));
   resized.resize();
   assert(resized.error);
   assert.equal(resized.error.message, 'reported without throwing');

@@ -11,8 +11,9 @@ from weapon_kit.actions import C, Actions
 CI=C.inverted();FPS=Actions.fps
 
 
-def author_actions(root,asset,rig,parts,mag,spare,bolt,head,handle,trigger,cover,release,case):
+def author_actions(root,asset,parts):
     scene=bpy.context.scene
+    rig,bolt,head,handle,trigger,cover,release,mag,spare,case,_,_=parts
     ref=json.loads((root/'src/weapons/authored/m4a1-block-ii/hand-reference.json').read_text())
     kit=Actions(asset,rig,parts,ref,hidden=(spare,case));key,pose,clips=kit.key,kit.pose,kit.clips;begin,finish=kit.begin,kit.finish
     firing=ref['sides']['right']
@@ -143,4 +144,5 @@ def author_actions(root,asset,rig,parts,mag,spare,bolt,head,handle,trigger,cover
             pose('right',k*d,p=indexed if amount>.2 else None)
         clips[name]['events']=[{'time':.995*d,'event':'end'}];finish(name)
 
-    return clips,kit.controls,kit.review(root,'M4')
+    kit.review(root,'M4')
+    return clips,kit.controls

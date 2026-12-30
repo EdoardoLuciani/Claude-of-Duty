@@ -1,8 +1,6 @@
-import type { Vector3Like as Vec3Like } from 'three';
-
+import type { EngineEventMap, EventWeapon } from '../core/events.ts';
 import { luminance, TAU } from '../core/math.ts';
 import { SCENE_LUX } from '../sky/atmosphere.ts';
-import type { MuzzleGas } from '../weapons/attachment-rules.ts';
 import { P } from './atlas.ts';
 import type { FxSystem } from './index.ts';
 import {
@@ -31,36 +29,10 @@ interface MuzzleProfile {
   temp: number;
   sparks: number;
 }
-interface MuzzleWeapon {
-  id?: string;
-  muzzleGas?: MuzzleGas;
-  class?: string;
-}
-type MuzzleFx = Pick<
-  FxSystem,
-  | 'rng'
-  | 'pScale'
-  | 'ctx'
-  | 'emitAdd'
-  | 'emitViewAdd'
-  | 'emitLit'
-  | 'emitViewLit'
-  | 'lights'
-  | 'render'
-  | 'viewFlash'
-  | '_fromView'
-  | 'haze'
+type Shot = Pick<
+  EngineEventMap['weapon:fire'],
+  'origin' | 'dir' | 'weapon' | 'intensity' | 'light' | 'flashScale'
 >;
-interface MuzzleOptions {
-  position: Vec3Like;
-  direction: Vec3Like;
-  weapon?: string | MuzzleWeapon | undefined;
-  intensity?: number | undefined;
-  scale?: number | undefined;
-  light?: number | undefined;
-  view?: boolean;
-  lightPos?: Vec3Like;
-}
 
 /** Bore-axis frame + the lobe direction, reused every shot (never allocate). */
 const BORE = { tx: 0, ty: 0, tz: 0, bx: 0, by: 0, bz: 0 };
@@ -69,14 +41,8 @@ const LOBE = { x: 0, y: 0, z: 0 };
 /** FLASH_LOBE runs root(-X) to tip(+X) in texture space. As a screen-space billboard,
  * it needs the view-space angle of its world direction, including roll about the bore.
  */
-export function screenAngle(
-  fx: Pick<MuzzleFx, 'ctx'>,
-  view: boolean,
-  dx: number,
-  dy: number,
-  dz: number
-): number {
-  const cam = view ? fx.ctx.viewCamera : fx.ctx.camera;
+export function screenAngle(fx: FxSystem, dx: number, dy: number, dz: number): number {
+  const cam = fx.ctx.camera;
   cam.updateMatrixWorld();
   const m = cam.matrixWorldInverse.elements;
   const vx = m[0] * dx + m[4] * dy + m[8] * dz;
@@ -95,8 +61,6 @@ const MUZZLE_PROFILES = {
   lmg: { scale: 1.15, lobes: 4, jet: 1.1, light: 235, smoke: 1.2, temp: 0.98, sparks: 9 },
   suppressed: { scale: 0.34, lobes: 2, jet: 0.4, light: 36, smoke: 1.6, temp: 1.1, sparks: 2 },
 } satisfies Record<string, MuzzleProfile>;
-/** Substring-match order (declaration order), hoisted so per-shot lookup allocates nothing. */
-const PROFILE_ENTRIES = Object.entries<MuzzleProfile>(MUZZLE_PROFILES);
 
 // The measured rifle pulse in Pemčák et al. (2024), Fig. 6, is nearly gone by 6 ms.
 // https://doi.org/10.3849/aimt.01843
@@ -178,21 +142,16 @@ const VIEW = {
   alphaCurve: 1.5, // any frame sampling the end of the pulse sees only a faint tail
 };
 
-function profileFor(weapon?: string | MuzzleWeapon): MuzzleProfile {
-  if (!weapon) return MUZZLE_PROFILES.rifle;
-  if (typeof weapon !== 'string' && weapon.muzzleGas === 'trapped')
-    return MUZZLE_PROFILES.suppressed;
-  const key = typeof weapon === 'string' ? weapon : (weapon.class ?? weapon.id);
-  if (!key) return MUZZLE_PROFILES.rifle;
-  const k = key.toLowerCase();
-  for (const entry of PROFILE_ENTRIES) if (k.includes(entry[0])) return entry[1];
-  return MUZZLE_PROFILES.rifle;
+function profileFor(weapon: EventWeapon): MuzzleProfile {
+  if (!weapon || typeof weapon === 'string') return MUZZLE_PROFILES.rifle;
+  if (weapon.muzzleGas === 'trapped') return MUZZLE_PROFILES.suppressed;
+  return MUZZLE_PROFILES[weapon.class ?? 'rifle'];
 }
 
 /** First-person flame lives one pulse, so it is drawn on a single frame near birth: each
  * layer's life, growth, drag, spin and end radiance only shape the third-person flash.
  */
-function emitFlame(fx: MuzzleFx, s: typeof SP, view: boolean): void {
+function emitFlame(fx: FxSystem, s: typeof SP, view: boolean): void {
   if (view) {
     s.life = VIEW_FLASH_TIME;
     s.flags |= PARTICLE_FLAG_BORN_VISIBLE;
@@ -203,22 +162,21 @@ function emitFlame(fx: MuzzleFx, s: typeof SP, view: boolean): void {
   }
 }
 
-/** Muzzle crown is world-space; bore direction is unit length. view selects first-person layers.
+/** `view` draws the flame, smoke and weapon light in the first-person scene, over the gun; the
+ * view camera shares the gameplay camera's pose, so both scenes use the same coordinates.
  * Keep geometric scale, sprite intensity and light gain independent: distant flashes must stay
  * legible without over-lighting the shooter's nearby chest.
  */
-export function muzzleFlash(fx: MuzzleFx, o: MuzzleOptions): MuzzleProfile {
+export function muzzleFlash(fx: FxSystem, shot: Shot, view: boolean): void {
   const rng = fx.rng;
-  const prof = profileFor(o.weapon);
-  const p = o.position;
-  const d = o.direction;
-  const gain = (o.intensity ?? 1) * (0.86 + rng.float() * 0.28); // shot-to-shot
-  const view = o.view === true;
+  const prof = profileFor(shot.weapon);
+  const { origin: p, dir: d } = shot;
+  const gain = (shot.intensity ?? 1) * (0.86 + rng.float() * 0.28); // shot-to-shot
   const look = view ? VIEW : WORLD;
   // Approximate averaging a brief pulse over the frame. At low FPS, the
   // displayed frame persists longer, so show less glare rather than more.
   const shutter = fx.ctx.time.dt;
-  const ported = typeof o.weapon !== 'string' && o.weapon?.muzzleGas === 'ported';
+  const ported = typeof shot.weapon !== 'string' && shot.weapon?.muzzleGas === 'ported';
   const device = ported ? PORTED.flash : FLASH_HIDER;
   const classCd = (prof.light / MUZZLE_PROFILES.rifle.light) * FLASH_PEAK_CD * device;
   const pulse =
@@ -228,11 +186,11 @@ export function muzzleFlash(fx: MuzzleFx, o: MuzzleOptions): MuzzleProfile {
   // The cap holds a brighter muzzle device to the same displayed level as the flash hider.
   const displayed = ((FLASH_PEAK_CD * device) / SCENE_LUX) * fx.render.cameraGain;
   const exposure = view ? Math.min(1, FLASH_DISPLAY_LIMIT / displayed) * pulse : 1;
-  const lightGain = gain * (o.light ?? 1) * exposure;
+  const lightGain = gain * (shot.light ?? 1) * exposure;
   // Scale enemy embers with flash gain instead of retaining player-strength streaks.
   const emberGain = 0.22 + 0.78 * Math.min(1, gain);
   // Roll size jitter once, independently of radiance jitter in `gain`.
-  const sc = prof.scale * (o.scale ?? o.intensity ?? 1) * (0.88 + rng.float() * 0.24);
+  const sc = prof.scale * (shot.flashScale ?? shot.intensity ?? 1) * (0.88 + rng.float() * 0.24);
   const flameScale = sc * look.size;
   const emitLit = view ? fx.emitViewLit : fx.emitLit;
   const temp = prof.temp * (0.96 + rng.float() * 0.09);
@@ -338,7 +296,7 @@ export function muzzleFlash(fx: MuzzleFx, o: MuzzleOptions): MuzzleProfile {
     s.sizeCurve = LOBE_CURVE;
     s.life = 0.04 + rng.float() * 0.02;
     s.drag = 12;
-    s.rot = screenAngle(fx, view, LOBE.x, LOBE.y, LOBE.z) + rng.signed() * 0.1;
+    s.rot = screenAngle(fx, LOBE.x, LOBE.y, LOBE.z) + rng.signed() * 0.1;
     s.spin = rng.signed() * 1.6; // a lazy curl, not a spinning pinwheel
     // Deep orange and an order of magnitude under the core: the core owns the
     // white, the gas around it stays fire-coloured. Only a strong channel
@@ -500,11 +458,10 @@ export function muzzleFlash(fx: MuzzleFx, o: MuzzleOptions): MuzzleProfile {
   // factor. Distant third-person effects retain their separate authored recipe.
   const peakCd = view ? classCd / coreY : prof.light * 0.375;
   const peak = (peakCd * lightGain) / SCENE_LUX;
-  const lp = o.lightPos ?? p;
   fx.lights.flash(
-    lp.x + d.x * 0.1,
-    lp.y + d.y * 0.1,
-    lp.z + d.z * 0.1,
+    p.x + d.x * 0.1,
+    p.y + d.y * 0.1,
+    p.z + d.z * 0.1,
     cr,
     cg,
     cb,
@@ -521,12 +478,14 @@ export function muzzleFlash(fx: MuzzleFx, o: MuzzleOptions): MuzzleProfile {
   }
 
   // hot gas refraction
-  // Refraction is depth-tested in the world, even when the flash is in view space.
-  V.x = p.x + d.x * 0.1;
-  V.y = p.y + d.y * 0.1;
-  V.z = p.z + d.z * 0.1;
-  const gas = view ? fx._fromView(V) : V;
-  fx.haze(gas.x, gas.y, gas.z, 0.1 * sc, 3.0, 0.1, 0.7 * sc, P.SMOKE_B);
-
-  return prof;
+  fx.haze(
+    p.x + d.x * 0.1,
+    p.y + d.y * 0.1,
+    p.z + d.z * 0.1,
+    0.1 * sc,
+    3.0,
+    0.1,
+    0.7 * sc,
+    P.SMOKE_B
+  );
 }

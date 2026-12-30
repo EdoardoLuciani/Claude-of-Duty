@@ -8,9 +8,8 @@ import * as THREE from 'three';
 
 import type { EngineContext, SystemId } from '../core/context.ts';
 import type { EngineEventMap } from '../core/events.ts';
-import { clamp, clamp01, DEG, lerp } from '../core/math.ts';
-import type { Rng } from '../core/rng.ts';
-import type { PhysicsSystem } from '../physics/index.ts';
+import { clamp, clamp01, DEG, lerp, smootherstep } from '../core/math.ts';
+import type { Collider, PhysicsSystem } from '../physics/index.ts';
 import { CameraRig } from './camera.ts';
 import { HealController, type HealHudState } from './heal.ts';
 import { Health } from './health.ts';
@@ -22,11 +21,6 @@ import { CAMERA, FOOTSTEP, HEALTH, JUMP_SPEED, MOVE, STANCE } from './tuning.ts'
 /** Presentation adds leaning without inventing a locomotion transition. */
 export type PlayerState = PlayerMoveState | 'lean';
 
-type PlayerMovement = Movement;
-type PlayerHitbox = ReturnType<PhysicsSystem['addCollider']>;
-type PlayerPhysics = PhysicsSystem;
-type PlayerContext = EngineContext;
-type PlayerEventsMap = EngineEventMap;
 interface PlayerHudState extends HealHudState {
   health: number;
   maxHealth: number;
@@ -35,21 +29,21 @@ interface PlayerHudState extends HealHudState {
   pulse: number;
 }
 
+const _path = new THREE.Line3();
+const DEATH_CAMERA_TIME = 3.2; // seconds
+const DEATH_CAMERA_FOV = 54;
+
 export class PlayerSystem {
   private recoveryFloor = -Infinity;
-  declare movement: PlayerMovement;
+  declare movement: Movement;
   declare rig: CameraRig;
   declare health: Health;
   declare healCtrl: HealController;
   // A Camera's lookAt uses -Z as forward; a plain Object3D uses +Z and would
   // make the final quaternion face exactly away from the corpse.
   _deathLook: THREE.PerspectiveCamera = new THREE.PerspectiveCamera();
-  declare ctx: PlayerContext;
-  declare physics: PlayerPhysics;
-  declare rng: Rng;
-  declare _unregisterPass: () => void;
-  /** The held weapon's own ADS look sensitivity, if it has one. Published by `weapons`. */
-  declare adsSensScale: number | undefined;
+  declare ctx: EngineContext;
+  declare physics: PhysicsSystem;
 
   static readonly id = 'player';
   static readonly deps: SystemId[] = ['physics', 'world', 'render'];
@@ -57,7 +51,7 @@ export class PlayerSystem {
   /** Lets `ai` / `physics` recognise the local player from an owner pointer. */
   isPlayer: boolean = true;
   lowHealthPass: LowHealthPass | null = null;
-  hitbox: PlayerHitbox | null = null;
+  hitbox: Collider | null = null;
   _nearMissShots: Float64Array = new Float64Array(64);
   _nearMissCursor: number = 0;
   controlEnabled: boolean = true;
@@ -69,77 +63,38 @@ export class PlayerSystem {
   _death: {
     active: boolean;
     elapsed: number;
-    duration: number;
     target: THREE.Vector3;
     startPosition: THREE.Vector3;
     endPosition: THREE.Vector3;
     startQuaternion: THREE.Quaternion;
     endQuaternion: THREE.Quaternion;
     startFov: number;
-    endFov: number;
   } = {
     active: false,
     elapsed: 0,
-    duration: 3.2,
     target: new THREE.Vector3(),
     startPosition: new THREE.Vector3(),
     endPosition: new THREE.Vector3(),
     startQuaternion: new THREE.Quaternion(),
     endQuaternion: new THREE.Quaternion(),
     startFov: 0,
-    endFov: 54,
   };
-  _deathUp: THREE.Vector3 = new THREE.Vector3(0, 1, 0);
-  // preallocated event payloads
-  _statePayload: PlayerEventsMap['player:state'] = {
+  /** Last emitted discrete state; compared before each emit. */
+  _statePayload: EngineEventMap['player:state'] = {
     stance: 'stand',
     sprinting: false,
     sliding: false,
     ads: false,
-    adsProgress: 0,
     state: 'stand',
     grounded: true,
-    airborne: false,
     mantling: false,
-    lean: 0,
-    speed: 0,
-    health: HEALTH.max,
   };
-  _landPayload: PlayerEventsMap['player:land'] = {
-    velocity: 0,
-    surface: 'concrete',
-    position: new THREE.Vector3(),
-  };
-  _stepPayload: PlayerEventsMap['player:footstep'] = {
-    position: new THREE.Vector3(),
-    surface: 'concrete',
-    running: false,
-    left: false,
-    speed: 0,
-    stance: 'stand',
-  };
-  _mantlePayload: PlayerEventsMap['player:mantle'] = { kind: 'none', height: 0 };
-  _jumpPayload: PlayerEventsMap['player:jump'] = { position: new THREE.Vector3() };
   _tmp: THREE.Vector3 = new THREE.Vector3();
-  /** Last emitted discrete state, compared field-wise so no string is built. */
-  _prev: { state: PlayerState | null; stance: Movement['stance'] | null } & Pick<
-    PlayerEventsMap['player:state'],
-    'sprinting' | 'sliding' | 'grounded' | 'ads' | 'mantling'
-  > = {
-    state: null,
-    stance: null,
-    sprinting: false,
-    sliding: false,
-    grounded: true,
-    ads: false,
-    mantling: false,
-  };
-  _offEvents: Array<() => void> = [];
 
-  init(ctx: PlayerContext): void {
+  init(ctx: EngineContext): void {
     this.ctx = ctx;
     this.physics = ctx.get('physics');
-    this.rng = ctx.rng.fork();
+    ctx.rng.fork(); // keeps later systems' seeds
 
     this.movement = new Movement(ctx);
     this.rig = new CameraRig(ctx);
@@ -171,20 +126,14 @@ export class PlayerSystem {
 
     // ---- low-health treatment -------------------------------------------
     this.lowHealthPass = new LowHealthPass();
-    this._unregisterPass = ctx.get('render').registerPass(this.lowHealthPass);
+    ctx.get('render').registerPass(this.lowHealthPass);
 
     // ---- incoming damage / suppression ----------------------------------
-    const on = <K extends keyof PlayerEventsMap>(
-      type: K,
-      fn: (event: PlayerEventsMap[K]) => void
-    ): void => {
-      this._offEvents.push(ctx.events.on(type, fn));
-    };
-    on('damage:dealt', (e): void => this._onDamageDealt(e));
-    on('explosion', (e): void => this._onExplosion(e));
-    on('bullet:segment', (e): void => this._onBulletSegment(e));
-    on('player:death', (e): void => this._beginDeath(e));
-    on('game:restart', (): void => this.respawn());
+    ctx.events.on('damage:dealt', (e): void => this._onDamageDealt(e));
+    ctx.events.on('explosion', (e): void => this._onExplosion(e));
+    ctx.events.on('bullet:segment', (e): void => this._onBulletSegment(e));
+    ctx.events.on('player:death', (e): void => this._beginDeath(e));
+    ctx.events.on('game:restart', (): void => this.respawn());
 
     console.info(
       `[player] spawn ${spawn.feet.x.toFixed(1)}, ${spawn.feet.y.toFixed(2)}, ` +
@@ -219,7 +168,7 @@ export class PlayerSystem {
     }
     const input = this.ctx.input;
     const cfg = this.ctx.config;
-    const adsSens = this.adsSensScale ?? cfg.adsSensScale;
+    const adsSens = this.rig.adsFovScale ?? cfg.adsSensScale;
     const sens = lerp(1, adsSens, this.movement.adsAmount);
 
     let dYaw = -input.look.x * sens;
@@ -247,7 +196,7 @@ export class PlayerSystem {
     m.yawRate = dt > 1e-5 ? dYaw / dt : 0;
   }
 
-  fixedUpdate(h: number, ctx: PlayerContext): void {
+  fixedUpdate(h: number, ctx: EngineContext): void {
     this._consumeLook(ctx.time.dt > 1e-5 ? ctx.time.dt : h);
     this.movement.latchInput(ctx.time.frame);
     if (!this.controlEnabled) return;
@@ -260,8 +209,8 @@ export class PlayerSystem {
     }
   }
 
-  update(dt: number, ctx: PlayerContext): void {
-    if (this._death.active && !this.health.dead) this._endDeath();
+  update(dt: number, ctx: EngineContext): void {
+    if (!this.health.dead) this._endDeath();
     this._consumeLook(dt);
     this.movement.latchInput(ctx.time.frame);
 
@@ -283,7 +232,7 @@ export class PlayerSystem {
   }
 
   /** Lock gameplay and stage the overhead death shot exactly once. */
-  _beginDeath(e: PlayerEventsMap['player:death'] | null): void {
+  _beginDeath(e: EngineEventMap['player:death']): void {
     const d = this._death;
     if (d.active) return;
     d.active = true;
@@ -326,7 +275,6 @@ export class PlayerSystem {
     }
 
     this._deathLook.position.copy(d.endPosition);
-    this._deathLook.up.copy(this._deathUp);
     this._deathLook.lookAt(d.target);
     d.endQuaternion.copy(this._deathLook.quaternion);
 
@@ -334,7 +282,7 @@ export class PlayerSystem {
     // character/ragdoll pipeline so the camera has a real, physically settling
     // body to look at; standalone player harnesses simply omit it.
     const dir = this._tmp.set(0, 0, 1);
-    if (e?.from) {
+    if (e.from) {
       dir.copy(d.target).sub(e.from);
       dir.y = Math.max(0.05, dir.y);
       if (dir.lengthSq() < 1e-6) dir.set(0, 0, 1);
@@ -344,16 +292,12 @@ export class PlayerSystem {
 
   _updateDeathCamera(dt: number): void {
     const d = this._death;
-    // Health can be marked dead by a harness without going through damage().
-    if (!d.active) this._beginDeath(null);
-    d.elapsed = Math.min(d.duration, d.elapsed + Math.max(0, dt));
-    const x = d.duration > 0 ? d.elapsed / d.duration : 1;
-    // Quintic smootherstep: no velocity discontinuity at either end.
-    const t = x * x * x * (x * (x * 6 - 15) + 10);
+    d.elapsed += dt;
+    const t = smootherstep(0, DEATH_CAMERA_TIME, d.elapsed);
     const camera = this.ctx.camera;
     camera.position.lerpVectors(d.startPosition, d.endPosition, t);
     camera.quaternion.slerpQuaternions(d.startQuaternion, d.endQuaternion, t);
-    const fov = lerp(d.startFov, d.endFov, t);
+    const fov = lerp(d.startFov, DEATH_CAMERA_FOV, t);
     if (Math.abs(camera.fov - fov) > 1e-3) {
       camera.fov = fov;
       camera.updateProjectionMatrix();
@@ -366,7 +310,6 @@ export class PlayerSystem {
   _endDeath(): void {
     if (!this._death.active) return;
     this._death.active = false;
-    this._death.elapsed = 0;
     this.setControlEnabled(true);
     this.ctx.events.emit('player:respawn', { position: this.movement.renderPosition });
   }
@@ -396,14 +339,11 @@ export class PlayerSystem {
   _drainMovementEvents(): void {
     const m = this.movement;
 
-    if (m.landEvent.pending) {
-      m.landEvent.pending = false;
-      const speed = m.landEvent.speed;
+    if (m.landEvent) {
+      const { speed, surface } = m.landEvent;
+      m.landEvent = null;
       const mag = this.rig.onLand(speed);
-      this._landPayload.velocity = speed;
-      this._landPayload.surface = m.landEvent.surface;
-      this._landPayload.position.copy(m.position);
-      this.ctx.events.emit('player:land', this._landPayload);
+      this.ctx.events.emit('player:land', { velocity: speed, surface, position: m.position });
       // Fall damage — CoD only hurts you past a real drop.
       const L = CAMERA.land;
       if (speed > L.damageSpeed) {
@@ -412,24 +352,17 @@ export class PlayerSystem {
       if (mag > 0.35) this.movement._footHold = FOOTSTEP.landHold;
     }
 
-    if (m.stepEvent.pending) {
-      m.stepEvent.pending = false;
-      const e = this._stepPayload;
-      e.position.set(m.stepEvent.x, m.stepEvent.y, m.stepEvent.z);
-      e.surface = m.stepEvent.surface;
-      e.running = m.stepEvent.running;
-      e.left = m.stepEvent.left;
-      e.speed = m.horizontalSpeed;
-      e.stance = m.stance;
-      this.rig.onFootstep(e.running, m.stance);
-      this.ctx.events.emit('player:footstep', e);
+    if (m.stepEvent) {
+      const step = m.stepEvent;
+      m.stepEvent = null;
+      this.rig.onFootstep(step.running, m.stance);
+      this.ctx.events.emit('player:footstep', { ...step, stance: m.stance });
     }
 
     if (m.jumped) {
       m.jumped = false;
       this.rig.addKick(-0.35 * DEG, 0, 0, 0.004);
-      this._jumpPayload.position.copy(m.position);
-      this.ctx.events.emit('player:jump', this._jumpPayload);
+      this.ctx.events.emit('player:jump', { position: m.position });
     }
 
     if (m.slideStarted) {
@@ -437,12 +370,11 @@ export class PlayerSystem {
       this.rig.onSlideStart(m._slideSide);
     }
 
-    if (m.mantleEvent.pending) {
-      m.mantleEvent.pending = false;
-      this._mantlePayload.kind = m.mantleEvent.kind;
-      this._mantlePayload.height = m.mantleEvent.height;
-      this.rig.addTrauma(m.mantleEvent.kind === 'vault' ? 0.08 : 0.14);
-      this.ctx.events.emit('player:mantle', this._mantlePayload);
+    if (m.mantleEvent) {
+      const mantle = m.mantleEvent;
+      m.mantleEvent = null;
+      this.rig.addTrauma(mantle.kind === 'vault' ? 0.08 : 0.14);
+      this.ctx.events.emit('player:mantle', mantle);
     }
   }
 
@@ -451,42 +383,29 @@ export class PlayerSystem {
     const s = this._statePayload;
     const leaning = Math.abs(m.leanAmount) > 0.35;
     const state = leaning && (m.state === 'stand' || m.state === 'crouch') ? 'lean' : m.state;
+    const ads = m.adsAmount > 0.5;
+    const { mantling } = this;
+    if (
+      s.state === state &&
+      s.stance === m.stance &&
+      s.sprinting === m.sprinting &&
+      s.sliding === m.sliding &&
+      s.grounded === m.grounded &&
+      s.ads === ads &&
+      s.mantling === mantling
+    )
+      return;
     s.state = state;
     s.stance = m.stance;
     s.sprinting = m.sprinting;
     s.sliding = m.sliding;
-    s.ads = m.adsAmount > 0.5;
-    s.adsProgress = m.adsAmount;
     s.grounded = m.grounded;
-    s.airborne = !m.grounded;
-    s.mantling = m.mantleMotion.active || m.climbMotion.active;
-    s.lean = m.leanAmount;
-    s.speed = m.horizontalSpeed;
-    s.health = this.health.value;
-    // Emit only when something discrete actually changed. Field-wise compare,
-    // because building a key string every frame would be a per-frame allocation.
-    const q = this._prev;
-    if (
-      q.state !== s.state ||
-      q.stance !== s.stance ||
-      q.sprinting !== s.sprinting ||
-      q.sliding !== s.sliding ||
-      q.grounded !== s.grounded ||
-      q.ads !== s.ads ||
-      q.mantling !== s.mantling
-    ) {
-      q.state = state;
-      q.stance = s.stance;
-      q.sprinting = s.sprinting;
-      q.sliding = s.sliding;
-      q.grounded = s.grounded;
-      q.ads = s.ads;
-      q.mantling = s.mantling;
-      this.ctx.events.emit('player:state', s);
-    }
+    s.ads = ads;
+    s.mantling = mantling;
+    this.ctx.events.emit('player:state', s);
   }
 
-  _onDamageDealt(e: PlayerEventsMap['damage:dealt']): void {
+  _onDamageDealt(e: EngineEventMap['damage:dealt']): void {
     if (e.target !== this) return;
     // Direction indicators need the *shooter*, not the impact point: `ai` sets
     // `point` to where the round landed (which is the player), and `from` to the
@@ -495,7 +414,7 @@ export class PlayerSystem {
     this.applyDamage(e.amount, from);
   }
 
-  _onExplosion(e: PlayerEventsMap['explosion']): void {
+  _onExplosion(e: EngineEventMap['explosion']): void {
     const eye = this.ctx.camera.position;
     const r = e.radius;
     const d = this._tmp.copy(e.position).distanceTo(eye);
@@ -509,27 +428,13 @@ export class PlayerSystem {
     if (exposure > 0) this.applyDamage(e.damage * falloff * exposure, e.position);
   }
 
-  _onBulletSegment(e: PlayerEventsMap['bullet:segment']): void {
+  _onBulletSegment(e: EngineEventMap['bullet:segment']): void {
     if (this.health.dead || e.shooter === this) return;
     if (e.shot && this._nearMissShots.includes(e.shot)) return;
     const eye = this.ctx.camera.position;
-    const dx = e.to.x - e.from.x,
-      dy = e.to.y - e.from.y,
-      dz = e.to.z - e.from.z;
-    const length2 = dx * dx + dy * dy + dz * dz;
-    if (length2 < 1e-9) return;
-    const t = Math.max(
-      0,
-      Math.min(
-        1,
-        ((eye.x - e.from.x) * dx + (eye.y - e.from.y) * dy + (eye.z - e.from.z) * dz) / length2
-      )
-    );
-    const distance = Math.hypot(
-      eye.x - e.from.x - dx * t,
-      eye.y - e.from.y - dy * t,
-      eye.z - e.from.z - dz * t
-    );
+    if (e.from.distanceToSquared(e.to) < 1e-9) return;
+    const nearest = _path.set(e.from, e.to).closestPointToPoint(eye, true, this._tmp);
+    const distance = nearest.distanceTo(eye);
     const radius = HEALTH.suppression.radius;
     if (distance >= radius) return;
     if (e.shot) this._nearMissShots[this._nearMissCursor++ % this._nearMissShots.length] = e.shot;
@@ -622,15 +527,15 @@ export class PlayerSystem {
   }
 
   applyDamage(amount: number, from: THREE.Vector3 | null): number {
-    const dealt = this.health.damage(amount, from, { yaw: this.movement.yaw });
+    const dealt = this.health.damage(amount, from, this.movement.yaw);
     if (dealt > 0) this.healCtrl.cancel('damage');
     return dealt;
   }
-  addBandages(n: number): number {
-    return this.healCtrl.add(n);
+  addBandages(n: number): void {
+    this.healCtrl.add(n);
   }
-  cancelHeal(reason: string): boolean {
-    return this.healCtrl.cancel(reason);
+  cancelHeal(reason: string): void {
+    this.healCtrl.cancel(reason);
   }
   get bandages(): number {
     return this.healCtrl.bandages;
@@ -674,7 +579,6 @@ export class PlayerSystem {
     this.rig.eyePosition.set(eyeOrPos.x, eyeOrPos.y, eyeOrPos.z);
     this.rig.fov = this.ctx.config.fov;
     this._lookFrame = this.ctx.time.frame;
-    this._prev.state = null;
     this._syncHitbox();
   }
 
@@ -690,13 +594,5 @@ export class PlayerSystem {
     // Restart observers and AI placement run before the next player update.
     this._syncHitbox();
     this._endDeath();
-  }
-
-  dispose(): void {
-    for (const off of this._offEvents) off();
-    this._offEvents.length = 0;
-    if (this.hitbox) this.physics.removeCollider(this.hitbox);
-    this._unregisterPass();
-    this.movement.dispose();
   }
 }

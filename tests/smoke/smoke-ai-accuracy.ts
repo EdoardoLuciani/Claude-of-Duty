@@ -16,6 +16,7 @@ import { acquireSeconds, COMBAT } from '../../src/ai/tuning.ts';
 import { EventBus } from '../../src/core/registry.ts';
 import { Rng } from '../../src/core/rng.ts';
 import { PhysicsSystem } from '../../src/physics/index.ts';
+import type { PlayerStance } from '../../src/player/tuning.ts';
 import { type AgentPatch, makeAgent } from '../lib/agent-fixture.ts';
 import { brainAi, brainAnimator, BrainPlayer } from '../lib/ai-brain-fixture.ts';
 import { createTestContext } from '../lib/context.ts';
@@ -45,7 +46,6 @@ const BASELINE = {
 
 const DT = 1 / 60;
 const SEEDS = [0x51eed01, 0xa11e5, 0xc0ffee];
-const HEIGHT = { stand: 1.78, crouch: 1.12, prone: 0.7 };
 
 const events = new EventBus();
 const phys = new PhysicsSystem();
@@ -57,13 +57,6 @@ function inRange(name: string, value: number, [lo, hi]: readonly [number, number
 
 function mean(xs: number[]): number {
   return xs.reduce((s, x): number => s + x, 0) / xs.length;
-}
-
-function makePlayer(stance: BrainPlayer['testStance'] = 'stand', world = phys): BrainPlayer {
-  const player = new BrainPlayer(world, HEIGHT[stance]);
-  player.testStance = stance;
-  player.fitHitbox();
-  return player;
 }
 
 function makeAi(player: BrainPlayer, world = phys): AiSystem {
@@ -80,39 +73,19 @@ function makeShooter(ai: AiSystem, dist: number, rng: Rng, ...over: AgentPatch[]
       yaw: Math.PI,
       targetYaw: Math.PI,
       eyeHeight: 1.62,
-      viewRange: COMBAT.viewRange,
-      viewCos: Math.cos((COMBAT.viewConeDeg * Math.PI) / 180 / 2),
-      suppression: 0,
-      health: 100,
       aimTarget: new THREE.Vector3(0, 1.1, dist - 12),
       aimWeight: 1,
-      wantFire: false,
-      crouch: false,
-      role: 'pin',
-      cover: null,
-      squad: null,
       rng,
       ai,
       ctx: ai.ctx,
       phys: ai.phys,
-      variantName: 'vanguard',
       animator: brainAnimator({
         muzzleWorld: new THREE.Vector3(0.15, 1.42, dist),
         muzzleDir: new THREE.Vector3(0, 0, -1),
       }),
-      rifle: {
-        range: COMBAT.viewRange,
-        fireRate: COMBAT.fireRate,
-        spread: COMBAT.spread,
-        damage: COMBAT.damage,
-        magSize: COMBAT.magSize,
-        ammo: 200,
-        burstLeft: 0,
-        fireCooldown: 0,
-        burstCooldown: 0,
-      },
+      rifle: { ammo: 200, burstCooldown: 0 },
       grenade: { held: false, cooldown: 99 },
-      combat: { wrapWait: 0, wrapDone: true },
+      combat: { wrapDone: true },
       travel: { repathTimer: 5 },
       peek: { timer: 9 },
     },
@@ -159,8 +132,6 @@ function dumpShots(a: Agent, n: number): void {
 function tickSenseThink(a: Agent, dt: number): void {
   a.ctx.time.elapsed += dt;
   a.ctx.time.frame++;
-  a.rifle.fireCooldown -= dt;
-  a.rifle.burstCooldown -= dt;
   if (a.lastKnownAge < 1e6) a.lastKnownAge += dt;
   a.sense(dt);
   a.think(dt);
@@ -180,7 +151,7 @@ function hitRate(shots: boolean[]): number {
 /* 1. acquisition */
 let acquire10 = 0;
 for (const dist of [10, 25, 50] as const) {
-  const player = makePlayer();
+  const player = new BrainPlayer(phys);
   const ai = makeAi(player);
   const a = makeShooter(ai, dist, new Rng(1), { alertness: 1 });
   let t = 0;
@@ -197,7 +168,7 @@ for (const dist of [10, 25, 50] as const) {
 
 // Automatic-fire hearing must not reset stronger visual acquisition progress.
 {
-  const player = makePlayer();
+  const player = new BrainPlayer(phys);
   const ai = makeAi(player);
   const a = makeShooter(ai, 70, new Rng(1));
   const origin = ai.playerPosition(new THREE.Vector3());
@@ -217,11 +188,11 @@ for (const dist of [10, 25, 50] as const) {
 /* 2. dispersion */
 function spreadRate(
   dist: number,
-  stance: BrainPlayer['testStance'],
+  stance: PlayerStance,
   seed: number,
   { n = 220, ...over }: AgentPatch & { n?: number } = {}
 ): number {
-  const player = makePlayer(stance);
+  const player = new BrainPlayer(phys, stance);
   const ai = makeAi(player);
   const a = makeShooter(
     ai,
@@ -267,15 +238,15 @@ assert.ok(
 /* 3. aimed fire (lerp + wobble + spread) */
 function runEncounter(
   dist: number,
-  stance: BrainPlayer['testStance'],
+  stance: PlayerStance,
   move: boolean,
   seed: number,
   over: AgentPatch = {}
-): { ttfs: number | null; shots: number; hits: number; rate: number } {
-  const player = makePlayer(stance);
+): { ttfs: number | null; shots: number; rate: number } {
+  const player = new BrainPlayer(phys, stance);
   const ai = makeAi(player);
   const rng = new Rng(seed);
-  const a = makeShooter(ai, dist, rng, { rifle: { burstCooldown: 0 } }, over);
+  const a = makeShooter(ai, dist, rng, over);
   const shots = recordShots(ai);
   alignMuzzle(a);
   let t = 0,
@@ -284,7 +255,7 @@ function runEncounter(
   while (t < 2.4) {
     if (vx) {
       player.position.x += vx * DT;
-      player.fitHitbox();
+      player._syncHitbox();
     }
     tickSenseThink(a, DT);
     tickFire(a, DT);
@@ -292,14 +263,13 @@ function runEncounter(
     if (first == null && shots.length) first = t;
   }
   phys.removeCollider(player.hitbox);
-  const hits = shots.filter(Boolean).length;
-  return { ttfs: first, shots: shots.length, hits, rate: hitRate(shots) };
+  return { ttfs: first, shots: shots.length, rate: hitRate(shots) };
 }
 
 let aimedStand10 = 0;
 let ttfs10 = 0;
 for (const dist of [10, 25] as const) {
-  const runs = SEEDS.map((s): { ttfs: number | null; shots: number; hits: number; rate: number } =>
+  const runs = SEEDS.map((s): { ttfs: number | null; shots: number; rate: number } =>
     runEncounter(dist, 'stand', false, s)
   );
   for (const r of runs) {
@@ -358,7 +328,7 @@ inRange('ttfs 10m with firstBurst', spawnTtfs, BASELINE.ttfsSpawn[10]);
   an.setState({ clip: 'idle', aimTarget: target, lookTarget: target, aimWeight: 1 });
   for (let i = 0; i < 36; i++) {
     group.updateMatrixWorld(true);
-    an.update(DT, i * DT);
+    an.update(DT);
   }
   const to = target.clone().sub(an.muzzleWorld);
   assert.ok(to.length() > 1, 'muzzle did not leave the shooter');
@@ -376,7 +346,7 @@ inRange('ttfs 10m with firstBurst', spawnTtfs, BASELINE.ttfsSpawn[10]);
     'concrete'
   );
   world.staticWorld.build();
-  const player = makePlayer('stand', world);
+  const player = new BrainPlayer(world);
   const ai = makeAi(player, world);
   const a = makeShooter(ai, 10, new Rng(3));
   let t = 0;
@@ -392,7 +362,6 @@ inRange('ttfs 10m with firstBurst', spawnTtfs, BASELINE.ttfsSpawn[10]);
   const shots = recordShots(ai, world);
   dumpShots(a, 30);
   assert.equal(shots.filter(Boolean).length, 0, 'rounds must not pass the wall');
-  world.removeCollider(player.hitbox);
 }
 
 console.log(

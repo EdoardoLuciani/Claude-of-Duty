@@ -1,14 +1,10 @@
-import type { DataTexture } from 'three';
-
 import { clamp01, smoothstep, TAU } from '../../src/core/math.ts';
 import type { Rng } from '../../src/core/rng.ts';
-import { makeTexture } from '../../src/fx/atlas.ts';
 import { encodeSrgb, Noise } from '../../src/fx/noise.ts';
 
 /** Offline particle/decal atlas authoring; never imported by runtime systems. */
 const ATLAS_COLS = 4;
-type ParticlePainter = (noise: Noise, x: number, y: number, radius: number, out: number[]) => void;
-type DecalPainter = (noise: Noise, x: number, y: number, radius: number, out: number[]) => void;
+type Painter = (noise: Noise, x: number, y: number, radius: number, out: number[]) => void;
 
 /* ========================================================================= */
 /*  particle tiles                                                           */
@@ -18,7 +14,7 @@ type DecalPainter = (noise: Noise, x: number, y: number, radius: number, out: nu
  * Each painter writes `out = [r,g,b,a]` for a point (x,y) in -1..1.
  * RGB is linear here; it gets sRGB-encoded on the way into the texture.
  */
-const PARTICLE_PAINTERS: ParticlePainter[] = [
+const PARTICLE_PAINTERS: Painter[] = [
   // 0 — SMOKE_A: billowing puff, wispy eroded rim
   (n, x, y, r, out): void => {
     const w = n.warped(x * 2.05 + 3.7, y * 2.05 - 1.4, 0.8, 5);
@@ -104,9 +100,9 @@ const PARTICLE_PAINTERS: ParticlePainter[] = [
     out[3] = clamp01(a);
   },
   // 6 — FLASH_LOBE: ONE tongue of burning gas. Root at the -X edge, tip toward
-  //     +X. Deliberately one-sided and asymmetric: muzzle.js stamps a handful of
+  //     +X. Deliberately one-sided and asymmetric: muzzle.ts stamps a handful of
   //     these at independent rolls, so any radial symmetry in the sprite itself
-  //     rebuilds the cartoon starburst this replaces. There is no spike term.
+  //     reads as a cartoon starburst. There is no spike term.
   (n, x, y, _r, out): void => {
     const u = clamp01((x + 1) * 0.5); // 0 at the root, 1 at the tip
     // Width: swells just past the crown where the gas is still choked, then
@@ -274,10 +270,8 @@ const PARTICLE_PAINTERS: ParticlePainter[] = [
 /**
  * A bullet hole is a LIGHT TRAP in a surface, not a sticker on it.
  *
- * The version this replaces painted the rim at `0.6 + 0.28*crumb + 0.16*powder`
- * — up to 0.9 albedo against a 0.35-albedo wall — so every hole rendered 1.3
- * stops BRIGHTER than the plaster it was in and the wall read as a row of
- * glowing white donuts. The rules now, in linear albedo:
+ * A rim brighter than its wall reads as a glowing white donut. The rules, in
+ * linear albedo:
  *
  *   BORE   0.015-0.025. Nothing inside a hole is ever brighter than its host.
  *   RIM    pulverised material, capped at 1.2x the host's albedo.
@@ -360,7 +354,7 @@ function radialSpall(n: Noise, ang: number, r: number, seed: number, count: numb
  * Decal painters write `out = [r,g,b, alpha, height, roughness, metalness]`.
  * height 0.5 == flush with the wall, 0 == deep, 1 == proud.
  */
-const DECAL_PAINTERS: DecalPainter[] = [
+const DECAL_PAINTERS: Painter[] = [
   // 0 — bullet hole in concrete: bore, pulverised rim, contact AO, spall cracks
   (n, x, y, r, out): void => {
     const ang = Math.atan2(y, x);
@@ -474,10 +468,6 @@ const DECAL_PAINTERS: DecalPainter[] = [
     out[6] = 0;
   },
   // 4 — plaster / drywall: crumbly bore, powdered rim, contact AO
-  //
-  // The reference failure lived here: `0.6 + 0.28*crumb + 0.16*powder` put the
-  // rim at up to 0.9 albedo against a 0.35 wall, which is why the measured hole
-  // came out 1.3 stops brighter than the plaster around it.
   (n, x, y, r, out): void => {
     const ang = Math.atan2(y, x);
     const jit = n.fbm(Math.cos(ang) * 2.2 + 14.4, Math.sin(ang) * 2.2 + 3.3, 3) - 0.5;
@@ -752,41 +742,46 @@ const DECAL_RELIEF = [
   2.6, 3.0, 2.2, 2.4, 2.3, 1.4, 0.8, 0.7, 0.35, 2.4, 1.9, 1.6, 1.1, 1.5, 0.2, 1.7,
 ];
 
-export function buildParticleAtlas(
+/** Paint a 4x4 atlas to sRGB albedo + alpha; `texel` receives each point's raw `out`. */
+function paintTiles(
+  painters: Painter[],
   rng: Rng,
-  size: number
-): { texture: DataTexture; cols: number; size: number } {
+  size: number,
+  texel?: (index: number, out: readonly number[]) => void
+): Uint8Array {
   const n = new Noise(rng);
   const tile = size / ATLAS_COLS;
   const data = new Uint8Array(size * size * 4);
-  const out = [0, 0, 0, 0];
-  for (let t = 0; t < 16; t++) {
-    const paint = PARTICLE_PAINTERS[t];
+  const out: number[] = [];
+  for (const [t, paint] of painters.entries()) {
     const ox = (t % ATLAS_COLS) * tile;
     const oy = Math.floor(t / ATLAS_COLS) * tile;
     for (let py = 0; py < tile; py++) {
       const y = ((py + 0.5) / tile) * 2 - 1;
       for (let px = 0; px < tile; px++) {
         const x = ((px + 0.5) / tile) * 2 - 1;
-        const r = Math.hypot(x, y);
-        out[0] = out[1] = out[2] = out[3] = 0;
-        if (r < 1.45) paint(n, x, y, r, out);
+        out[0] = out[1] = out[2] = out[3] = out[6] = 0;
+        out[4] = 0.5;
+        out[5] = 1;
+        paint(n, x, y, Math.hypot(x, y), out);
         // A 1px transparent gutter stops bilinear/mip bleed between tiles.
         const gutter = px < 1 || py < 1 || px > tile - 2 || py > tile - 2 ? 0 : 1;
-        const i = ((oy + py) * size + ox + px) * 4;
+        const index = (oy + py) * size + ox + px;
+        const i = index * 4;
         data[i] = encodeSrgb(out[0]) * 255;
         data[i + 1] = encodeSrgb(out[1]) * 255;
         data[i + 2] = encodeSrgb(out[2]) * 255;
         data[i + 3] = clamp01(out[3]) * 255 * gutter;
+        texel?.(index, out);
       }
     }
   }
-  return {
-    texture: makeTexture(data, size, { srgb: true, name: 'fx-particles' }),
-    cols: ATLAS_COLS,
-    size,
-  };
+  return data;
 }
+
+/** RGBA bytes of the particle atlas. */
+export const buildParticleAtlas = (rng: Rng, size: number): Uint8Array =>
+  paintTiles(PARTICLE_PAINTERS, rng, size);
 
 /**
  * Bake the decal atlas: albedo+alpha, a normal map derived from the painted
@@ -795,46 +790,21 @@ export function buildParticleAtlas(
 export function buildDecalAtlas(
   rng: Rng,
   size: number
-): { albedo: DataTexture; normal: DataTexture; orm: DataTexture; cols: number; size: number } {
-  const n = new Noise(rng);
+): { albedo: Uint8Array; normal: Uint8Array; orm: Uint8Array } {
   const tile = size / ATLAS_COLS;
-  const albedo = new Uint8Array(size * size * 4);
   const normal = new Uint8Array(size * size * 4);
   const orm = new Uint8Array(size * size * 4);
   const height = new Float32Array(size * size);
-  const out = [0, 0, 0, 0, 0.5, 1, 0];
-
-  for (let t = 0; t < 16; t++) {
-    const paint = DECAL_PAINTERS[t];
-    const ox = (t % ATLAS_COLS) * tile;
-    const oy = Math.floor(t / ATLAS_COLS) * tile;
-    for (let py = 0; py < tile; py++) {
-      const y = ((py + 0.5) / tile) * 2 - 1;
-      for (let px = 0; px < tile; px++) {
-        const x = ((px + 0.5) / tile) * 2 - 1;
-        const r = Math.hypot(x, y);
-        out[0] = out[1] = out[2] = out[3] = 0;
-        out[4] = 0.5;
-        out[5] = 1;
-        out[6] = 0;
-        if (r < 1.45) paint(n, x, y, r, out);
-        const gutter = px < 1 || py < 1 || px > tile - 2 || py > tile - 2 ? 0 : 1;
-        const idx = (oy + py) * size + ox + px;
-        const i = idx * 4;
-        albedo[i] = encodeSrgb(out[0]) * 255;
-        albedo[i + 1] = encodeSrgb(out[1]) * 255;
-        albedo[i + 2] = encodeSrgb(out[2]) * 255;
-        albedo[i + 3] = clamp01(out[3]) * 255 * gutter;
-        // ORM: r = baked AO (crevice darkening), g = roughness, b = metalness
-        const ao = clamp01(0.35 + 0.65 * smoothstep(0.05, 0.55, out[4]));
-        orm[i] = ao * 255;
-        orm[i + 1] = clamp01(out[5]) * 255;
-        orm[i + 2] = clamp01(out[6]) * 255;
-        orm[i + 3] = 255;
-        height[idx] = out[4];
-      }
-    }
-  }
+  const albedo = paintTiles(DECAL_PAINTERS, rng, size, (index, out): void => {
+    const i = index * 4;
+    // ORM: r = baked AO (crevice darkening), g = roughness, b = metalness
+    const ao = clamp01(0.35 + 0.65 * smoothstep(0.05, 0.55, out[4]));
+    orm[i] = ao * 255;
+    orm[i + 1] = clamp01(out[5]) * 255;
+    orm[i + 2] = clamp01(out[6]) * 255;
+    orm[i + 3] = 255;
+    height[index] = out[4];
+  });
 
   // Height -> tangent-space normal, sampled inside the tile only.
   for (let t = 0; t < 16; t++) {
@@ -848,27 +818,15 @@ export function buildDecalAtlas(
         const at = (dx: number, dy: number): number => height[(oy + cy + dy) * size + ox + cx + dx];
         const gx = (at(1, 0) - at(-1, 0)) * relief * 8;
         const gy = (at(0, 1) - at(0, -1)) * relief * 8;
-        let nx = -gx;
-        let ny = -gy;
-        let nz = 1;
-        const l = Math.hypot(nx, ny, nz) || 1;
-        nx /= l;
-        ny /= l;
-        nz /= l;
+        const l = Math.hypot(gx, gy, 1);
         const i = ((oy + py) * size + ox + px) * 4;
-        normal[i] = (nx * 0.5 + 0.5) * 255;
-        normal[i + 1] = (ny * 0.5 + 0.5) * 255;
-        normal[i + 2] = (nz * 0.5 + 0.5) * 255;
+        normal[i] = ((-gx / l) * 0.5 + 0.5) * 255;
+        normal[i + 1] = ((-gy / l) * 0.5 + 0.5) * 255;
+        normal[i + 2] = ((1 / l) * 0.5 + 0.5) * 255;
         normal[i + 3] = 255;
       }
     }
   }
 
-  return {
-    albedo: makeTexture(albedo, size, { srgb: true, name: 'fx-decal-albedo' }),
-    normal: makeTexture(normal, size, { srgb: false, name: 'fx-decal-normal' }),
-    orm: makeTexture(orm, size, { srgb: false, name: 'fx-decal-orm' }),
-    cols: ATLAS_COLS,
-    size,
-  };
+  return { albedo, normal, orm };
 }

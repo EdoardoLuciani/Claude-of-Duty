@@ -44,10 +44,10 @@ interface BakedMesh {
   count: number;
 }
 export interface StaticMeshOptions {
-  ballisticSurface?: number | SurfaceName;
+  ballisticSurface?: SurfaceName;
   sheetThickness?: number;
 }
-interface WorldAabb {
+export interface WorldAabb {
   minx: number;
   miny: number;
   minz: number;
@@ -56,14 +56,10 @@ interface WorldAabb {
   maxz: number;
 }
 interface ContactBuffer {
-  count: number;
   capacity: number;
   nx: Float32Array;
   ny: Float32Array;
   nz: Float32Array;
-  px: Float32Array;
-  py: Float32Array;
-  pz: Float32Array;
   depth: Float32Array;
   s: Float32Array;
   tri: Int32Array;
@@ -84,22 +80,17 @@ export class StaticWorld {
   nodeMeta: Int32Array = new Int32Array(0);
   nodeCount: number = 0;
   buildMs: number = 0;
-  // scratch
+  // scratch; the build's depth limit keeps traversal under 64 entries
   _stackNode: Int32Array = new Int32Array(128);
   _stackT: Float32Array = new Float32Array(128);
   _cl: ReturnType<typeof makeClosest> = makeClosest();
-  _cl2: ReturnType<typeof makeClosest> = makeClosest();
   _cand: Int32Array = new Int32Array(4096);
   // shared contact buffer for overlap queries
   contacts: ContactBuffer = {
-    count: 0,
     capacity: 256,
     nx: new Float32Array(256),
     ny: new Float32Array(256),
     nz: new Float32Array(256),
-    px: new Float32Array(256),
-    py: new Float32Array(256),
-    pz: new Float32Array(256),
     depth: new Float32Array(256),
     /** Parameter along the query segment where the contact sits, 0..1. */
     s: new Float32Array(256),
@@ -113,7 +104,7 @@ export class StaticWorld {
    */
   addMesh(
     mesh: THREE.Mesh | THREE.InstancedMesh,
-    surface: number | SurfaceName,
+    surface: SurfaceName,
     mask = LAYER.STATIC,
     opts: StaticMeshOptions = {}
   ): number {
@@ -259,14 +250,12 @@ export class StaticWorld {
     const binB = new Float32Array(BINS * 6);
     const leftArea = new Float32Array(BINS);
     const leftCnt = new Int32Array(BINS);
-    let maxDepth = 0;
 
     while (sp > 0) {
       const depth = stack[--sp];
       const count = stack[--sp];
       const start = stack[--sp];
       const node = stack[--sp];
-      if (depth > maxDepth) maxDepth = depth;
       if (count <= LEAF_SIZE || depth > 60) continue;
 
       const nb = node * 6;
@@ -408,11 +397,6 @@ export class StaticWorld {
       stack[sp++] = i;
       stack[sp++] = count - leftCount;
       stack[sp++] = depth + 1;
-    }
-    const needStack = Math.max(64, maxDepth * 2 + 8);
-    if (this._stackNode.length < needStack) {
-      this._stackNode = new Int32Array(needStack);
-      this._stackT = new Float32Array(needStack);
     }
   }
 
@@ -616,7 +600,6 @@ export class StaticWorld {
     out.tri = tri;
     out.surface = this.surface[tri];
     out.object = this.object[tri];
-    out.body = null;
   }
 
   /** Any-hit shadow/visibility ray: the first triangle found ends the search. */
@@ -677,7 +660,6 @@ export class StaticWorld {
       for (let child = l; child <= l + 1; child++) {
         if (overlapsBounds(nb, child * 6, minx, miny, minz, maxx, maxy, maxz)) stack[sp++] = child;
       }
-      if (sp >= stack.length - 2) break; // stack is sized from tree depth; never hit in practice
     }
     return n;
   }
@@ -861,7 +843,6 @@ export class StaticWorld {
     out.surface = this.surface[bestTri];
     out.object = this.object[bestTri];
     out.frontFace = true;
-    out.body = null;
     return true;
   }
 
@@ -881,7 +862,6 @@ export class StaticWorld {
     mask: number
   ): number {
     const cts = this.contacts;
-    cts.count = 0;
     if (this.nodeCount === 0) return 0;
     const n = this.queryAabb(
       Math.min(p0x, p1x) - radius,
@@ -896,7 +876,7 @@ export class StaticWorld {
     const cand = this._cand;
     const pos = this.pos;
     const nrm = this.nrm;
-    const cl = this._cl2;
+    const cl = this._cl;
     const r2 = radius * radius;
     let k = 0;
     for (let c = 0; c < n && k < cts.capacity; c++) {
@@ -943,23 +923,12 @@ export class StaticWorld {
       cts.nx[k] = nx;
       cts.ny[k] = ny;
       cts.nz[k] = nz;
-      cts.px[k] = cl.bx;
-      cts.py[k] = cl.by;
-      cts.pz[k] = cl.bz;
       cts.depth[k] = radius - d;
       cts.s[k] = cl.s;
       cts.tri[k] = tri;
       k++;
     }
-    cts.count = k;
     return k;
-  }
-
-  dispose(): void {
-    this.objects.length = 0;
-    this.pos = new Float32Array(0);
-    this.nodeCount = 0;
-    this.triCount = 0;
   }
 }
 
@@ -1012,7 +981,6 @@ function bakeMesh(mesh: THREE.Mesh | THREE.InstancedMesh): BakedMesh | null {
   if (triPerInstance === 0) return null;
 
   const instancedMesh = mesh instanceof THREE.InstancedMesh ? mesh : null;
-  const isInstanced = instancedMesh !== null;
   const instances = instancedMesh ? instancedMesh.count : 1;
   if (instancedMesh && instances > instancedMesh.instanceMatrix.count)
     throw new RangeError('[physics] instance count must fit the instance matrix buffer');
@@ -1035,7 +1003,7 @@ function bakeMesh(mesh: THREE.Mesh | THREE.InstancedMesh): BakedMesh | null {
   const idxArr = index ? index.array : null;
 
   for (let inst = 0; inst < instances; inst++) {
-    if (isInstanced) {
+    if (instancedMesh) {
       instancedMesh.getMatrixAt(inst, _m4);
       _m4.premultiply(mesh.matrixWorld);
     } else {

@@ -203,7 +203,7 @@ class Workshop(Asset):
                 owner = alike[part.share % VARIANTS]
                 part.share, part.mesh.uvs, part.mesh.charts = owner.share, owner.mesh.uvs, owner.mesh.charts
                 continue
-            part.high = self.twin(first, grain(verts, faces))
+            part.high = self.twin(first, grain(verts))
             if not unique:
                 kind.append((part, shape))
         self.report(f'{len(self.parts)} parts, {len(self.owners())} baked')
@@ -232,8 +232,9 @@ class Workshop(Asset):
                     data.materials.append(mat)
         self.report(f'{sum(len(p.data.polygons) for _, (p, *_) in owners)} triangles kept as parts')
 
-    def light(self, mat, owners, size=1024):
+    def light(self, mat, owners):
         """Give the finished material an emission map covering only the glowing parts' own charts."""
+        size = 1024
         pixels = np.zeros((size, size, 3), np.float32)
         for part, (first, *_) in owners:
             color = next((c for start, c in self.glow.items() if first.name.startswith(start)), None)
@@ -402,7 +403,7 @@ def plain(verts, faces, radius, coord):
     return mesh
 
 
-def grain(verts, faces):
+def grain(verts):
     """A frame whose first axis follows the part's machining: round a turned part's length is
     the across direction, elsewhere the longest side leads."""
     middle = (verts.min(0) + verts.max(0)) / 2

@@ -83,13 +83,13 @@ export interface SurfaceParams {
   parallax: number;
   detail: [number, number, number, number];
   macro: [number, number, number, number];
-  macroBig: [number, number, number, number];
+  macroBig: [number, number, number];
   transmittance: number;
   detile: number;
   under: UnderLayer | null;
   weather: [number, number, number, number];
-  wear: [number, number, number, number];
-  wearMaterial: [number, number, number, number];
+  wear: [number, number, number];
+  wearMaterial: [number, number, number];
   wearColor: number;
   dustColor: number;
   tint: number;
@@ -220,7 +220,7 @@ function axisFrame(
   n: Node<'vec3'>,
   axis: 0 | 1 | 2,
   scale: Node<'float'>
-): { uv: Node<'vec2'>; sign: Node<'float'>; axis: 0 | 2 | 1 } {
+): { uv: Node<'vec2'>; sign: Node<'float'> } {
   const component = axis === 0 ? n.x : axis === 1 ? n.y : n.z;
   const s = step(0, component).mul(2).sub(1);
   const coords =
@@ -229,7 +229,7 @@ function axisFrame(
       : axis === 1
         ? vec2(p.x, p.z.negate().mul(s))
         : vec2(p.x.mul(s), p.y);
-  return { uv: coords.mul(scale), sign: s, axis };
+  return { uv: coords.mul(scale), sign: s };
 }
 
 const cross2 = (a: Node<'vec2'>, b: Node<'vec2'>): Node<'float'> => a.x.mul(b.y).sub(a.y.mul(b.x));
@@ -400,7 +400,7 @@ export function createSurfaceNodeMaterial(
       planar && metres >= 0.3 ? Math.max(1.2, metres / DETAIL_METRES) : p.detail[0];
     const detail = uniform(new Vector4(detailTiles, p.detail[1], p.detail[2], p.detail[3]));
     const macroParams = uniform(new Vector4(...p.macro));
-    const macroBig = uniform(new Vector4(...p.macroBig));
+    const macroBig = uniform(new Vector3(...p.macroBig));
     const roughRemap = uniform(new Vector3(...p.roughness));
     const dustColor = tint(p.dustColor),
       grimeColor = tint(GRIME);
@@ -606,16 +606,15 @@ export function createSurfaceNodeMaterial(
         1
       ).toVar();
       if (p.vertexMasks) {
-        const v = masks;
         streak = clamp(
           streak
             .mul(
-              clamp(v.g.mul(1.5).add(v.b.mul(0.6)), 0, 1)
+              clamp(masks.g.mul(1.5).add(masks.b.mul(0.6)), 0, 1)
                 .mul(0.75)
                 .add(0.45)
             )
             .add(
-              smoothstep(0.58, 0.98, v.g)
+              smoothstep(0.58, 0.98, masks.g)
                 .mul(wet)
                 .mul(
                   smoothstep(0.2, 0.7, sN.mul(0.6).add(sFine.mul(0.55)))
@@ -682,29 +681,28 @@ export function createSurfaceNodeMaterial(
     color = mix(color, grimeColor, cav.pow(2).mul(weather.w)).toVar();
     occlusion = occlusion.mul(float(1).sub(cav.mul(weather.w).mul(0.5))).toVar();
     if (p.vertexMasks) {
-      const v = masks;
-      const wearMasks = uniform(new Vector4(...p.wear));
-      const wearMaterial = uniform(new Vector4(...p.wearMaterial));
+      const wearMasks = uniform(new Vector3(...p.wear));
+      const wearMaterial = uniform(new Vector3(...p.wearMaterial));
       const wearN = smoothstep(0.25, 0.85, mac1.b.mul(0.65).add(mac2.a.mul(0.55)));
       const wear = clamp(
-        v.r
+        masks.r
           .mul(wearMasks.x)
           .mul(smoothstep(0.3, 0.8, height).mul(0.45).add(0.55))
           .mul(wearN.mul(1.15).add(0.25)),
         0,
         1
       );
-      color = mix(color, tint(p.wearColor), wear.mul(wearMaterial.w)).toVar();
+      color = mix(color, tint(p.wearColor), wear.mul(wearMaterial.z)).toVar();
       roughness = mix(roughness, wearMaterial.x, wear).toVar();
       metalness = mix(metalness, wearMaterial.y, wear).toVar();
-      const grime = v.g
+      const grime = masks.g
         .mul(wearMasks.y)
         .mul(cav.mul(0.65).add(0.35))
         .mul(mac2.g.mul(0.9).add(0.45));
       color = mix(color, grimeColor, grime.mul(0.8)).toVar();
       roughness = clamp(roughness.add(grime.mul(0.22)), 0, 1).toVar();
       metalness = metalness.mul(float(1).sub(grime.mul(0.8))).toVar();
-      occlusion = occlusion.mul(float(1).sub(v.b.mul(wearMasks.z))).toVar();
+      occlusion = occlusion.mul(float(1).sub(masks.b.mul(wearMasks.z))).toVar();
     }
     const rough = clamp(roughness.mul(roughRemap.x).add(roughRemap.y), roughRemap.z, 1);
     const normal =

@@ -5,13 +5,12 @@ import type { AttributeNode, MeshStandardNodeMaterial, Renderer } from 'three/we
 
 import { bindingLabel } from '../core/bindings.ts';
 import type { EngineContext } from '../core/context.ts';
-import { disposeMaterials } from '../core/dispose-materials.ts';
 import type { EngineEventMap } from '../core/events.ts';
 import { loadGLTF } from '../core/gltf-loader.ts';
 import { isRecord } from '../core/guards.ts';
 import { adoptSurface } from '../core/packed-surface.ts';
 import type { Rng } from '../core/rng.ts';
-import { isMesh, isSingleMaterialMesh, isTexture } from '../core/three-guards.ts';
+import { isSingleMaterialMesh } from '../core/three-guards.ts';
 import { autoDimmer } from '../render/pre-gain.ts';
 import { SCENE_LUX } from '../sky/atmosphere.ts';
 import { ammoPack } from './defs.ts';
@@ -21,6 +20,8 @@ export const AMMO_PICKUP_URL = 'models/props/ammo-pickup.runtime.glb';
 const PICKUP_RADIUS = 2.05;
 const HOLD_TIME = 0.45;
 const MAX_PICKUPS = 32;
+/** Seconds before an uncollected box disappears. */
+const LIFETIME = 180;
 /** Diffused LED strip, 5000 cd/m² in scene units: visible on sunlit ground, dimmed at night. */
 const RING_PEAK = 5_000 / SCENE_LUX;
 interface AmmoPickup {
@@ -31,34 +32,6 @@ interface AmmoPickup {
   expires: number;
   phase: number;
 }
-type AmmoContext = EngineContext;
-type AmmoOwner = Pick<
-  WeaponSystem,
-  | 'ctx'
-  | 'rng'
-  | 'ammo'
-  | 'player'
-  | 'disabled'
-  | 'grenadeEquipped'
-  | 'radioEquipped'
-  | 'state'
-  | 'current'
-  | 'ammoBoxGain'
-  | 'collectAmmoBox'
->;
-
-function isPosition(value: unknown): value is Pick<THREE.Vector3, 'x' | 'y' | 'z'> {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    'x' in value &&
-    typeof value.x === 'number' &&
-    'y' in value &&
-    typeof value.y === 'number' &&
-    'z' in value &&
-    typeof value.z === 'number'
-  );
-}
 
 /**
  * Enemy-fed ammunition economy. Pickups last three minutes: long enough to
@@ -66,9 +39,9 @@ function isPosition(value: unknown): value is Pick<THREE.Vector3, 'x' | 'y' | 'z
  * endless waves from accumulating unbounded scene objects.
  */
 export class AmmoPickups {
-  owner!: AmmoOwner;
-  ctx!: AmmoContext;
-  rng!: Rng;
+  readonly owner: WeaponSystem;
+  readonly ctx: EngineContext;
+  readonly rng: Rng;
   readonly geometries: Record<'case' | 'ring', THREE.BufferGeometry>;
   readonly materials: { case: MeshStandardNodeMaterial; glow: MeshBasicNodeMaterial };
   _visual: THREE.Group | null = null;
@@ -76,50 +49,38 @@ export class AmmoPickups {
   _slots: (AmmoPickup | null)[] = Array<AmmoPickup | null>(MAX_PICKUPS).fill(null);
   _renderedIds = new Float64Array(MAX_PICKUPS);
   _hiddenMatrix = new THREE.Matrix4().makeScale(0, 0, 0);
-  lifetime: number = 180;
   items: AmmoPickup[] = [];
   _nextId: number = 1;
   _nearest: AmmoPickup | null = null;
   _hold: number = 0;
-  _prompting: boolean = false;
 
   static async load(
-    owner: AmmoOwner,
+    owner: WeaponSystem,
     renderer: Pick<Renderer, 'hasFeature'>
   ): Promise<AmmoPickups> {
     const { scene } = await loadGLTF(renderer, AMMO_PICKUP_URL);
     const mesh = scene.children.at(0);
     mesh?.updateMatrix();
     if (
-      scene.children.length === 1 &&
-      isSingleMaterialMesh(mesh) &&
-      mesh.name === 'Ammo_Case' &&
-      mesh.children.length === 0 &&
-      mesh.matrix.equals(new THREE.Matrix4()) &&
-      mesh.material instanceof THREE.MeshStandardMaterial &&
-      mesh.material.map &&
-      mesh.material.roughnessMap &&
-      mesh.material.roughnessMap === mesh.material.metalnessMap
-    ) {
-      return new AmmoPickups(owner, mesh.geometry, adoptSurface(mesh.material));
-    }
-    const materials = new Set<THREE.Material>();
-    const textures = new Set<THREE.Texture>();
-    scene.traverse((node): void => {
-      if (!isMesh(node)) return;
-      node.geometry.dispose();
-      for (const material of Array.isArray(node.material) ? node.material : [node.material]) {
-        materials.add(material);
-        for (const value of Object.values(material)) if (isTexture(value)) textures.add(value);
-      }
-    });
-    disposeMaterials({ materials, textures });
-    throw new Error('[weapons] ammo-pickup.runtime.glb: expected one untransformed PBR Ammo_Case');
+      scene.children.length !== 1 ||
+      !isSingleMaterialMesh(mesh) ||
+      mesh.name !== 'Ammo_Case' ||
+      mesh.children.length !== 0 ||
+      !mesh.matrix.equals(new THREE.Matrix4()) ||
+      !(mesh.material instanceof THREE.MeshStandardMaterial) ||
+      !mesh.material.map ||
+      !mesh.material.roughnessMap ||
+      mesh.material.roughnessMap !== mesh.material.metalnessMap
+    )
+      throw new Error(
+        '[weapons] ammo-pickup.runtime.glb: expected one untransformed PBR Ammo_Case'
+      );
+    return new AmmoPickups(owner, mesh.geometry, adoptSurface(mesh.material));
   }
 
   /** Take ownership of the case geometry, material and its atlases. */
   constructor(
-    owner: AmmoOwner,
+    owner: WeaponSystem,
     geometry: THREE.BufferGeometry,
     material: MeshStandardNodeMaterial
   ) {
@@ -217,15 +178,14 @@ export class AmmoPickups {
     }
   }
 
-  onActorDeath(e: EngineEventMap['actor:death']): AmmoPickup | null {
-    const actor = e.actor;
-    const actorObject = isRecord(actor) ? actor : null;
-    if (!actor || actorObject?.isPlayerCorpse) return null;
-    const ammo = this.owner.ammo;
-    const low = ammo.total <= ammo.magSize * 1.25;
-    if (!low && this.rng.float() >= 0.38) return null;
-    const position = actorObject?.position;
-    return this.spawn(isPosition(position) ? position : e.point);
+  onActorDeath(e: EngineEventMap['actor:death']): void {
+    const { mag, chambered, reserve, def } = this.owner.state;
+    const low = mag + Number(chambered) + reserve <= def.magSize * 1.25;
+    if (!low && this.rng.float() >= 0.38) return;
+    const { actor } = e;
+    this.spawn(
+      isRecord(actor) && actor.position instanceof THREE.Vector3 ? actor.position : e.point
+    );
   }
 
   spawn(position: Pick<THREE.Vector3, 'x' | 'y' | 'z'>): AmmoPickup {
@@ -240,7 +200,7 @@ export class AmmoPickups {
       slot: this._slots.indexOf(null),
       group,
       baseY: group.position.y,
-      expires: this.ctx.time.elapsed + this.lifetime,
+      expires: this.ctx.time.elapsed + LIFETIME,
       phase: this.rng.range(0, Math.PI * 2),
     };
     this.items.push(item);
@@ -269,7 +229,6 @@ export class AmmoPickups {
       this.owner.disabled ||
       !player.controlEnabled ||
       dt <= 0 ||
-      this.ctx.time.scale <= 0 ||
       this.ctx.input.frozen ||
       !this.ctx.input.enabled ||
       player.healCtrl.active ||
@@ -284,7 +243,7 @@ export class AmmoPickups {
     const pos = player.feetPosition;
     const state = this.owner.state;
     const gain = this.owner.ammoBoxGain;
-    if (!state || gain <= 0) {
+    if (gain <= 0) {
       this._clearInteraction();
       return;
     }
@@ -322,7 +281,6 @@ export class AmmoPickups {
       },
       'ammo'
     );
-    this._prompting = true;
 
     if (this._hold < HOLD_TIME) return;
     const taken = this.owner.collectAmmoBox();
@@ -339,10 +297,9 @@ export class AmmoPickups {
   }
 
   _clearInteraction(): void {
+    if (this._nearest) this.ctx.get('ui').clearPrompt('ammo');
     this._nearest = null;
     this._hold = 0;
-    if (this._prompting) this.ctx.get('ui').clearPrompt('ammo');
-    this._prompting = false;
   }
 
   _remove(item: AmmoPickup): void {
@@ -360,17 +317,5 @@ export class AmmoPickups {
     this._slots.fill(null);
     this._syncVisuals();
     this._visual?.removeFromParent();
-  }
-
-  dispose(): void {
-    this.clear();
-    for (const mesh of this._batches) mesh.dispose();
-    for (const g of Object.values(this.geometries)) g.dispose();
-    this.materials.glow.dispose();
-    const { case: material } = this.materials;
-    disposeMaterials({
-      materials: new Set([material]),
-      textures: new Set(Object.values(material).filter(isTexture)),
-    });
   }
 }

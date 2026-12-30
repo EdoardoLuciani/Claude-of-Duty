@@ -1,8 +1,7 @@
 """Sample every mounted rail module (TOR Mini, TLR RM 1) in an existing editable weapon scene.
 
-Called by weapon checks; may also run independently to distinguish module fit
-from pre-existing weapon/hand certificates. Sampling is not continuous clearance
-or browser/runtime-hand acceptance. No proxy attachment boxes or GLB rewriting.
+Called by weapon checks. Sampling is not continuous clearance or
+browser/runtime-hand acceptance. No proxy attachment boxes or GLB rewriting.
 """
 from collections import namedtuple
 import json
@@ -16,6 +15,7 @@ from mathutils import Matrix, Vector
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import attachment_source
 from attachment_source import bounds, geometry, surface, tree
+from common import select_clip, sweep
 
 # Only mating rail surfaces may contact the clamp, inside the local seat patch.
 PROFILES = {
@@ -75,7 +75,7 @@ def check_rail_modules(weapon):
     inverse = mount.matrix_world.inverted()
     weapon_meshes = [o for o in bpy.data.collections[collection].objects if o.type == 'MESH']
     hands = [o for o in scene.objects if o.type == 'MESH' and any(
-        'authored hands' in c.name or 'review hands' in c.name for c in o.users_collection)]
+        'authored hands' in c.name for c in o.users_collection)]
     assert hands, (weapon, 'missing deformed review hands')
     hardware = None
     if seats[0].startswith('Laser rail '):
@@ -119,24 +119,12 @@ def check_rail_modules(weapon):
     contact = dict.fromkeys(modules, False)
     try:
         for name, clip in clips.items():
-            # All clips, including pump/bolt/slide motion and reload hands,
-            # use a 120 Hz sweep plus exact fractional endpoints.
-            rate = 120
-            duration = clip['duration']
-            for o in scene.objects:
-                if o.animation_data:
-                    o.animation_data.action = None
-                    for track in o.animation_data.nla_tracks:
-                        track.mute = track.name != name
-            for sample in range(math.ceil(duration * rate) + 1):
-                frame = min(sample / rate, duration) * scene.render.fps
-                scene.frame_set(math.floor(frame), subframe=frame % 1)
-                bpy.context.view_layer.update()
+            for time in sweep(name, clip):
                 inverse = mount.matrix_world.inverted()
                 # Source +Y forward must remain weapon-forward, even during pump/slide travel.
                 direction = (rig.matrix_world.inverted().to_3x3() @ mount.matrix_world.to_3x3() @ forward).normalized()
                 expected = Vector((1, 0, 0)) if weapon in ('mcx', 'mpx') else Vector((0, 1, 0))
-                assert (direction - expected).length < 1e-6, (weapon, name, sample, 'emitter direction')
+                assert (direction - expected).length < 1e-6, (weapon, name, time, 'emitter direction')
                 for obj in weapon_meshes + hands + optics:
                     if min(obj.scale) < .001:
                         continue  # authored STEP-hidden transfer parts
@@ -153,29 +141,25 @@ def check_rail_modules(weapon):
                     points, triangles = geometry([obj], inverse)
                     target = tree(points, triangles)
                     if check_foregrip:
-                        assert not any(rail.overlap(target) for rail in foregrip), (weapon, name, sample, obj.name, 'underside rail intersects stock animation')
+                        assert not any(rail.overlap(target) for rail in foregrip), (weapon, name, time, obj.name, 'underside rail intersects stock animation')
                     if check_hardware:
-                        assert not hardware.overlap(target), (weapon, name, sample, obj.name, 'laser support hardware intersects hand')
+                        assert not hardware.overlap(target), (weapon, name, time, obj.name, 'laser support hardware intersects hand')
                     for module, m in near:
                         for emission in m.emissions:
-                            assert target.ray_cast(emission, forward, 1.0)[0] is None, (weapon, module, name, sample, obj.name, 'blocked emitter')
+                            assert target.ray_cast(emission, forward, 1.0)[0] is None, (weapon, module, name, time, obj.name, 'blocked emitter')
                         for _, weapon_face in m.body.overlap(target):
                             # Rail teeth/clamp mating only: never exempt the hand,
                             # adapter web, whole forend, or an entire frame mesh.
                             patch = [points[i] for i in triangles[weapon_face]]
                             mating = obj.name.startswith(seats) and all(
                                 abs(x) <= .015 and m.along[0] <= y <= m.along[1] and -.0006 <= z <= .015 for x, y, z in patch)
-                            assert mating, (weapon, module, name, sample, obj.name, 'module intersection', [tuple(p) for p in patch])
+                            assert mating, (weapon, module, name, time, obj.name, 'module intersection', [tuple(p) for p in patch])
                             contact[module] = True
                 count += 1
         if weapon == 'ax338':
             # There is no fold clip: mirror the existing separate physical
             # hinge sweep, without inventing an animation or touching hands.
-            for o in scene.objects:
-                if o.animation_data:
-                    for track in o.animation_data.nla_tracks:
-                        track.mute = track.name != 'Idle'
-            scene.frame_set(0)
+            select_clip('Idle')
             inverse = mount.matrix_world.inverted()
             pivot = bpy.data.objects['stock'].matrix_world.translation.copy()
             for angle in range(181):
@@ -190,15 +174,7 @@ def check_rail_modules(weapon):
     finally:
         for obj in seated + optic_objects:
             bpy.data.objects.remove(obj, do_unlink=True)
-        for o in scene.objects:
-            if o.animation_data:
-                for track in o.animation_data.nla_tracks:
-                    track.mute = track.name != 'Idle'
-        scene.frame_set(0)
+        select_clip('Idle')
     print('RAIL_MODULES_OK:', weapon, ', '.join(modules), count, 'sampled poses; actual rail contact, emitter rays, weapon/mechanisms and', len(hands), 'review-hand meshes; runtime/visual review separate')
     if foregrip:
         print('UNDERSIDE_RAIL_OK:', weapon, count, 'sampled stock poses')
-
-
-if __name__ == '__main__':
-    check_rail_modules(sys.argv[sys.argv.index('--') + 1])

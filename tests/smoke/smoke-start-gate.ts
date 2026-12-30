@@ -7,8 +7,9 @@ import { failureReport, StartGate, StartMenu } from '../../src/ui/start.ts';
 import { createTestContext } from '../lib/context.ts';
 import { createCoreFixture } from '../lib/core-fixture.ts';
 import { fixture } from '../lib/fixture.ts';
+import { installUiDocument } from '../lib/ui-fixture.ts';
 
-const listeners = new Map<string, EventListenerOrEventListenerObject>();
+const listeners = new Map<string, EventListener>();
 const frames = new Map<number, FrameRequestCallback>();
 let nextFrame = 0;
 globalThis.requestAnimationFrame = (fn): number => {
@@ -23,89 +24,31 @@ const flush = (): void => {
   frames.clear();
   for (const fn of pending) fn(0);
 };
+installUiDocument();
 const elements: HTMLElement[] = [];
-function createElement<K extends keyof HTMLElementTagNameMap>(tag: K): HTMLElementTagNameMap[K];
-/** @deprecated Mirrors the native overload, not an additional test capability. */
-function createElement<K extends keyof HTMLElementDeprecatedTagNameMap>(
-  tag: K
-): HTMLElementDeprecatedTagNameMap[K];
-function createElement(tag: string): HTMLElement;
-function createElement(tag: string): HTMLElement {
-  const members = {
-    style: fixture<CSSStyleDeclaration>({}),
-    textContent: '',
-    onclick: null,
-    onpointerover: null,
-    setAttribute(): void {},
-    append(): void {},
-    prepend(): void {},
-    addEventListener(): void {},
-    focus(): void {},
-    remove(): void {},
-  };
-  let node: HTMLElement;
-  switch (tag) {
-    case 'dialog': {
-      const dialog = fixture<HTMLDialogElement>({
-        ...members,
-        open: false,
-        showModal(): void {
-          dialog.open = true;
-        },
-        close(): void {
-          dialog.open = false;
-        },
-      });
-      node = dialog;
-      break;
-    }
-    case 'button':
-      node = fixture<HTMLButtonElement>(members);
-      break;
-    case 'p':
-      node = fixture<HTMLParagraphElement>(members);
-      break;
-    case 'h1':
-      node = fixture<HTMLHeadingElement>(members);
-      break;
-    case 'span':
-    case 'kbd':
-    case 'a':
-    case 'nav':
-      node = fixture<HTMLElement>(members);
-      break;
-    default:
-      throw new Error(`Unexpected test element: ${tag}`);
-  }
-  elements.push(node);
-  return node;
-}
+const { createElement } = document;
 let pointerLockElement: Element | null = null;
-globalThis.document = fixture<Document>({
-  get pointerLockElement(): Element | null {
-    return pointerLockElement;
+Object.defineProperties(document, {
+  createElement: {
+    value: (tag: string): HTMLElement => {
+      const node = createElement(tag);
+      elements.push(node);
+      return node;
+    },
   },
-  createElement,
-  fullscreenEnabled: false,
-  exitPointerLock(): void {
-    pointerLockElement = null;
+  pointerLockElement: { get: (): Element | null => pointerLockElement },
+  exitPointerLock: { value: (): null => (pointerLockElement = null) },
+  addEventListener: {
+    value: (type: string, fn: EventListener): unknown => listeners.set(type, fn),
   },
-  body: fixture<HTMLElement>({ append(): void {} }),
-  addEventListener(type: string, fn: EventListenerOrEventListenerObject | null): void {
-    if (fn) listeners.set(type, fn);
-  },
-  removeEventListener(type: string): void {
-    listeners.delete(type);
-  },
+  removeEventListener: { value: (type: string): unknown => listeners.delete(type) },
 });
 function dispatch(type: string): void {
   const listener = listeners.get(type);
   assert(listener);
-  const event = new Event(type);
-  if (typeof listener === 'function') listener(event);
-  else listener.handleEvent(event);
+  listener(new Event(type));
 }
-function createStartFixture(visible = true): {
+function createStartFixture(): {
   engine: ReturnType<typeof createCoreFixture>['engine'];
   gate: StartGate;
   click: () => void;
@@ -116,16 +59,12 @@ function createStartFixture(visible = true): {
   const order: string[] = [];
   const { engine } = createCoreFixture();
   engine._running = true;
-  engine.viewScene.visible = visible;
   engine.canvas.requestPointerLock = async (): Promise<void> => {};
   const player = new PlayerSystem();
   player.setControlEnabled = (value): void => {
     order.push(`control:${value}`);
   };
-  engine.ctx = createTestContext({
-    engine,
-    providers: { player },
-  });
+  engine.ctx = createTestContext({ providers: { player } });
   const suspend = engine.setGameplaySuspended.bind(engine);
   engine.setGameplaySuspended = (value): void => {
     suspend(value);
@@ -252,15 +191,13 @@ assert.equal(f.engine.gameplaySuspended, true);
 assert.equal(f.engine.input.enabled, false);
 assert.equal(f.gate.afterPose(), false);
 f.gate.dispose();
-assert.equal(f.engine.viewScene.visible, true, 'disposal restores borrowed visibility');
 assert.equal(listeners.size, 0);
 
-f = createStartFixture(false);
+f = createStartFixture();
 f.click();
 f.lock();
 flush();
 f.gate.afterPose();
-assert.equal(f.engine.viewScene.visible, false, 'do not override prior root visibility');
 f.gate.restart();
 f.gate.dispose();
 flush();

@@ -1,116 +1,52 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
-import { disposeMaterials } from '../core/dispose-materials.ts';
 import { loadGLTF } from '../core/gltf-loader.ts';
-import { isSkinnedMesh, isTexture } from '../core/three-guards.ts';
+import { isSkinnedMesh } from '../core/three-guards.ts';
 import { addArmBloodCoordinates, createArmBlood } from './arm-blood.ts';
 import { createArmSurfaceMaterial } from './arm-surfaces.ts';
 import type { Arm } from './hands.ts';
 
-type ArmSkinnedMesh = THREE.SkinnedMesh<THREE.BufferGeometry, THREE.Material | THREE.Material[]>;
 export interface ArmAsset {
-  meshes: ArmSkinnedMesh[];
+  meshes: THREE.SkinnedMesh[];
   blood: ReturnType<typeof createArmBlood>;
-  dispose(): void;
 }
 
 export const ARMS_URL = 'models/player/arms.glb';
 
-/** Owned by a Viewmodel, never a global cache: disposal/restart stays local. */
 export async function loadArmAsset(renderer: Parameters<typeof loadGLTF>[0]): Promise<ArmAsset> {
   const gltf = await loadGLTF(renderer, ARMS_URL);
   gltf.scene.updateMatrixWorld(true);
-  const meshes: ArmSkinnedMesh[] = [];
   const blood = createArmBlood();
+  const sources: THREE.MeshPhysicalMaterial[] = [];
+  const pieces: THREE.BufferGeometry[] = [];
+  // One mesh per surface (glove, sleeve), sharing a skeleton.
+  const meshes: THREE.SkinnedMesh[] = [];
   gltf.scene.traverse((object): void => {
     if (isSkinnedMesh(object)) meshes.push(object);
   });
   const first = meshes.at(0);
   if (!first) throw new Error('Player arms: no deformation meshes in arms.glb');
-  const names = first.skeleton.bones.map((bone): string => bone.name);
-  const sources: THREE.MeshPhysicalMaterial[] = [];
-  const pieces: THREE.BufferGeometry[] = [];
-  for (const mesh of meshes) {
-    if (
-      mesh.skeleton.bones.some((bone, i): boolean => bone.name !== names[i]) ||
-      mesh.skeleton.bones.length !== names.length
-    )
-      throw new Error('Player arms: inconsistent exported bone order');
-    const index = mesh.geometry.index;
-    if (!index) throw new Error('Player arms: expected indexed Blender geometry');
-    if (!mesh.geometry.hasAttribute('skinWeight') || !mesh.geometry.hasAttribute('skinIndex'))
-      throw new Error(`Player arms: missing skin data on ${mesh.name}`);
-    const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-    // Match native submissions: arrays select indexed groups; a single material
-    // ignores groups. Both are clipped by the geometry's authored draw range.
-    const groups = Array.isArray(mesh.material)
-      ? mesh.geometry.groups
-      : [{ start: 0, count: index.count, materialIndex: 0 }];
-    const range = mesh.geometry.drawRange;
-    for (const group of groups) {
-      const source = materials[group.materialIndex ?? 0] as THREE.Material | undefined;
-      if (!source) throw new Error(`Player arms: missing group material on ${mesh.name}`);
-      const start = Math.max(0, range.start, group.start);
-      const end = Math.min(index.count, range.start + range.count, group.start + group.count);
-      if (!source.visible || end <= start) continue;
-      const surface = sources.length;
-      if (!(source instanceof THREE.MeshPhysicalMaterial))
-        throw new Error('Player arms: expected physical material');
-      sources.push(source);
-      const geometry = mesh.geometry.clone();
-      geometry.setIndex(new THREE.BufferAttribute(index.array.slice(start, end), 1));
-      geometry.clearGroups();
-      geometry.setDrawRange(0, Infinity);
-      geometry.applyMatrix4(mesh.matrixWorld);
-      // Atlas UVs are UDIM tiles: whole U steps name the texture layer. A separate
-      // attribute would exceed WebGPU's eight vertex buffers.
-      const atlas = geometry.getAttribute('uv');
-      for (let i = 0; i < atlas.count; i++) atlas.setX(i, atlas.getX(i) + surface);
-      pieces.push(geometry);
-    }
+  for (const [surface, mesh] of meshes.entries()) {
+    const { geometry, material } = mesh;
+    if (!(material instanceof THREE.MeshPhysicalMaterial))
+      throw new Error('Player arms: expected physical material');
+    geometry.applyMatrix4(mesh.matrixWorld);
+    // Atlas UVs are UDIM tiles: whole U steps name the texture layer. A separate
+    // attribute would exceed WebGPU's eight vertex buffers.
+    const atlas = geometry.getAttribute('uv');
+    for (let i = 0; i < atlas.count; i++) atlas.setX(i, atlas.getX(i) + surface);
+    sources.push(material);
+    pieces.push(geometry);
   }
-  if (!pieces.length) throw new Error('Player arms: no rendered deformation surfaces');
   const material = createArmSurfaceMaterial(sources, blood);
   // three returns null for incompatible attribute sets; its types omit that.
   const geometry = mergeGeometries(pieces, false) as THREE.BufferGeometry | null;
-  for (const piece of pieces) piece.dispose();
   if (!geometry) throw new Error('Player arms: incompatible deformation geometry');
   const merged = new THREE.SkinnedMesh(geometry, material);
   merged.name = 'Player_arm';
   merged.skeleton = first.skeleton;
-  const skeletons = new Set(meshes.map((mesh): THREE.Skeleton => mesh.skeleton));
-  // The merged source retains just one skeleton for bone-name validation. Each
-  // gameplay hand still creates its own skeleton and transformed geometry below.
-  skeletons.delete(merged.skeleton);
-  for (const skeleton of skeletons) skeleton.dispose();
-  const textures = new Set<THREE.Texture>();
-  const sourceMaterials = new Set(
-    meshes.flatMap((mesh): THREE.Material[] =>
-      Array.isArray(mesh.material) ? mesh.material : [mesh.material]
-    )
-  );
-  for (const source of sourceMaterials) {
-    for (const value of Object.values(source)) if (isTexture(value)) textures.add(value);
-  }
-  disposeMaterials({ materials: sourceMaterials, textures });
-  for (const mesh of meshes) mesh.geometry.dispose();
-  meshes.splice(0, meshes.length, merged);
-  return {
-    meshes,
-    blood,
-    dispose(): void {
-      const textures = new Set<THREE.Texture>();
-      for (const value of Object.values(material as object)) {
-        if (isTexture(value)) textures.add(value);
-      }
-      blood.texture.dispose();
-      merged.geometry.dispose();
-      merged.skeleton.dispose();
-      disposeMaterials({ materials: new Set<THREE.Material>([material]), textures });
-      meshes.length = 0;
-    },
-  };
+  return { meshes: [merged], blood };
 }
 
 /** Rebind Blender weights to the gameplay contact rig in its neutral pose. */
@@ -151,12 +87,6 @@ export function bindArmAsset(arm: Arm, asset: Pick<ArmAsset, 'meshes'>): void {
   );
   arm.skeleton = skeleton;
   for (const source of asset.meshes) {
-    if (
-      source.skeleton.bones.length !== names.length ||
-      source.skeleton.bones.some((b, i): boolean => b.name !== names[i])
-    ) {
-      throw new Error('Player arms: inconsistent exported bone order');
-    }
     const geometry = source.geometry.clone();
     addArmBloodCoordinates(geometry, source, arm.side);
     transform.multiplyMatrices(scale, source.matrixWorld);

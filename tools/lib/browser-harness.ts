@@ -4,18 +4,9 @@ import net from 'node:net';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { type Browser, chromium, type LaunchOptions } from 'playwright';
+import { type Browser, chromium, type LaunchOptions, type Page } from 'playwright';
 
 export const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-
-export function parseArgs(argv = process.argv.slice(2)): Record<string, string | boolean> {
-  return Object.fromEntries(
-    argv.map((arg): [string, string | boolean] => {
-      const match = arg.match(/^--([^=]+)(?:=(.*))?$/);
-      return match ? [match[1], match[2] ?? true] : [arg, true];
-    })
-  );
-}
 
 function portOpen(port: number): Promise<boolean> {
   return new Promise((resolveOpen): void => {
@@ -32,28 +23,23 @@ function portOpen(port: number): Promise<boolean> {
 }
 
 interface DevServerOptions {
-  port?: number;
+  port: number;
   root?: string;
-  startupTimeoutMs?: number;
-  intervalMs?: number;
   stdio?: StdioOptions;
-  noHmr?: boolean;
   preview?: boolean;
 }
 /** Start one HMR-free Bun dev (or preview) server unless the requested port is already owned.
  * Dev generates assets before listening, so allow minutes and show build progress.
  * OW_STARTUP_TIMEOUT_MS overrides the default 15-minute startup deadline. */
 export async function ensureDevServer({
-  port = 5173,
+  port,
   root = REPO_ROOT,
-  startupTimeoutMs = Number(process.env.OW_STARTUP_TIMEOUT_MS ?? 15 * 60 * 1000),
-  intervalMs = 250,
   // Keep capture/profile JSON on stdout; asset/server progress goes to stderr.
   stdio = ['ignore', 2, 2],
-  noHmr = true,
   preview = false,
 }: DevServerOptions): Promise<ChildProcess | null> {
   if (await portOpen(port)) return null;
+  const timeoutMs = Number(process.env.OW_STARTUP_TIMEOUT_MS ?? 15 * 60 * 1000);
 
   const server = spawn(
     process.execPath,
@@ -61,8 +47,7 @@ export async function ensureDevServer({
     {
       cwd: root,
       stdio,
-      detached: false,
-      env: noHmr ? { ...process.env, OW_NO_HMR: '1' } : process.env,
+      env: { ...process.env, OW_NO_HMR: '1' },
     }
   );
   let startupError: Error | null = null;
@@ -75,10 +60,10 @@ export async function ensureDevServer({
     );
   });
 
-  const deadline = performance.now() + startupTimeoutMs;
+  const deadline = performance.now() + timeoutMs;
   while (!startupError && performance.now() < deadline) {
     await new Promise<void>((resolveWait): void => {
-      setTimeout(resolveWait, Math.min(intervalMs, Math.max(0, deadline - performance.now())));
+      setTimeout(resolveWait, Math.min(250, Math.max(0, deadline - performance.now())));
     });
     if (startupError) break;
     if (performance.now() < deadline && (await portOpen(port))) return server;
@@ -86,47 +71,17 @@ export async function ensureDevServer({
 
   if (server.exitCode === null && server.signalCode === null) server.kill();
   throw (
-    startupError ??
-    new Error(`dev server failed to start on port ${port} after ${startupTimeoutMs} ms`)
+    startupError ?? new Error(`dev server failed to start on port ${port} after ${timeoutMs} ms`)
   );
 }
 
-/** Shared console/device-validation error collection; fixture assertions stay local. */
-interface BrowserConsoleMessage {
-  text(): string;
-  type(): string;
-}
-interface BrowserErrorSource {
-  on(event: 'pageerror', listener: (error: Error) => void): unknown;
-  on(event: 'console', listener: (message: BrowserConsoleMessage) => void): unknown;
-}
-export function collectBrowserErrors(
-  page: BrowserErrorSource,
-  errors: string[],
-  {
-    warnings = null,
-    echo = false,
-    validationMessages = false,
-  }: {
-    warnings?: string[] | null;
-    echo?: boolean;
-    validationMessages?: boolean;
-  } = {}
-): void {
+/** Collect page errors and console errors into `errors`. */
+export function collectBrowserErrors(page: Pick<Page, 'on'>, errors: string[]): void {
   page.on('pageerror', (error): void => {
     errors.push(error.message);
   });
   page.on('console', (message): void => {
-    const value = message.text();
-    if (
-      message.type() === 'error' ||
-      (validationMessages &&
-        /GPUValidationError|validation error|THREE\.TSL|Error while parsing WGSL/i.test(value))
-    ) {
-      errors.push(value);
-      if (echo) console.error(value);
-    }
-    if (message.type() === 'warning') warnings?.push(value);
+    if (message.type() === 'error') errors.push(message.text());
   });
 }
 

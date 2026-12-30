@@ -7,7 +7,7 @@ checks and in-engine review.
 ## Source and products
 
 - **`tools/`**: offline generation and cooking. Each `tools/blender/<asset>/` holds Python
-  source, a README and authored reference JSON.
+  source and a README.
 - **`src/`**: runtime. `src/weapons/authored/<weapon>/` holds committed hand calibration and
   the Blender manifest that weapon code imports.
 - **`.cache/blender/`** (ignored): native Blender products (`.blend`, GLBs, bakes). Regenerated, never a fallback input.
@@ -32,15 +32,8 @@ Each weapon directory has `build.py` (authoring) and `check.py` (scene checks), 
 runtime handling and IK stay in `src/weapons/`. All bake their finishes with
 [`weapon_kit/`](../tools/blender/weapon_kit/README.md).
 
-| Weapon | Recipe                                | Runtime adapter                         |
-| ------ | ------------------------------------- | --------------------------------------- |
-| M4     | [`m4/`](../tools/blender/m4/)         | [`m4.ts`](../src/weapons/m4.ts)         |
-| MCX    | [`mcx/`](../tools/blender/mcx/)       | [`mcx.ts`](../src/weapons/mcx.ts)       |
-| P320   | [`p320/`](../tools/blender/p320/)     | [`p320.ts`](../src/weapons/p320.ts)     |
-| EVOLYS | [`evolys/`](../tools/blender/evolys/) | [`evolys.ts`](../src/weapons/evolys.ts) |
-| MPX    | [`mpx/`](../tools/blender/mpx/)       | [`mpx.ts`](../src/weapons/mpx.ts)       |
-| AX338  | [`ax338/`](../tools/blender/ax338/)   | [`ax338.ts`](../src/weapons/ax338.ts)   |
-| M590   | [`m590/`](../tools/blender/m590/)     | [`m590.ts`](../src/weapons/m590.ts)     |
+Weapon `<id>` (`m4`, `mcx`, `p320`, `evolys`, `mpx`, `ax338`, `m590`) is built by
+`tools/blender/<id>/` and adapted at runtime by `src/weapons/<id>.ts`.
 
 ## Attachments and props
 

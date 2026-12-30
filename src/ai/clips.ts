@@ -389,7 +389,6 @@ export function hitAdd(
 
 /** Flinch/duck when rounds crack past. */
 export function suppressAdd(P: PoseWriter, w: number): void {
-  if (w <= 0) return;
   P.d('Hips', 7 * w, 0, 0);
   P.d('Spine', 9 * w, 0, 0);
   P.d('Spine1', 8 * w, 0, 0);

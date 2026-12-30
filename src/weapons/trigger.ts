@@ -7,7 +7,7 @@ import { RECOIL, shotInterval, STANCE_BRACE, WEAPON_DEFS } from './defs.ts';
 import type { WeaponDef } from './defs.ts';
 import type { WeaponSystem } from './index.ts';
 import type { WeaponState } from './runtime-types.ts';
-import type { ViewModel } from './viewmodel.ts';
+import type { Viewmodel } from './viewmodel.ts';
 
 /** Catch-up bound for held AUTO/BURST fire within one frame. The engine clamps
  *  dt to 0.1 s, which needs at most two 1100 rpm rounds; due rounds beyond the
@@ -31,44 +31,19 @@ export class Trigger {
   private baseDir: THREE.Vector3 = new THREE.Vector3();
   private disc: { x: number; y: number } = { x: 0, y: 0 };
   private shotRecoil: ShotRecoil = { push: 0, travel: 0, rise: 0 };
-  private shotSpec: {
-    origin: THREE.Vector3;
-    dir: THREE.Vector3;
-    speed: number;
-    damage: number;
-    penetration: number;
-    dragK: number;
-    maxRange: number;
-    weapon: WeaponDef;
-    pellet: number;
-  } = {
-    origin: new THREE.Vector3(),
-    dir: new THREE.Vector3(),
-    speed: 0,
-    damage: 0,
-    penetration: 0,
-    dragK: 0,
-    maxRange: 0,
-    weapon: WEAPON_DEFS.rifle,
-    pellet: 0,
-  };
   private payload: {
     actor: EngineSystems['player'] | null;
     weapon: WeaponDef;
     origin: THREE.Vector3;
     dir: THREE.Vector3;
-    seed: number;
   } = {
     actor: null,
     weapon: WEAPON_DEFS.rifle,
     origin: new THREE.Vector3(),
     dir: new THREE.Vector3(),
-    seed: 0,
   };
-  /** Rounds fired since the last lateUpdate; `shotSeeds[i]` is round i's seed.
-   *  The seed slots are reused, so a firing frame allocates nothing. */
+  /** Rounds fired since the last lateUpdate. */
   pendingShots: number = 0;
-  private shotSeeds: number[] = [];
 
   constructor(private readonly weapons: WeaponSystem) {}
 
@@ -106,7 +81,7 @@ export class Trigger {
   tryFire(): boolean {
     const { weapons } = this;
     const s = weapons.state;
-    if (!s || !this.canPull(s)) return false;
+    if (!this.canPull(s)) return false;
     weapons._interruptHeal('fire');
     if (weapons._hands.state !== 'weapon') return false;
     if (!s.chambered) {
@@ -121,8 +96,7 @@ export class Trigger {
     const def = s.def;
     // ---- feed the next round ----
     s.chambered = false;
-    const boltAction = def.boltAction === true;
-    if (!boltAction && s.mag > 0) {
+    if (!def.boltAction && s.mag > 0) {
       s.mag--;
       s.chambered = true;
     }
@@ -137,20 +111,8 @@ export class Trigger {
     // Hip and ADS alike: sway, bob, lag and the gun's own kick move the shot, and the
     // sights show it. The bore runs parallel to the sight line, unzeroed.
     weapons.viewmodel.aimDir(this.baseDir);
-    const seed = weapons.rng.u32();
     const pellets = Math.max(1, def.pellets ?? 1);
     const spreadRad = def.spreadAds * DEG;
-    // Reuse one bag per shot: `spawn` copies the fields out, and only the aim
-    // direction and the pellet index change per pellet.
-    const shot = this.shotSpec;
-    shot.origin = this.muzzle;
-    shot.dir = this.dir;
-    shot.speed = def.muzzleVelocity;
-    shot.damage = def.damage;
-    shot.penetration = def.penetration;
-    shot.dragK = def.dragK;
-    shot.maxRange = def.maxRange;
-    shot.weapon = def;
     for (let i = 0; i < pellets; i++) {
       this.dir.copy(this.baseDir);
       if (spreadRad > 1e-5) {
@@ -160,8 +122,7 @@ export class Trigger {
           .addScaledVector(this.up, Math.tan(spreadRad) * d.y)
           .normalize();
       }
-      shot.pellet = i;
-      weapons.sim.spawn(shot);
+      weapons.sim.spawn(this.muzzle, this.dir, def, i);
     }
 
     // ---- feedback ----
@@ -182,10 +143,10 @@ export class Trigger {
     p.addPunch(this.shotRecoil.push * RECOIL.punch);
     p.addFireVibe(def.fireVibeAmp);
     this.sinceShot = 0;
-    this.shotSeeds[this.pendingShots++] = seed;
+    this.pendingShots++;
 
     this.cooldown = shotInterval(def);
-    if (boltAction) {
+    if (def.boltAction) {
       if (s.mag > 0) weapons.viewmodel.play('cycle');
       else weapons.shells.eject(0.05);
     } else if (def.action === 'pump') {
@@ -218,16 +179,15 @@ export class Trigger {
         }
         break;
       case 'burst':
-        if (pressed && this.burstLeft === 0 && this.burstCooldown <= 0) {
-          this.burstLeft = requiredTuning(def.burstCount, 'burstCount');
-        }
+        if (!def.burst) throw new Error(`[weapons] ${def.id} has no burst tuning`);
+        if (pressed && this.burstLeft === 0 && this.burstCooldown <= 0)
+          this.burstLeft = def.burst.count;
         for (let n = 0; this.burstLeft > 0 && n < MAX_SHOTS_PER_FRAME && this.cooldown <= 0; n++) {
           const carry = this.cooldown;
           if (this.tryFire()) {
             this.burstLeft--;
-            this.cooldown = 60 / requiredTuning(def.burstRpm, 'burstRpm') + carry;
-            if (this.burstLeft === 0)
-              this.burstCooldown = requiredTuning(def.burstDelay, 'burstDelay');
+            this.cooldown = 60 / def.burst.rpm + carry;
+            if (this.burstLeft === 0) this.burstCooldown = def.burst.delay;
           } else {
             this.burstLeft = 0;
           }
@@ -240,23 +200,15 @@ export class Trigger {
   }
 
   /** Announce the rounds fired since the last frame, from the final weapon pose. */
-  emitPending(vm: ViewModel): void {
+  emitPending(vm: Viewmodel): void {
     const { weapons } = this;
     if (this.pendingShots === 0) return;
-    const def = weapons.current;
     vm.muzzleWorld(this.payload.origin);
     vm.boreDir(this.payload.dir);
-    if (def) this.payload.weapon = def;
+    this.payload.weapon = weapons.current;
     this.payload.actor = weapons.player;
-    for (let i = 0; i < this.pendingShots; i++) {
-      this.payload.seed = this.shotSeeds[i];
+    for (let i = 0; i < this.pendingShots; i++)
       weapons.ctx.events.emit('weapon:fire', this.payload);
-    }
     this.pendingShots = 0;
   }
-}
-
-function requiredTuning(value: number | undefined, name: string): number {
-  if (value === undefined) throw new Error(`[weapons] missing ${name} tuning`);
-  return value;
 }

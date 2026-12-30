@@ -16,6 +16,7 @@ from mathutils import Matrix, Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from attachment_source import geometry, outside_by, tree
+from common import select_clip
 
 ALLOWED, WORLD = .001, Matrix.Identity(4)
 
@@ -81,15 +82,8 @@ samples, maximum, violations = 0, 0, []
 for clip, info in clips.items():
     if args.clip and clip not in args.clip:
         continue
-    for obj in bpy.data.objects:
-        if obj.animation_data:
-            obj.animation_data.action = None
-            for track in obj.animation_data.nla_tracks:
-                track.mute = track.name != clip
     for time in [args.time] if args.time is not None else times(info):
-        frame = time * scene.render.fps
-        scene.frame_set(int(frame), subframe=frame - int(frame))
-        bpy.context.view_layer.update()
+        select_clip(clip, time)
         samples += 1
         posed = []
         for skin in skins:

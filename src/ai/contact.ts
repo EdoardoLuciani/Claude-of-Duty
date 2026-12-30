@@ -27,15 +27,10 @@ export interface ContactPose {
   fade: number;
 }
 
-export interface ContactPoint {
-  x: number;
-  z: number;
-}
-
-const _tmp: ContactPose = { x: 0, z: 0, fade: 0 };
+const _pose: ContactPose = { x: 0, z: 0, fade: 0 };
 
 /** Stable 1.5 m offset for one agent's fire contacts. */
-export function fireJitter(id: number, out: ContactPoint): ContactPoint {
+export function fireJitter<T extends { x: number; z: number }>(id: number, out: T): T {
   let h = Math.imul(id | 0, 374761393);
   h = Math.imul(h ^ (h >>> 13), 1274126177);
   const ang = ((h >>> 0) / 4294967296) * Math.PI * 2;
@@ -45,11 +40,7 @@ export function fireJitter(id: number, out: ContactPoint): ContactPoint {
 }
 
 /** Display pose for one agent, or null if they are not a contact. */
-export function hudContact(
-  now: number,
-  a: ContactAgent,
-  out: ContactPose = _tmp
-): ContactPose | null {
+export function hudContact(now: number, a: ContactAgent): ContactPose | null {
   const seenAge = now - a.lastSeen;
   const firedAge = now - a.lastFired;
   const seen = seenAge < LOS_GRACE;
@@ -65,8 +56,8 @@ export function hudContact(
     const hold = FIRE_TTL - FIRE_FADE;
     fireFade = firedAge <= hold ? 1 : 1 - (firedAge - hold) / FIRE_FADE;
   }
-  out.x = useFire ? a.fireX : a.lastSeenX;
-  out.z = useFire ? a.fireZ : a.lastSeenZ;
-  out.fade = Math.max(seenFade, fireFade);
-  return out;
+  _pose.x = useFire ? a.fireX : a.lastSeenX;
+  _pose.z = useFire ? a.fireZ : a.lastSeenZ;
+  _pose.fade = Math.max(seenFade, fireFade);
+  return _pose;
 }

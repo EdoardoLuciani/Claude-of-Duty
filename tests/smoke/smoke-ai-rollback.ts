@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
 
-import { Frustum, Matrix4, PerspectiveCamera, Sphere, Vector3 } from 'three';
+import { PerspectiveCamera, Vector3 } from 'three';
 
-import { AiSystem } from '../../src/ai/index.ts';
 import type { EngineSystems } from '../../src/core/context.ts';
 import { PhysicsSystem } from '../../src/physics/index.ts';
 import { makeAgent } from '../lib/agent-fixture.ts';
@@ -20,23 +19,11 @@ assert(phys instanceof PhysicsSystem);
 const a = makeWalker({ grid, physics: phys }, new Vector3(-6, 0.008, 0), 1);
 const camera = new PerspectiveCamera(60, 1, 0.1, 100);
 const sky = { keyDirection: new Vector3(0, 1, 0) };
-Object.assign(
-  a.ai,
-  fixture<Partial<AiSystem>>({
-    ctx: createTestContext({
-      camera,
-      providers: { sky: fixture<EngineSystems['sky']>(sky), physics: phys },
-    }),
-    phys: phys,
-    _frustum: new Frustum(),
-    _mvp: new Matrix4(),
-    _sphere: new Sphere(),
-    _sweep: new Sphere(),
-    _sun: new Vector3(),
-    canRollback: AiSystem.prototype.canRollback.bind(a.ai),
-    _sunDirection: AiSystem.prototype._sunDirection.bind(a.ai),
-  })
-);
+a.ai.ctx = createTestContext({
+  camera,
+  providers: { sky: fixture<EngineSystems['sky']>(sky), physics: phys },
+});
+a.ai.phys = phys;
 a.ctx = a.ai.ctx;
 function look(x: number, y: number, z: number, tx: number, ty: number, tz: number): void {
   // The guard must refresh camera matrices after a turn, not use last frame's view.
@@ -56,7 +43,7 @@ a.position.set(0, 0.908, 0);
 a.controller.setPosition(0, 0.908, 0);
 a.controller.probeGround();
 a.travel.goTo(new Vector3(-9, 0.008, 0));
-assert.equal(a.travel.pathReason, 'disconnected');
+assert.equal(a.travel.completion.reason, 'disconnected');
 a.recovery.rememberSafePosition();
 assert.ok(
   a.recovery.safePosition.equals(checkpoint),
@@ -71,7 +58,7 @@ look(0, 2, 20, 0, 1, 0);
 tick();
 assert.equal(a.recovery.relocations, 0, 'visible source forbids rollback');
 assert.equal(a.recovery.outcome, 'failed', 'exhausted walking recovery cannot loop forever');
-assert.equal(a.travel.pathReason, 'execution-blocked');
+assert.equal(a.travel.completion.reason, 'execution-blocked');
 assert.equal(a.travel.hasMoveTarget, false);
 const old = a.position.clone();
 a.position.set(20, 0.9, 0);
@@ -118,7 +105,6 @@ assert.ok(
   a.position.distanceTo(new Vector3(-9, 0.008, 0)) > 2,
   'rollback is not objective arrival'
 );
-phys.removeCharacter(a.controller);
 grid.dispose();
 console.log(
   'ok  bounded, revalidated, invisible rollback; collision/visibility/occupancy guards; explicit relocation and normal solve budget'

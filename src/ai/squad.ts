@@ -4,6 +4,7 @@
 
 import * as THREE from 'three';
 
+import type { Rng } from '../core/rng.ts';
 import { EVIDENCE } from './agent-state.ts';
 import type { Agent } from './agent.ts';
 import { NAV_CANCELLED, NAV_PENDING } from './attachment-queries.ts';
@@ -12,6 +13,7 @@ import {
   CLUSTER_MAX_AGE,
   clusterPeekDeaths,
   type CoverCluster,
+  type DeathPoint,
   decideIntent,
   INTENT,
   type IntentName,
@@ -20,26 +22,16 @@ import {
   PLANT_HOLD,
   PLANT_RADIUS,
 } from './intent.ts';
+import type { SurfaceNav } from './nav.ts';
 import { TACTICS } from './tuning.ts';
 let _nextSquad = 1;
 type SquadAgent = Agent;
-interface SquadRng {
-  float(): number;
-  range(min: number, max: number): number;
-}
-type SquadAI = Pick<AiSystem, 'cover' | 'grid' | 'ctx'>;
-type SquadIntent = IntentName;
-interface PeekDeath {
-  x: number;
-  z: number;
-  t: number;
-}
 
 export class Squad {
   id: number = _nextSquad++;
-  rng: SquadRng;
+  rng: Rng;
   members: SquadAgent[] = [];
-  ai: SquadAI;
+  ai: AiSystem;
   peekTokens: number = 1;
   peekHolders: Set<number> = new Set();
   grenadeCooldown: number = 6;
@@ -48,7 +40,7 @@ export class Squad {
   hasContact: boolean = false;
   contactAge: number = Infinity;
   time: number = 0;
-  intent: SquadIntent = INTENT.PIN;
+  intent: IntentName = INTENT.PIN;
   why: string = 'default';
   wantFlush: boolean = false;
   banned: CoverCluster | null = null;
@@ -57,7 +49,7 @@ export class Squad {
   plantHold: number = 0;
   _plantPos: THREE.Vector3 = new THREE.Vector3();
   _hasPlantPos: boolean = false;
-  peekDeaths: PeekDeath[] = [];
+  peekDeaths: DeathPoint[] = [];
   wrapper: SquadAgent | null = null;
   wrapSide: number = 1;
   wrapDest: THREE.Vector3 = new THREE.Vector3();
@@ -74,25 +66,24 @@ export class Squad {
   elevatedSince: number = 0;
   elevationStatus: string | null = 'waiting';
 
-  constructor(ai: SquadAI, rng: SquadRng) {
+  constructor(ai: AiSystem, rng: Rng) {
     this.ai = ai;
     this.rng = rng;
   }
 
-  add(agent: SquadAgent): SquadAgent {
+  add(agent: SquadAgent): void {
     agent.squad = this;
     this.members.push(agent);
     this.peekTokens = Math.max(1, Math.round(this.members.length * 0.5));
-    return agent;
   }
 
   /**
    * Drop an agent (corpse despawn) and every reference to it. Endless waves
    * mean this runs constantly — without it, squads accumulate disposed agents
    * and this.squads grows by 2-3 per wave, so per-frame update cost would grow
-   * without bound. Returns the remaining member count (0 = prune the squad).
+   * without bound.
    */
-  remove(agent: SquadAgent): number {
+  remove(agent: SquadAgent): void {
     const i = this.members.indexOf(agent);
     if (i >= 0) this.members.splice(i, 1);
     this.peekHolders.delete(agent.id);
@@ -105,7 +96,6 @@ export class Squad {
     if (this.intent === INTENT.PIN) {
       this.peekTokens = Math.max(1, Math.round(this.members.length * 0.5));
     }
-    return this.members.length;
   }
 
   get alive(): number {
@@ -282,12 +272,9 @@ export class Squad {
 
   _updatePlant(dt: number): void {
     if (this.hasContact && this.contactAge < 1.2) {
-      if (!this._hasPlantPos) {
+      if (!this._hasPlantPos || this.contact.distanceTo(this._plantPos) > PLANT_RADIUS) {
         this._plantPos.copy(this.contact);
         this._hasPlantPos = true;
-        this.plantHold = 0;
-      } else if (this.contact.distanceTo(this._plantPos) > PLANT_RADIUS) {
-        this._plantPos.copy(this.contact);
         this.plantHold = 0;
       } else {
         this.plantHold += dt;
@@ -318,7 +305,7 @@ export class Squad {
     // Recorded in time order: forget the expired ones off the front.
     while (this.peekDeaths.length && this.time - this.peekDeaths[0].t > CLUSTER_MAX_AGE)
       this.peekDeaths.shift();
-    const cluster = clusterPeekDeaths(this.peekDeaths, this.time);
+    const cluster = clusterPeekDeaths(this.peekDeaths);
     const next = decideIntent({
       planted: this.planted,
       plantAge: this.plantAge,
@@ -417,21 +404,9 @@ export class Squad {
   }
 
   _armGrenadier(alive: SquadAgent[], except: SquadAgent | null): void {
-    let g = null;
-    for (const m of alive) {
-      if (m === except) continue;
-      if (m.grenade.held) {
-        g = m;
-        break;
-      }
-    }
-    if (!g) {
-      for (const m of alive)
-        if (m.grenade.held) {
-          g = m;
-          break;
-        }
-    }
+    const g =
+      alive.find((m): boolean => m !== except && m.grenade.held) ??
+      alive.find((m): boolean => m.grenade.held);
     if (!g) return;
     g.grenade.cooldown = Math.min(g.grenade.cooldown, this.rng.range(0.45, 1.15));
   }
@@ -440,11 +415,11 @@ export class Squad {
    * Walkable point beside / slightly behind the last-known, snapped to the
    * nav grid. Falls back to a lateral offset if no cell sits behind.
    */
-  pickWrapDest(from: THREE.Vector3, threat: THREE.Vector3): boolean {
+  pickWrapDest(from: THREE.Vector3, threat: THREE.Vector3): void {
     const { grid } = this.ai;
     this.hasWrapDest = false;
     const fromRef = grid.project(from, this.wrapDest);
-    if (!fromRef) return false;
+    if (!fromRef) return;
     const component = grid.components.get(fromRef);
     const lx = threat.x - from.x;
     const lz = threat.z - from.z;
@@ -453,7 +428,7 @@ export class Squad {
       len > LONG_RANGE &&
       this._pickOffAxisRally(grid, component, from, threat, lx / len, lz / len)
     )
-      return true;
+      return;
     const fx = lx / len,
       fz = lz / len;
     const rx = -fz,
@@ -479,14 +454,13 @@ export class Squad {
         if (Math.hypot(this.wrapDest.x - from.x, this.wrapDest.z - from.z) < 6) continue;
         this.hasWrapDest = true;
         this.wrapSide = s;
-        return true;
+        return;
       }
     }
-    return false;
   }
 
   _pickOffAxisRally(
-    grid: SquadAI['grid'],
+    grid: SurfaceNav,
     component: number | undefined,
     from: THREE.Vector3,
     threat: THREE.Vector3,
@@ -528,7 +502,6 @@ export class Squad {
       z: c ? c.z : agent.position.z,
       t: this.time,
     });
-    if (this.peekDeaths.length > 12) this.peekDeaths.shift();
   }
 
   /** Ask to lean out of cover. Only `peekTokens` members may at once. */

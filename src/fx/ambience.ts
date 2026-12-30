@@ -13,56 +13,44 @@ const MAX_EMITTERS = 24;
 class Emitter {
   active: boolean = false;
   age: number = 0;
-  duration: number = Infinity;
   acc: number = 0;
-  rate: number = 6;
-  x: number = 0;
-  y: number = 0;
-  z: number = 0;
-  radius: number = 0.25;
-  rise: number = 1.2;
-  dark: number = 0.16;
-  life: number = 2.6;
-  growth: number = 3;
+  declare x: number;
+  declare y: number;
+  declare z: number;
+  declare o: ColumnOptions;
 }
 
-/** Column controls exclude pooled position, lifetime bookkeeping and activation state. */
-export type ColumnOptions = Partial<
-  Pick<Emitter, 'duration' | 'rate' | 'radius' | 'rise' | 'dark' | 'life' | 'growth'>
->;
-
-interface AmbienceOptions {
-  motes?: number;
-  box?: number;
+interface ColumnOptions {
+  duration: number;
+  /** Puffs per second. */
+  rate: number;
+  radius: number;
+  rise: number;
+  dark: number;
+  life: number;
+  growth: number;
 }
-type AmbienceFx = Pick<FxSystem, 'rng' | 'emitLit' | 'emitMote'>;
+
+/** Side of the cube of air kept full of motes, metres. */
+const MOTE_BOX = 22;
+const MOTE_LIFE = 9;
 
 export class Ambience {
-  fx: AmbienceFx;
-  moteCount: number;
-  moteBox: number;
-  moteEnabled: boolean;
-  emitters: Emitter[] = [];
-  moteLife: number = 9;
+  emitters: Emitter[] = Array.from({ length: MAX_EMITTERS }, (): Emitter => new Emitter());
   moteAcc: number = 0;
-  sunFactor: number = 1;
   _fwd: THREE.Vector3 = new THREE.Vector3();
   _warm: number = 0;
 
-  constructor(fx: AmbienceFx, opts: AmbienceOptions) {
-    this.fx = fx;
-    for (let i = 0; i < MAX_EMITTERS; i++) this.emitters.push(new Emitter());
-
-    this.moteCount = opts.motes ?? 240;
-    this.moteBox = opts.box ?? 22;
-    this.moteEnabled = this.moteCount > 0;
-  }
+  constructor(
+    private readonly fx: FxSystem,
+    private readonly moteCount: number
+  ) {}
 
   _acquire(): Emitter {
     let oldest = this.emitters[0];
     for (const e of this.emitters) {
       if (!e.active) return e;
-      if (e.age / e.duration > oldest.age / oldest.duration) oldest = e;
+      if (e.age / e.o.duration > oldest.age / oldest.o.duration) oldest = e;
     }
     return oldest;
   }
@@ -73,41 +61,34 @@ export class Ambience {
     e.active = true;
     e.age = 0;
     e.acc = 0;
-    e.duration = o.duration ?? 1.5;
-    e.rate = o.rate ?? 8;
     e.x = x;
     e.y = y;
     e.z = z;
-    e.radius = o.radius ?? 0.5;
-    e.rise = o.rise ?? 1.5;
-    e.dark = o.dark ?? 0.14;
-    e.life = o.life ?? 3.2;
-    e.growth = o.growth ?? 3;
+    e.o = o;
   }
 
   _puff(e: Emitter, dt: number): void {
     const fx = this.fx;
     const rng = fx.rng;
+    const { radius: r, rise, dark: d } = e.o;
     cone(V, rng, 0, 1, 0, 0.6, 0.7);
     const s = resetSpawn(rng.float());
-    const r = e.radius;
     s.x = e.x + rng.signed() * r * 0.6;
     s.y = e.y + rng.range(0, r * 0.4);
     s.z = e.z + rng.signed() * r * 0.6;
-    s.vx = V.x * e.rise * 0.5 + rng.signed() * 0.25;
-    s.vy = e.rise * rng.range(0.7, 1.25);
-    s.vz = V.z * e.rise * 0.5 + rng.signed() * 0.25;
+    s.vx = V.x * rise * 0.5 + rng.signed() * 0.25;
+    s.vy = rise * rng.range(0.7, 1.25);
+    s.vz = V.z * rise * 0.5 + rng.signed() * 0.25;
     s.tile = rng.float() < 0.5 ? P.SMOKE_A : P.SMOKE_B;
     s.size0 = r * rng.range(0.7, 1.2);
-    s.size1 = r * e.growth * rng.range(0.8, 1.25);
+    s.size1 = r * e.o.growth * rng.range(0.8, 1.25);
     s.sizeCurve = 0.7;
-    s.life = e.life * rng.range(0.75, 1.25);
+    s.life = e.o.life * rng.range(0.75, 1.25);
     s.delay = -rng.float() * dt;
     s.drag = 0.75;
     s.gravity = 0.42; // buoyant, keeps accelerating upward
     s.rot = rng.float() * TAU;
     s.spin = rng.signed() * 0.35;
-    const d = e.dark;
     setSpawnColorRamp(s, d, d * 0.97, d * 0.94, d * 1.9, d * 1.86, d * 1.8);
     s.alpha = rng.range(0.3, 0.55);
     s.alphaCurve = 1.7;
@@ -117,11 +98,10 @@ export class Ambience {
     fx.emitLit(s);
   }
 
-  _motes(dt: number, camera: THREE.Camera): void {
+  _motes(dt: number, camera: THREE.Camera, sunFactor: number): void {
     const fx = this.fx;
     const rng = fx.rng;
     // Keep the population at `moteCount` by replacing what expires.
-    const rate = this.moteCount / this.moteLife;
     // On the first couple of frames fill the volume in one go so the air is
     // never visibly empty when a shot is captured.
     let n;
@@ -129,17 +109,17 @@ export class Ambience {
       this._warm++;
       n = this.moteCount;
     } else {
-      this.moteAcc += rate * dt;
+      this.moteAcc += (this.moteCount / MOTE_LIFE) * dt;
       n = Math.min(64, Math.floor(this.moteAcc));
       this.moteAcc -= n;
     }
     if (n <= 0) return;
     camera.getWorldDirection(this._fwd);
-    const cx = camera.position.x + this._fwd.x * this.moteBox * 0.22;
-    const cy = camera.position.y + this._fwd.y * this.moteBox * 0.1;
-    const cz = camera.position.z + this._fwd.z * this.moteBox * 0.22;
-    const half = this.moteBox * 0.5;
-    const bright = 0.16 * this.sunFactor;
+    const cx = camera.position.x + this._fwd.x * MOTE_BOX * 0.22;
+    const cy = camera.position.y + this._fwd.y * MOTE_BOX * 0.1;
+    const cz = camera.position.z + this._fwd.z * MOTE_BOX * 0.22;
+    const half = MOTE_BOX * 0.5;
+    const bright = 0.16 * sunFactor;
     for (let i = 0; i < n; i++) {
       const s = resetSpawn(rng.float());
       s.x = cx + rng.signed() * half;
@@ -149,7 +129,7 @@ export class Ambience {
       s.tile = P.MOTE;
       s.size0 = rng.range(0.0035, 0.011);
       s.size1 = s.size0;
-      s.life = this.moteLife * rng.range(0.55, 1.45);
+      s.life = MOTE_LIFE * rng.range(0.55, 1.45);
       // Spread the first fill through the lifetime so they do not all die at
       // once and pulse the whole volume.
       s.delay = this._warm <= 2 ? -rng.float() * s.life * 0.95 : -rng.float() * dt;
@@ -168,15 +148,16 @@ export class Ambience {
     }
   }
 
-  update(dt: number, camera: THREE.Camera): void {
+  /** `sunFactor` scales the motes' glint: 1 is full daylight. */
+  update(dt: number, camera: THREE.Camera, sunFactor: number): void {
     for (const e of this.emitters) {
       if (!e.active) continue;
       e.age += dt;
-      if (e.age > e.duration) {
+      if (e.age > e.o.duration) {
         e.active = false;
         continue;
       }
-      e.acc += e.rate * dt;
+      e.acc += e.o.rate * dt;
       let guard = 8;
       while (e.acc >= 1 && guard-- > 0) {
         e.acc -= 1;
@@ -184,6 +165,6 @@ export class Ambience {
       }
     }
 
-    if (this.moteEnabled) this._motes(dt, camera);
+    this._motes(dt, camera, sunFactor);
   }
 }

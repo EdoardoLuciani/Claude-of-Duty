@@ -1,3 +1,4 @@
+import type { RuntimeConfig } from '../core/config.ts';
 import type { EngineContext } from '../core/context.ts';
 import { damp } from '../core/math.ts';
 import { savePreference } from '../core/preferences.ts';
@@ -5,20 +6,18 @@ import { SettingsMenu } from './settings.ts';
 import type { VolumeControl } from './settings.ts';
 import { ease, el, setStyle } from './util.ts';
 
-type MenuContext = Pick<EngineContext, 'config' | 'events' | 'camera' | 'time' | 'input' | 'get'>;
-
 /** Pause menu: the shared settings dialog plus Resume and Quit to Menu.
  * Settings write the session config directly; quality saves and reloads because
  * passes are chosen at init. FOV also updates the live camera. Emits ui:pause {paused}.
  */
 export class PauseMenu extends SettingsMenu {
-  ctx: MenuContext;
+  ctx: EngineContext;
   resumeBtn: HTMLButtonElement;
   _prevScale: number = 1;
   open: boolean = false;
   shown: number = 0;
 
-  constructor(parent: HTMLElement, ctx: MenuContext, returnToStartMenu?: () => void) {
+  constructor(parent: HTMLElement, ctx: EngineContext, returnToStartMenu?: () => void) {
     super(parent, {
       id: 'ow-menu',
       title: 'PAUSED',
@@ -49,7 +48,7 @@ export class PauseMenu extends SettingsMenu {
     this.syncFromConfig();
   }
 
-  get prefs(): MenuContext['config'] {
+  get prefs(): RuntimeConfig {
     return this.ctx.config;
   }
 
@@ -62,7 +61,7 @@ export class PauseMenu extends SettingsMenu {
     this.ctx.camera.updateProjectionMatrix();
   }
 
-  override setQuality(name: MenuContext['config']['quality']): void {
+  override setQuality(name: RuntimeConfig['quality']): void {
     if (name === this.ctx.config.quality) {
       this.syncFromConfig();
       return;
@@ -108,7 +107,6 @@ export class PauseMenu extends SettingsMenu {
     this.shown = damp(this.shown, this.open ? 1 : 0, 14, rawDt);
     if (this.shown < 0.004) {
       setStyle(this.root, 'display', 'none');
-      setStyle(this.root, 'pointer-events', 'none');
       return;
     }
     setStyle(this.root, 'display', '');

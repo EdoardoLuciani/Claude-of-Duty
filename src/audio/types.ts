@@ -24,9 +24,15 @@ export interface WeaponProfile {
   distantSample: SampleKind;
 }
 
-export interface SampleOptions {
-  when?: number | undefined;
-  distance?: number | undefined;
+/** `when` is absolute context time; `level` is a linear gain, 1 by default. */
+export interface CueOptions {
+  when: number;
+  level?: number | undefined;
+}
+
+export interface ShotOptions {
+  when: number;
+  distance: number;
   firstPerson?: boolean | undefined;
 }
 
