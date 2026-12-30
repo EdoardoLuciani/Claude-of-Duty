@@ -24,8 +24,6 @@ export const RELOAD_URLS = {
   'pump-close': recordingUrls('reloads/pump-close', 3),
   'shell-in': recordingUrls('reloads/shell-in', 3),
   gear: recordingUrls('reloads/gear', 3),
-  'pouch-out': recordingUrls('reloads/pouch-out', 3),
-  'pouch-in': recordingUrls('reloads/pouch-in', 3),
 } as const;
 export type ReloadKind = keyof typeof RELOAD_URLS;
 
@@ -43,7 +41,7 @@ const RELOAD_CUES: Record<string, Partial<Record<ReloadPhase, ReloadKind>>> = {
     boltclose: 'bolt-close',
   },
   shotgun: { pump: 'pump', shellin: 'shell-in', boltopen: 'pump-open', boltclose: 'pump-close' },
-  lmg: { magout: 'pouch-out', magin: 'pouch-in', charge: 'ar-charge', boltclose: 'ar-close' },
+  lmg: { magout: 'sniper-out', magin: 'sniper-in', charge: 'ar-charge', boltclose: 'ar-close' },
 };
 
 export function reloadKind(weapon: string, phase: ReloadPhase | undefined): ReloadKind | null {

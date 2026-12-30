@@ -1,6 +1,6 @@
 {
   "authoring": "prepare-reload-audio.mjs; recorded-only source crops/overlays, explicit mono average, 48 kHz, 96 kb/s Opus; no header gain",
-  "publication": "Owner confirmed public redistribution of selected edited #337 samples and mixed gameplay captures, and explicitly approved recorded pouch/latch/charging donors for EVOLYS. Masters remain outside the repository; media do not inherit the code licence.",
+  "publication": "Owner confirmed public redistribution of selected edited #337 samples and mixed gameplay captures. Masters remain outside the repository; media do not inherit the code licence.",
   "sources": {
     "BOOM Library - Gun Handling/M16/M16 Mag Out 01.wav": {
       "channels": 1,
@@ -81,26 +81,6 @@
       "channels": 2,
       "description": "Handling sequence of a tactical vest. Tactical, Gear, Equipment, Military, Police, SWAT, Soldier, Vest, Cloth, Jacket, Handle, Rattle, Take.",
       "sourceSha256": "045aa2c3b8902a9dcd8f39a89148962d37967ce7d10c1d618a650d14af322565"
-    },
-    "BOOM ONE Update/Update 24-03/OBJECTS/BAG/OBJBag_Tactical Gear Backpack Small Take Out 01_B00M_ONE.wav": {
-      "channels": 2,
-      "description": "Taking stuff out of a small tactical backpack. Tactical, Gear, Equipment, Military, Police, SWAT, Soldier, Backpack, Small, Bag, Take, Out.",
-      "sourceSha256": "d32f64c4c7702fa9021ba08a0d1cc4b40ae0c1aa11a6f61d8332706d11ce81ad"
-    },
-    "Boom One Update/Update 23-12/EQUIPMENT/TACTICAL/EQUIPTact_Ammo Box Latch Opening Short_B00M_ONE.wav": {
-      "channels": 2,
-      "description": "Metallic ammo box latch opening. Short performance. Weapon, Gun, Handling, Reload, Magazine, Ammo, Sweetener, Box, Latch.",
-      "sourceSha256": "d0b503edf839d57916d27c38f0edecd881840fe6508dd5475538c95eef0201c8"
-    },
-    "BOOM ONE Update/Update 24-03/OBJECTS/BAG/OBJBag_Tactical Gear Backpack Small Stow Heavy_B00M_ONE.wav": {
-      "channels": 2,
-      "description": "Stowing stuff inside a small tactical backpack. Heavy. Tactical, Gear, Equipment, Military, Police, SWAT, Soldier, Backpack, Small, Bag, Stow, Put, In, Heavy, Loaded.",
-      "sourceSha256": "339e5bd559954f57885c2a8510a893509ca8a2600fcf181d4020d887c786adbb"
-    },
-    "BOOM ONE Update/Update 24-03/OBJECTS/BAG/OBJBag_Tactical Gear Vest Belt Clip_B00M_ONE.wav": {
-      "channels": 2,
-      "description": "Tactical vest. Clipping belt together. Tactical, Gear, Equipment, Military, Police, SWAT, Soldier, Vest, Cloth, Jacket, Clip, Belt.",
-      "sourceSha256": "4412505c52676a49bbe6e6ec6756da7b64d942134c38e69d8258b379850801e7"
     }
   },
   "files": {
@@ -559,126 +539,6 @@
       "sha256": "b6c97fb916799d4ae9429918308e4a805cc49017614e017b3d0edbf36b19aa95",
       "source": "BOOM ONE Update/Update 24-03/OBJECTS/BAG/OBJBag_Tactical Gear Vest Handle_B00M_ONE.wav",
       "start": 6.06
-    },
-    "pouch-out-1": {
-      "layers": [
-        {
-          "source": "BOOM ONE Update/Update 24-03/OBJECTS/BAG/OBJBag_Tactical Gear Backpack Small Take Out 01_B00M_ONE.wav",
-          "start": 0.51,
-          "duration": 0.3,
-          "level": 1
-        },
-        {
-          "source": "Boom One Update/Update 23-12/EQUIPMENT/TACTICAL/EQUIPTact_Ammo Box Latch Opening Short_B00M_ONE.wav",
-          "start": 0.2,
-          "duration": 0.14,
-          "level": 0.2
-        }
-      ],
-      "duration": 0.3,
-      "target20Db": -19,
-      "level": 1.1169308717759614,
-      "sha256": "9a7c8bf14f981bf27174857c4c54acf5607c9a11e8e7c9e7d2c155d31d472a42"
-    },
-    "pouch-out-2": {
-      "layers": [
-        {
-          "source": "BOOM ONE Update/Update 24-03/OBJECTS/BAG/OBJBag_Tactical Gear Backpack Small Take Out 01_B00M_ONE.wav",
-          "start": 2.32,
-          "duration": 0.3,
-          "level": 1
-        },
-        {
-          "source": "Boom One Update/Update 23-12/EQUIPMENT/TACTICAL/EQUIPTact_Ammo Box Latch Opening Short_B00M_ONE.wav",
-          "start": 2.12,
-          "duration": 0.16,
-          "level": 0.2
-        }
-      ],
-      "duration": 0.3,
-      "target20Db": -19,
-      "level": 1.087282910508845,
-      "sha256": "58ed867eee3c51a67971e70161566cc5457b6536593467821ae81ff0a58e2390"
-    },
-    "pouch-out-3": {
-      "layers": [
-        {
-          "source": "BOOM ONE Update/Update 24-03/OBJECTS/BAG/OBJBag_Tactical Gear Backpack Small Take Out 01_B00M_ONE.wav",
-          "start": 3.98,
-          "duration": 0.3,
-          "level": 1
-        },
-        {
-          "source": "Boom One Update/Update 23-12/EQUIPMENT/TACTICAL/EQUIPTact_Ammo Box Latch Opening Short_B00M_ONE.wav",
-          "start": 3.91,
-          "duration": 0.18,
-          "level": 0.2
-        }
-      ],
-      "duration": 0.3,
-      "target20Db": -19,
-      "level": 1.1575424653363353,
-      "sha256": "8782f825ca8d1c64fb71082dfac9049d20145371f9815d80c7435a12141d5d91"
-    },
-    "pouch-in-1": {
-      "layers": [
-        {
-          "source": "BOOM ONE Update/Update 24-03/OBJECTS/BAG/OBJBag_Tactical Gear Backpack Small Stow Heavy_B00M_ONE.wav",
-          "start": 0.53,
-          "duration": 0.25,
-          "level": 1
-        },
-        {
-          "source": "BOOM ONE Update/Update 24-03/OBJECTS/BAG/OBJBag_Tactical Gear Vest Belt Clip_B00M_ONE.wav",
-          "start": 0.24,
-          "duration": 0.12,
-          "level": 0.25
-        }
-      ],
-      "duration": 0.25,
-      "target20Db": -19,
-      "level": 0.5735353792522058,
-      "sha256": "ce26b4b3f17c1e8e86ceb61b57262a9eb1fd0ffba1cebca60bfe77d8b54582e4"
-    },
-    "pouch-in-2": {
-      "layers": [
-        {
-          "source": "BOOM ONE Update/Update 24-03/OBJECTS/BAG/OBJBag_Tactical Gear Backpack Small Stow Heavy_B00M_ONE.wav",
-          "start": 2.23,
-          "duration": 0.25,
-          "level": 1
-        },
-        {
-          "source": "BOOM ONE Update/Update 24-03/OBJECTS/BAG/OBJBag_Tactical Gear Vest Belt Clip_B00M_ONE.wav",
-          "start": 1.72,
-          "duration": 0.12,
-          "level": 0.25
-        }
-      ],
-      "duration": 0.25,
-      "target20Db": -19,
-      "level": 0.913327969092246,
-      "sha256": "33f5d0435e384fcae4d213b5fb66c90c690a10ada693723f6401de80282e5ad4"
-    },
-    "pouch-in-3": {
-      "layers": [
-        {
-          "source": "BOOM ONE Update/Update 24-03/OBJECTS/BAG/OBJBag_Tactical Gear Backpack Small Stow Heavy_B00M_ONE.wav",
-          "start": 5.91,
-          "duration": 0.25,
-          "level": 1
-        },
-        {
-          "source": "BOOM ONE Update/Update 24-03/OBJECTS/BAG/OBJBag_Tactical Gear Vest Belt Clip_B00M_ONE.wav",
-          "start": 3.18,
-          "duration": 0.12,
-          "level": 0.25
-        }
-      ],
-      "duration": 0.25,
-      "target20Db": -19,
-      "level": 0.6061275094172992,
-      "sha256": "baf225029e14c401c593c9378843b364ab128f80fdc86cdf97888a2168bfa359"
     }
   },
   "processing": {
