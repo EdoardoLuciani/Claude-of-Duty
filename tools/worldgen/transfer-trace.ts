@@ -353,10 +353,10 @@ export function gatherer(scene: Scene, job: Gather): (probe: number) => void {
         dy = dirs[j + 1],
         dz = dirs[j + 2];
       let facing = false;
+      gain.fill(0);
       for (let a = 0; a < 3; a++) {
         const c = dx * axes[3 * a] + dy * axes[3 * a + 1] + dz * axes[3 * a + 2],
           face = 2 * a + Number(c > 0);
-        gain[2 * a] = gain[2 * a + 1] = 0;
         if (!((faces >> face) & 1)) continue;
         facing = true;
         gain[face] = area * Math.abs(c);
