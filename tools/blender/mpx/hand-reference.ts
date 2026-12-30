@@ -48,16 +48,7 @@ const grips: Record<Side, GripFrame> = {
   right: { pos: [0.03, -0.11, 0.16], finger: [0, 0.111, -0.9938], back: [1, 0, 0] },
   left: { pos: [-0.067, -0.043, -0.115], finger: [0.7, -0.1, -0.71], back: [-0.14, -0.985, 0.001] },
 };
-const sides: Partial<
-  Record<
-    Side,
-    HandSideReference & {
-      thumb: THREE.Vector3Tuple;
-      indexed?: HandPose;
-      pads?: THREE.Vector3Tuple[];
-    }
-  >
-> = {};
+const sides: Partial<Record<Side, HandSideReference & { indexed?: HandPose }>> = {};
 const result = { grips, sides };
 for (const side of ['right', 'left'] as const) {
   // Fit the curl at the bare handguard; the authored wrist sits lower and farther back.
@@ -68,12 +59,10 @@ for (const side of ['right', 'left'] as const) {
   arm.setPose(side === 'right' ? 'gripRifle' : 'clamp');
   if (side === 'left') {
     fitToCylinder(arm, 'mpx', [0, 0.005, 0], [0, 0, 1], 0.025, 0.0015);
-    const thumb: THREE.Vector3Tuple = [-0.024, 0.038, -0.166];
-    fitGrip(arm, 'mpx', { thumb, thumbPole: [-0.55, 0.55, -0.63] });
+    fitGrip(arm, 'mpx', { thumb: [-0.024, 0.038, -0.166], thumbPole: [-0.55, 0.55, -0.63] });
     result.sides.left = {
       quaternion: arm.hand.quaternion.toArray(),
       grip: structuredClone(handPose(arm, 'mpx')),
-      thumb,
     };
   } else {
     const pads: THREE.Vector3Tuple[] = [
@@ -83,16 +72,13 @@ for (const side of ['right', 'left'] as const) {
       [-0.017, -0.127, 0.084],
     ];
     for (let i = 0; i < 4; i++) fitFinger(arm, i, pads[i], 'MPX', i === 0);
-    const thumb: THREE.Vector3Tuple = [-0.022, -0.067, 0.067],
-      grip = thumbPose(arm, 'mpx', thumb);
+    const grip = thumbPose(arm, 'mpx', [-0.022, -0.067, 0.067]);
     for (const joint of arm.fingers[0].joints) joint.rotation.x = -0.05;
     fitFinger(arm, 0, [0.029, -0.039, -0.014], 'MPX', true);
     result.sides.right = {
       quaternion: arm.hand.quaternion.toArray(),
       grip,
       indexed: snapshot(arm),
-      pads,
-      thumb,
     };
   }
 }
@@ -108,20 +94,13 @@ const pads: THREE.Vector3Tuple[] = [
   [0.0145, -0.164, -0.111],
 ];
 for (let i = 0; i < 4; i++) fitFinger(left, i, pads[i], 'MPX');
-const thumb: THREE.Vector3Tuple = [0.021, -0.11, -0.092];
 const magazineContact = {
   pos: magazine.pos,
   quaternion: left.hand.quaternion.toArray(),
-  pose: thumbPose(left, 'magazine', thumb),
-  pads,
-  thumb,
+  pose: thumbPose(left, 'magazine', [0.021, -0.11, -0.092]),
 };
-const catchThumb: THREE.Vector3Tuple = [-0.0325, -0.043, -0.034];
 const magazineRelease = {
-  pos: magazine.pos,
-  quaternion: left.hand.quaternion.toArray(),
-  pose: thumbPose(left, 'magazineRelease', catchThumb, [-1, 0, 0]),
-  thumb: catchThumb,
+  pose: thumbPose(left, 'magazineRelease', [-0.0325, -0.043, -0.034], [-1, 0, 0]),
 };
 const bolt: GripFrame = {
   pos: [-0.075, -0.11, 0.016],
