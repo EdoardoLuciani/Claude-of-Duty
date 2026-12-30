@@ -6,20 +6,28 @@ import type { Gather, Lattice, Scene } from './transfer-trace.ts';
 export type Job = { scene: Scene; count: number } & (
   { kind: 'view' | 'classify'; work: Lattice } | { kind: 'gather'; work: Gather }
 );
+/** What each worker is sent. */
+export type SharedJob = Job & {
+  /** The next item of each traced pass. */
+  cursors: Int32Array;
+  /** How many times a worker has finished a pass. */
+  finished: Int32Array;
+  threads: number;
+};
 /** Share the items of a job out between one worker per core. */
 export async function runJobs(job: Job): Promise<void> {
   const workers: Worker[] = [],
-    // Two item counters, then how many times a worker has finished a pass.
-    counters = sharedInt32(3),
-    count = navigator.hardwareConcurrency;
+    cursors = sharedInt32(2),
+    finished = sharedInt32(1),
+    threads = navigator.hardwareConcurrency;
   try {
     await Promise.all(
       Array.from(
-        { length: count },
+        { length: threads },
         (): Promise<void> =>
           new Promise<void>((ok, fail): void => {
             const worker = new Worker(new URL('./transfer-worker.ts', import.meta.url));
-            worker.postMessage({ ...job, counters, workers: count });
+            worker.postMessage({ ...job, cursors, finished, threads } satisfies SharedJob);
             workers.push(worker);
             worker.once('error', fail);
             worker.once('exit', (code: number): void =>

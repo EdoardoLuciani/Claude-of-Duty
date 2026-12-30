@@ -53,7 +53,8 @@ assert(hits > 1000, 'the ray tree fixture must hit surfaces');
 // A quarter turn, so that level axes and world axes cannot be confused.
 const turn = new Matrix4().makeRotationY(Math.PI / 2).setPosition(5, 0, -3),
   inverse = turn.clone().invert(),
-  field = await traceTransfer(world, turn.elements, [-12, 0, -12, 12, 3, 12]),
+  gather = await traceTransfer(world, turn.elements, [-12, 0, -12, 12, 3, 12]),
+  field = await gather(),
   { size, sites } = field,
   index = new Int32Array(size[0] * size[1] * size[2]).fill(-1);
 for (const [i, site] of sites.entries()) index[site] = i;

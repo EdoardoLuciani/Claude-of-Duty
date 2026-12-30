@@ -18,12 +18,13 @@ import { layoutPatches, type Scene, TERMS } from './transfer-trace.ts';
 
 const ROOT = join(import.meta.dirname, '../..');
 
-/** Trace a probe volume over the whole of a world. */
+/** Place a probe volume over the whole of a world, and return the long part: gathering its light.
+ * The caller can then work alongside it without holding up the short stages before it. */
 export async function traceTransfer(
   w: StaticWorld,
   transform: readonly number[],
   playable: readonly number[]
-): Promise<TransferField> {
+): Promise<() => Promise<TransferField>> {
   let started = performance.now();
   const log = (stage: string): void => {
     console.log(`[transfer] ${stage}: ${((performance.now() - started) / 1000).toFixed(2)}s`);
@@ -78,34 +79,38 @@ export async function traceTransfer(
     sites.map((site): number => reach[site])
   );
   log(`${n} probes of ${siteCount} sites, ${patchCount} patches`);
-  const access = sharedFloat32(n * FACES),
-    pass = (): Float32Array => sharedFloat32(n * FACES * TERMS),
-    passes: [Float32Array, Float32Array] = [pass(), pass()];
-  await runJobs({
-    kind: 'gather',
-    scene,
-    count: n,
-    work: { sites, index, reach: words, direct: pass(), passes, access },
-  });
-  log('gathered light');
-  return {
-    origin: scene.origin,
-    size: scene.size,
-    hours,
-    sites,
-    reach: words.slice(),
-    faces: encodeFaces(passes[0], access),
+  return async (): Promise<TransferField> => {
+    const [direct, bounced, result] = [0, 1, 2].map((): Float32Array =>
+        sharedFloat32(n * FACES * TERMS)
+      ),
+      access = sharedFloat32(n * FACES);
+    await runJobs({
+      kind: 'gather',
+      scene,
+      count: n,
+      work: { sites, index, reach: words, direct, bounced, result, access },
+    });
+    log('gathered light');
+    return {
+      origin: scene.origin,
+      size: scene.size,
+      hours,
+      sites,
+      reach: words.slice(),
+      faces: encodeFaces(result, access),
+    };
   };
 }
 
-/** The published sky product, reused while its bound inputs are unchanged. */
+/** Prepare the published sky product, and return its long part. It is reused while its bound inputs
+ * are unchanged. */
 export async function bakeTransfer(
   map: string,
   w: StaticWorld,
   inputs: TransferInputs,
   playable: readonly number[],
   reuse: boolean
-): Promise<Buffer> {
+): Promise<() => Promise<Buffer>> {
   const key = createHash('sha256')
       .update(JSON.stringify({ ...inputs, playable }))
       .digest(),
@@ -114,11 +119,13 @@ export async function bakeTransfer(
     const stored = readFileSync(path);
     if (stored.subarray(0, key.length).equals(key)) {
       console.log(`[transfer] reused cached ${map} sky`);
-      return stored.subarray(key.length);
+      return async (): Promise<Buffer> => stored.subarray(key.length);
     }
   }
-  const field = await traceTransfer(w, inputs.transform, playable),
-    payload = gzipSync(writeTransfer(inputs, field), { level: 9 });
-  writeAtomic(path, Buffer.concat([key, payload]));
-  return payload;
+  const gather = await traceTransfer(w, inputs.transform, playable);
+  return async (): Promise<Buffer> => {
+    const payload = gzipSync(writeTransfer(inputs, await gather()), { level: 9 });
+    writeAtomic(path, Buffer.concat([key, payload]));
+    return payload;
+  };
 }

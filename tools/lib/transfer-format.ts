@@ -55,10 +55,10 @@ export function encodeFaces(terms: Float32Array, access: Float32Array): Uint8Arr
       const code = Math.ceil(PEAK_STEPS * (Math.log2(peak) + PEAK_OFFSET));
       if (code < 1) continue;
       out[o + part] = Math.min(255, code);
+      const scale = peakValue(out[o + part]);
       for (let k = 0; k < count; k++)
         out[o + at + (k >> 1)] |=
-          Math.min(LEVELS, Math.round(LEVELS * Math.sqrt(row[k] / peakValue(out[o + part])))) <<
-          (4 * (k & 1));
+          Math.min(LEVELS, Math.round(LEVELS * Math.sqrt(row[k] / scale))) << (4 * (k & 1));
     }
     out[o + 2] = Math.round(255 * access[face]);
   }
