@@ -28,6 +28,8 @@ interface MuzzleProfile {
   jet: number;
   /** Peak luminous intensity, before any flash hider or brake. */
   candela: number;
+  /** Whether the class's guns wear a flash hider; any muzzle attachment replaces it. */
+  hider?: true;
   smoke: number;
   temp: number;
 }
@@ -52,14 +54,22 @@ export function screenAngle(fx: FxSystem, dx: number, dy: number, dz: number): n
  * a point source at a nominal quarter metre. The other classes are judged from it.
  */
 const MUZZLE_PROFILES = {
-  rifle: { scale: 1.0, lobes: 3, jet: 1.0, candela: 12_500, smoke: 1.0, temp: 1.0 },
-  carbine: { scale: 0.92, lobes: 3, jet: 0.9, candela: 10_900, smoke: 0.9, temp: 1.02 },
+  rifle: { scale: 1.0, lobes: 3, jet: 1.0, candela: 12_500, hider: true, smoke: 1.0, temp: 1.0 },
+  carbine: {
+    scale: 0.92,
+    lobes: 3,
+    jet: 0.9,
+    candela: 10_900,
+    hider: true,
+    smoke: 0.9,
+    temp: 1.02,
+  },
   smg: { scale: 0.78, lobes: 3, jet: 0.75, candela: 8_400, smoke: 0.7, temp: 1.05 },
   pistol: { scale: 0.66, lobes: 2, jet: 0.6, candela: 6_250, smoke: 0.55, temp: 1.06 },
   shotgun: { scale: 1.5, lobes: 4, jet: 1.35, candela: 20_600, smoke: 1.8, temp: 0.92 },
   sniper: { scale: 1.35, lobes: 3, jet: 1.6, candela: 18_100, smoke: 1.4, temp: 0.95 },
-  lmg: { scale: 1.15, lobes: 4, jet: 1.1, candela: 14_700, smoke: 1.2, temp: 0.98 },
-  suppressed: { scale: 0.34, lobes: 2, jet: 0.4, candela: 2_250, smoke: 1.6, temp: 1.1 },
+  lmg: { scale: 1.15, lobes: 4, jet: 1.1, candela: 14_700, hider: true, smoke: 1.2, temp: 0.98 },
+  suppressed: { scale: 0.34, lobes: 2, jet: 0.4, candela: 600, smoke: 1.6, temp: 1.1 },
 } satisfies Record<string, MuzzleProfile>;
 
 // The measured rifle pulse in Pemčák et al. (2024), Fig. 6, is nearly gone by 6 ms.
@@ -67,13 +77,14 @@ const MUZZLE_PROFILES = {
 export const FLASH_TIME = 0.005;
 export const FLASH_DECAY = 2 / FLASH_TIME;
 
-// Judged, not measured: a flash hider trims the whole flame (spill and sprites alike).
-const FLASH_HIDER = 0.96;
+// Judged, not measured: the share of the whole flame (spill and sprites alike) a flash hider
+// leaves. Real ones hide more, but a shot must still read.
+const FLASH_HIDER = 0.25;
 // Judged sprite-only share: the flame is mostly seen end-on, along the bore.
 const END_ON = 0.29;
-// Judged: a brake replaces the flash hider and vents the flame through its side ports, so it
-// is brighter and the forward jet keeps only what the ports do not take. The M4-72's ports
-// sit ~11 degrees above horizontal on each side (`elevation`, radians) with a closed bottom.
+// Judged: a brake vents the flame through its side ports, so it is brighter than a bare muzzle
+// and the forward jet keeps only what the ports do not take. The M4-72's ports sit ~11 degrees
+// above horizontal on each side (`elevation`, radians) with a closed bottom.
 const PORTED = { flash: 1.5, jet: 0.55, elevation: 0.19 };
 // Photosensitive safety, not physics: dark-adapted, a real flash floods the whole frame, and
 // automatic fire repeats it far above 3 Hz. Beyond this camera gain flashes stop getting brighter
@@ -152,16 +163,16 @@ export function muzzleFlash(fx: FxSystem, shot: EngineEventMap['weapon:fire']): 
   // displayed frame persists longer, so show less glare rather than more.
   const shutter = fx.ctx.time.dt;
   const ported = typeof shot.weapon !== 'string' && shot.weapon?.muzzleGas === 'ported';
-  const device = ported ? PORTED.flash : FLASH_HIDER;
+  const device = ported ? PORTED.flash : prof.hider ? FLASH_HIDER : 1;
   const candela = prof.candela * device;
   const pulse =
     shutter > 0
       ? (-Math.expm1(-Math.min(shutter, FLASH_TIME) / FLASH_EFOLD) * FLASH_EFOLD) / shutter
       : 1;
-  // The gain limit holds a brighter muzzle device to the same displayed level as the flash
-  // hider. The last factor varies the radiance from shot to shot.
+  // The gain limit holds a brake to the same displayed level as a bare muzzle.
+  // The last factor varies the radiance from shot to shot.
   const exposure =
-    Math.min(1, FLASH_GAIN_LIMIT / (fx.render.cameraGain * device)) *
+    Math.min(1, FLASH_GAIN_LIMIT / (fx.render.cameraGain * Math.max(1, device))) *
     pulse *
     (0.86 + rng.float() * 0.28);
   // Size jitter, independent of the radiance above.

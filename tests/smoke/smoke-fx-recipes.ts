@@ -111,11 +111,17 @@ assert(
   suppressed.spriteFlux < nominal.spriteFlux * 0.25,
   'suppressed muzzle sprites emit much less total luminous intensity'
 );
-const ported = pulse(1 / 60, { id: 'rifle', muzzleGas: 'ported' });
-assert(ported.spill > nominal.spill, 'a brake spills more light');
-const portedNight = pulse(1 / 60, { id: 'rifle', muzzleGas: 'ported' }, 20_000);
-assert.equal(portedNight.spill, night.spill, 'night cap holds a brake');
-assert(Math.abs(portedNight.spriteFlux / night.spriteFlux - 1) < 0.06);
+const bare: EventWeapon = { id: 'shotgun', class: 'shotgun' };
+const ported: EventWeapon = { ...bare, muzzleGas: 'ported' };
+assert(
+  pulse(1 / 60, ported).spill > pulse(1 / 60, bare).spill,
+  'a brake spills more light than a bare muzzle'
+);
+const bareNight = pulse(1 / 60, bare, 20_000);
+const portedNight = pulse(1 / 60, ported, 20_000);
+assert(Math.abs(portedNight.spill / bareNight.spill - 1) < 1e-9, 'night cap holds a brake');
+assert(Math.abs(portedNight.spriteFlux / bareNight.spriteFlux - 1) < 0.06);
+assert(night.spill < bareNight.spill * 0.25, 'a flash hider still hides under the night cap');
 
 // A real particle layer verifies bounded slot reuse, exact packing and upload/expiry lifecycle.
 const texture = new THREE.Texture();
