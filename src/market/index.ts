@@ -109,7 +109,7 @@ const CATALOG = [
     max: 1,
     blurb: 'Semi-auto · 9×19',
   },
-  { id: 'smg', label: 'MPX-9', cost: 850, step: 1, max: 1, blurb: 'SMG · 9×19' },
+  { id: 'smg', label: 'SIG MPX', cost: 850, step: 1, max: 1, blurb: 'SMG · 9×19' },
   {
     id: 'shotgun',
     label: 'M-590',

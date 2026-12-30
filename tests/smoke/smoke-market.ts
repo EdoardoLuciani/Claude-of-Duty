@@ -270,6 +270,10 @@ check(
     !buyGun('pistol') &&
     market.credits === beforeOwnedPistol
 );
+check(
+  'the shop names every gun as the HUD does',
+  Object.values(WEAPON_DEFS).every((def): boolean => item(def.id).label === def.label)
+);
 check('MPX buyable while pistol equipped', item('smg').affordable && item('smg').action === 'buy');
 const beforeSmg = market.credits;
 check(
