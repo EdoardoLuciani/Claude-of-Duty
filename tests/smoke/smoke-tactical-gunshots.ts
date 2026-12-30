@@ -138,13 +138,6 @@ for (const profile of profiles) {
       );
     }
   }
-  const count = sources.length;
-  audio._build('shot', 9, 70, { profile, firstPerson: true });
-  assert(
-    buffers.includes(fixtureBuffer(sources[count].buffer)),
-    'player always uses close stereo perspective'
-  );
-  assert.equal(sources.length, count + 1);
   assert.equal(filters, 0, 'no authored-source repair EQ or bounce filters at any range');
 }
 console.log(

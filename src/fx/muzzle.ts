@@ -148,8 +148,8 @@ function flame(
   return s;
 }
 
-/** Every gun gets the same flash. The player's is drawn in the first-person scene, over the
- * gun, with its own light there; the view camera shares the gameplay camera's pose, so both
+/** Player and enemy guns share one recipe. The player's is drawn in the first-person scene, over
+ * the gun, with its own light there; the view camera shares the gameplay camera's pose, so both
  * scenes use the same coordinates.
  */
 export function muzzleFlash(fx: FxSystem, shot: EngineEventMap['weapon:fire']): void {

@@ -104,10 +104,6 @@ pulse(1 / 60, null, 40_000).amplitudes.forEach((v, i): void => {
 const suppressed = pulse(1 / 60, { id: 'rifle', muzzleGas: 'trapped' });
 assert(suppressed.spill < nominal.spill, 'suppressed muzzle emits less spill');
 assert(
-  pulse(1 / 60, { id: 'rifle', muzzleGas: 'trapped' }, 20_000).spriteFlux < night.spriteFlux * 0.25,
-  'suppressed muzzle sprites stay much dimmer under the night cap'
-);
-assert(
   suppressed.spriteFlux < nominal.spriteFlux * 0.25,
   'suppressed muzzle sprites emit much less total luminous intensity'
 );

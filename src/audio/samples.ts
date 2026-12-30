@@ -300,7 +300,7 @@ export class WeaponSampleBank {
 
   /** Complete recorded reports at every range; no pitch/level jitter or repair layers. */
   shot(profile: WeaponProfile, o: ShotOptions): AudioVoice {
-    const mix = reportDistantMix(o.distance, profile, o.firstPerson);
+    const mix = reportDistantMix(o.distance, profile);
     const actx = this.actx;
     const src = actx.createBufferSource();
     const buffer = this._nextReport(mix === 1 ? profile.distantSample : profile.sample);
