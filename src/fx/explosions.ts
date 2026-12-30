@@ -29,7 +29,8 @@ const FIREBALL_DISPLAY_LIMIT = 6;
  *   0-0.3 s  shockwave: a refraction ring that outruns the fireball
  *   0-0.6 s  debris cone and a ground dust ring thrown radially
  *   0.1-2 s  smoke column that keeps rising and dissipating long after the fire
- *            has gone out, which is what makes the aftermath read
+ *            has gone out, which is what makes the aftermath read. A missile
+ *            leaves pale dust instead (`strikeDebris`), never dark smoke
  */
 
 export function explode(fx: FxSystem, o: EngineEventMap['explosion']): void {
@@ -100,7 +101,7 @@ export function explode(fx: FxSystem, o: EngineEventMap['explosion']): void {
   }
 
   // dark hot smoke boiling off the fireball immediately
-  const nBoil = Math.round((heavy ? 26 : 9) * q) + 4;
+  const nBoil = heavy ? 0 : Math.round(9 * q) + 4;
   for (let i = 0; i < nBoil; i++) {
     cone(V, rng, 0, 1, 0, 1.4, 0.7);
     const sp = rng.range(1.2, 4) * (R / 4);
@@ -216,15 +217,16 @@ export function explode(fx: FxSystem, o: EngineEventMap['explosion']): void {
   }
 
   // ---- lingering smoke column --------------------------------------------
-  fx.ambience.addColumn(px, py + R * 0.1, pz, {
-    radius: R * 0.35,
-    duration: 1.5,
-    rate: 9,
-    rise: 1.6,
-    dark: 0.12,
-    life: 3.4,
-    growth: 3.2,
-  });
+  if (!heavy)
+    fx.ambience.addColumn(px, py + R * 0.1, pz, {
+      radius: R * 0.35,
+      duration: 1.5,
+      rate: 9,
+      rise: 1.6,
+      dark: 0.12,
+      life: 3.4,
+      growth: 3.2,
+    });
 
   // ---- light + ground scorch ---------------------------------------------
   // A soot-veiled fireball: low end of a physical estimate, so night streets light without whiting out.

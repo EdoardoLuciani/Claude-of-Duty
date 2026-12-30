@@ -22,8 +22,7 @@ function dustColor(shade: number): void {
 
 /**
  * What heavy ordnance throws out beyond the common explosion recipe: a dirt fountain, chunks,
- * a dust front that follows the street, dust that hangs and blocks sight, and a tall smoke
- * column over the crater.
+ * a dust front that follows the street, and dust that hangs and blocks sight.
  */
 export function strikeDebris(fx: FxSystem, p: Vector3Like, R: number): void {
   const { rng, physics, _tmpA: from, _tmpB: dir } = fx;
@@ -133,14 +132,4 @@ export function strikeDebris(fx: FxSystem, p: Vector3Like, R: number): void {
     s.turbFreq = 0.35;
     fx.emitLit(s);
   }
-
-  fx.ambience.addColumn(p.x, p.y + 0.5, p.z, {
-    radius: R * 0.16,
-    duration: 13,
-    rate: 5,
-    rise: 3.2,
-    dark: 0.1,
-    life: 7,
-    growth: 3.4,
-  });
 }
