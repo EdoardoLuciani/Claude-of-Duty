@@ -165,7 +165,7 @@ export class SkySystem {
   _envDirty: boolean = true;
   _cloudTime: number = 0;
   _occParams: SkyOccParams = { coverage: 0, density: 0, windX: 0, windZ: 0, time: 0 };
-  declare _offRestart: (() => void) | null;
+  declare _offRestart: () => void;
 
   static readonly id = 'sky';
   static readonly deps: SystemId[] = ['render', 'materials'];
@@ -533,7 +533,7 @@ export class SkySystem {
   }
 
   dispose(): void {
-    this._offRestart?.();
+    this._offRestart();
     this.luts.dispose();
     this.ctx.scene.remove(this.dome);
     this.dome.material.dispose();

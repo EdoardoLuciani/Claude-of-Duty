@@ -46,7 +46,7 @@ const capture = params.get('capture') === '1';
 // Saved like a player's choice, so menus show it and later visits skip detection.
 const suggestion = capture ? null : rememberSuggestedQuality(suggestQuality);
 let currentEngine: Engine | null = null;
-let transition: Promise<void> | null = null;
+let transitioning = false;
 let readyFrame = 0;
 let failed = false;
 const startMenu = capture ? null : new StartMenu(selectMap, webGpuUnsupported());
@@ -161,7 +161,7 @@ async function bootSession(map: PlayableMap): Promise<void> {
   // Publish the same report on failure too; readiness remains strictly gated below.
   window.__PREWARM__ = warmup;
   if (!warmup.ok && !engine.error)
-    engine.fail('boot', 'prewarm', new Error('Native material warmup failed; reload required'));
+    engine.fail('boot', 'prewarm', new Error(`Graphics warmup failed: ${warmup.reason}`));
   if (engine.error) throw new Error(engine.error.message);
   console.info('[boot] prewarm', warmup);
   engine.ctx.peek('telemetry')?.start();
@@ -186,9 +186,7 @@ async function bootSession(map: PlayableMap): Promise<void> {
   window.__ENGINE__ = engine;
 }
 
-async function disposeSession(): Promise<void> {
-  const engine = currentEngine;
-  if (!engine) return;
+async function disposeSession(engine: Engine): Promise<void> {
   currentEngine = null;
   delete window.__ENGINE__;
   delete window.__PREWARM__;
@@ -204,19 +202,21 @@ async function disposeSession(): Promise<void> {
 }
 
 function selectMap(map: PlayableMap): void {
-  if (failed || transition || currentEngine) return;
+  if (failed || transitioning || currentEngine) return;
   startMenu?.hide();
-  transition = bootSession(map)
+  transitioning = true;
+  void bootSession(map)
     .catch(reportBootFailure)
     .finally((): void => {
-      transition = null;
+      transitioning = false;
     });
 }
 
 function returnToStartMenu(): void {
-  if (failed || transition || !currentEngine) return;
+  if (failed || transitioning || !currentEngine) return;
   window.__STARTUP__.stage('Returning to Start Menu…');
-  transition = disposeSession()
+  transitioning = true;
+  void disposeSession(currentEngine)
     .then((): void => {
       if (failed) return;
       window.__STARTUP__.complete();
@@ -227,7 +227,7 @@ function returnToStartMenu(): void {
       showFailure('ENGINE FAILURE — unable to leave the current session');
     })
     .finally((): void => {
-      transition = null;
+      transitioning = false;
     });
 }
 
@@ -245,14 +245,4 @@ if (capture) {
   window.__STARTUP__.complete();
   startMenu?.show();
   recordGameEvent('landing_viewed');
-}
-
-if (import.meta.hot) {
-  import.meta.hot.dispose(async (): Promise<void> => {
-    await transition;
-    startMenu?.dispose();
-    await disposeSession().catch((error: unknown): void =>
-      console.error('[engine] HMR disposal failed', error)
-    );
-  });
 }

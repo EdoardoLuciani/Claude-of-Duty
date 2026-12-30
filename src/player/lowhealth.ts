@@ -81,6 +81,4 @@ export class LowHealthPass {
     if (w >= h) this.aspect.value.set(1, h / Math.max(1, w));
     else this.aspect.value.set(w / Math.max(1, h), 1);
   }
-
-  dispose(): void {}
 }

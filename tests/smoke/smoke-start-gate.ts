@@ -173,7 +173,6 @@ for (const map of PLAYABLE_MAPS) {
   button.onclick(fixture<PointerEvent>({}));
 }
 assert.deepEqual(selected, PLAYABLE_MAPS);
-menu.dispose();
 
 // Without WebGPU the landing page says why and offers no map, instead of failing at boot (#1117).
 elements.length = 0;

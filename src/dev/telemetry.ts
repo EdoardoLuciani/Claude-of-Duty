@@ -623,8 +623,8 @@ export class TelemetrySystem {
 
   dispose(): void {
     for (const off of this._off.splice(0)) off();
-    this.badge?.remove();
-    this._note?.remove();
+    this.badge.remove();
+    this._note.remove();
     if (window.__TELEMETRY__ === this) delete window.__TELEMETRY__;
   }
 }

@@ -1324,8 +1324,8 @@ export class AiSystem {
     this._ladderQueue.clear();
     this.squads.length = 0;
     clearGrenades(this._grenades, this.phys);
-    this.ground?.dispose();
-    this.grid?.dispose();
+    this.ground.dispose();
+    this.grid.dispose();
     this._variants.clear();
     this.root.parent?.remove(this.root);
   }
