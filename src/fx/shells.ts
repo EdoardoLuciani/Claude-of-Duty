@@ -12,11 +12,12 @@ import { resetSpawn, setSpawnColorRamp, setSpawnPosition, setSpawnVelocity } fro
 
 /** Bounded casing slots use rigid bodies and one brass InstancedMesh; shotgun hulls add one draw.
  * Bodies are spheres of the case's radius that keep their tumble until the last bounce lays
- * them flat; contacts publish dust, and the first one audio. Brass uses a hollow
+ * them flat; contacts publish dust, and the first landing audio. Brass uses a hollow
  * 5.56-profile lathe with independent calibre length/radius scaling.
  */
 
-const CAPACITY = 14;
+/** Enough that a firefight's cases land, and are heard, before their slots are reused. */
+const CAPACITY = 40;
 const LIFETIME = 9.0;
 const FADE = 0.7;
 /** Rebound speed under which a case stops tumbling and lies on its side, m/s. */
@@ -233,8 +234,11 @@ export class ShellSystem {
     const rng = fx.rng;
     const gain = Math.min(1, speed / 3.5);
     const slot = this.slots.find((s): boolean => s.body === body)!;
-    if (!slot.landed) fx.audioPing(px, py, pz, gain, surface);
-    slot.landed = true;
+    // A wall only deflects the case: the recording waits for the ground.
+    if (ny > 0.5 && !slot.landed) {
+      fx.audioPing(px, py, pz, gain, surface);
+      slot.landed = true;
+    }
     // a tick of dust and a metallic glint where it struck
     const s = resetSpawn(rng.float());
     setSpawnPosition(s, px, py + 0.005, pz);

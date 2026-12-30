@@ -217,6 +217,23 @@ for (const [id, { shell }] of [
   }
 }
 
+// A wall in the way does not use up the sound of the landing.
+addTriangles(
+  range.staticWorld,
+  [3, 0, -9, 3, 0, 9, 3, 9, 9, 3, 0, -9, 3, 9, 9, 3, 9, -9],
+  'plaster'
+);
+range.staticWorld.build();
+landings.length = 0;
+const deflected = shells.spawn(
+  new THREE.Vector3(2.5, 1.4, 0),
+  new THREE.Vector3(3, 1, 0),
+  {}
+).body!;
+for (let i = 0; i < 600; i++) range.fixedUpdate(dt);
+assert(deflected.position.x < 2.9, 'case rebounds off the wall');
+assert.deepEqual(landings, ['wood'], 'case is heard on the floor, not the wall');
+
 const patch = new StaticWorld();
 const tiles: number[] = [];
 for (let x = -6; x < 6; x++)
