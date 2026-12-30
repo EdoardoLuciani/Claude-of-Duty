@@ -184,7 +184,7 @@ audio._onBulletSegment(segment);
 audio._onBulletSegment(segment);
 assert.equal(nearCalls.length, 1);
 assert.equal(nearCalls[0][0], 'whizz');
-assert.equal(nearCalls[0][4]?.noDelay, true);
+assert.equal(nearCalls[0][2]?.noDelay, true);
 audio._onBulletSegment({ ...segment, shot: 124, from: new Vector3(0, 1.6, 0) });
 assert.equal(nearCalls.length, 1, 'own muzzle does not generate a pass-by');
 audio._onBulletSegment({
@@ -197,7 +197,7 @@ assert.equal(nearCalls.length, 1, 'out-of-range rounds are culled');
 // An enemy reload is heard at the enemy; the player's own stays head-locked.
 const dryBefore = calls.length;
 audio._onReload({ weapon: 'ai_rifle', phase: 'start', position: new Vector3(4, 0, -9) });
-assert.deepEqual(at(nearCalls, -1).slice(0, 4), ['reload', 4, 0, -9]);
+assert.deepEqual(at(nearCalls, -1).slice(0, 2), ['reload', new Vector3(4, 0, -9)]);
 assert.equal(calls.length, dryBefore);
 audio._onReload({ weapon: 'rifle', phase: 'magout' });
 assert.equal(at(calls, -1)[0], 'reload');
@@ -210,6 +210,7 @@ const state = weapon._makeState('pistol');
 state.chambered = false;
 state.mag = 0;
 weapon.states.set('pistol', state);
+weapon._hideModuleEffects = (): void => {};
 weapon.audio = new AudioSystem();
 weapon.audio.play = (...args): boolean => {
   dryCalls.push(args);

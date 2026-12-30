@@ -55,3 +55,8 @@ export function createTestInput(
   applyDefinedPatch(input, overrides);
   return input;
 }
+
+/** A key press or release as Input reads it. */
+export function keyEvent(code: string, repeat = false): KeyboardEvent {
+  return fixture<KeyboardEvent>({ code, repeat, preventDefault(): void {} });
+}

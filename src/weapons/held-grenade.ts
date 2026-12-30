@@ -5,13 +5,6 @@ import { aimBone } from './hands.ts';
 import type { ViewPoseKey } from './runtime-types.ts';
 import type { Viewmodel } from './viewmodel.ts';
 
-/** Duration of the arm throw, and the beat where the grenade leaves. The
- *  long throw is the big overhead heave; the short throw is a faster, more
- *  compact toss with a much earlier release. */
-const GRENADE_THROW_T = 0.52;
-const GRENADE_RELEASE_AT = 0.3;
-const GRENADE_SHORT_THROW_T = 0.4;
-const GRENADE_SHORT_RELEASE_AT = 0.22;
 const GRENADE_COOK_BLEND_T = 0.16;
 
 /** Idle hold at chest height, the left index hooked through the pull ring. The
@@ -127,6 +120,17 @@ const GRENADE_THROW_SHORT_KEYS = [
   GRENADE_FOLLOW_THROUGH,
 ];
 
+/** Duration of the arm throw, and the beat where the grenade leaves. The
+ *  long throw is the big overhead heave; the short throw is a faster, more
+ *  compact toss with a much earlier release. The first key is the cook pose. */
+const THROWS: Record<
+  'long' | 'short',
+  { duration: number; releaseAt: number; keys: (ViewPoseKey & { t: number })[] }
+> = {
+  long: { duration: 0.52, releaseAt: 0.3, keys: GRENADE_THROW_KEYS },
+  short: { duration: 0.4, releaseAt: 0.22, keys: GRENADE_THROW_SHORT_KEYS },
+};
+
 const _hand = new THREE.Vector3();
 const _finger = new THREE.Vector3();
 const _back = new THREE.Vector3();
@@ -149,14 +153,11 @@ export class HeldGrenade {
   // 0 = none, 1 = held / cooking, 2 = throwing. The throw is a short
   // hand-rolled timeline (the clip system animates the weapon, not the arms)
   // that fires `onClipEvent('grenade:release')` at the release beat. The
-  // active timeline is chosen by throw(type): 'long' is the big
-  // overhead heave, 'short' the compact toss.
+  // active timeline is chosen by throw(type).
   state: 0 | 1 | 2 = 0;
   throwT: number = 0;
   private released: boolean = false;
-  private keys: (ViewPoseKey & { t: number })[] = GRENADE_THROW_KEYS;
-  private duration: number = GRENADE_THROW_T;
-  releaseAt: number = GRENADE_RELEASE_AT;
+  timeline = THROWS.long;
   private cookType: 'short' | 'long' | null = null;
   cookBlend: number = 0;
 
@@ -214,15 +215,7 @@ export class HeldGrenade {
     this.released = false;
     this.cookType = type;
     this.cookBlend = 1;
-    if (type === 'short') {
-      this.keys = GRENADE_THROW_SHORT_KEYS;
-      this.duration = GRENADE_SHORT_THROW_T;
-      this.releaseAt = GRENADE_SHORT_RELEASE_AT;
-    } else {
-      this.keys = GRENADE_THROW_KEYS;
-      this.duration = GRENADE_THROW_T;
-      this.releaseAt = GRENADE_RELEASE_AT;
-    }
+    this.timeline = THROWS[type];
   }
 
   /** Leave the grenade state: thrown, overcooked, dead or reset. */
@@ -273,12 +266,12 @@ export class HeldGrenade {
     }
     if (this.state === 2 && !vm.debugFrozen) {
       this.throwT += dt;
-      if (!this.released && this.throwT >= this.releaseAt) {
+      if (!this.released && this.throwT >= this.timeline.releaseAt) {
         this.released = true;
         this.group.visible = false;
         vm.onClipEvent?.('grenade:release', 'grenadeThrow');
       }
-      if (this.throwT >= this.duration) {
+      if (this.throwT >= this.timeline.duration) {
         this.end();
         vm.play('draw'); // the rifle comes back up
         vm.onClipEvent?.('grenade:done', 'grenadeThrow');
@@ -289,8 +282,8 @@ export class HeldGrenade {
   /** Pose both hands for the hold, the cook or the throw. */
   solveHands(): void {
     if (this.state === 2) {
-      const t = smootherstep(0, 1, clamp01(this.throwT / this.duration));
-      const keys = this.keys;
+      const { duration, keys } = this.timeline;
+      const t = smootherstep(0, 1, clamp01(this.throwT / duration));
       let a = keys[0];
       let b = keys[keys.length - 1];
       let w = 1;
@@ -307,12 +300,7 @@ export class HeldGrenade {
       this.applyPose(a, b, w);
       return;
     }
-    const cook =
-      this.cookType === 'short'
-        ? GRENADE_COOK_SHORT
-        : this.cookType === 'long'
-          ? GRENADE_COOK_LONG
-          : GRENADE_HOLD;
+    const cook = this.cookType ? THROWS[this.cookType].keys[0] : GRENADE_HOLD;
     const w = smootherstep(0, 1, this.cookBlend);
     this.applyPose(GRENADE_HOLD, cook, w);
   }

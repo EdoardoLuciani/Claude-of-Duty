@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 
-import { BoxGeometry, BufferGeometry, Float32BufferAttribute, Group, Matrix4, Mesh } from 'three';
+import { BufferGeometry, Float32BufferAttribute, Group, Matrix4, Mesh } from 'three';
 
 import { chartKey, CLIPPED, HOURS } from '../../src/core/sky-transfer-grid.ts';
 import { REFLECTANCE } from '../../src/physics/diffuse-reflectance.ts';
@@ -19,6 +19,7 @@ import { firstHit, makeRayTree } from '../../tools/worldgen/transfer-ray-tree.ts
 import { shadowRaster } from '../../tools/worldgen/transfer-shadow.ts';
 import { supportTracer } from '../../tools/worldgen/transfer-support.ts';
 import { physicsFor } from '../lib/nav240/fixtures.ts';
+import { boxMesh } from '../lib/static-world.ts';
 
 // Facing plates with a sub-tile slit. A single depth (or one sample per emitter)
 // cannot recover the partial shadow on the floor underneath.
@@ -28,9 +29,7 @@ for (const [x, y, width] of [
   [-0.53, 1, 1],
   [0.59, 1, 1],
 ]) {
-  const plate = new Mesh(new BoxGeometry(width, 0.08, 2));
-  plate.position.set(x, y, 0);
-  scene.add(plate);
+  scene.add(boxMesh(x, y, 0, width, 0.08, 2));
 }
 const world = physicsFor(scene).staticWorld,
   atlas = makeAtlas(world),
@@ -154,21 +153,17 @@ assert(hit.nx > 0.1 && Math.abs(hit.nx - slope.nx) < 1e-6, 'trace on the sloped 
 // A horizontal slit much narrower than one degree. For the front-facing
 // receiver its projected solid angle is integral[z²/r⁴ dx dy]. Translate
 // the slit vertically: a fixed elevation lattice can miss it altogether.
-const room = new Group();
-function slab(x: number, y: number, z: number, w: number, h: number, d: number): void {
-  const mesh = new Mesh(new BoxGeometry(w, h, d));
-  mesh.position.set(x, y, z);
-  room.add(mesh);
-}
-slab(0, 1.5, 0, 3.01, 0.001, 3.01);
-slab(-1.5, 0, 0, 0.001, 3, 3.01);
-slab(1.5, 0, 0, 0.001, 3, 3.01);
-slab(0, 0, -1.5, 3.01, 3, 0.001);
 const slitY = 0.31,
   gap = 0.006,
   zFront = 1.5;
-slab(0, (slitY - 1.5) / 2, zFront, 3, slitY + 1.5, 0.0001);
-slab(0, (slitY + gap + 1.5) / 2, zFront, 3, 1.5 - slitY - gap, 0.0001);
+const room = new Group().add(
+  boxMesh(0, 1.5, 0, 3.01, 0.001, 3.01),
+  boxMesh(-1.5, 0, 0, 0.001, 3, 3.01),
+  boxMesh(1.5, 0, 0, 0.001, 3, 3.01),
+  boxMesh(0, 0, -1.5, 3.01, 3, 0.001),
+  boxMesh(0, (slitY - 1.5) / 2, zFront, 3, slitY + 1.5, 0.0001),
+  boxMesh(0, (slitY + gap + 1.5) / 2, zFront, 3, 1.5 - slitY - gap, 0.0001)
+);
 const aperture = apertureSky(makeRayTree(physicsFor(room).staticWorld)),
   bins = new Float64Array(5 * 512);
 for (const y of [0, 0.06, 0.1]) {

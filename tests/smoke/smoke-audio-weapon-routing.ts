@@ -41,13 +41,12 @@ audio.samples = samples;
 audio.rng = new Rng(1);
 audio.mixer = fixtureMixer(actx);
 audio.field = fixture<SpatialField>({
-  listenerPos: new Vector3(),
-  distanceTo: (x): number => Math.abs(x),
+  distanceTo: ({ x }): number => Math.abs(x),
 });
 type Seen = { profile: WeaponProfile | undefined; path: string; buffers: string[] };
 const captured: Seen[] = [];
 function capture(
-  options: NonNullable<Parameters<AudioSystem['_playAt']>[4]>,
+  options: NonNullable<Parameters<AudioSystem['_playAt']>[2]>,
   distance: number,
   path: string
 ): boolean {
@@ -69,7 +68,7 @@ audio._playDry = (kind, options, bus, send): boolean => {
   assert(options);
   return capture(options, 0, 'dry');
 };
-audio._playAt = (kind, x, _y, _z, options): boolean => {
+audio._playAt = (kind, { x }, options): boolean => {
   assert.equal(kind, 'shot');
   assert(options);
   assert.equal(options.gain, undefined, 'no per-shot boost');

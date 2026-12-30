@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { UNITS } from '../core/config.ts';
 import type { EngineContext, EngineSystems, SystemId } from '../core/context.ts';
 import type { EngineEventMap } from '../core/events.ts';
-import { clamp } from '../core/math.ts';
+import { clamp, TAU } from '../core/math.ts';
 import type { Rng } from '../core/rng.ts';
 import { SCENE_LUX } from '../sky/atmosphere.ts';
 import { Ambience } from './ambience.ts';
@@ -34,10 +34,11 @@ import { cone, V } from './util.ts';
  * before the first-person composite and bloom. The warp needs a texture, not a colour expression.
  */
 type DecalOptions = Parameters<DecalSystem['add']>[0];
-/** Projection inputs and world/time bookkeeping belong to FX, not its callers. */
-type FxDecalOptions = Partial<Omit<DecalOptions, 'point' | 'normal' | 'world' | 'now' | 'mask'>> & {
-  primaryImpact?: boolean;
-};
+/** Projection inputs, random orientation and world/time bookkeeping belong to FX, not its callers. */
+type FxDecalOptions = Pick<DecalOptions, 'size' | 'tile' | 'life'> &
+  Partial<Pick<DecalOptions, 'fade' | 'opacity' | 'maxAngle' | 'depth'>> & {
+    primaryImpact?: boolean;
+  };
 export class FxSystem {
   declare ctx: EngineContext;
   declare rng: Rng;
@@ -60,9 +61,6 @@ export class FxSystem {
   declare viewLights: LightPool;
   declare shells: ShellSystem;
   declare ambience: Ambience;
-  // Decal input and scratch.
-  _p: THREE.Vector3 = new THREE.Vector3();
-  _n: THREE.Vector3 = new THREE.Vector3();
   _tmpA: THREE.Vector3 = new THREE.Vector3();
   _tmpB: THREE.Vector3 = new THREE.Vector3();
   declare _decalOpts: DecalOptions;
@@ -135,8 +133,8 @@ export class FxSystem {
     this.ambience = new Ambience(this, mote);
 
     this._decalOpts = {
-      point: this._p,
-      normal: this._n,
+      point: this._tmpA,
+      normal: this._tmpB,
       size: 0.15,
       tile: 0,
       roll: 0,
@@ -247,12 +245,11 @@ export class FxSystem {
   addDecal(point: THREE.Vector3Like, normal: THREE.Vector3Like, opts: FxDecalOptions): void {
     if (this._suppressDecals) return;
     const o = this._decalOpts;
-    this._p.copy(point);
-    this._n.copy(normal);
-    o.size = opts.size ?? 0.15;
-    o.tile = opts.tile ?? 0;
-    o.roll = opts.roll ?? this.rng.float() * Math.PI * 2;
-    o.life = opts.life ?? 60;
+    o.point = point;
+    o.normal = normal;
+    o.size = opts.size;
+    o.tile = opts.tile;
+    o.life = opts.life;
     // Use the ordinary projected impact (not a second ray from the camera).
     // Keep the primary mark readable downrange until reset or budget eviction.
     if (opts.primaryImpact && this.ctx.get('world').queries.rangeTargetAt(point, normal)) {
@@ -263,7 +260,9 @@ export class FxSystem {
     o.opacity = opts.opacity ?? 1;
     o.maxAngle = opts.maxAngle ?? 62;
     o.depth = opts.depth ?? Math.max(0.04, o.size * 0.32);
-    o.flip = opts.flip ?? this.rng.float() < 0.5;
+    // Asymmetric tiles: roll and mirror stop a walked burst from being copies of one sprite.
+    o.roll = this.rng.float() * TAU;
+    o.flip = this.rng.float() < 0.5;
     o.now = this.now;
     this.decals.add(o);
   }

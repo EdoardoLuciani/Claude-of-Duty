@@ -68,8 +68,6 @@ export function checkedLadderDescriptors(
     volumes.map(({ x, z, y0, y1, radius, nx, nz }, volumeIndex): LadderDescriptor => {
       if (
         ![x, z, y0, y1, radius, nx, nz].every(Number.isFinite) ||
-        nx === undefined ||
-        nz === undefined ||
         Math.abs(Math.hypot(nx, nz) - 1) > 1e-6 ||
         y1 <= y0 ||
         y1 - y0 > 12 ||

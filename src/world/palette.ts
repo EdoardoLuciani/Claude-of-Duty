@@ -3,7 +3,7 @@ import type { MaterialName } from '../materials/library.ts';
 import type { SurfaceName } from '../physics/surfaces.ts';
 import { SCENE_LUX } from '../sky/atmosphere.ts';
 
-interface Finish {
+export interface Finish {
   /** Baked surface; the prop atlas and glass come from elsewhere. */
   name: MaterialName;
   /** Controls impacts; `ballisticSurface` describes the underlying structure. */

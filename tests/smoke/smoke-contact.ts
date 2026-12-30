@@ -141,14 +141,9 @@ const frustum = new THREE.Frustum().setFromProjectionMatrix(
 );
 const hudAgent = (x: number, z: number, extra: Partial<Agent> = {}): Agent =>
   makeAgent({
-    alive: true,
     crouch: true,
-    scale: 1,
-    speed: 0,
     state: 'combat',
     position: new THREE.Vector3(x, 0, z),
-    lastSeen: -Infinity,
-    lastFired: -Infinity,
     lastSeenX: x,
     lastSeenZ: z,
     ...extra,

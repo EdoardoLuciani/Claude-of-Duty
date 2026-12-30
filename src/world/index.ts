@@ -39,12 +39,10 @@ type WorldMesh = THREE.Mesh<THREE.BufferGeometry, THREE.Material> & {
 export class WorldSystem {
   declare ctx: EngineContext;
   declare materials: EngineSystems['materials'];
-  declare renderSystem: EngineSystems['render'];
   meshes: WorldMesh[] = [];
   lodGroups: WorldMesh[] = [];
   _v: THREE.Vector3 = new THREE.Vector3();
   declare root: THREE.Group;
-  declare collisionRoot: THREE.Group;
   declare _xform: THREE.Matrix4;
   declare _inv: THREE.Matrix4;
   declare buildings: WorldManifest['buildings'];
@@ -53,8 +51,8 @@ export class WorldSystem {
   declare stats: WorldManifest['stats'];
   declare queries: WorldQueries;
   declare intelMarkers: Array<{ id: string; x: number; y: number; z: number }>;
-  declare _outage: { elapsed: number };
-  declare _streetlightPower: number;
+  readonly _outage: { elapsed: number } = { elapsed: -1 };
+  _streetlightPower: number = 1;
   readonly practicals: {
     light: THREE.PointLight | THREE.SpotLight;
     day: number;
@@ -62,8 +60,8 @@ export class WorldSystem {
     street: boolean;
   }[] = [];
   declare lampLens: WorldMaterial;
-  declare _lampMix: number;
-  declare _lampPower: number;
+  _lampMix: number = -1;
+  _lampPower: number = -1;
 
   static readonly id = 'world';
   static readonly deps: SystemId[] = ['materials', 'physics', 'models'];
@@ -72,7 +70,7 @@ export class WorldSystem {
     this.ctx = ctx;
     ctx.rng.fork(); // preserve the subsystem RNG fork order
     this.materials = ctx.get('materials');
-    this.renderSystem = ctx.get('render');
+    const render = ctx.get('render');
 
     const started = performance.now();
     const [assets, atlas] = await Promise.all([
@@ -145,15 +143,14 @@ export class WorldSystem {
     for (const mesh of props) mesh.removeFromParent();
     props.length = 0; // the closures above share this scope and would keep every source prop
     this.root.matrixAutoUpdate = false;
-    this.renderSystem.setStaticShadowCasters(shadowCasters);
+    render.setStaticShadowCasters(shadowCasters);
 
-    this.collisionRoot = collision;
-    this.collisionRoot.name = 'world_collision';
-    this.collisionRoot.visible = false;
-    this.root.add(this.collisionRoot);
+    collision.name = 'world_collision';
+    collision.visible = false;
+    this.root.add(collision);
     const material = new THREE.MeshBasicMaterial({ visible: false });
     const physics = ctx.get('physics');
-    this.collisionRoot.traverse((object): void => {
+    collision.traverse((object): void => {
       if (!isSingleMaterialMesh(object)) return;
       const surface = parseSurfaceName(object.userData.surface);
       object.visible = false;
@@ -162,19 +159,17 @@ export class WorldSystem {
       physics.addStatic(object, surface);
     });
     physics.rebuildStatic();
-    this.renderSystem.setSkyTransfer(assets.skyBytes!, this._inv);
+    render.setSkyTransfer(assets.skyBytes!, this._inv);
     assets.skyBytes = undefined;
 
     this._addLights(meta.lights);
-    this.renderSystem.setLampShadows(
+    render.setLampShadows(
       this.practicals
         .map((p): THREE.Light => p.light)
         .filter((light): light is THREE.SpotLight => light instanceof THREE.SpotLight),
       (origin, direction, far): number =>
         Math.min(far, physics.raycast(origin, direction, far, physics.MASK.SIGHT).distance)
     );
-    this._outage = { elapsed: -1 };
-    this._streetlightPower = 1;
     ctx.events.on('game:restart', (): void => {
       this._outage.elapsed = -1;
       this._streetlightPower = 1;
@@ -227,8 +222,6 @@ export class WorldSystem {
       this.practicals.push({ light, day, night, street });
     }
     this.lampLens = this._material('lamp_lens');
-    this._lampMix = -1;
-    this._lampPower = -1;
     // Keep these same light instances visible on WebGPU. TSL hashes light
     // IDs (not just the count): distance culling practicals would rebuild
     // every lit material during moving combat.

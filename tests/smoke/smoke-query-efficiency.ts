@@ -6,26 +6,16 @@ import { AttachmentQueries, NAV_PENDING } from '../../src/ai/attachment-queries.
 import type { AttachmentOracle } from '../../src/ai/attachment-types.ts';
 import { canStand, checkAttachment } from '../../src/ai/attachment.ts';
 import type { SurfaceNav } from '../../src/ai/nav.ts';
-import { StaticWorld } from '../../src/physics/bvh.ts';
 import { CharacterController } from '../../src/physics/character.ts';
 import { PhysicsSystem } from '../../src/physics/index.ts';
 import { MovementWorker } from '../lib/attachment-worker-fixture.ts';
 import { fixture } from '../lib/fixture.ts';
+import { addBox } from '../lib/static-world.ts';
 
-const world = new StaticWorld();
-for (const [x, y, z, w, h, d] of [
-  [0, -0.2, 0, 8, 0.4, 8],
-  [0.8, 1.5, 0, 0.2, 3, 4],
-]) {
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d));
-  mesh.position.set(x, y, z);
-  mesh.updateMatrixWorld();
-  world.addMesh(mesh, 'concrete');
-  mesh.geometry.dispose();
-}
-world.build();
 const physics = new PhysicsSystem();
-physics.staticWorld = world;
+addBox(physics, [0, -0.2, 0, 8, 0.4, 8]);
+addBox(physics, [0.8, 1.5, 0, 0.2, 3, 4]);
+const world = physics.staticWorld;
 const nav = fixture<SurfaceNav>({
   physics,
   _probe: new CharacterController(world),

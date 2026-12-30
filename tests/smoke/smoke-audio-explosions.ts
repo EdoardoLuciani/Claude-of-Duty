@@ -84,7 +84,7 @@ for (const kind of ['grenade', 'bomb'] as const) {
       sources.length = 0;
       gains.length = 0;
       const voice = bank.explosion(kind, rng, { when: 4, distance, level: 0.7 });
-      assert.equal(gains[0].gain.value, 0.7);
+      assert.equal(gains[gains.length - 1].gain.value, 0.7);
       assert.equal(voice.send, EXPLOSION_MIX.send);
       const expected = fixtureEntries(weights(distance)).filter(
         ([, weight]): boolean => weight > 0
@@ -102,8 +102,8 @@ for (const kind of ['grenade', 'bomb'] as const) {
         const { key, index: take } = fixtureBuffer(source.buffer);
         assert.equal(source.when, 4, 'both perspectives keep the same propagation time');
         assert.equal(source.playbackRate.value, 1, 'real takes, not pitch-shifted variants');
-        assert.equal(gains[index + 1].gain.value, expected[index][1]);
-        sum += gains[index + 1].gain.value;
+        assert.equal(gains[index].gain.value, expected[index][1]);
+        sum += gains[index].gain.value;
         if (previous.has(key)) assert.notEqual(take, previous.get(key), 'no immediate repeat');
         previous.set(key, take);
         seen.getOrInsertComputed(key, (): Set<number> => new Set()).add(take);
@@ -134,7 +134,7 @@ audio.field = fixture<SpatialField>({
   hold(): void {},
 });
 for (const kind of ['grenade', 'bomb'] as const) {
-  assert(audio._playAt(kind, 0, 0, -70, {}, 'explosions'));
+  assert(audio._playAt(kind, new Vector3(0, 0, -70), {}, 'explosions'));
   assert(acquired);
   assert.equal(acquired.atten, explosionDistanceGain(70, kind));
   assert.equal(acquired.when, 2 + 70 / 343, 'propagation delay remains physical');
@@ -142,7 +142,6 @@ for (const kind of ['grenade', 'bomb'] as const) {
   assert.equal(acquired.occlusion, undefined, 'existing world occlusion remains enabled');
 }
 let played: Parameters<AudioSystem['_playAt']> | undefined;
-audio.running = true;
 audio.field = fixture<SpatialField>({ distanceTo: (): number => 30 });
 audio.mixer = fixtureMixer(actx);
 audio._playAt = (...args): boolean => {
@@ -158,8 +157,8 @@ for (const kind of ['grenade', 'bomb'] as const) {
   });
   assert(played);
   assert.equal(played[0], kind);
-  assert.equal(played[4]?.gain, EXPLOSION_MIX.gain, 'both ordnance identities receive the boost');
-  assert.equal(played[5], 'explosions');
+  assert.equal(played[2]?.gain, EXPLOSION_MIX.gain, 'both ordnance identities receive the boost');
+  assert.equal(played[3], 'explosions');
 }
 
 console.log(

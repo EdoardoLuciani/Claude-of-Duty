@@ -112,7 +112,7 @@ export function buildGround(A: Assembler): void {
       const to = Math.min(zMax, mouth.z1);
       A.add(
         'dirt',
-        BOX(A),
+        BOX,
         LL(
           IDENT,
           (side * (KB + HW)) / 2,
@@ -137,7 +137,7 @@ export function buildGround(A: Assembler): void {
       each(from, z0, 6, (z, length): void => {
         A.add(
           'paving',
-          BOX(A),
+          BOX,
           LL(IDENT, (side * (KB + inner)) / 2, (WH - BED) / 2, z, 0, KB - inner, WH + BED, length),
           {
             masks: [0.3, 0.45, 0.2],
@@ -147,7 +147,7 @@ export function buildGround(A: Assembler): void {
       each(from, z0, 1.2, (z, length): void => {
         A.add(
           'limestone',
-          BOX_SOFT(A),
+          BOX_SOFT,
           LL(IDENT, side * (HW + 0.11), WH / 2 + 0.01, z, 0, 0.22, WH + 0.02, length),
           {
             masks: [0.6, 0.35, 0.1],
@@ -162,7 +162,7 @@ export function buildGround(A: Assembler): void {
   for (const [x0, z0, x1, z1] of ALLEYS) {
     A.add(
       'dirt',
-      BOX(A),
+      BOX,
       LL(IDENT, (x0 + x1) / 2, (0.06 - BED) / 2, (z0 + z1) / 2, 0, x1 - x0, 0.06 + BED, z1 - z0),
       { masks: DIRT }
     );

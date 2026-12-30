@@ -10,7 +10,7 @@ import {
   releaseClonedMounts,
   releaseInstance,
 } from './attachments.ts';
-import { createWeaponAnimation } from './authored-animation.ts';
+import { createWeaponAnimation } from './loaders.ts';
 import type { WeaponEntry } from './runtime-types.ts';
 
 /** Independent transforms, skeletons and mixers; geometry and maps are the weapon's. */

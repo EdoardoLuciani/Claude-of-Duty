@@ -3,9 +3,7 @@ import assert from 'node:assert/strict';
 
 import { Vector3 } from 'three';
 
-import type { SurfaceNav } from '../../src/ai/nav.ts';
 import { PhysicsSystem } from '../../src/physics/index.ts';
-import { fixture } from '../lib/fixture.ts';
 import { makeWalker } from '../lib/nav240/harness.ts';
 import { testNav } from '../lib/test-nav.ts';
 
@@ -84,17 +82,6 @@ assert.equal(a.recovery.attempts, 3, 'stationary failed routes get a bounded phy
 assert.equal(a.recovery.outcome, 'moving');
 assert.equal(a.recoveries.length, 0);
 a.recovery.update(3.1);
-a.ai.grid = fixture<SurfaceNav>({
-  project(): number {
-    return 0;
-  },
-  sampleGround(): number {
-    return 0;
-  },
-  canAttach(): boolean {
-    return false;
-  },
-});
 a.travel.pathObjective = 'patrol';
 a.recovery.wait = 0;
 a.recovery.update(3.1);

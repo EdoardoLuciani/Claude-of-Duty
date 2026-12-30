@@ -31,6 +31,14 @@ def select_clip(name, time=0):
     bpy.context.view_layer.update()
 
 
+def sweep(name, clip):
+    """Pose the scene at 120 Hz through clip `name`, and at its exact end, yielding each time in seconds."""
+    for sample in range(math.ceil(clip['duration'] * 120) + 1):
+        time = min(sample / 120, clip['duration'])
+        select_clip(name, time)
+        yield time
+
+
 def ease(t):
     """Smoothstep over [0, 1], clamped."""
     t = max(0, min(1, t))

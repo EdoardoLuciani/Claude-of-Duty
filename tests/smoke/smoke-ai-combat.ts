@@ -29,7 +29,6 @@ import {
 import {
   brainAi,
   brainAnimator,
-  brainPhysics,
   BrainPlayer,
   coverPoint,
   makeCombatAgent,
@@ -67,20 +66,17 @@ function fireAt(ai: AiSystem, y: number): { t: number | null; n: number } {
 function stubAgent(over: AgentPatch = {}): Agent {
   const { agent: a, cover } = makeCombatAgent(
     {
-      targetVisible: false,
       lastKnown: new THREE.Vector3(0, 1, 12),
       lastKnownAge: 0.3,
       position: new THREE.Vector3(),
       cover: coverPoint({ x: 0, y: 0, z: 0, dx: 0, dz: 1, high: false }),
       crouch: true,
-      aimWeight: 0,
       eyeHeight: 1.5,
       rng,
       animator: brainAnimator({
         muzzleWorld: new THREE.Vector3(0.95, 1.4, 0.2),
       }),
       peek: { timer: 0 },
-      rifle: { range: 80 },
     },
     over
   );
@@ -94,18 +90,8 @@ function stubAgent(over: AgentPatch = {}): Agent {
 }
 
 function deadAgent(id: number, cover: CoverMap): Agent {
-  const a = makeAgent();
-  a.id = id;
+  const a = makeAgent({ id });
   a.ai.cover = cover;
-  a.controller = null;
-  a.colliders = [];
-  a.ragdoll = null;
-  a.group = new THREE.Group();
-  a.phys = brainPhysics();
-  a.squad = null;
-  a.peek.active = false;
-  a.peek.returning = false;
-  a.wantFire = false;
   return a;
 }
 
@@ -185,7 +171,6 @@ for (const s of [
   assert.ok(fired > 0, `peek while moving never fired (closest=${closest})`);
 
   const open = stubAgent({ cover: null, targetVisible: true });
-  open.cover = null;
   open.combat.update(0.05);
   assert.equal(open.wantFire, true, 'no cover still fires at a visible target');
 }
@@ -198,8 +183,6 @@ for (const s of [
   assert.equal(a.wantFire, false, 'combat → alert clears fire');
   a.stateTime = 13;
   a.patrol.points = [new THREE.Vector3(1, 0, 0)];
-  a.travel.hasMoveTarget = false;
-  a.travel.pathPending = false;
   a.think(0.05);
   assert.equal(a.state, STATE.PATROL);
   assert.equal(a.wantFire, false);
@@ -243,18 +226,15 @@ for (const s of [
   sq2.time = 11;
   assert.equal(sq2.requestPeek(ready), true, 'a 15 m traveler must not starve a ready peeker');
 
-  const A = stubAgent({ id: 21, squad: null });
+  const A = stubAgent({ id: 21 });
   const B = stubAgent({ id: 22 });
   const sq3 = new Squad(fixtureAi(), rng);
   sq3.peekTokens = 1;
   sq3.add(A);
   sq3.add(B);
-  A.squad = sq3;
-  B.squad = sq3;
   A.peek.firePos.set(0.95, 0, 0);
   A.position.copy(A.peek.firePos);
   A.peek.active = true;
-  A.peek.timer = 0;
   sq3.peekHolders.add(A.id);
   A.combat.update(0.05);
   assert.equal(A.peek.returning, true);

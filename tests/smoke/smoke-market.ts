@@ -47,8 +47,7 @@ player.health.armour = 0; // spawning issues a plate
 const weapons = new WeaponSystem();
 weapons.ctx = context;
 weapons.player = player;
-weapons._hasMesh = (): boolean => true;
-weapons.setWeaponImmediate = (): boolean => true;
+weapons.setWeaponImmediate = (): void => {};
 providers.weapons = weapons;
 providers.player = player;
 
@@ -367,11 +366,8 @@ check('strike unbuyable with the shop closed', market.buy('strike') === false);
 // ---- attachment builds: real mounting, no GPU or asset fetch ----------------
 const entries = new Map<WeaponId, WeaponEntry>();
 for (const id of ['rifle', 'lmg'] as const)
-  entries.set(id, fixture<WeaponEntry>({ id, def: weaponState(id).def, ...mountableWeapon(id) }));
-weapons.viewmodel = fixture<Viewmodel>({
-  weapons: entries,
-  sights: fixture<Viewmodel['sights']>({ hide(): void {} }),
-});
+  entries.set(id, fixture<WeaponEntry>({ def: weaponState(id).def, ...mountableWeapon(id) }));
+weapons.viewmodel = fixture<Viewmodel>({ weapons: entries });
 const attachmentAssets = {
   railway: opticAsset(),
   acog: opticAsset(),

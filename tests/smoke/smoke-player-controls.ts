@@ -6,20 +6,23 @@ import * as THREE from 'three';
 import { AudioSystem } from '../../src/audio/index.ts';
 import type { EngineContext } from '../../src/core/context.ts';
 import type { EngineEventMap } from '../../src/core/events.ts';
-import { Input } from '../../src/core/input.ts';
-import { StaticWorld } from '../../src/physics/bvh.ts';
-import { CharacterController } from '../../src/physics/character.ts';
+import type { Input } from '../../src/core/input.ts';
+import { PhysicsSystem } from '../../src/physics/index.ts';
 import { PlayerSystem } from '../../src/player/index.ts';
-import { LEDGE_NONE } from '../../src/player/mantle.ts';
 import { HEALING, MOVE, STANCE } from '../../src/player/tuning.ts';
 import { WeaponSystem } from '../../src/weapons/index.ts';
-import type { WeaponEntry } from '../../src/weapons/runtime-types.ts';
 import type { Viewmodel } from '../../src/weapons/viewmodel.ts';
-import { createTestContext, type TestProviders } from '../lib/context.ts';
+import {
+  createTestContext,
+  createTestInput,
+  keyEvent,
+  type TestProviders,
+} from '../lib/context.ts';
 import { fixture as partialFixture } from '../lib/fixture.ts';
 import { flatWorld, initializePlayer } from '../lib/player-fixture.ts';
+import { addBox } from '../lib/static-world.ts';
 
-// Real player, movement, health and input; only collision and weapon presentation are inert.
+// Real player, movement, health and input; only weapon presentation is inert.
 interface FrameOptions {
   down?: string[];
   up?: string[];
@@ -35,60 +38,35 @@ interface PlayerFixture {
   frame: (options?: FrameOptions) => void;
 }
 function fixture(): PlayerFixture {
-  const input = new Input(partialFixture<HTMLCanvasElement>({}), {
-    sensitivity: 0.002,
-    invertY: false,
-  });
-  input.pointerLocked = true;
+  const input = createTestInput({ pointerLocked: true });
   const events: HealEvent[] = [];
   const weapons = new WeaponSystem();
   weapons.setHealProgress = (): void => {};
-  const providers: TestProviders = { weapons, world: flatWorld(), audio: new AudioSystem() };
+  weapons._hideModuleEffects = (): void => {};
+  const physics = new PhysicsSystem();
+  addBox(physics, [0, -0.5, 0, 200, 1, 200]);
+  const providers: TestProviders = {
+    weapons,
+    physics,
+    world: flatWorld(),
+    audio: new AudioSystem(),
+  };
   const ctx = createTestContext({
     input,
-    engine: partialFixture<EngineContext['engine']>({ gameplaySuspended: false }),
     providers,
   });
   weapons.states.set('rifle', weapons._makeState('rifle'));
   weapons.viewmodel = partialFixture<Viewmodel>({
-    active: partialFixture<WeaponEntry>({ id: 'rifle' }),
     clipName: null,
     stopClip(): void {},
     heldBandage: partialFixture<Viewmodel['heldBandage']>({ hold(): void {}, end(): void {} }),
   });
-  ctx.config.fov = 75;
-  ctx.config.adsFovScale = 0.62;
-  ctx.config.adsSensScale = 0.7;
-  ctx.time.dt = 1 / 60;
-  ctx.time.alpha = 1;
   ctx.events.on('player:heal', (payload): number => events.push({ ...payload }));
   const player = initializePlayer(ctx);
   providers.player = weapons.player = player;
-  weapons.ctx = ctx;
-  player.movement.probe.probe = (): typeof LEDGE_NONE => LEDGE_NONE;
-  const character = new CharacterController(new StaticWorld());
-  character.grounded = true;
-  character.canFit = (): boolean => true;
-  character.move = (x, y, z): void => {
-    character.position.x += x;
-    character.position.y += y;
-    character.position.z += z;
-    character.grounded = character.position.y <= 0;
-    if (character.grounded) {
-      character.position.y = 0;
-      character.velocity.y = 0;
-    }
-  };
-  player.movement.character = character;
   function frame({ down = [], up = [], steps = 2, dt = 1 / 60 }: FrameOptions = {}): void {
-    for (const code of down)
-      input._onKeyDown(
-        partialFixture<KeyboardEvent>({ code, repeat: false, preventDefault(): void {} })
-      );
-    for (const code of up)
-      input._onKeyUp(
-        partialFixture<KeyboardEvent>({ code, repeat: false, preventDefault(): void {} })
-      );
+    for (const code of down) input._onKeyDown(keyEvent(code));
+    for (const code of up) input._onKeyUp(keyEvent(code));
     ctx.time.frame++;
     ctx.time.elapsed += dt;
     ctx.time.dt = dt;
@@ -145,9 +123,7 @@ for (const [code, stance] of [
 {
   const { player, input, frame } = fixture();
   frame({ down: ['KeyC'] });
-  input._onKeyUp(
-    partialFixture<KeyboardEvent>({ code: 'KeyC', repeat: false, preventDefault(): void {} })
-  );
+  input._onKeyUp(keyEvent('KeyC'));
   frame({ down: ['KeyC'] });
   assert.equal(player.stance, 'stand', 'release/repress starts a fresh stance union');
   frame({ steps: 0, down: ['KeyZ', 'Space'] });

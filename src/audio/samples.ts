@@ -4,7 +4,7 @@ import { clamp } from '../core/math.ts';
 import type { Rng } from '../core/rng.ts';
 import { CALLOUT_MIX, CALLOUT_URLS, type CalloutBank, calloutBank } from './callouts.ts';
 import { COMBAT_URLS, type CombatKind } from './combat.ts';
-import { gain, series } from './dsp.ts';
+import { gain, mixLayers, series } from './dsp.ts';
 import {
   ENVIRONMENT_GAIN,
   ENVIRONMENT_URLS,
@@ -158,19 +158,21 @@ export class WeaponSampleBank {
     return takes[index];
   }
 
-  /** Natural-rate finite cues share scheduling, but callers retain take/RNG policy. */
+  /** Finite cues share scheduling, but callers retain take/RNG policy. */
   private _playRecording(
     buffer: AudioBuffer,
     level: number,
     when: number,
-    send: number
+    send: number,
+    rate = 1
   ): AudioVoice & { source: AudioBufferSourceNode } {
     const source = this.actx.createBufferSource();
     source.buffer = buffer;
+    source.playbackRate.value = rate;
     const node = gain(this.actx, level);
     source.connect(node);
     source.start(when);
-    return { node, source, end: when + buffer.duration + 0.02, send };
+    return { node, source, end: when + buffer.duration / rate + 0.02, send };
   }
 
   /** Recorded handling only: unsupported cues and missing assets never synthesize. */
@@ -212,33 +214,24 @@ export class WeaponSampleBank {
 
   /** Play only the recorded components requested by the cue. */
   radio(kind: keyof typeof RADIO_PARTS, rng: Rng, o: CueOptions): AudioVoice {
-    const out = gain(this.actx, 1);
-    let end = o.when;
-    for (const key of RADIO_PARTS[kind]) {
+    const parts = RADIO_PARTS[kind].map((key): AudioVoice => {
       const click = key === 'radio-click';
-      const part = this._playRecording(
+      return this._playRecording(
         this._nextTake(this.hitBuffers[key], rng),
         (click ? RADIO_MIX.click : RADIO_MIX.static) * (o.level ?? 1),
         o.when + (click ? 0 : RADIO_MIX.staticDelay),
         0
       );
-      part.node.connect(out);
-      end = Math.max(end, part.end);
-    }
-    return { node: out, end, send: 0 };
+    });
+    return mixLayers(this.actx, 1, 0, parts);
   }
 
   /** No hot-path fetch/decode, and no immediate repeat within a contact family. */
   hit(kind: ContactKind, rng: Rng, o: CueOptions): AudioVoice {
     const buffer = this._nextTake(this.hitBuffers[kind], rng);
-    const src = this.actx.createBufferSource();
-    src.buffer = buffer;
     const rate = rng.range(HIT_MIX.rateMin, HIT_MIX.rateMax);
-    src.playbackRate.value = rate;
-    const out = gain(this.actx, (o.level ?? 1) * rng.range(HIT_MIX.gainMin, HIT_MIX.gainMax));
-    src.connect(out);
-    src.start(o.when);
-    return { node: out, end: o.when + buffer.duration / rate + 0.02, send: HIT_MIX.send };
+    const level = (o.level ?? 1) * rng.range(HIT_MIX.gainMin, HIT_MIX.gainMax);
+    return this._playRecording(buffer, level, o.when, HIT_MIX.send, rate);
   }
 
   /** One incoming event owns one voice, with only the intended physical layers. */
@@ -248,25 +241,16 @@ export class WeaponSampleBank {
     // Severity belongs to the event total: splitting one hit across plates and
     // health must not attenuate both components twice and bury mixed hits.
     const severity = clamp((o.amount + o.armourAbsorbed) / 25, 0.45, 1.15);
-    const out = gain(this.actx, HIT_MIX.player * (o.level ?? 1) * severity);
-    let end = when;
+    const layers: AudioVoice[] = [];
     if (o.armourAbsorbed > 0) {
-      const armour = this.hit(o.plateBreak ? 'break' : 'armour', rng, {
-        when,
-        level: mixed ? HIT_MIX.mixedArmour : 1,
-      });
-      armour.node.connect(out);
-      end = Math.max(end, armour.end);
+      const level = mixed ? HIT_MIX.mixedArmour : 1;
+      layers.push(this.hit(o.plateBreak ? 'break' : 'armour', rng, { when, level }));
     }
     if (o.amount > 0) {
-      const flesh = this.hit('flesh', rng, {
-        when,
-        level: mixed ? HIT_MIX.mixedHealth : 1,
-      });
-      flesh.node.connect(out);
-      end = Math.max(end, flesh.end);
+      const level = mixed ? HIT_MIX.mixedHealth : 1;
+      layers.push(this.hit('flesh', rng, { when, level }));
     }
-    return { node: out, end, send: 0 };
+    return mixLayers(this.actx, HIT_MIX.player * (o.level ?? 1) * severity, 0, layers);
   }
 
   impact(rng: Rng, o: FoleyOptions): AudioVoice {
@@ -282,16 +266,14 @@ export class WeaponSampleBank {
     const when = o.when;
     const gait = o.gait ?? 'walk';
     const pair = STEP_BANK[o.surface ?? 'concrete'] ?? STEP_BANK.concrete;
-    const out = gain(this.actx, (o.level ?? 1) * FOLEY_MIX.gait[gait]);
+    const level = (o.level ?? 1) * FOLEY_MIX.gait[gait];
     const kind = gait === 'run' || gait === 'land' ? pair.run : pair.walk;
     const boot = this.hit(kind, rng, { when, level: FOLEY_MIX.stepLevel[kind] ?? 1 });
-    boot.node.connect(out);
     const gear = this.hit('gear', rng, {
       when,
       level: (o.gear ?? FOLEY_MIX.gear[gait]) * FOLEY_MIX.gearLevel,
     });
-    gear.node.connect(out);
-    return { node: out, end: Math.max(boot.end, gear.end), send: FOLEY_MIX.stepSend };
+    return mixLayers(this.actx, level, FOLEY_MIX.stepSend, [boot, gear]);
   }
 
   fall(rng: Rng, o: FoleyOptions): AudioVoice {
@@ -305,12 +287,9 @@ export class WeaponSampleBank {
 
   /** Bought supplies going into a pouch: one bag-and-latch take, varied by the gear takes. */
   supply(rng: Rng, o: FoleyOptions): AudioVoice {
-    const out = gain(this.actx, o.level ?? 1);
     const bag = this.hit('supply', rng, { when: o.when });
     const gear = this.hit('gear', rng, { when: o.when, level: FOLEY_MIX.supplyGear });
-    bag.node.connect(out);
-    gear.node.connect(out);
-    return { node: out, end: Math.max(bag.end, gear.end), send: 0 };
+    return mixLayers(this.actx, o.level ?? 1, 0, [bag, gear]);
   }
 
   cloth(rng: Rng, o: FoleyOptions): AudioVoice {
@@ -361,18 +340,15 @@ export class WeaponSampleBank {
   /** Required recorded blast at every distance, with no synthetic reinforcement. */
   explosion(kind: ExplosionKind, rng: Rng, o: CueOptions & { distance: number }): AudioVoice {
     const { from, to, mix } = explosionBlend(o.distance);
-    const out = gain(this.actx, o.level ?? 1);
-    let end = o.when;
+    const layers: AudioVoice[] = [];
     // Linear complementary weights avoid a level boost during a perspective blend.
     const playLayer = (bank: ExplosionBank, weight: number): void => {
       if (weight === 0) return;
       const buffer = this._nextTake(this.hitBuffers[bank], rng);
-      const layer = this._playRecording(buffer, weight, o.when, 0);
-      layer.node.connect(out);
-      end = Math.max(end, layer.end);
+      layers.push(this._playRecording(buffer, weight, o.when, 0));
     };
     playLayer(`${kind}-${from}`, 1 - mix);
     playLayer(`${kind}-${to}`, mix);
-    return { node: out, end, send: EXPLOSION_MIX.send };
+    return mixLayers(this.actx, o.level ?? 1, EXPLOSION_MIX.send, layers);
   }
 }

@@ -1,6 +1,7 @@
 """Unmodified stock Actions export of the atlas-backed mechanical skin."""
 import bpy
 import glb
+from common import fcurves
 from review_hands import without_review_hands
 from weapon_kit.export import export_glb
 
@@ -21,9 +22,7 @@ def sample_controls(asset):
     for obj in objects:
         paths[obj] = {}
         for name, track in tracks[obj].items():
-            action = track.strips[0].action
-            paths[obj][name] = {curve.data_path for layer in action.layers for strip in layer.strips
-                               for bag in strip.channelbags for curve in bag.fcurves}
+            paths[obj][name] = {curve.data_path for curve in fcurves(track.strips[0].action)}
     samples = {}
     for name in tracks[objects[0]]:
         end = int(tracks[objects[0]][name].strips[0].action_frame_end)
@@ -48,12 +47,9 @@ def sample_controls(asset):
                 setattr(obj, rotation, q)
                 for path in sorted(paths[obj][name]):
                     obj.keyframe_insert(path, frame=frame)
-            for layer in action.layers:
-                for strip in layer.strips:
-                    for bag in strip.channelbags:
-                        for curve in bag.fcurves:
-                            for key in curve.keyframe_points:
-                                key.interpolation = 'CONSTANT' if curve.data_path == 'scale' else 'LINEAR'
+            for curve in fcurves(action):
+                for key in curve.keyframe_points:
+                    key.interpolation = 'CONSTANT' if curve.data_path == 'scale' else 'LINEAR'
             strip = tracks[obj][name].strips[0]
             strip.action = action
             strip.action_slot = action.slots[0]

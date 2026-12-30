@@ -45,24 +45,11 @@ declare global {
 
 type InputConfig = { sensitivity: number; invertY: boolean };
 type Point2 = { x: number; y: number };
-type InputHandlers = {
-  keydown: (event: KeyboardEvent) => void;
-  keyup: (event: KeyboardEvent) => void;
-  mousedown: (event: MouseEvent) => void;
-  mouseup: (event: MouseEvent) => void;
-  mousemove: (event: MouseEvent) => void;
-  wheel: (event: WheelEvent) => void;
-  lockchange: () => void;
-  fullscreenchange: () => void;
-  blur: () => void;
-  contextmenu: (event: MouseEvent) => void;
-};
 
 export class Input {
   declare canvas: HTMLCanvasElement;
   declare config: InputConfig;
-  declare _bound: InputHandlers;
-  declare _keyboardCapture: AddEventListenerOptions;
+  readonly _listeners = new AbortController();
 
   down: Set<string> = new Set(); // codes currently held
   _pressed: Set<string> = new Set(); // went down this frame
@@ -77,7 +64,6 @@ export class Input {
   _pendingWheel: number = 0;
   _fullscreenRequest: Promise<void> | null = null;
   _ownsFullscreen = false;
-  _detached = false;
   pointerLocked: boolean = false;
   /** True for the frame after a held pointer lock was lost, or an unlocked game lost window focus
    * or fullscreen; a denied request never sets it. */
@@ -98,56 +84,36 @@ export class Input {
   constructor(canvas: HTMLCanvasElement, config: InputConfig) {
     this.canvas = canvas;
     this.config = config;
-
-    this._bound = {
-      keydown: this._onKeyDown.bind(this),
-      keyup: this._onKeyUp.bind(this),
-      mousedown: this._onMouseDown.bind(this),
-      mouseup: this._onMouseUp.bind(this),
-      mousemove: this._onMouseMove.bind(this),
-      wheel: this._onWheel.bind(this),
-      lockchange: this._onLockChange.bind(this),
-      fullscreenchange: (): void => {
-        if (document.fullscreenElement === document.documentElement) return;
-        this._ownsFullscreen = false;
-        // Without keyboard lock, the browser takes this Escape and sends no keydown.
-        if (!this.pointerLocked) this._onUnlockedExit();
-      },
-      blur: this._onUnlockedExit.bind(this),
-      contextmenu: (e): void => e.preventDefault(),
-    };
   }
 
+  /** Once per session; `detach` removes every listener. */
   attach(): void {
-    this._detached = false;
+    const { signal } = this._listeners;
     // Capture keyboard events before UI/browser-facing handlers. This matters
     // for modifier shortcuts: the browser must see preventDefault() before it
     // decides what Ctrl/Meta/Alt + a game key means.
-    this._keyboardCapture = { capture: true };
-    addEventListener('keydown', this._bound.keydown, this._keyboardCapture);
-    addEventListener('keyup', this._bound.keyup, this._keyboardCapture);
-    addEventListener('mousedown', this._bound.mousedown);
-    addEventListener('mouseup', this._bound.mouseup);
-    addEventListener('mousemove', this._bound.mousemove);
-    addEventListener('wheel', this._bound.wheel, { passive: true });
-    addEventListener('blur', this._bound.blur);
-    document.addEventListener('pointerlockchange', this._bound.lockchange);
-    document.addEventListener('fullscreenchange', this._bound.fullscreenchange);
-    this.canvas.addEventListener('contextmenu', this._bound.contextmenu);
+    addEventListener('keydown', (e: KeyboardEvent): void => this._onKeyDown(e), {
+      capture: true,
+      signal,
+    });
+    addEventListener('keyup', (e: KeyboardEvent): void => this._onKeyUp(e), {
+      capture: true,
+      signal,
+    });
+    addEventListener('mousedown', (e: MouseEvent): void => this._onMouseDown(e), { signal });
+    addEventListener('mouseup', (e: MouseEvent): void => this._onMouseUp(e), { signal });
+    addEventListener('mousemove', (e: MouseEvent): void => this._onMouseMove(e), { signal });
+    addEventListener('wheel', (e: WheelEvent): void => this._onWheel(e), { passive: true, signal });
+    addEventListener('blur', (): void => this._onUnlockedExit(), { signal });
+    document.addEventListener('pointerlockchange', (): void => this._onLockChange(), { signal });
+    document.addEventListener('fullscreenchange', (): void => this._onFullscreenChange(), {
+      signal,
+    });
+    this.canvas.addEventListener('contextmenu', (e): void => e.preventDefault(), { signal });
   }
 
   async detach(): Promise<void> {
-    this._detached = true;
-    removeEventListener('keydown', this._bound.keydown, this._keyboardCapture);
-    removeEventListener('keyup', this._bound.keyup, this._keyboardCapture);
-    removeEventListener('mousedown', this._bound.mousedown);
-    removeEventListener('mouseup', this._bound.mouseup);
-    removeEventListener('mousemove', this._bound.mousemove);
-    removeEventListener('wheel', this._bound.wheel);
-    removeEventListener('blur', this._bound.blur);
-    document.removeEventListener('pointerlockchange', this._bound.lockchange);
-    document.removeEventListener('fullscreenchange', this._bound.fullscreenchange);
-    this.canvas.removeEventListener('contextmenu', this._bound.contextmenu);
+    this._listeners.abort();
     // A Start/Resume request may settle after the session has stopped.
     await this._fullscreenRequest;
     if (this._ownsFullscreen) {
@@ -178,7 +144,7 @@ export class Input {
    */
   requestFullscreen(): void {
     if (
-      this._detached ||
+      this._listeners.signal.aborted ||
       !document.fullscreenEnabled ||
       document.fullscreenElement ||
       this._fullscreenRequest
@@ -190,7 +156,8 @@ export class Input {
         if (document.fullscreenElement !== document.documentElement) return;
         this._ownsFullscreen = true;
         // unlock() also cancels a pending keyboard-lock request.
-        if (!this._detached) void navigator.keyboard?.lock([...GAME_KEYS]).catch((): void => {});
+        if (!this._listeners.signal.aborted)
+          void navigator.keyboard?.lock([...GAME_KEYS]).catch((): void => {});
       })
       .catch((): void => {}) // Windowed play remains supported.
       .finally((): void => {
@@ -275,6 +242,13 @@ export class Input {
     if (this.pointerLocked && !locked) this.lockLost = true;
     this.pointerLocked = locked;
     if (!this.pointerLocked) this._onBlur();
+  }
+
+  _onFullscreenChange(): void {
+    if (document.fullscreenElement === document.documentElement) return;
+    this._ownsFullscreen = false;
+    // Without keyboard lock, the browser takes this Escape and sends no keydown.
+    if (!this.pointerLocked) this._onUnlockedExit();
   }
 
   /** With no lock to lose, leaving the window or fullscreen is the only sign the player left. */

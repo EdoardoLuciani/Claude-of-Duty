@@ -5,16 +5,10 @@ interface ClipEvent {
   name: string;
 }
 
-export class Clip {
+export interface Clip {
   name: string;
   duration: number;
   events: ClipEvent[];
-
-  constructor(name: string, duration: number, events: ClipEvent[]) {
-    this.name = name;
-    this.duration = duration;
-    this.events = events;
-  }
 }
 
 type ManifestClips = Record<
@@ -37,11 +31,11 @@ export function buildManifestClips(
   const clips: Record<string, Clip> = {};
   for (const [name, source] of Object.entries(aliases)) {
     const info = manifestClip(manifest, source);
-    clips[name] = new Clip(
+    clips[name] = {
       name,
-      info.duration,
-      info.events.map((ev): ClipEvent => ({ t: ev.time, name: ev.event }))
-    );
+      duration: info.duration,
+      events: info.events.map((ev): ClipEvent => ({ t: ev.time, name: ev.event })),
+    };
   }
   return clips;
 }
@@ -66,7 +60,7 @@ export function buildMagazineClips(
       if (mapped) events.push({ t: ev.time, name: mapped });
     }
     events.push({ t: duration - 0.0001, name: 'end' });
-    clips[name] = new Clip(name, duration, events);
+    clips[name] = { name, duration, events };
   }
   return clips;
 }

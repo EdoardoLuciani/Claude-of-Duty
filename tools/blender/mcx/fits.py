@@ -3,21 +3,12 @@
 Finite 120 Hz source samples, not continuous collision or human visual acceptance.
 """
 import json
-import math
 
 import bpy
 from mathutils import Vector
 
 import attachment_source
-from common import select_clip
-
-
-def points(obj, inverse):
-    evaluated = obj.evaluated_get(bpy.context.evaluated_depsgraph_get())
-    mesh = evaluated.to_mesh()
-    vertices = [inverse @ evaluated.matrix_world @ v.co for v in mesh.vertices]
-    evaluated.to_mesh_clear()
-    return vertices
+from common import select_clip, sweep
 
 
 def check_attachment_fits():
@@ -56,11 +47,10 @@ def check_attachment_fits():
             if overlap and slot == 'muzzle' and obj.name in ('Barrel under vented guard','Muzzle thread'):
                 # The direct-thread shoulder is intentional coplanar contact,
                 # never permission for the can to cross into the barrel body.
-                weapon_points = points(obj,inverse)
-                can_points = [p for mesh in meshes for p in points(mesh,inverse)]
-                assert max(p.x for p in weapon_points) <= .278601
-                assert min(p.x for p in can_points) >= .273999
-                assert obj.name == 'Muzzle thread' or max(p.x for p in weapon_points) <= .274001
+                weapon_front = attachment_source.geometry([obj],inverse)[0][:,0].max()
+                assert weapon_front <= .278601
+                assert attachment_source.geometry(meshes,inverse)[0][:,0].min() >= .273999
+                assert obj.name == 'Muzzle thread' or weapon_front <= .274001
             else:
                 assert not overlap, (id,'fixed collision',obj.name)
         if slot == 'optic':
@@ -89,11 +79,7 @@ def check_attachment_fits():
     checked = set()
     try:
         for name, clip in json.loads(scene['clips']).items():
-            select_clip(name)
-            for sample in range(math.ceil(clip['duration']*120)+1):
-                time = min(sample/120, clip['duration'])
-                frame = time*60
-                scene.frame_set(int(frame),subframe=frame%1)
+            for time in sweep(name, clip):
                 inverse = rig.matrix_world.inverted()
                 moving = [o for o in asset.objects if o.type == 'MESH' and o.parent not in (*fixed_parents, installed, folded, device)]
                 # Rigid mechanism states repeat during held review poses.

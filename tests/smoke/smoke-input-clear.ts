@@ -2,18 +2,8 @@ import assert from 'node:assert/strict';
 
 import { DEFAULT_BINDINGS } from '../../src/core/bindings.ts';
 import { Input } from '../../src/core/input.ts';
+import { keyEvent } from '../lib/context.ts';
 import { fixture } from '../lib/fixture.ts';
-
-function keyEvent(code: string, repeat = false): KeyboardEvent {
-  return fixture<KeyboardEvent>({
-    code,
-    repeat,
-    ctrlKey: false,
-    metaKey: false,
-    altKey: false,
-    preventDefault(): void {},
-  });
-}
 
 // Keep canonical coverage/conflict checks without a second literal binding table.
 const owners = new Map<string, string>();
@@ -223,16 +213,16 @@ input._gameplayFocus = true;
 input._onKeyDown(keyEvent('Escape', true));
 assert.equal(input._gameplayFocus, true, 'a held Escape does not drop focus again');
 input.lockLost = false;
-input._bound.blur();
+input._onUnlockedExit();
 assert.equal(input.lockLost, true, 'leaving the window pauses an unlocked game');
 input.lockLost = false;
-input._bound.blur();
+input._onUnlockedExit();
 assert.equal(input.lockLost, false, 'only an active unlocked game reports the loss');
 input._gameplayFocus = true;
-input._bound.fullscreenchange();
+input._onFullscreenChange();
 assert.equal(input.lockLost, false, 'entering fullscreen is not leaving');
 fullscreenElement = null;
-input._bound.fullscreenchange();
+input._onFullscreenChange();
 assert.equal(input.lockLost, true, 'Escape out of fullscreen pauses an unlocked game');
 
 console.log(

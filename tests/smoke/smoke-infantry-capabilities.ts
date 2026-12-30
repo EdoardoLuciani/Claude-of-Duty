@@ -39,8 +39,6 @@ for (const name of VARIANT_NAMES) {
   // Isolate the unit bug from size and movement tuning. 48 radians would mark
   // vertical walls as ground (cos(48) is negative).
   const hit = makeHitRecord();
-  hit.surface = 0;
-  hit.object = -1;
   c._classifyContact(1, 0, 0, hit);
   assert.equal(c.grounded, false, 'a vertical wall is not ground');
   assert.equal(c.touchingWall, true);

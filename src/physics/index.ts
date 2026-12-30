@@ -886,17 +886,12 @@ export class PhysicsSystem {
    */
   createRagdollFromSkeleton(
     skinnedMesh: THREE.SkinnedMesh,
-    opts: Parameters<typeof specFromSkeleton>[1] & {
-      actor: unknown;
-      iterations: number;
-      velocity: Vector3Like;
-    }
+    opts: { actor: unknown; mass: number; velocity: Vector3Like }
   ): Ragdoll {
-    const { spec, boneMap } = specFromSkeleton(skinnedMesh.skeleton, opts);
+    const { spec, boneMap } = specFromSkeleton(skinnedMesh.skeleton, opts.mass);
     while (this.ragdolls.length >= MAX_RAGDOLLS) this.ragdolls.shift();
     const rd = new Ragdoll(this.staticWorld, {
       gravity: this.gravity,
-      iterations: opts.iterations,
       actor: opts.actor,
       spec,
       boneMap,

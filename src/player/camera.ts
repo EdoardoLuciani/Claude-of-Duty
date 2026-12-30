@@ -196,7 +196,7 @@ export class CameraRig {
 
     // ---- rolls -----------------------------------------------------------
     const R = C.roll;
-    const strafeTarget = -m.cmd.moveX * R.strafe * (m.grounded ? 1 : 0.45) * (1 - 0.6 * ads);
+    const strafeTarget = -m.cmd.x * R.strafe * (m.grounded ? 1 : 0.45) * (1 - 0.6 * ads);
     this.strafeRoll = approach(this.strafeRoll, strafeTarget, R.tau, dt);
     const turnTarget = clamp(m.yawRate * R.yawRate, -R.yawRateMax, R.yawRateMax) * (1 - 0.5 * ads);
     this.turnRoll = approach(this.turnRoll, turnTarget, R.tau * 1.4, dt);
@@ -363,9 +363,9 @@ export class CameraRig {
   /** Overlay onto the gameplay pose. Idempotent; does not touch `this.forward`. */
   applyFireVibe(
     camera: THREE.PerspectiveCamera,
-    viewCamera: THREE.Camera | null,
-    anchor: THREE.Object3D | null,
-    ads = 0
+    viewCamera: THREE.Camera,
+    anchor: THREE.Object3D,
+    ads: number
   ): void {
     const F = CAMERA.fireVibe;
     const intensity = clamp01(this.ctx.config.firingShake);
@@ -387,15 +387,11 @@ export class CameraRig {
     if (Math.abs(p) + Math.abs(y) + Math.abs(r) < 1e-8) return;
     camera.rotation.set(this.rotation.x + p, this.rotation.y + y, this.rotation.z + r);
     camera.updateMatrixWorld();
-    if (viewCamera) {
-      viewCamera.position.copy(camera.position);
-      viewCamera.quaternion.copy(camera.quaternion);
-    }
-    if (anchor) {
-      anchor.position.copy(camera.position);
-      anchor.quaternion.copy(camera.quaternion);
-      anchor.updateMatrixWorld();
-    }
+    viewCamera.position.copy(camera.position);
+    viewCamera.quaternion.copy(camera.quaternion);
+    anchor.position.copy(camera.position);
+    anchor.quaternion.copy(camera.quaternion);
+    anchor.updateMatrixWorld();
   }
 
   /** Write the composed transform onto the engine camera. */

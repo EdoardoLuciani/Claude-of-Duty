@@ -31,27 +31,6 @@ export class Trigger {
   private baseDir: THREE.Vector3 = new THREE.Vector3();
   private disc: { x: number; y: number } = { x: 0, y: 0 };
   private shotRecoil: ShotRecoil = { push: 0, travel: 0, rise: 0 };
-  private shotSpec: {
-    origin: THREE.Vector3;
-    dir: THREE.Vector3;
-    speed: number;
-    damage: number;
-    penetration: number;
-    dragK: number;
-    maxRange: number;
-    weapon: WeaponDef;
-    pellet: number;
-  } = {
-    origin: new THREE.Vector3(),
-    dir: new THREE.Vector3(),
-    speed: 0,
-    damage: 0,
-    penetration: 0,
-    dragK: 0,
-    maxRange: 0,
-    weapon: WEAPON_DEFS.rifle,
-    pellet: 0,
-  };
   private payload: {
     actor: EngineSystems['player'] | null;
     weapon: WeaponDef;
@@ -134,17 +113,6 @@ export class Trigger {
     weapons.viewmodel.aimDir(this.baseDir);
     const pellets = Math.max(1, def.pellets ?? 1);
     const spreadRad = def.spreadAds * DEG;
-    // Reuse one bag per shot: `spawn` copies the fields out, and only the aim
-    // direction and the pellet index change per pellet.
-    const shot = this.shotSpec;
-    shot.origin = this.muzzle;
-    shot.dir = this.dir;
-    shot.speed = def.muzzleVelocity;
-    shot.damage = def.damage;
-    shot.penetration = def.penetration;
-    shot.dragK = def.dragK;
-    shot.maxRange = def.maxRange;
-    shot.weapon = def;
     for (let i = 0; i < pellets; i++) {
       this.dir.copy(this.baseDir);
       if (spreadRad > 1e-5) {
@@ -154,8 +122,7 @@ export class Trigger {
           .addScaledVector(this.up, Math.tan(spreadRad) * d.y)
           .normalize();
       }
-      shot.pellet = i;
-      weapons.sim.spawn(shot);
+      weapons.sim.spawn(this.muzzle, this.dir, def, i);
     }
 
     // ---- feedback ----

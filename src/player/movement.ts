@@ -21,10 +21,9 @@ export type PlayerMoveState =
   PlayerStance | 'sprint' | 'slide' | 'jump' | 'fall' | 'mantle' | 'vault' | 'climb';
 
 interface MovementInput {
+  /** Move vector: right, forward; within the unit disc. */
   x: number;
   y: number;
-  moveX: number;
-  moveY: number;
   jump: boolean;
   jumpHeld: boolean;
   crouchPressed: boolean;
@@ -103,8 +102,6 @@ export class Movement {
   cmd: MovementInput = {
     x: 0,
     y: 0,
-    moveX: 0,
-    moveY: 0,
     jump: false,
     jumpHeld: false,
     crouchPressed: false,
@@ -191,8 +188,8 @@ export class Movement {
     const prev = this._prevHeld;
 
     if (!this.controlEnabled || !input.enabled) {
-      cmd.moveX = 0;
-      cmd.moveY = 0;
+      cmd.x = 0;
+      cmd.y = 0;
       cmd.jump = false;
       cmd.jumpHeld = false;
       cmd.crouchPressed = false;
@@ -207,8 +204,6 @@ export class Movement {
     }
 
     input.moveVector(cmd);
-    cmd.moveX = cmd.x;
-    cmd.moveY = cmd.y;
 
     const jump = input.action('jump');
     const crouch = input.action('crouch');
@@ -269,8 +264,8 @@ export class Movement {
     }
 
     // ---- wish direction, with directional speed weighting ---------------
-    const mx = cmd.moveX;
-    const my = cmd.moveY;
+    const mx = cmd.x;
+    const my = cmd.y;
     const rawInput = Math.hypot(mx, my);
     const sx = mx * MOVE.strafeScale;
     const sz = my >= 0 ? my : my * MOVE.backScale;
@@ -370,7 +365,7 @@ export class Movement {
         this.stanceWant = this.stanceWant === 'prone' ? 'crouch' : 'prone';
       }
       // Sprinting always stands you up — CoD does not let you sprint crouched.
-      if (cmd.sprintHeld && rawInput > 0.5 && this.stanceWant !== 'stand' && cmd.moveY > 0.5) {
+      if (cmd.sprintHeld && rawInput > 0.5 && this.stanceWant !== 'stand' && cmd.y > 0.5) {
         this.stanceWant = 'stand';
       }
       if (cmd.jump && this.stanceWant !== 'stand') this.stanceWant = 'stand';
@@ -450,13 +445,13 @@ export class Movement {
 
   /** Carries the current velocity into the slide; friction alone slows it. */
   _beginSlide(): void {
-    this._slideSide = this.cmd.moveX >= 0 ? 1 : -1;
+    this._slideSide = this.cmd.x >= 0 ? 1 : -1;
     this._slideTime = 0;
     this.sliding = true;
     this.sprinting = false;
     // Force the capsule down immediately; a slide is a commitment.
     this._setStance('crouch');
-    this._setState('slide');
+    this.state = 'slide';
     this.slideStarted = true;
   }
 
@@ -544,7 +539,7 @@ export class Movement {
     this.grounded = false;
     this._character.grounded = false;
     this.jumped = true;
-    this._setState('jump');
+    this.state = 'jump';
   }
 
   targetSpeed(): number {
@@ -655,7 +650,7 @@ export class Movement {
     this._setStance('stand');
     this._character.setPosition(m.x, m.y, m.z);
     this.grounded = false;
-    this._setState('climb');
+    this.state = 'climb';
     return true;
   }
 
@@ -677,13 +672,13 @@ export class Movement {
       );
       return;
     }
-    m.y += cmd.moveY * MOVE.climb.speed * h;
-    if (m.y >= m.y1 && cmd.moveY > 0) {
+    m.y += cmd.y * MOVE.climb.speed * h;
+    if (m.y >= m.y1 && cmd.y > 0) {
       const d = MOVE.climb.dismount;
       this._leaveClimb(m.x + m.nx * d, m.y1, m.z + m.nz * d, 0, 0, 0);
       return;
     }
-    if (m.y <= m.y0 && cmd.moveY < 0) {
+    if (m.y <= m.y0 && cmd.y < 0) {
       const d = MOVE.climb.footStep;
       this._leaveClimb(m.x + m.nx * d, m.y0, m.z + m.nz * d, 0, 0, 0);
       return;
@@ -694,7 +689,7 @@ export class Movement {
     this.velocity.set(0, 0, 0);
     this.wasGrounded = this.grounded;
     this.grounded = false;
-    this._setState('climb');
+    this.state = 'climb';
   }
 
   _leaveClimb(x: number, y: number, z: number, vx: number, vy: number, vz: number): void {
@@ -778,7 +773,7 @@ export class Movement {
     // explicit action so you never get yanked up a wall by accident.
     if (!auto && !pressing) return false;
 
-    const side = cmd.moveX >= 0 ? 1 : -1;
+    const side = cmd.x >= 0 ? 1 : -1;
     this.mantleMotion.begin(r, c, wish.x, wish.z, side, sp);
     this.velocity.set(0, 0, 0);
     c.velocity.x = c.velocity.y = c.velocity.z = 0;
@@ -786,7 +781,7 @@ export class Movement {
     this.sprinting = false;
     const state = kind === LEDGE_VAULT ? 'vault' : 'mantle';
     this.mantleEvent = { kind: state, height: r.obstacleHeight };
-    this._setState(state);
+    this.state = state;
     return true;
   }
 
@@ -934,11 +929,6 @@ export class Movement {
     else if (this.stance === 'crouch') next = 'crouch';
     else if (this.sprinting) next = 'sprint';
     else next = 'stand';
-    this._setState(next);
-  }
-
-  _setState(next: PlayerMoveState): void {
-    if (next === this.state) return;
     this.state = next;
   }
 
@@ -980,7 +970,7 @@ export class Movement {
     this._footHold = 0;
     this._jumpBuffer = 0;
     this.landEvent = this.stepEvent = null;
-    this._setState('stand');
+    this.state = 'stand';
   }
 
   /** Radians of gait phase; pi per footfall. Drives the camera's figure-eight. */

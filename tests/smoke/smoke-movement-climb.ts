@@ -8,7 +8,7 @@ import { MOVE } from '../../src/player/tuning.ts';
 import type { WorldSystem } from '../../src/world/index.ts';
 import { WorldQueries } from '../../src/world/queries.ts';
 import { readWorldManifest } from '../../tools/lib/model-metadata-parse.ts';
-import { createTestContext, createTestInput } from '../lib/context.ts';
+import { createTestContext } from '../lib/context.ts';
 import { fixture as partialFixture } from '../lib/fixture.ts';
 
 const manifest = readWorldManifest(
@@ -33,7 +33,7 @@ function fixture(
       ladderAt: (...at): WorldLadder | null => world.ladderAt(...at),
     }),
   };
-  const ctx = createTestContext({ input: createTestInput(), providers });
+  const ctx = createTestContext({ providers });
   const movement = new Movement(ctx);
   movement.position.set(authored.x, authored.y0, authored.z);
   let placements = 0;
@@ -80,7 +80,7 @@ for (const ladder of [authored, { ...authored, nx: 0, nz: -1 }]) {
       leave = args;
     };
     const moveY = exit === 'top' ? 1 : exit === 'bottom' ? -1 : 0;
-    m._stepClimb(1 / 120, { ...m.cmd, jump: exit === 'jump', moveY });
+    m._stepClimb(1 / 120, { ...m.cmd, jump: exit === 'jump', y: moveY });
     const distance =
       exit === 'jump'
         ? MOVE.climb.jumpOff

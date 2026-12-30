@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-import type { EngineContext, EngineSystems } from '../core/context.ts';
+import type { EngineContext } from '../core/context.ts';
 import { clamp, clamp01, damp, lerp, smootherstep } from '../core/math.ts';
 import { MASK } from '../physics/surfaces.ts';
 import { loadArmAsset } from './arm-asset.ts';
@@ -11,8 +11,8 @@ import {
   perSlot,
 } from './attachment-rules.ts';
 import { type AttachmentAssets, configureWeaponAttachments } from './attachments.ts';
-import { createWeaponAnimation } from './authored-animation.ts';
 import { requiredNode } from './authored-model.ts';
+import type { AuthoredWeapon } from './authored-weapon.ts';
 import { BANDAGE_POSES } from './bandage-path.ts';
 import type { Clip } from './clips.ts';
 import { createForegripMotion } from './foregrip-motion.ts';
@@ -20,7 +20,8 @@ import { Arm } from './hands.ts';
 import { HeldBandage } from './held-bandage.ts';
 import { HeldGrenade } from './held-grenade.ts';
 import { HeldRadio } from './held-radio.ts';
-import type { ViewState, WeaponEntry, WeaponModelRecord } from './runtime-types.ts';
+import { createWeaponAnimation } from './loaders.ts';
+import type { ViewState, WeaponEntry } from './runtime-types.ts';
 import { Sights } from './sights.ts';
 import { Sway, type ViewOffset } from './sway.ts';
 import { ViewRecoil } from './view-recoil.ts';
@@ -87,19 +88,18 @@ const _toLens = new THREE.Vector3();
 /** Sample a mounted emitter's lens and -Z axis in world framing, after the final viewmodel
  * pose and firing vibration. False when the lens has crossed a world surface from the eye. */
 export function sampleMountedEmitter(
-  camera: THREE.PerspectiveCamera,
-  viewCamera: THREE.PerspectiveCamera,
+  ctx: EngineContext,
   emitter: THREE.Object3D,
-  physics: EngineSystems['physics'],
   origin: THREE.Vector3,
   direction: THREE.Vector3
 ): boolean {
+  const { camera, viewCamera } = ctx;
   emitter.updateWorldMatrix(true, false);
   origin.setFromMatrixPosition(emitter.matrixWorld);
   direction.set(0, 0, -1).transformDirection(emitter.matrixWorld);
   if (drawnInView(emitter)) viewRayToWorld(camera, viewCamera, direction, origin);
   _toLens.subVectors(origin, camera.position);
-  return !physics.raycastAny(camera.position, _toLens, _toLens.length(), MASK.WORLD);
+  return !ctx.get('physics').raycastAny(camera.position, _toLens, _toLens.length(), MASK.WORLD);
 }
 
 export class Viewmodel {
@@ -176,7 +176,7 @@ export class Viewmodel {
 
   /** Mount a required authored GLB and its weapon-local animation adapter. */
   addWeapon(
-    model: WeaponModelRecord,
+    model: AuthoredWeapon,
     def: BuiltWeaponDef,
     config: AttachmentConfig,
     assets: AttachmentAssets

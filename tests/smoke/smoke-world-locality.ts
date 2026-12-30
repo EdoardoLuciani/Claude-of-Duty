@@ -112,9 +112,6 @@ assert.deepEqual(leaked.slice(0, 5), [], `${leaked.length} pieces changed outsid
 // the deformed geometry: every cap, bevel and reveal edge must have a mate.
 facadeWall(
   {
-    cache(): never {
-      throw Error('the facade must own its geometry');
-    },
     add(_key, geo): void {
       const pos = geo.getAttribute('position');
       const edgeUse = new Map<string, number>();

@@ -31,6 +31,13 @@ const FLOOR_PAINT = 0.005;
 const APRON_EDGE = 5;
 const OUTER = HALF_WIDTH + 0.4;
 const matrix = new THREE.Matrix4();
+/** Four shapes of each kind, scattered over the near banks. */
+const bankRocks = (detail: number, flatten: number): THREE.BufferGeometry[] =>
+  Array.from({ length: 4 }, (_, i): THREE.BufferGeometry =>
+    rockGeometry(keyedRng('training-bank-shape', i), detail, flatten)
+  );
+const SHRUBS = bankRocks(0, 1);
+const BOULDERS = bankRocks(1, 0.7);
 
 const GROUND: { key: string; rect: [number, number, number, number] }[] = [
   { key: 'training_hardstand', rect: [-OUTER, APRON_EDGE, OUTER + BAY_SHIFT, FRONT + 0.4] },
@@ -60,7 +67,7 @@ function box(
   d: number,
   pitch = 0
 ): void {
-  A.add(key, BOX_THIN(A), trs(matrix, x, y, z, 0, w, h, d, pitch));
+  A.add(key, BOX_THIN, trs(matrix, x, y, z, 0, w, h, d, pitch));
 }
 
 function groundLine(
@@ -246,15 +253,12 @@ function ridge(
     const shrub = i % 5 !== 0;
     const size = shrub ? rng.range(0.21, 0.73) : rng.range(0.48, 1.8);
     const [wx, , wz] = worldOf(frame, x, 0, z);
-    const scatter = A.cache(`training:bank-scatter:${shrub}:${i % 4}`, (): THREE.BufferGeometry =>
-      rockGeometry(keyedRng('training-bank-shape', i % 4), shrub ? 0 : 1, shrub ? 1 : 0.7)
-    );
     for (let k = 0; k < (shrub ? 3 : 1); k++) {
       const s = size * rng.range(0.5, 1);
       const offset = k * s * 0.65;
       A.add(
         shrub ? 'training_scrub' : 'training_masonry',
-        scatter,
+        (shrub ? SHRUBS : BOULDERS)[i % 4],
         trs(
           matrix,
           wx + offset,
@@ -273,7 +277,7 @@ function ridge(
 
 function hills(A: Assembler): void {
   // The elevated walk looks over the fence into the valley between the banks.
-  A.add('training_gravel', BOX_THIN(A), trs(matrix, 0, -0.6, -100, 0, 310, 0.2, 345), {
+  A.add('training_gravel', BOX_THIN, trs(matrix, 0, -0.6, -100, 0, 310, 0.2, 345), {
     visualOnly: true,
   });
   // Near banks carry scrub and rock scatter; the distant hills stay bare.

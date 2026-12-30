@@ -102,7 +102,6 @@ export function makeWalker(
     }),
     desiredSpeed: 1.5,
   });
-  if (!a.controller) throw new Error('walker requires a controller');
   a.animator.turn = (): void => {};
   a.animator.vault = (): void => {};
   const teleport = a.controller.teleport.bind(a.controller);
@@ -145,7 +144,7 @@ export function execute(
     !a.recoveries.length &&
     horizontalError <= 0.5 &&
     floorError <= 0.18;
-  const result = {
+  return {
     arrived,
     status: a.travel.hasMoveTarget ? 'timeout' : a.travel.pathOutcome,
     horizontalError,
@@ -153,5 +152,4 @@ export function execute(
     recovery: a.recoveries,
     recoveryAttempts: a.recovery.attempts,
   };
-  return result;
 }

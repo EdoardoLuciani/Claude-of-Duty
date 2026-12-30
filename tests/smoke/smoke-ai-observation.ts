@@ -263,7 +263,7 @@ for (const width of [1, 14]) {
     lastKnownAge: 0,
     visualAge: 0,
     ctx: createTestContext(),
-    animator: brainAnimator({ muzzleWorld: v(), muzzleDir: v(0, 0, 1) }),
+    animator: brainAnimator(),
     grenade: { held: false },
     rifle: { ammo: 100, burstCooldown: 0 },
   });
@@ -322,7 +322,6 @@ for (const width of [1, 14]) {
   a.rifle.laneBlockedTime = 0;
   a.reposition.active = false;
   a.reposition.retryAt = 0;
-  a.phys = phys;
   a.phys.lineOfSight = (): boolean => true;
   a.animator.muzzleDir.set(1, 0, 0);
   a.wantFire = true;
@@ -375,7 +374,7 @@ const map = await loadMap(),
       lastKnownKind: 'visual',
       lastKnownAge: 0,
       visualAge: 0,
-      animator: brainAnimator({ muzzleWorld: v() }),
+      animator: brainAnimator(),
     });
   ai.agents.push(a);
   a.controller = map.physics.createCharacter({
@@ -431,7 +430,7 @@ for (const [from, target, reachable] of [
     lastKnown: v(...target),
     lastKnownAge: 0,
     lastKnownKind: 'gunfire',
-    animator: brainAnimator({ muzzleWorld: v() }),
+    animator: brainAnimator(),
   });
   ai.agents.push(a);
   const origin = a.lastKnown.clone(),
@@ -594,7 +593,7 @@ for (const deferred of [false, true]) {
     lastKnownAge: TACTICS.suppressFireAge + 0.1,
     visualAge: TACTICS.suppressFireAge + 0.1,
     ctx: createTestContext(),
-    animator: brainAnimator({ muzzleWorld: v() }),
+    animator: brainAnimator(),
     grenade: { held: false },
     travel: { repathTimer: 10 },
     rifle: { muzzleBlocked: true },

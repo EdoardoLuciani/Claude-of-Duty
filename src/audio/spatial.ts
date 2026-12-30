@@ -158,7 +158,7 @@ export class SpatialField {
     }
   }
 
-  distanceTo(x: number, y: number, z: number): number {
+  distanceTo({ x, y, z }: Vector3Like): number {
     const l = this.listenerPos;
     return Math.hypot(x - l.x, y - l.y, z - l.z);
   }
@@ -237,9 +237,8 @@ export class SpatialField {
     }
 
     const t = opts.when ?? now;
-    const dist = opts.dist ?? this.distanceTo(opts.x, opts.y, opts.z);
-    const occ =
-      opts.occlusion !== undefined ? opts.occlusion : this.occlusionAt(opts.x, opts.y, opts.z);
+    const dist = opts.dist ?? this.distanceTo(opts);
+    const occ = opts.occlusion ?? this.occlusionAt(opts.x, opts.y, opts.z);
     const atten = (opts.atten ?? this.attenuation(dist)) * (1 - 0.62 * occ);
 
     em.free = false;
@@ -269,7 +268,7 @@ export class SpatialField {
     if (em.free) return;
     const t = this.actx.currentTime;
     const p = em.pos;
-    const dist = this.distanceTo(p.x, p.y, p.z);
+    const dist = this.distanceTo(p);
     const occ = this.occlusionAt(p.x, p.y, p.z);
     const atten = this.attenuation(dist) * (1 - 0.62 * occ);
     em.airLP.frequency.setTargetAtTime(airCutoff(dist), t, 0.12);

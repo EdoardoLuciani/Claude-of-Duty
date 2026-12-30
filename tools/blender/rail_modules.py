@@ -15,7 +15,7 @@ from mathutils import Matrix, Vector
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import attachment_source
 from attachment_source import bounds, geometry, surface, tree
-from common import select_clip
+from common import select_clip, sweep
 
 # Only mating rail surfaces may contact the clamp, inside the local seat patch.
 PROFILES = {
@@ -39,17 +39,6 @@ FOREGRIP_GUARDS = {
     'mpx': 'Hollow five-slot M-LOK handguard',
     'ax338': 'Octagonal slotted forend',
 }
-
-
-def frames(scene, clip):
-    """A 120 Hz sweep of `clip` plus its exact end, even when a scene stores keys at a lower FPS."""
-    duration = clip['duration']
-    for sample in range(math.ceil(duration * 120) + 1):
-        yield min(sample / 120, duration) * scene.render.fps
-
-
-def seek(scene, frame):
-    scene.frame_set(math.floor(frame), subframe=frame % 1)
 
 
 def underside_rail(weapon, guard, weapon_meshes, inverse):
@@ -130,15 +119,12 @@ def check_rail_modules(weapon):
     contact = dict.fromkeys(modules, False)
     try:
         for name, clip in clips.items():
-            select_clip(name)
-            for frame in frames(scene, clip):
-                seek(scene, frame)
-                bpy.context.view_layer.update()
+            for time in sweep(name, clip):
                 inverse = mount.matrix_world.inverted()
                 # Source +Y forward must remain weapon-forward, even during pump/slide travel.
                 direction = (rig.matrix_world.inverted().to_3x3() @ mount.matrix_world.to_3x3() @ forward).normalized()
                 expected = Vector((1, 0, 0)) if weapon in ('mcx', 'mpx') else Vector((0, 1, 0))
-                assert (direction - expected).length < 1e-6, (weapon, name, frame, 'emitter direction')
+                assert (direction - expected).length < 1e-6, (weapon, name, time, 'emitter direction')
                 for obj in weapon_meshes + hands + optics:
                     if min(obj.scale) < .001:
                         continue  # authored STEP-hidden transfer parts
@@ -155,19 +141,19 @@ def check_rail_modules(weapon):
                     points, triangles = geometry([obj], inverse)
                     target = tree(points, triangles)
                     if check_foregrip:
-                        assert not any(rail.overlap(target) for rail in foregrip), (weapon, name, frame, obj.name, 'underside rail intersects stock animation')
+                        assert not any(rail.overlap(target) for rail in foregrip), (weapon, name, time, obj.name, 'underside rail intersects stock animation')
                     if check_hardware:
-                        assert not hardware.overlap(target), (weapon, name, frame, obj.name, 'laser support hardware intersects hand')
+                        assert not hardware.overlap(target), (weapon, name, time, obj.name, 'laser support hardware intersects hand')
                     for module, m in near:
                         for emission in m.emissions:
-                            assert target.ray_cast(emission, forward, 1.0)[0] is None, (weapon, module, name, frame, obj.name, 'blocked emitter')
+                            assert target.ray_cast(emission, forward, 1.0)[0] is None, (weapon, module, name, time, obj.name, 'blocked emitter')
                         for _, weapon_face in m.body.overlap(target):
                             # Rail teeth/clamp mating only: never exempt the hand,
                             # adapter web, whole forend, or an entire frame mesh.
                             patch = [points[i] for i in triangles[weapon_face]]
                             mating = obj.name.startswith(seats) and all(
                                 abs(x) <= .015 and m.along[0] <= y <= m.along[1] and -.0006 <= z <= .015 for x, y, z in patch)
-                            assert mating, (weapon, module, name, frame, obj.name, 'module intersection', [tuple(p) for p in patch])
+                            assert mating, (weapon, module, name, time, obj.name, 'module intersection', [tuple(p) for p in patch])
                             contact[module] = True
                 count += 1
         if weapon == 'ax338':

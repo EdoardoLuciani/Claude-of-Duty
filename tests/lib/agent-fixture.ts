@@ -67,9 +67,6 @@ export function makeAgent(...patches: AgentPatch[]): Agent {
     }
     applyDefinedPatch<object>(a, own);
   }
-  if (!patches.some((p): boolean => p.travel?.route !== undefined)) {
-    a.travel.route.points = a.travel.path;
-  }
   return a;
 }
 
@@ -79,8 +76,6 @@ export function makeAgent(...patches: AgentPatch[]): Agent {
 export function detachFixtureAgent(agent: Agent): void {
   agent.controller = null;
   agent.colliders = [];
-  agent.group.removeFromParent();
-  agent.mesh.skeleton.dispose();
   const { probe } = agent.animator;
   agent.animator = new Animator(RIG, agent.bones, {
     ...(probe && { probe }),
@@ -88,24 +83,14 @@ export function detachFixtureAgent(agent: Agent): void {
   });
 }
 
-/** Navigation over no ground at all: every projection misses and every route is unreachable. */
+/** Navigation over no ground at all: every projection misses. */
 export const emptyNav = (): SurfaceNav =>
   fixture<SurfaceNav>({
     worker: null,
     coverPoints: [],
-    ladders: [],
-    components: new Map(),
     walkingComponents: new Map(),
-    lastOutcome: 'unreachable',
-    lastReason: null,
-    resolvedFloor: NaN,
-    startSurface: 0,
-    goalSurface: 0,
     project: (): number => 0,
     sampleGround: (): number => 0,
-    canStand: (): boolean => false,
-    findRoute: (): number => 0,
-    dispose(): void {},
   });
 
 /** A map without cover points, whatever its navigation holds. */

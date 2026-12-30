@@ -121,7 +121,7 @@ try {
   await waitForGame(page);
   // Players start with only the P320; the combat cycle holds the trigger and swaps weapons.
   await page.evaluate((config): void => {
-    if (!window.__ENGINE__?.ctx.get('weapons').applyBuild('rifle', config))
+    if (!window.__ENGINE__!.ctx.get('weapons').applyBuild('rifle', config))
       throw new Error('Cannot acquire the profile rifle');
   }, BASE_ATTACHMENTS);
   const bootMs = performance.now() - start;
@@ -140,8 +140,7 @@ try {
   }
   const result = await page.evaluate(
     async ({ frames, warmup, detail, gpu, realtime, agents }): Promise<ProfileResult> => {
-      const engine = window.__ENGINE__;
-      if (!engine) throw new Error('engine not ready');
+      const engine = window.__ENGINE__!;
       const r = engine.ctx.get('render'),
         renderer = r.renderer,
         backend = renderer.backend;
@@ -149,8 +148,7 @@ try {
         throw new Error('native GPU device unavailable');
       const device = backend.device;
       const ai = engine.ctx.get('ai');
-      const api = window.__PROFILE__,
-        captureStep = Object.getOwnPropertyDescriptor(engine, 'step');
+      const api = window.__PROFILE__;
       let fixture: ReturnType<typeof createCombatProfile> | null = null;
       let measuredElapsed: number | null = null;
       const samples: FrameSample[] = [];
@@ -160,7 +158,6 @@ try {
         nodeBuilders++;
       };
       const stages: ProfileStage[] = [];
-      const restores: Array<() => void> = [];
       let sampleIndex = -1;
       const observe = <T extends object>(
         owner: T | null | undefined,
@@ -171,13 +168,12 @@ try {
         if (!owner) return;
         const original = owner[phase];
         if (typeof original !== 'function') return;
-        const owned = Object.hasOwn(owner, phase);
         const ms = countOnly ? null : new Float64Array(frames),
           calls = new Uint16Array(frames);
-        stages.push({ id, phase, countOnly, ms, calls });
-        const observed = new Proxy(original, {
+        stages.push({ id, phase, ms, calls });
+        owner[phase] = new Proxy(original, {
           apply(target, receiver, args): unknown {
-            const start = countOnly ? 0 : performance.now();
+            const start = ms ? performance.now() : 0;
             try {
               return Reflect.apply(target, receiver, args);
             } finally {
@@ -188,29 +184,15 @@ try {
             }
           },
         });
-        owner[phase] = observed;
-        restores.push((): void => {
-          if (owner[phase] === observed) {
-            if (owned) owner[phase] = original;
-            else Reflect.deleteProperty(owner, phase);
-          }
-        });
       };
       const gpuPending: Array<Promise<void>> = [];
       const weapons = engine.ctx.get('weapons');
-      const render = r.render.bind(r),
-        originalRender = Object.getOwnPropertyDescriptor(r, 'render');
+      const render = r.render.bind(r);
       let renderMs: number;
       let last: FrameSample | null = null;
       let failure: string | null = null;
-      const observedRender = (...args: Parameters<typeof render>): void => {
-        const start = performance.now();
-        try {
-          return render(...args);
-        } finally {
-          renderMs = performance.now() - start;
-        }
-      };
+      const message = (error: unknown): string =>
+        error instanceof Error ? error.message : String(error);
       const deadline = performance.now() + 180000;
       const tick = (): Promise<{ now: number; callbackAt: number }> =>
         new Promise((resolve, reject): void => {
@@ -231,18 +213,8 @@ try {
         if (gpu && !device.features.has('timestamp-query'))
           throw new Error('native GPU timestamp queries unavailable');
         if (realtime) {
-          const prototype: unknown = Object.getPrototypeOf(engine);
-          if (
-            !prototype ||
-            typeof prototype !== 'object' ||
-            !('step' in prototype) ||
-            typeof prototype.step !== 'function'
-          )
-            throw new Error('engine step unavailable');
-          const step = prototype.step;
-          engine.step = function (now?: number): void {
-            Reflect.apply(step, this, [now]);
-          };
+          // Uncover the class's own step: capture mode installs a fixed 60 Hz clock over it.
+          Reflect.deleteProperty(engine, 'step');
           engine._last = performance.now();
         }
         if (detail) {
@@ -258,7 +230,14 @@ try {
           observe(ai.grid._probe, 'attachment-controller', 'move', true);
           for (const actor of ai.agents) observe(actor.positions, `actor-${actor.id}`, 'pick');
         }
-        r.render = observedRender;
+        r.render = (...args): void => {
+          const start = performance.now();
+          try {
+            render(...args);
+          } finally {
+            renderMs = performance.now() - start;
+          }
+        };
         // Bound both the active loop and a tab that stops delivering rAF entirely.
         for (let i = -warmup; i <= frames; i++) {
           const { now, callbackAt } = await tick();
@@ -266,15 +245,11 @@ try {
             last.dt = now - last.at;
             last.callbackIntervalMs = callbackAt - last.callbackAt;
           }
+          if (i === frames) break; // collect the last measured frame's full interval
           sampleIndex = i;
-          if (i === frames) {
-            sampleIndex = -1;
-            break;
-          } // collect the last measured frame's full interval
           if (i === 0) measuredElapsed = engine.time.elapsed;
-          if (i >= 0 && measuredElapsed === null) throw new Error('measurement clock unavailable');
           const actionFrame =
-            i < 0 || measuredElapsed === null ? -1 : (engine.time.elapsed - measuredElapsed) * 60;
+            measuredElapsed === null ? -1 : (engine.time.elapsed - measuredElapsed) * 60;
           fixture.before(i, realtime ? actionFrame : i);
           // Snapshot scalars: engine.step() mutates these counters through Three's
           // renderer. The deltas below are not same-value operands (DeepScan).
@@ -328,42 +303,20 @@ try {
           fixture.after();
         }
       } catch (error) {
-        failure = String(
-          error && typeof error === 'object' && 'message' in error
-            ? (error.message ?? error)
-            : error
-        );
-      } finally {
-        let drainTimer: ReturnType<typeof setTimeout> | undefined;
-        try {
-          if (gpuPending.length)
-            await Promise.race([
-              Promise.all(gpuPending),
-              new Promise<never>((_resolve, reject): void => {
-                drainTimer = setTimeout(
-                  (): void => reject(new Error('GPU timestamp drain exceeded deadline')),
-                  Math.max(0, Math.min(5000, deadline - performance.now()))
-                );
-              }),
-            ]);
-        } catch (error) {
-          failure ??= String(
-            error && typeof error === 'object' && 'message' in error
-              ? (error.message ?? error)
-              : error
-          );
-        } finally {
-          clearTimeout(drainTimer);
-          sampleIndex = -1;
-          if (r.render === observedRender) {
-            if (originalRender) Object.defineProperty(r, 'render', originalRender);
-            else Reflect.deleteProperty(r, 'render');
-          }
-          for (const restore of restores) restore();
-          if (captureStep) Object.defineProperty(engine, 'step', captureStep);
-          else Reflect.deleteProperty(engine, 'step');
-          fixture?.dispose();
-        }
+        failure = message(error);
+      }
+      try {
+        await Promise.race([
+          Promise.all(gpuPending),
+          new Promise<never>((_resolve, reject): void => {
+            setTimeout(
+              (): void => reject(new Error('GPU timestamp drain exceeded deadline')),
+              Math.max(0, Math.min(5000, deadline - performance.now()))
+            );
+          }),
+        ]);
+      } catch (error) {
+        failure ??= message(error);
       }
       const simulationSeconds =
         measuredElapsed === null ? null : engine.time.elapsed - measuredElapsed;
@@ -513,10 +466,6 @@ try {
     )
   );
   if (failure !== null) throw new Error(failure);
-  await page.evaluate(async (): Promise<void> => {
-    if (!window.__ENGINE__) throw new Error('engine not ready');
-    await window.__ENGINE__.dispose();
-  });
 } catch (error) {
   report ??= { revision, dirty, summary: null };
   report.failure ??= String(

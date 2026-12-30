@@ -6,6 +6,8 @@ excluded: its independent parent owns exact fractional STEP visibility/reset.
 import bpy
 from mathutils import Matrix, Vector
 
+from common import fcurves
+
 
 def build_mechanical_skin(collection, parts, clips):
     rig = parts[0].parent
@@ -53,18 +55,14 @@ def build_mechanical_skin(collection, parts, clips):
             bone = arm.pose.bones['MECH_' + part.name]
             bone.rotation_mode = 'QUATERNION'
             track = next(t for t in part.animation_data.nla_tracks if t.name == name)
-            source_action = track.strips[0].action
-            for source_layer in source_action.layers:
-                for strip in source_layer.strips:
-                    for source_bag in strip.channelbags:
-                        for curve in source_bag.fcurves:
-                            target = bag.fcurves.new(bone.path_from_id(curve.data_path), index=curve.array_index)
-                            target.keyframe_points.add(len(curve.keyframe_points))
-                            offset = rest[part][curve.array_index] if curve.data_path == 'location' else 0
-                            for old, new in zip(curve.keyframe_points, target.keyframe_points):
-                                new.co = (old.co.x, old.co.y - offset)
-                                new.interpolation = old.interpolation
-                            target.update()
+            for curve in fcurves(track.strips[0].action):
+                target = bag.fcurves.new(bone.path_from_id(curve.data_path), index=curve.array_index)
+                target.keyframe_points.add(len(curve.keyframe_points))
+                offset = rest[part][curve.array_index] if curve.data_path == 'location' else 0
+                for old, new in zip(curve.keyframe_points, target.keyframe_points):
+                    new.co = (old.co.x, old.co.y - offset)
+                    new.interpolation = old.interpolation
+                target.update()
         track = arm.animation_data.nla_tracks.new()
         track.name = name
         strip = track.strips.new(name, 0, action)

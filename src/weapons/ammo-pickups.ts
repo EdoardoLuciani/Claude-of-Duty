@@ -33,19 +33,6 @@ interface AmmoPickup {
   phase: number;
 }
 
-function isPosition(value: unknown): value is Pick<THREE.Vector3, 'x' | 'y' | 'z'> {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    'x' in value &&
-    typeof value.x === 'number' &&
-    'y' in value &&
-    typeof value.y === 'number' &&
-    'z' in value &&
-    typeof value.z === 'number'
-  );
-}
-
 /**
  * Enemy-fed ammunition economy. Pickups last three minutes: long enough to
  * finish a fight and backtrack for supplies, while the hard pool cap prevents
@@ -66,7 +53,6 @@ export class AmmoPickups {
   _nextId: number = 1;
   _nearest: AmmoPickup | null = null;
   _hold: number = 0;
-  _prompting: boolean = false;
 
   static async load(
     owner: WeaponSystem,
@@ -193,14 +179,13 @@ export class AmmoPickups {
   }
 
   onActorDeath(e: EngineEventMap['actor:death']): void {
-    const actor = e.actor;
-    const actorObject = isRecord(actor) ? actor : null;
-    if (!actor || actorObject?.isPlayerCorpse) return;
     const { mag, chambered, reserve, def } = this.owner.state;
     const low = mag + Number(chambered) + reserve <= def.magSize * 1.25;
     if (!low && this.rng.float() >= 0.38) return;
-    const position = actorObject?.position;
-    this.spawn(isPosition(position) ? position : e.point);
+    const { actor } = e;
+    this.spawn(
+      isRecord(actor) && actor.position instanceof THREE.Vector3 ? actor.position : e.point
+    );
   }
 
   spawn(position: Pick<THREE.Vector3, 'x' | 'y' | 'z'>): AmmoPickup {
@@ -244,7 +229,6 @@ export class AmmoPickups {
       this.owner.disabled ||
       !player.controlEnabled ||
       dt <= 0 ||
-      this.ctx.time.scale <= 0 ||
       this.ctx.input.frozen ||
       !this.ctx.input.enabled ||
       player.healCtrl.active ||
@@ -297,7 +281,6 @@ export class AmmoPickups {
       },
       'ammo'
     );
-    this._prompting = true;
 
     if (this._hold < HOLD_TIME) return;
     const taken = this.owner.collectAmmoBox();
@@ -314,10 +297,9 @@ export class AmmoPickups {
   }
 
   _clearInteraction(): void {
+    if (this._nearest) this.ctx.get('ui').clearPrompt('ammo');
     this._nearest = null;
     this._hold = 0;
-    if (this._prompting) this.ctx.get('ui').clearPrompt('ammo');
-    this._prompting = false;
   }
 
   _remove(item: AmmoPickup): void {

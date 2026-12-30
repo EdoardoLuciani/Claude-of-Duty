@@ -211,7 +211,7 @@ const ladder = queries.ladders[0];
 assert(ladder);
 const movement = runner.movement;
 movement.teleport(ladder.x, ladder.y0 + 0.01, ladder.z);
-movement.cmd.moveY = 1;
+movement.cmd.y = 1;
 movement.step(ctx.time.fixed);
 assert(movement.climbMotion.active);
 for (let i = 0; i < 500 && movement.climbMotion.active; i++) {

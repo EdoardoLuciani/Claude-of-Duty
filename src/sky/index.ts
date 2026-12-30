@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import type UniformNode from 'three/src/nodes/core/UniformNode.js';
 import { equirectDirection, uniform, uv } from 'three/tsl';
 import { PMREMGenerator } from 'three/webgpu';
 import type { Renderer } from 'three/webgpu';
@@ -26,29 +25,6 @@ import { createNightSkyNodes } from './stars.ts';
 import { CLOCK, SKY_REBAKE_COS } from './tuning.ts';
 import { createVolumetricNodes } from './volumetrics.ts';
 
-interface SkyShared {
-  uMieScale: UniformNode<'float', number>;
-  uViewPos: UniformNode<'vec3', THREE.Vector3>;
-  uSunDir: UniformNode<'vec3', THREE.Vector3>;
-  uMoonDir: UniformNode<'vec3', THREE.Vector3>;
-  uSunIrradiance: UniformNode<'vec3', THREE.Vector3>;
-  uMoonIrradiance: UniformNode<'vec3', THREE.Vector3>;
-  uSunDiscRadiance: UniformNode<'vec3', THREE.Vector3>;
-  uMoonDiscRadiance: UniformNode<'vec3', THREE.Vector3>;
-  uSunAltitude: UniformNode<'float', number>;
-  uMoonAltitude: UniformNode<'float', number>;
-  uMoonRelAz: UniformNode<'float', number>;
-  uDisc: UniformNode<'vec4', THREE.Vector4>;
-  uGroundAlbedo: UniformNode<'vec3', THREE.Vector3>;
-  uStarParams: UniformNode<'vec4', THREE.Vector4>;
-  uCelestial: UniformNode<'mat3', THREE.Matrix3>;
-  uCloudParams: UniformNode<'vec4', THREE.Vector4>;
-  uCloudParams2: UniformNode<'vec4', THREE.Vector4>;
-  uFog: UniformNode<'vec4', THREE.Vector4>;
-  uFogAsymmetry: UniformNode<'float', number>;
-  uKeyDir: UniformNode<'vec3', THREE.Vector3>;
-  uKeyIrr: UniformNode<'vec3', THREE.Vector3>;
-}
 interface SkyLight {
   position: THREE.Vector3;
   color: THREE.Color;
@@ -73,7 +49,51 @@ export class SkySystem {
   celestial: Celestial = new Celestial();
   hour: number = CLOCK.startHour;
   declare clockRunning: boolean;
-  declare shared: SkyShared;
+  // Stable, read-only-to-consumers direction toward the active placed key.
+  // Available before init so material/render uniforms can borrow its identity.
+  keyDirection = new THREE.Vector3(0, 1, 0);
+
+  // ---- shared uniform nodes ---------------------------------------------
+  // Every pass, the background and the environment material reference these
+  // same TSL uniform nodes, so one write updates the entire subsystem.
+  shared = {
+    // Aerosol multiplier: 1 clear, 2-3 hazy, 5 dust storm.
+    uMieScale: uniform(1.35),
+    uViewPos: uniform(new THREE.Vector3(0, ATMO.groundRadiusMM + ATMO.viewAltitudeMM, 0)),
+
+    uSunDir: uniform(new THREE.Vector3(0, 1, 0)),
+    uMoonDir: uniform(new THREE.Vector3(0, -1, 0)),
+    uSunIrradiance: uniform(new THREE.Vector3(...SUN_TINT).multiplyScalar(SUN_ILLUMINANCE_TOP)),
+    uMoonIrradiance: uniform(new THREE.Vector3()),
+    // Display-only solar disc surrogate: true E/solid angle exceeds the half target.
+    uSunDiscRadiance: uniform(new THREE.Vector3(...SUN_TINT).multiplyScalar(1e8 / SCENE_LUX)),
+    uMoonDiscRadiance: uniform(new THREE.Vector3()),
+    uSunAltitude: uniform(0),
+    uMoonAltitude: uniform(0),
+    uMoonRelAz: uniform(0),
+    // x/y true angular radii of sun/moon; z/w draw scale. 3.0 puts the solar
+    // disc at 1.6 degrees across. skSunDisc divides by z*z so enlarging adds
+    // no energy.
+    uDisc: uniform(new THREE.Vector4(SUN_RADIUS, MOON_RADIUS, 3.0, 1)),
+    uGroundAlbedo: uniform(new THREE.Vector3(0.33, 0.29, 0.225)),
+
+    uStarParams: uniform(new THREE.Vector4(0, 0.55, 0, 0)),
+    uCelestial: uniform(new THREE.Matrix3()),
+
+    // Cumulus coverage and density; w is the drift clock.
+    uCloudParams: uniform(new THREE.Vector4(0.3, 1.9, 1, 0)),
+    // Cirrus coverage and opacity, then wind in km/s at the cloud deck (~4 m/s).
+    uCloudParams2: uniform(
+      new THREE.Vector4(0.21, 0.3, Math.cos(0.7) * 0.0042, Math.sin(0.7) * 0.0042)
+    ),
+
+    // Thin ground mist: visible absorption by water droplets is negligible.
+    // Extinction (1/m) at the base, inverse scale height, base y, maximum distance.
+    uFog: uniform(new THREE.Vector4(1.45e-3, 1 / 18, -2, 900)),
+    uFogAsymmetry: uniform(0.85), // representative visible-light water-droplet phase moment
+    uKeyDir: uniform(this.keyDirection),
+    uKeyIrr: uniform(new THREE.Vector3()),
+  };
   declare luts: SkyLuts;
   declare dome: ReturnType<typeof createSkyDome>;
   declare envPass: BakePass;
@@ -114,16 +134,10 @@ export class SkySystem {
   _skyMoonDir: THREE.Vector3 = new THREE.Vector3(0, -1, 0);
   _cloudOcclusion: number = 1;
   _baseSunIntensity: number = 0;
-  _envAge: number = 1e9;
-  _skyDirty: boolean = true;
-  _envDirty: boolean = true;
+  _envAge: number = 0;
 
   static readonly id = 'sky';
   static readonly deps: SystemId[] = ['render', 'materials'];
-
-  // Stable, read-only-to-consumers direction toward the active placed key.
-  // Available before init so material/render uniforms can borrow its identity.
-  keyDirection = new THREE.Vector3(0, 1, 0);
 
   async init(ctx: EngineContext): Promise<void> {
     this.ctx = ctx;
@@ -133,48 +147,6 @@ export class SkySystem {
     const q = ctx.config.q;
     const { fixedClock } = SESSION_MODE_POLICY[ctx.config.mode];
     this.clockRunning = !ctx.config.deterministic && !fixedClock;
-
-    // ---- shared uniform nodes --------------------------------------------
-    // Every pass, the background and the environment material reference these
-    // same TSL uniform nodes, so one write updates the entire subsystem.
-    const viewR = ATMO.groundRadiusMM + ATMO.viewAltitudeMM;
-    this.shared = {
-      // Aerosol multiplier: 1 clear, 2-3 hazy, 5 dust storm.
-      uMieScale: uniform(1.35),
-      uViewPos: uniform(new THREE.Vector3(0, viewR, 0)),
-
-      uSunDir: uniform(new THREE.Vector3(0, 1, 0)),
-      uMoonDir: uniform(new THREE.Vector3(0, -1, 0)),
-      uSunIrradiance: uniform(new THREE.Vector3()),
-      uMoonIrradiance: uniform(new THREE.Vector3()),
-      uSunDiscRadiance: uniform(new THREE.Vector3()),
-      uMoonDiscRadiance: uniform(new THREE.Vector3()),
-      uSunAltitude: uniform(0),
-      uMoonAltitude: uniform(0),
-      uMoonRelAz: uniform(0),
-      // x/y true angular radii of sun/moon; z/w draw scale. 3.0 puts the solar
-      // disc at 1.6 degrees across. skSunDisc divides by z*z so enlarging adds
-      // no energy.
-      uDisc: uniform(new THREE.Vector4(SUN_RADIUS, MOON_RADIUS, 3.0, 1)),
-      uGroundAlbedo: uniform(new THREE.Vector3(0.33, 0.29, 0.225)),
-
-      uStarParams: uniform(new THREE.Vector4(0, 0.55, 0, 0)),
-      uCelestial: uniform(new THREE.Matrix3()),
-
-      // Cumulus coverage and density; w is the drift clock.
-      uCloudParams: uniform(new THREE.Vector4(0.3, 1.9, 1, 0)),
-      // Cirrus coverage and opacity, then wind in km/s at the cloud deck (~4 m/s).
-      uCloudParams2: uniform(
-        new THREE.Vector4(0.21, 0.3, Math.cos(0.7) * 0.0042, Math.sin(0.7) * 0.0042)
-      ),
-
-      // Thin ground mist: visible absorption by water droplets is negligible.
-      // Extinction (1/m) at the base, inverse scale height, base y, maximum distance.
-      uFog: uniform(new THREE.Vector4(1.45e-3, 1 / 18, -2, 900)),
-      uFogAsymmetry: uniform(0.85), // representative visible-light water-droplet phase moment
-      uKeyDir: uniform(this.keyDirection),
-      uKeyIrr: uniform(new THREE.Vector3()),
-    };
 
     // ---- LUTs -------------------------------------------------------------
     this.luts = new SkyLuts(this.shared);
@@ -240,6 +212,12 @@ export class SkySystem {
   get sunAltitude(): number {
     return this.celestial.sunAlt;
   }
+  /** Whether the sun or moon has left the directions of the last bake. */
+  _moved(sun: THREE.Vector3, moon: THREE.Vector3): boolean {
+    const c = this.celestial;
+    return sun.dot(c.sun) < SKY_REBAKE_COS || moon.dot(c.moon) < SKY_REBAKE_COS;
+  }
+
   /** Hour of day, 0..24 local solar time. Rebakes the sky and the IBL. */
   setTimeOfDay(hours: number): this {
     this.hour = ((hours % 24) + 24) % 24;
@@ -284,11 +262,10 @@ export class SkySystem {
     this._cloudOcclusion += (target - this._cloudOcclusion) * k;
     this._applyLightIntensities();
 
-    if (this._skyDirty) this._bakeSky();
+    if (this._moved(this._skySunDir, this._skyMoonDir)) this._bakeSky();
 
     this._envAge += dt;
-    // Cheap when nothing moves; the dirty flag is only set by a real sun move.
-    if (this._envDirty && this._envAge > 0.25) this._bakeEnv();
+    if (this._envAge > 0.25 && this._moved(this._envSunDir, this._envMoonDir)) this._bakeEnv();
   }
 
   /** Sun/moon geometry, colours and intensities for the current hour. */
@@ -316,26 +293,15 @@ export class SkySystem {
     // snaps off at sunset instead of dimming through the last half degree.
     const discS = THREE.MathUtils.clamp(0.5 + muS / (2 * SUN_RADIUS), 0, 1);
     transmittanceToSpace(Math.max(muS, 0.0008), mie, this._sunT);
-    const tint = SUN_TINT;
     const T = this._sunT;
-    const sr = T[0] * tint[0];
-    const sg = T[1] * tint[1];
-    const sb = T[2] * tint[2];
+    const sr = T[0] * SUN_TINT[0];
+    const sg = T[1] * SUN_TINT[1];
+    const sb = T[2] * SUN_TINT[2];
     const smax = Math.max(1e-6, sr, sg, sb);
     this.sunLight.color.setRGB(sr / smax, sg / smax, sb / smax);
 
     const altDeg = THREE.MathUtils.radToDeg(c.sunAlt);
     this._baseSunIntensity = SUN_ILLUMINANCE_TOP * smax * discS;
-
-    s.uSunIrradiance.value.set(
-      SUN_ILLUMINANCE_TOP * tint[0],
-      SUN_ILLUMINANCE_TOP * tint[1],
-      SUN_ILLUMINANCE_TOP * tint[2]
-    );
-
-    // Display-only solar disc surrogate: true E/solid angle exceeds the half target.
-    const discRad = 1e8 / SCENE_LUX;
-    s.uSunDiscRadiance.value.set(discRad * tint[0], discRad * tint[1], discRad * tint[2]);
 
     // ---- night ramps -------------------------------------------------------
     const keyRamp = THREE.MathUtils.smoothstep(-altDeg, -3, 5);
@@ -367,16 +333,6 @@ export class SkySystem {
     this._placeLight(this.moonLight, c.moon, 0.026);
 
     this._applyLightIntensities();
-    if (
-      this._skySunDir.dot(c.sun) < SKY_REBAKE_COS ||
-      this._skyMoonDir.dot(c.moon) < SKY_REBAKE_COS
-    )
-      this._skyDirty = true;
-    if (
-      this._envSunDir.dot(c.sun) < SKY_REBAKE_COS ||
-      this._envMoonDir.dot(c.moon) < SKY_REBAKE_COS
-    )
-      this._envDirty = true;
   }
 
   _placeLight(light: SkyLight, dir: THREE.Vector3, minY: number): void {
@@ -411,7 +367,6 @@ export class SkySystem {
     this.luts.bakeSkyView(this.renderer);
     this._skySunDir.copy(this.celestial.sun);
     this._skyMoonDir.copy(this.celestial.moon);
-    this._skyDirty = false;
   }
 
   _bakeEnv(): void {
@@ -426,7 +381,6 @@ export class SkySystem {
 
     this._envSunDir.copy(this.celestial.sun);
     this._envMoonDir.copy(this.celestial.moon);
-    this._envDirty = false;
     this._envAge = 0;
   }
 }

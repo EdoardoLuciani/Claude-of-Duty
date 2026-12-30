@@ -111,7 +111,7 @@ def copper():
     return cartridge(COPPER, .3)
 
 
-def moulded(color, rough=.62, grain=.6, wear=.3, scuff=.3, dust=.24, inks=(), soot=(), panels=()):
+def moulded(color, rough=.62, grain=.6, wear=.3, scuff=.3, dust=.24, inks=(), panels=()):
     """Glass-filled nylon: moulded grain, rubbed glossy where hands and slings run. `panels` are masks of
     a coarse, wormy texture etched for grip; their half-strength borders stay smooth grooves."""
     s = GunFinish('moulded', .9, 1.8)
@@ -137,7 +137,6 @@ def moulded(color, rough=.62, grain=.6, wear=.3, scuff=.3, dust=.24, inks=(), so
         height = s.lerp(s.lerp(height, -2.2, rim), worm * 2.3 + spark * .5 - .6, panel)
     body, r, metal, height = s.print(inks, body, r, 0., height)
     body = s.mix(body, times(color, .5), s.cavity * .5)
-    body, r = s.soot(soot, body, r)
     return s.finish(body, r, metal, height, dust, .11)
 
 
@@ -151,16 +150,16 @@ def smoked(color, rough=.26, inks=()):
     return s.finish(s.mix(body, times(color, .4), s.cavity * .5), r, metal, height, .1, .06)
 
 
-def stippled(color, pitch=1.3, rough=.74, depth=.9, dust=.45):
+def stippled(color):
     """Grip panels: raised pips, flattened and shiny on their tops."""
     s = GunFinish('stippled', .7, 1.4)
-    pip = 1 - s.step(s.cells(s.p, 1 / pitch), .30, .55)
+    pip = 1 - s.step(s.cells(s.p, 1 / 1.3), .30, .55)
     body = s.mix(times(color, .55), times(color, 1.2), pip)
     body = s.mix(body, times(color, 1.6), pip * s.rub * .5)
-    return s.finish(body, rough - pip * (.1 + s.rub * .14), 0., pip * depth, dust, .22)
+    return s.finish(body, .74 - pip * (.1 + s.rub * .14), 0., pip * .9, .45, .22)
 
 
-def checkered(color, axes, pitch=1.6, rough=.66, dust=.45):
+def checkered(color, axes, pitch):
     """Checkered side panels; `axes` are the two groove normals in asset space, whose cross
     product is the way the panels face."""
     s = GunFinish('checkered', .7, 1.4)
@@ -173,7 +172,7 @@ def checkered(color, axes, pitch=1.6, rough=.66, dust=.45):
     ridge = s.lerp(.55 + (s.fine - .5) * .3, ridge, panel)
     top = s.step(ridge, .3, .8)
     body = s.mix(times(color, .6), times(color, 1.35), top)
-    return s.finish(body, rough - top * .12 - s.rub * top * .12, 0., ridge * 1.3, dust, .3)
+    return s.finish(body, .66 - top * .12 - s.rub * top * .12, 0., ridge * 1.3, .45, .3)
 
 
 def rubber(color=(.0120, .0123, .0127), rough=.84, dust=.35):

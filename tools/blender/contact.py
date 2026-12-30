@@ -82,11 +82,8 @@ samples, maximum, violations = 0, 0, []
 for clip, info in clips.items():
     if args.clip and clip not in args.clip:
         continue
-    select_clip(clip)
     for time in [args.time] if args.time is not None else times(info):
-        frame = time * scene.render.fps
-        scene.frame_set(int(frame), subframe=frame - int(frame))
-        bpy.context.view_layer.update()
+        select_clip(clip, time)
         samples += 1
         posed = []
         for skin in skins:

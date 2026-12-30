@@ -24,10 +24,12 @@ import type { SurfaceName } from '../../src/physics/surfaces.ts';
 import { Health } from '../../src/player/health.ts';
 import { PlayerSystem } from '../../src/player/index.ts';
 import type { SkySystem } from '../../src/sky/index.ts';
+import { BASE_ATTACHMENTS, buildDef } from '../../src/weapons/attachment-rules.ts';
 import { ProjectileSim } from '../../src/weapons/ballistics.ts';
 import { makeAgent } from '../lib/agent-fixture.ts';
 import { createTestContext } from '../lib/context.ts';
 import { fixture as checkedFixture } from '../lib/fixture.ts';
+import { boxMesh } from '../lib/static-world.ts';
 
 const v = (x = 0, y = 1, z = 0): THREE.Vector3 => new THREE.Vector3(x, y, z);
 interface BallisticsFixture {
@@ -72,9 +74,7 @@ function wall(
   x = 2,
   opts: Parameters<PhysicsSystem['addStatic']>[2] = {}
 ): THREE.Mesh {
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(thickness, 4, 4));
-  mesh.position.set(x, 1, 0);
-  mesh.updateMatrixWorld(true);
+  const mesh = boxMesh(x, 1, 0, thickness, 4, 4);
   f.phys.addStatic(mesh, surface, opts);
   f.phys.rebuildStatic();
   return mesh;
@@ -103,21 +103,21 @@ function ball(f: BallisticsFixture, surface: SurfaceName, radius: number): void 
     mass: 10,
   });
 }
-type RoundOptions = Parameters<ProjectileSim['spawn']>[0];
-/** Straight, drag-free 100 m/s round along +X; tests override only what they probe. */
-function round(opts: Partial<RoundOptions> = {}): RoundOptions {
-  return {
-    origin: v(),
-    dir: v(1, 0),
-    speed: 100,
-    dragK: 0,
-    maxRange: 20,
-    damage: 40,
-    penetration: 0.9,
-    weapon: null,
-    pellet: 0,
-    ...opts,
-  };
+const ROUND = {
+  ...buildDef('rifle', BASE_ATTACHMENTS),
+  muzzleVelocity: 100,
+  dragK: 0,
+  maxRange: 20,
+  damage: 40,
+  penetration: 0.9,
+};
+function launch(
+  sim: ProjectileSim,
+  tuning: Partial<typeof ROUND> = {},
+  shooter?: PlayerSystem,
+  origin = v()
+): ReturnType<ProjectileSim['spawn']> {
+  return sim.spawn(origin, v(1, 0), { ...ROUND, ...tuning }, 0, shooter);
 }
 function resolve(
   f: BallisticsFixture,
@@ -505,7 +505,7 @@ for (const obstruction of ['concrete', 'wood', 'range', 'axial-range', 'body', '
   assert(instant);
   assert.equal(instant.part, 'head');
   const sim = new ProjectileSim(projectileContext(f, false));
-  sim.spawn(round({ penetration: 2 }));
+  launch(sim, { penetration: 2 });
   for (let i = 0; i < 3; i++) sim.fixedUpdate(1 / 120);
   assert.equal(f.damage.length, 0, 'arm contact waits only for the local actor extent');
   sim.fixedUpdate(1 / 120);
@@ -555,7 +555,7 @@ for (const kind of [
   f.events.on('shot:resolved', (e): void => {
     resolved = { ...e, to: e.to.clone() };
   });
-  const p = sim.spawn(round({ maxRange: opts.maxDist, penetration: opts.penetration }));
+  const p = launch(sim, { maxRange: opts.maxDist, penetration: opts.penetration });
   assert(p);
   while (tick < 120 && p.alive) {
     tick++;
@@ -621,7 +621,7 @@ for (const kind of [
   draws = 0;
   f.segments.length = 0;
   const sim = new ProjectileSim(projectileContext(f, false));
-  sim.spawn(round({ penetration: 2 }));
+  launch(sim, { penetration: 2 });
   for (let i = 0; i < 120 && sim.live.length; i++) sim.fixedUpdate(1 / 120);
   assert.ok(
     f.segments.some((s): boolean => s.to.z < -0.2),
@@ -639,7 +639,7 @@ for (const kind of [
   actor(f, 2, { radius: 0.05, owner, part: 'arm', damageScale: 0.65 });
   const head = actor(f, 4, { radius: 0.1, owner, part: 'head', damageScale: 4 });
   const sim = new ProjectileSim(projectileContext(f, false));
-  sim.spawn(round({ penetration: 2 }));
+  launch(sim, { penetration: 2 });
   for (let i = 0; i < 3; i++) sim.fixedUpdate(1 / 120);
   head.setSegment(6, 0.3, 0, 6, 1.5, 0);
   for (let i = 0; i < 3; i++) sim.fixedUpdate(1 / 120);
@@ -669,7 +669,7 @@ for (const kind of [
     }
   });
   const sim = new ProjectileSim(projectileContext(f, false));
-  sim.spawn(round({ penetration: 2 }));
+  launch(sim, { penetration: 2 });
   for (let i = 0; i < 120 && sim.live.length; i++) sim.fixedUpdate(1 / 120);
   assert.equal(f.damage.length, 2);
   assert.equal(f.damage[0].part, 'head');
@@ -688,8 +688,8 @@ for (const cleanup of ['clear', 'recycle', 'expiry']) {
   actor(f, 2, { radius: 0.05, owner, part: 'arm', damageScale: 0.65 });
   actor(f, 4, { radius: 0.1, owner, part: 'head', damageScale: 4 });
   const sim = new ProjectileSim(projectileContext(f, false));
-  const opts = round({ penetration: 2 });
-  const p = sim.spawn(opts);
+  const opts = { penetration: 2 };
+  const p = launch(sim, opts);
   assert(p);
   const oldShot = p.shot;
   for (let i = 0; i < 3; i++) sim.fixedUpdate(1 / 120);
@@ -699,13 +699,13 @@ for (const cleanup of ['clear', 'recycle', 'expiry']) {
     p.age = 5;
     sim.fixedUpdate(1e-4);
   } else {
-    for (let i = 0; i < sim.pool.length; i++) sim.spawn({ ...opts, origin: v(0, 1, 10) });
+    for (let i = 0; i < sim.pool.length; i++) launch(sim, opts, undefined, v(0, 1, 10));
     sim.clear();
   }
   assert.equal(f.damage.length, 1, `${cleanup}: pending contact publishes once`);
   assert.equal(f.damage[0].part, 'arm');
   assert.equal(f.damage[0].shot, oldShot);
-  sim.spawn(opts);
+  launch(sim, opts);
   for (let i = 0; i < 120 && sim.live.length; i++) sim.fixedUpdate(1 / 120);
   assert.equal(f.damage.length, 2, `${cleanup}: reused pool permits a new actor event`);
   assert.equal(f.damage[1].part, 'head');
@@ -724,7 +724,7 @@ for (const cleanup of ['clear', 'recycle', 'expiry']) {
   const shooter = new PlayerSystem();
   actor(f, 0, { layer: f.phys.LAYER.PLAYER, radius: 0.3, owner: shooter });
   const sim = new ProjectileSim(projectileContext(f, true));
-  sim.spawn(round({ shooter }));
+  launch(sim, {}, shooter);
   for (let i = 0; i < 120 && sim.live.length; i++) sim.fixedUpdate(1 / 120);
   assert.equal(f.damage.length, 1);
   assert.equal(f.damage[0].target, target.owner);
@@ -745,7 +745,7 @@ function timedFlight(
   if (covered) wall(f, 'wood', 0.02);
   actor(f, 100, { radius: 0.3 });
   const sim = new ProjectileSim(projectileContext(f, false));
-  const p = sim.spawn(round({ speed: 800, dragK, maxRange: 200 }));
+  const p = launch(sim, { muzzleVelocity: 800, dragK, maxRange: 200 });
   assert(p);
   let step = 0;
   while (!f.damage.length && step < 120) {
@@ -798,7 +798,7 @@ function timedFlight(
   const summaries: EngineEventMap['shot:resolved'][] = [];
   f.events.on('shot:resolved', (e): number => summaries.push({ ...e, to: e.to.clone() }));
   const sim = new ProjectileSim(projectileContext(f, true));
-  const p = sim.spawn(round());
+  const p = launch(sim);
   assert(p);
   for (let i = 0; i < 120 && p.alive; i++) sim.fixedUpdate(1 / 120);
   assert.equal(f.damage.length, 1, 'scatter reaches the off-lane actor once');
@@ -813,7 +813,7 @@ function timedFlight(
     'summary owns a copy across pooled resolver reuse'
   );
   const oldShot = p.shot;
-  sim.spawn(round());
+  launch(sim);
   for (let i = 0; i < 120 && sim.live.length; i++) sim.fixedUpdate(1 / 120);
   assert.equal(f.damage.length, 2, 'pool reuse resets previously contacted actors');
   assert.notEqual(f.damage[1].shot, oldShot);
@@ -825,7 +825,7 @@ function timedFlight(
   wall(f, 'foliage', 1.5, 2);
   actor(f, 4);
   const sim = new ProjectileSim(projectileContext(f, false));
-  const p = sim.spawn(round({ penetration: 2 }));
+  const p = launch(sim, { penetration: 2 });
   assert(p);
   sim.fixedUpdate(1 / 120);
   sim.fixedUpdate(1 / 120);
@@ -851,7 +851,7 @@ function timedFlight(
   f.events.on('shot:resolved', (e): void => {
     reason = e.stopReason;
   });
-  sim.spawn(round({ penetration: 2 }));
+  launch(sim, { penetration: 2 });
   for (let i = 0; i < 120 && sim.live.length; i++) sim.fixedUpdate(1 / 120);
   assert.equal(f.effects.filter((e): boolean => !e.exit).length, 6);
   assert.equal(f.damage.length, 0);
@@ -862,7 +862,7 @@ function timedFlight(
   wall(f, 'wood', 0.02);
   actor(f, 15);
   const sim = new ProjectileSim(projectileContext(f, false));
-  sim.spawn(round({ maxRange: 10 }));
+  launch(sim, { maxRange: 10 });
   for (let i = 0; i < 120 && sim.live.length; i++) sim.fixedUpdate(1 / 120);
   assert.equal(f.damage.length, 0, 'continuation cannot exceed the original range');
   assert.ok(f.segments.every((s): boolean => s.to.x <= 10.00001));
@@ -873,7 +873,7 @@ function timedFlight(
   const f = fixture(),
     sim = new ProjectileSim(projectileContext(f, false));
   for (let i = 0; i < sim.pool.length + 4; i++) {
-    sim.spawn(round());
+    launch(sim);
   }
   assert.equal(sim.live.length, sim.pool.length);
   assert.equal(new Set(sim.live).size, sim.pool.length, 'recycled slots must not be stepped twice');

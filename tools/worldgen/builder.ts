@@ -3,9 +3,9 @@ import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 import type { MaterialOptions } from '../../src/materials/index.ts';
 import { LIBRARY } from '../../src/materials/library.ts';
-import type { MaterialName } from '../../src/materials/library.ts';
 import type { SurfaceName } from '../../src/physics/surfaces.ts';
 import { PALETTE } from '../../src/world/palette.ts';
+import type { Finish } from '../../src/world/palette.ts';
 import { CELL_METRES } from '../../src/world/prop-merge.ts';
 import { compact } from './pack.ts';
 import type { Impact } from './pack.ts';
@@ -29,13 +29,6 @@ interface Prototype extends PrototypeSpec {
   matrices: THREE.Matrix4[];
 }
 
-interface Finish {
-  name: MaterialName;
-  opts: MaterialOptions;
-  surface: SurfaceName;
-  ballisticSurface?: SurfaceName;
-  sheetThickness?: number;
-}
 const FINISHES: Partial<Record<string, Finish>> = PALETTE;
 
 function finish(key: string): Finish {
@@ -112,7 +105,6 @@ const _xm = new THREE.Matrix4();
 export class Assembler {
   /** LEVEL -> WORLD, set by setTransform. */
   readonly xform = new THREE.Matrix4();
-  ry = 0;
   /** Filled by interiors.ts: where a bare bulb wants a point light. */
   readonly interiorLights: THREE.Vector3Like[] = [];
   readonly stats = { staticTris: 0, instTris: 0, instances: 0, drawCalls: 0 };
@@ -120,7 +112,6 @@ export class Assembler {
   private identity = true;
   private readonly materials = new Map<string, THREE.Material>();
   private readonly batches = new Map<string, Accum>(); // by palette key
-  private readonly geometries = new Map<string, THREE.BufferGeometry>();
 
   // -------------------------------------------------------------- transform --
   /**
@@ -133,7 +124,6 @@ export class Assembler {
   setTransform(ry: number, tx: number, tz: number): void {
     trs(this.xform, tx, 0, tz, ry);
     this.identity = false;
-    this.ry = ry;
   }
 
   /** Compose the level transform onto a level-space matrix (shared scratch). */
@@ -162,11 +152,6 @@ export class Assembler {
     this.batches
       .getOrInsertComputed(key, (): Accum => new Accum(meshMapped(key)))
       .add(geo, matrix ? this.toWorld(matrix) : this.identity ? null : this.xform, opts);
-  }
-
-  /** Geometry cache for kit pieces that repeat (window frames, sills, steps). */
-  cache(key: string, factory: () => THREE.BufferGeometry): THREE.BufferGeometry {
-    return this.geometries.getOrInsertComputed(key, factory);
   }
 
   // ------------------------------------------------------------ instanced --

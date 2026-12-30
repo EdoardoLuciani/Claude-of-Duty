@@ -146,7 +146,6 @@ export class Agent {
   };
   declare navStart: NavCache;
   declare navGoal: NavCache;
-  declare isPlayerCorpse?: boolean;
   declare staged?: StagedAgent;
   /** Minimap contact written by AiSystem.getHudActors. */
   hudX: number = 0;
@@ -754,10 +753,6 @@ export class Agent {
     const rd = phys.createRagdollFromSkeleton(this.mesh, {
       actor: this,
       mass: 82 * this.scale,
-      radiusRatio: 0.42,
-      cone: 74,
-      twist: 38,
-      iterations: 8,
       velocity: new THREE.Vector3(this.velocity.x * 0.6, 0, this.velocity.z * 0.6),
     });
     this.group.position.y -= lift;

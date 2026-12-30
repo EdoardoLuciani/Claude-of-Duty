@@ -4,6 +4,7 @@
 
 import { clamp } from '../core/math.ts';
 import type { Rng } from '../core/rng.ts';
+import type { AudioVoice } from './types.ts';
 
 type NoiseKind = 'white' | 'pink';
 interface NoiseSource {
@@ -140,6 +141,22 @@ export function osc(actx: BaseAudioContext, type: OscillatorType, freq: number):
   o.type = type;
   o.frequency.value = freq;
   return o;
+}
+
+/** One top gain over layers that share a clock; it ends with the last of them. */
+export function mixLayers(
+  actx: BaseAudioContext,
+  level: number,
+  send: number,
+  layers: AudioVoice[]
+): AudioVoice {
+  const node = gain(actx, level);
+  let end = 0;
+  for (const layer of layers) {
+    layer.node.connect(node);
+    end = Math.max(end, layer.end);
+  }
+  return { node, end, send };
 }
 
 const chain = (prev: AudioNode, node: AudioNode): AudioNode => {

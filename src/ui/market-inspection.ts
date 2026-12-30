@@ -11,7 +11,7 @@ import type { WeaponSystem } from '../weapons/index.ts';
 import { MARKET_ART } from './market-art.ts';
 import { el, setText } from './util.ts';
 
-type InspectionModel = Awaited<ReturnType<WeaponSystem['createInspectionModel']>>;
+type InspectionModel = ReturnType<WeaponSystem['createInspectionModel']>;
 
 /** Local supply artwork and one lazy 3D studio, independent of sim time. */
 export class MarketInspection {
@@ -144,7 +144,7 @@ export class MarketInspection {
     setText(this.status, '3D preview unavailable. Purchases and resupply still work.');
   }
 
-  // Each await may race hide(), a newer selection or a failure; re-read state after it.
+  // The renderer await may race hide(), a newer selection or a failure; re-read state after it.
   async select(id: MarketItemId, label: string, config?: AttachmentConfig): Promise<void> {
     if (!this.active) return;
     if (isWeaponId(id)) config ??= this.weapons.getAttachments(id);
@@ -206,12 +206,8 @@ export class MarketInspection {
     try {
       // Resolved to the stored build above for every weapon.
       const model = isWeaponId(id)
-        ? await this.weapons.createInspectionModel(id, config!)
+        ? this.weapons.createInspectionModel(id, config!)
         : this.weapons.createSupplyInspection(id);
-      if (revision !== this.revision) {
-        model.dispose();
-        return;
-      }
       this.model = model;
       // Bound visible meshes only: authored spare magazines/cases must not spoil framing.
       const bounds = new THREE.Box3();
@@ -241,7 +237,6 @@ export class MarketInspection {
       this.update();
       if (!this.failed) setText(this.status, '');
     } catch (error) {
-      if (revision !== this.revision) return;
       console.warn(`[market] inspection unavailable for ${id}`, error);
       this.clearModel();
       this.controls.enabled = false;

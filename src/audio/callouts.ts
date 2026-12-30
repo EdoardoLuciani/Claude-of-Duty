@@ -65,7 +65,7 @@ export class CalloutPlayer {
 
   play(kind: AiCalloutKind, position: Vector3Like, actor: number): boolean {
     if (this.actx.state === 'suspended') return false;
-    const dist = this.field.distanceTo(position.x, position.y, position.z);
+    const dist = this.field.distanceTo(position);
     if (dist > CALLOUT_MIX.maxDistance) return false;
     this.update();
     const now = this.actx.currentTime;

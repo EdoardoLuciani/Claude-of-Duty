@@ -25,7 +25,6 @@ const nav = fixture<SurfaceNav>({
   physics: fixture<PhysicsSystem>({
     staticWorld: world,
     gravity: -20,
-    MASK,
   }),
   _probe: controller,
 });
@@ -195,7 +194,6 @@ const points = [0, 2].map((x): BakedCoverPoint => ({
 const grid = fixture<SurfaceNav>({
   worker: service,
   coverPoints: points,
-  components: new Map([[1, 1]]),
   walkingComponents: new Map([[1, 1]]),
   project(p, out, _cache, goal): number {
     out.copy(p);

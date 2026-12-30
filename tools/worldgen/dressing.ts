@@ -207,7 +207,7 @@ export function buildPerimeter(A: Assembler): void {
       const t = (from + bay / 2) / len;
       const px = x0 + dx * t;
       const pz = z0 + dz * t;
-      A.add('plaster_sand', BOX(A), LL(IDENT, px, (WALL - BED) / 2, pz, ry, bay, WALL + BED, 0.4), {
+      A.add('plaster_sand', BOX, LL(IDENT, px, (WALL - BED) / 2, pz, ry, bay, WALL + BED, 0.4), {
         masks: [0.25, 0.4, 0.2],
       });
       // A pier covers each joint, so the bays read as one wall.
@@ -215,7 +215,7 @@ export function buildPerimeter(A: Assembler): void {
       const cz = z0 + (dz * from) / len;
       A.add(
         'plaster_sand',
-        BOX(A),
+        BOX,
         LL(IDENT, cx, (WALL + 0.14 - BED) / 2, cz, ry, 0.6, WALL + 0.14 + BED, 0.62),
         {
           masks: [0.35, 0.4, 0.2],

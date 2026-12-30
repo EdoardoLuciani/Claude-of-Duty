@@ -218,12 +218,8 @@ function occupiedFloorCount(spec: BuildingSpec): number {
   for (const fl of spec.stairFlights ?? []) top = Math.max(top, fl.floor + 2);
   return Math.min(spec.floors, Math.max(n, top));
 }
-function sinkAdds(A: Assembler): GeometrySink {
-  return {
-    cache: (id: string, fn: () => THREE.BufferGeometry): THREE.BufferGeometry => A.cache(id, fn),
-    add(): void {},
-  };
-}
+/** Swallows the geometry of a bay that must still draw its random numbers. */
+const SINK: GeometrySink = { add(): void {} };
 type FloorBounds = Pick<BuildingSpec, 'x' | 'z' | 'w' | 'd'>;
 
 /** Per-floor footprint, after any setback. */
@@ -259,7 +255,7 @@ function openPlinth(A: Assembler, spec: BuildingSpec, info: BuildingInfo): void 
     for (const [a, b] of segments) {
       A.add(
         'ashlar',
-        BOX(A),
+        BOX,
         LL(pm, (a + b) / 2, (PLINTH_H - BED) / 2, 0, 0, b - a, PLINTH_H + BED, WALL + 0.14),
         {
           masks: [0.2, 0.45, 0.25],
@@ -269,14 +265,9 @@ function openPlinth(A: Assembler, spec: BuildingSpec, info: BuildingInfo): void 
     // Threshold stones: the floor stops at the wall's inner face, the pavement at its outer one.
     for (const o of info.facadeOpenings) {
       if (o.reserved || o.side !== side || o.f !== 0 || o.y0 > 0.16) continue;
-      A.add(
-        'limestone',
-        BOX(A),
-        LL(pm, o.localX, 0.06, WALL / 2 - 0.02, 0, o.w, 0.2, WALL + 0.04),
-        {
-          masks: [0.3, 0.35, 0.2],
-        }
-      );
+      A.add('limestone', BOX, LL(pm, o.localX, 0.06, WALL / 2 - 0.02, 0, o.w, 0.2, WALL + 0.04), {
+        masks: [0.3, 0.35, 0.2],
+      });
     }
   }
 }
@@ -286,20 +277,20 @@ function terrace(A: Assembler, spec: BuildingSpec, depth: number, y: number): vo
   const { x, z, w, d, wallKey } = spec;
   const cx = x + (w / 2 - depth / 2);
   // Slightly raised to cover the uneven tops of the walls below, which are thicker than the parapet.
-  A.add('roof_screed', BOX(A), LL(IDENT, cx, y - 0.105, z, 0, depth + 0.08, 0.26, d + 0.08), {
+  A.add('roof_screed', BOX, LL(IDENT, cx, y - 0.105, z, 0, depth + 0.08, 0.26, d + 0.08), {
     masks: [0.45, 0.3, 0.15],
   });
   // parapet along the exposed edge, low enough to fight over from the terrace
   const ph = 0.92;
   const px = x + (w / 2 - 0.11);
-  A.add(wallKey, BOX(A), LL(IDENT, px, y + ph / 2, z, 0, 0.22, ph, d + 0.1), {
+  A.add(wallKey, BOX, LL(IDENT, px, y + ph / 2, z, 0, 0.22, ph, d + 0.1), {
     masks: [0.1, 0.25, 0.1],
   });
   const run = d / 2 + 0.1;
   addRun(A, 'coping', LL(IDENT, px, y + ph, z, Math.PI / 2).clone(), -run, run, 0);
   // the returns at each end of the terrace
   for (const s of [-1, 1]) {
-    A.add(wallKey, BOX(A), LL(IDENT, cx, y + ph / 2, z + s * (d / 2 - 0.11), 0, depth, ph, 0.22), {
+    A.add(wallKey, BOX, LL(IDENT, cx, y + ph / 2, z + s * (d / 2 - 0.11), 0, depth, ph, 0.22), {
       masks: [0.1, 0.25, 0.1],
     });
   }
@@ -336,7 +327,7 @@ export function buildBuilding(A: Assembler, spec: BuildingSpec): BuildingInfo {
   if (!spec.enterable) {
     A.add(
       'ashlar',
-      BOX(A),
+      BOX,
       LL(
         IDENT,
         spec.x,
@@ -385,7 +376,7 @@ export function buildBuilding(A: Assembler, spec: BuildingSpec): BuildingInfo {
     const coreH = y - base - 0.45;
     A.add(
       'interior_shell',
-      BOX(A),
+      BOX,
       LL(IDENT, top.x, base + coreH / 2, top.z, 0, top.w - 4, coreH, top.d - 4),
       { masks: [0.1, 0.95, 0.9] }
     );
@@ -396,7 +387,7 @@ export function buildBuilding(A: Assembler, spec: BuildingSpec): BuildingInfo {
       const fy = f === 0 ? 0.1 : floorY[f];
       A.add(
         'floor_concrete',
-        BOX(A),
+        BOX,
         LL(IDENT, fs.x, fy - 0.06, fs.z, 0, fs.w - WALL * 2, 0.16, fs.d - WALL * 2),
         { masks: [0.2, 0.8, 0.6] }
       );
@@ -510,11 +501,11 @@ function buildFacade(
     // sink; its opening is left out of the cut and the damage passes.
     // A reserved or cut bay keeps its opening but builds no kit geometry.
     const suppressed = reserved || (!!cut && Math.abs(bx - cut.x) < bw * 0.5);
-    const kitA = suppressed ? sinkAdds(A) : A;
+    const kitA = suppressed ? SINK : A;
     const passage = (kind: 'door' | 'shop', w: number): void => {
       if (reserved) return;
-      const from = [...worldOf(pm, bx, 0, -1.15)] as const;
-      info.traversable.push({ kind, side, w, from, to: [...worldOf(pm, bx, 0, 1.15)] });
+      const from = worldOf(pm, bx, 0, -1.15);
+      info.traversable.push({ kind, side, w, from, to: worldOf(pm, bx, 0, 1.15) });
     };
     // edge bays keep more solid wall so corners stay strong
     const room = Math.min(bw - 1.0, 2.6);
@@ -614,9 +605,12 @@ function buildFacade(
           (broken && !arched ? 'open' : windowState(rng, f, damage, !openFace || f > 0));
         const windowRng = authored ? keyedRng('window-dress', spec.id, f, side, b) : rng;
         // Sealed rooms that are shut up for the afternoon watch the street through an oriel.
-        const oriel = details
-          ? details.includes('oriel')
-          : !arched && f > 0 && !walkable && (st === 'shuttered' || windowRng.float() < 0.12);
+        const oriel =
+          !details &&
+          !arched &&
+          f > 0 &&
+          !walkable &&
+          (st === 'shuttered' || windowRng.float() < 0.12);
         deco.push((): void => {
           if (oriel) {
             const leaf = keyedRng('oriel', spec.id).pick(['wood_dark', 'joinery_teal', 'wood']);
@@ -649,7 +643,7 @@ function buildFacade(
         openings.push(o);
         if (walkable && !reserved) {
           // Floor the wall's thickness, running on under the slabs inside and outside.
-          A.add('floor_concrete', BOX(A), LL(pm, bx, -0.105, WALL * 0.5, 0, o.w, 0.2, WALL * 2), {
+          A.add('floor_concrete', BOX, LL(pm, bx, -0.105, WALL * 0.5, 0, o.w, 0.2, WALL * 2), {
             masks: [0.3, 0.55, 0.35],
           });
         }
@@ -708,7 +702,7 @@ function buildFacade(
     wallHoles = wallHoles.filter((o): boolean => Math.abs(o.x - cut.x) >= bw * 0.5);
     wallHoles.push({ x: cut.x, y: cut.h / 2, w: cut.w, h: cut.h });
     // A sill over the uneven top of the wall below.
-    A.add('limestone', BOX(A), LL(pm, cut.x, 0, WALL / 2, 0, cut.w, 0.03, WALL + 0.04), {
+    A.add('limestone', BOX, LL(pm, cut.x, 0, WALL / 2, 0, cut.w, 0.03, WALL + 0.04), {
       masks: [0.5, 0.4, 0.2],
     });
   }
@@ -818,12 +812,12 @@ function interiorSlab(
       const d = bz - az;
       if (w < 0.05 || d < 0.05) continue;
       const [cx, cz] = [(ax + bx) / 2, (az + bz) / 2];
-      A.add(key, BOX(A), LL(IDENT, cx, top - height / 2, cz, 0, w, height, d), {
+      A.add(key, BOX, LL(IDENT, cx, top - height / 2, cz, 0, w, height, d), {
         masks: roof ? [0.45, 0.25, 0.12] : [0.3, 0.55, 0.35],
       });
       if (roof) continue;
       // the boards the joists carry, so a ceiling is not the floor above seen from below
-      A.add('wood', BOX(A), LL(IDENT, cx, y - thick - 0.006, cz, 0, w, 0.012, d), {
+      A.add('wood', BOX, LL(IDENT, cx, y - thick - 0.006, cz, 0, w, 0.012, d), {
         masks: [0.2, 0.5, 0.3],
         visualOnly: true,
       });
@@ -846,14 +840,9 @@ function interiorSlab(
       for (const [ax, bx] of spans) {
         const jw = bx - ax;
         if (jw < 0.2) continue;
-        A.add(
-          'wood_dark',
-          BOX(A),
-          LL(IDENT, (ax + bx) / 2, y - thick - 0.08, bz, 0, jw, 0.16, 0.13),
-          {
-            masks: [0.4, 0.6, 0.5],
-          }
-        );
+        A.add('wood_dark', BOX, LL(IDENT, (ax + bx) / 2, y - thick - 0.08, bz, 0, jw, 0.16, 0.13), {
+          masks: [0.4, 0.6, 0.5],
+        });
       }
     }
   }
@@ -889,7 +878,7 @@ function roofGapsFromStairs(spec: BuildingSpec, info: BuildingInfo): ParapetGap[
   for (const fl of spec.exteriorStairs ?? []) {
     const g = exteriorFlight(info, fl);
     if (Math.abs(g.toY - info.roofY) > 0.01) continue;
-    const wp = worldOf(panelMatrix(floorBounds(spec, 0), fl.side, 0), g.landX, 0, 0);
+    const wp = worldOf(panelMatrix(spec, fl.side, 0), g.landX, 0, 0);
     gaps.push({ side: fl.side, x: wp[0], w: g.landW + 0.9 });
   }
   return gaps;
@@ -912,7 +901,7 @@ function buildExteriorStairs(A: Assembler, spec: BuildingSpec, info: BuildingInf
     const inward = WALL * 2;
     A.add(
       key,
-      BOX(A),
+      BOX,
       LL(wall, g.landX, g.toY - 0.075, (inward - g.landD) / 2, 0, g.landW, 0.14, g.landD + inward),
       {
         masks: [0.55, 0.5, 0.25],
@@ -969,7 +958,7 @@ function buildInterior(A: Assembler, spec: BuildingSpec, info: BuildingInfo): vo
   // Share one floor datum between the slab, furnishing and traversal.
   A.add(
     'floor_concrete',
-    BOX(A),
+    BOX,
     LL(IDENT, spec.x, groundFloorY - 0.07, spec.z, 0, spec.w - WALL * 2, 0.14, spec.d - WALL * 2),
     { masks: [0.3, 0.6, 0.4] }
   );
@@ -1092,7 +1081,7 @@ function buildInterior(A: Assembler, spec: BuildingSpec, info: BuildingInfo): vo
         warp: 0.015,
       });
     }
-    A.add('limestone', BOX(A), LL(IDENT, px, y + 2.6, pz, 0, 2.7, 0.2, 2.9), {
+    A.add('limestone', BOX, LL(IDENT, px, y + 2.6, pz, 0, 2.7, 0.2, 2.9), {
       masks: [0.5, 0.45, 0.2],
     });
   }

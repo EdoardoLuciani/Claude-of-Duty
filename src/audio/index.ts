@@ -319,7 +319,7 @@ export class AudioSystem {
   startMissile(position: Vector3Like): MissileVoice | null {
     if (!this.running || this.actx?.state !== 'running') return null;
     const field = this.field!;
-    const dist = field.distanceTo(position.x, position.y, position.z);
+    const dist = field.distanceTo(position);
     const emitter = field.acquire({
       x: position.x,
       y: position.y,
@@ -480,27 +480,19 @@ export class AudioSystem {
    * Spatialised one-shot: propagation delay, occlusion, air absorption and the
    * reverb send. Returns false when the voice budget refused it.
    */
-  _playAt(
-    kind: string,
-    x: number,
-    y: number,
-    z: number,
-    o: AudioOptions,
-    bus: BusName,
-    priority = 0.5
-  ): boolean {
+  _playAt(kind: string, at: Vector3Like, o: AudioOptions, bus: BusName, priority = 0.5): boolean {
     if (!this.running || this.actx!.state === 'suspended') return false;
     const actx = this.actx!,
       field = this.field!;
-    const dist = field.distanceTo(x, y, z);
+    const dist = field.distanceTo(at);
     if (dist > (o.maxDist ?? 320)) return false;
     const delay = o.noDelay ? 0 : dist / SPEED_OF_SOUND;
     const when = actx.currentTime + delay + (o.extraDelay ?? 0);
     const voice = this._build(kind, when, dist, o);
     const em = field.acquire({
-      x,
-      y,
-      z,
+      x: at.x,
+      y: at.y,
+      z: at.z,
       when,
       dist,
       bus,
@@ -567,7 +559,7 @@ export class AudioSystem {
 
   play(kind: string, position: Vector3Like | null, opts: AudioOptions): boolean {
     const bus = BUS_FOR[kind] ?? 'foley';
-    if (position) return this._playAt(kind, position.x, position.y, position.z, opts, bus);
+    if (position) return this._playAt(kind, position, opts, bus);
     return this._playDry(kind, opts, bus, opts.send ?? 0.15);
   }
 
@@ -578,9 +570,7 @@ export class AudioSystem {
   playShell(position: Vector3Like, gain: number): boolean {
     return this._playAt(
       'shell',
-      position.x,
-      position.y,
-      position.z,
+      position,
       { level: gain, surface: 'concrete', flight: 0.02 },
       'foley',
       0.25
@@ -601,7 +591,7 @@ export class AudioSystem {
       return false;
     this._lastBarkTime = now;
     const o = { bark: kind, voice, level: kind === 'hurt' ? 0.85 : 1 };
-    const played = this._playAt('bark', position.x, position.y, position.z, o, 'voice', 0.85);
+    const played = this._playAt('bark', position, o, 'voice', 0.85);
     if (played) this._callouts?.stop(voice);
     return played;
   }
@@ -711,11 +701,7 @@ export class AudioSystem {
     const profile = resolveProfile(name, typeof w === 'object' && w?.muzzleGas === 'trapped');
     if (!profile) return;
 
-    const o = p.origin;
-    const x = o.x,
-      y = o.y,
-      z = o.z;
-    const dist = field.distanceTo(x, y, z);
+    const dist = field.distanceTo(p.origin);
     const firstPerson = dist < 2.6;
 
     if (firstPerson) {
@@ -723,7 +709,7 @@ export class AudioSystem {
       this._playDry('shot', { profile, firstPerson: true }, 'weapons', 0);
       mixer.duck(0.55, 0.1, 'weapons');
     } else {
-      this._playAt('shot', x, y, z, { profile, firstPerson: false }, 'weapons', 0.95);
+      this._playAt('shot', p.origin, { profile, firstPerson: false }, 'weapons', 0.95);
       mixer.duck(clamp(0.5 - dist * 0.004, 0.12, 0.5), 0.08, 'weapons');
     }
   }
@@ -736,7 +722,7 @@ export class AudioSystem {
       reloadWeapon: typeof w === 'string' ? w : (w?.id ?? ''),
     };
     if (p.position) {
-      this._playAt('reload', p.position.x, p.position.y, p.position.z, options, 'foley', 0.6);
+      this._playAt('reload', p.position, options, 'foley', 0.6);
     } else {
       this._playDry('reload', options, 'foley', 0.22);
     }
@@ -746,11 +732,8 @@ export class AudioSystem {
     if (!this.running) return;
     const field = this.field!;
     if (this._budget.shell++ > 2) return;
-    const pos = p.position;
-    const x = pos.x,
-      y = pos.y,
-      z = pos.z;
-    const dist = field.distanceTo(x, y, z);
+    const { x, y, z } = p.position;
+    const dist = field.distanceTo(p.position);
     if (dist > 22) return;
     // Find what it will land on, so brass on sand does not ring like concrete.
     let surface: SurfaceName = 'concrete';
@@ -759,9 +742,7 @@ export class AudioSystem {
     if (h.hit) surface = h.surface;
     this._playAt(
       'shell',
-      x,
-      y - 0.6,
-      z,
+      { x, y: y - 0.6, z },
       {
         surface,
         level: clamp(1 - dist * 0.02, 0.3, 1),
@@ -781,13 +762,11 @@ export class AudioSystem {
     if (isPlayerActor(p.actor)) return;
     if (this._budget.impact++ > 4) return;
     const pt = p.point;
-    const dist = field.distanceTo(pt.x, pt.y, pt.z);
+    const dist = field.distanceTo(pt);
     if (dist > 90) return;
     this._playAt(
       'impact',
-      pt.x,
-      pt.y,
-      pt.z,
+      pt,
       {
         surface: p.surface,
         level: clamp(p.damage / 34, 0.35, 1.5),
@@ -812,7 +791,7 @@ export class AudioSystem {
     if (p.from.distanceTo(lp) < 3) return; // our own muzzle
     if (this._budget.whizz++ > 2) return;
     if (p.shot) this._whizzShots[this._whizzCursor++ % this._whizzShots.length] = p.shot;
-    this._playAt('whizz', near.x, near.y, near.z, { miss, noDelay: true }, 'foley', 0.75);
+    this._playAt('whizz', near, { miss, noDelay: true }, 'foley', 0.75);
   }
 
   _onExplosion(p: EngineEventMap['explosion']): void {
@@ -820,8 +799,8 @@ export class AudioSystem {
     const field = this.field!,
       mixer = this.mixer!;
     const pos = p.position;
-    const dist = field.distanceTo(pos.x, pos.y, pos.z);
-    this._playAt(p.kind, pos.x, pos.y, pos.z, { gain: EXPLOSION_MIX.gain }, 'explosions', 1);
+    const dist = field.distanceTo(pos);
+    this._playAt(p.kind, pos, { gain: EXPLOSION_MIX.gain }, 'explosions', 1);
     mixer.duck(0.85, 0.35, 'explosions');
     // Let the pressure crack arrive before hearing damage muffles the world.
     // Starting both together buried the explosion while the tinnitus bypassed it.
@@ -838,9 +817,7 @@ export class AudioSystem {
     const gait = stance === 'crouch' || stance === 'prone' ? 'crouch' : p.running ? 'run' : 'walk';
     this._playAt(
       'step',
-      pos.x,
-      pos.y,
-      pos.z,
+      pos,
       {
         surface: p.surface,
         gait,
@@ -860,14 +837,12 @@ export class AudioSystem {
     if (!this.running) return;
     const field = this.field!;
     const pos = p.position;
-    const dist = field.distanceTo(pos.x, pos.y, pos.z);
+    const dist = field.distanceTo(pos);
     if (dist > AI_STEP_RANGE) return;
     if (this._budget.aiStep++ > 2) return;
     this._playAt(
       'step',
-      pos.x,
-      pos.y,
-      pos.z,
+      pos,
       {
         surface: p.surface,
         gait: p.gait,
@@ -884,9 +859,7 @@ export class AudioSystem {
     const v = Math.abs(p.velocity);
     this._playAt(
       'step',
-      pos.x,
-      pos.y,
-      pos.z,
+      pos,
       {
         surface: p.surface,
         gait: 'land',
@@ -944,9 +917,7 @@ export class AudioSystem {
     const ground = phys.raycastCoords(pt.x, pt.y + 0.5, pt.z, 0, -1, 0, 4, phys.MASK.WORLD);
     this._playAt(
       'bodyfall',
-      pt.x,
-      pt.y,
-      pt.z,
+      pt,
       {
         surface: ground.hit ? ground.surface : 'concrete',
         extraDelay: 0.45 + this.rng.range(0, 0.4),
@@ -962,9 +933,11 @@ export class AudioSystem {
     const lp = this.field!.listenerPos;
     const a = rng.range(0, Math.PI * 2);
     const d = rng.range(70, 240);
-    const x = lp.x + Math.cos(a) * d;
-    const z = lp.z + Math.sin(a) * d;
-    const y = lp.y + rng.range(-2, 6);
+    const at = {
+      x: lp.x + Math.cos(a) * d,
+      y: lp.y + rng.range(-2, 6),
+      z: lp.z + Math.sin(a) * d,
+    };
     const profile = rng.pick([
       WEAPON_PROFILES.ak,
       WEAPON_PROFILES.rifle,
@@ -976,9 +949,7 @@ export class AudioSystem {
     for (let i = 0; i < rounds; i++) {
       this._playAt(
         'shot',
-        x,
-        y,
-        z,
+        at,
         {
           profile,
           extraDelay: i * rate * rng.range(0.9, 1.1),
@@ -998,9 +969,7 @@ export class AudioSystem {
     const d = rng.range(120, 330);
     this._playAt(
       'bomb',
-      lp.x + Math.cos(a) * d,
-      lp.y + rng.range(0, 8),
-      lp.z + Math.sin(a) * d,
+      { x: lp.x + Math.cos(a) * d, y: lp.y + rng.range(0, 8), z: lp.z + Math.sin(a) * d },
       {
         maxDist: 400,
         occlusion: 0,
@@ -1021,9 +990,11 @@ export class AudioSystem {
     const a = rng.range(0, Math.PI * 2);
     this._playAt(
       'ambient',
-      lp.x + Math.cos(a) * d,
-      lp.y + rng.range(-1, which === 'heli' ? 28 : 5),
-      lp.z + Math.sin(a) * d,
+      {
+        x: lp.x + Math.cos(a) * d,
+        y: lp.y + rng.range(-1, which === 'heli' ? 28 : 5),
+        z: lp.z + Math.sin(a) * d,
+      },
       {
         which,
         level: rng.range(0.55, 1),

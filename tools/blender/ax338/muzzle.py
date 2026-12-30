@@ -11,7 +11,7 @@ from mathutils import Vector
 
 import attachment_source
 from attachment_source import surface
-from common import select_clip
+from common import select_clip, sweep
 
 
 def check_muzzle():
@@ -64,16 +64,15 @@ def check_muzzle():
     assert hands
     poses = 0
     for clip, info in json.loads(scene['clips']).items():
-        for frame in range(math.ceil(info['duration']*120)+1):
-            select_clip(clip, min(frame/120, info['duration']))
+        for time in sweep(clip, info):
             inverse = rig.matrix_world.inverted()
             for obj in body+hands:
                 target = surface([obj], inverse)
-                assert not can.overlap(target), (clip, frame, obj.name, 'can crosses actual surface')
+                assert not can.overlap(target), (clip, time, obj.name, 'can crosses actual surface')
                 # The adapter meets only the barrel's crown plane; it is not
                 # permitted to intersect any other existing weapon/hand surface.
                 if obj.name != '27 inch barrel':
-                    assert not adapter_tree.overlap(target), (clip, frame, obj.name, 'adapter crosses actual surface')
+                    assert not adapter_tree.overlap(target), (clip, time, obj.name, 'adapter crosses actual surface')
             poses += 1
     select_clip('Idle')
     print('AX338_MUZZLE_CLEARANCE_OK:', poses, '120 Hz poses; all existing surfaces and evaluated hands; Railway/ACOG/PM II/TOR Mini; 10.6 mm adapter gauge; no bipod present')

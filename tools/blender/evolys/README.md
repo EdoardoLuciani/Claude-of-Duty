@@ -13,8 +13,7 @@ bun tools/blender/evolys/hand-reference.ts   # refit hands, only on purpose
 
 Scratch review: `build.py -- --output DIR`, then `bun build/models.ts evolys DIR`.
 
-Sources: `geometry.py` (every shape, in millimetres on the bore), `build.py` (finishes, bake detail, belt), `actions.py` (clips, hands, events),
-`export.py` (120 Hz lattice, STEP resets).
+Sources: `geometry.py` (every shape, in millimetres on the bore), `build.py` (finishes, bake detail, belt), `actions.py` (clips, hands, events).
 
 - Rigid meshes for all controls; only the belt is skinned. Preserve belt pitch, spent-round
   masks and pouch STEP visibility.

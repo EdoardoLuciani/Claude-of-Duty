@@ -150,6 +150,7 @@ const SHEET = { width: 0.75, height: 1.5 };
 
 const CONDUIT_RADIUS = 0.016;
 const CONDUIT_SIDES = 6;
+const CONDUIT = new THREE.CylinderGeometry(CONDUIT_RADIUS, CONDUIT_RADIUS, 1, CONDUIT_SIDES);
 const CONDUIT_FINISH: AssemblyOptions = { masks: [0.35, 0.5, 0.1] };
 
 /** A +X run into a -Y drop, joined on the x = y miter plane at the origin. */
@@ -268,14 +269,9 @@ export function furnishRoom(A: Assembler, id: string, r: RoomSpec): void {
         );
         A.put('conduit_box', ...at(drop, 0.055, boxHeight), facing(side), 0.75);
         if (flex) {
-          const pipe = A.cache(
-            'conduit-flex',
-            (): THREE.BufferGeometry =>
-              new THREE.CylinderGeometry(CONDUIT_RADIUS, CONDUIT_RADIUS, 1, CONDUIT_SIDES)
-          );
           A.add(
             'metal_dark',
-            pipe,
+            CONDUIT,
             LL(IDENT, ...at(drop + 0.06, 0.05, boxHeight - 0.28), 0, 0.4, 0.34, 0.4),
             CONDUIT_FINISH
           );
@@ -313,7 +309,7 @@ export function furnishRoom(A: Assembler, id: string, r: RoomSpec): void {
           if (beamHitsVoid(r, alongX, jx, jz, span)) continue;
           A.add(
             'wood_prop_dark',
-            BOX(A),
+            BOX,
             LL(IDENT, jx, y + h - 0.06, jz, alongX ? 0 : Math.PI / 2, span, 0.11, 0.065),
             { masks: [0.35, 0.6, 0.45] }
           );

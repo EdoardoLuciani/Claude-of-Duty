@@ -7,7 +7,6 @@ import type { MaskPainter, WallOpening } from './util.ts';
 import { chamferBox, clothGeometry, fbm3, trs, wallPanel } from './util.ts';
 
 export interface GeometrySink {
-  cache: Assembler['cache'];
   add(...args: Parameters<Assembler['add']>): void;
 }
 export interface FacadeSpec {
@@ -110,27 +109,22 @@ export function LL(
   return _m.copy(pm).multiply(trs(_mm, x, y, z, ry, sx, sy, sz, rx, rz));
 }
 
-export const BOX = (A: GeometrySink): THREE.BufferGeometry =>
-  A.cache('box:0.012', (): THREE.BufferGeometry => chamferBox(0.012));
-const BOX_FINE = (A: GeometrySink): THREE.BufferGeometry =>
-  A.cache('box:0.004', (): THREE.BufferGeometry => chamferBox(0.004));
-export const BOX_SOFT = (A: GeometrySink): THREE.BufferGeometry =>
-  A.cache('box:0.03', (): THREE.BufferGeometry => chamferBox(0.03));
+export const BOX = chamferBox(0.012);
+const BOX_FINE = chamferBox(0.004);
+export const BOX_SOFT = chamferBox(0.03);
 /**
  * A plain unit box: 12 triangles instead of the 44 a chamfered one costs.
  * Used for members thin enough that a 4 mm chamfer is invisible — window frame
  * rails, shutter slats, balusters, grille bars — of which the level has tens of
  * thousands, and which otherwise dominate the triangle budget.
  */
-export const BOX_THIN = (A: GeometrySink): THREE.BufferGeometry =>
-  A.cache('box:plain', (): THREE.BufferGeometry => new THREE.BoxGeometry(1, 1, 1));
+export const BOX_THIN = new THREE.BoxGeometry(1, 1, 1);
 /** Depth of ground slabs and plinths below zero. The light bake samples walls at whole metres, so
  * one that stopped at y = 0 would leave a black band along each wall foot. */
 export const BED = 0.3;
 
 /** Single unit quad for glass panes and painted markings. */
-export const PANE = (A: GeometrySink): THREE.BufferGeometry =>
-  A.cache('pane', (): THREE.BufferGeometry => new THREE.PlaneGeometry(1, 1));
+export const PANE = new THREE.PlaneGeometry(1, 1);
 /** Painted door, shutter and shopfront finishes. */
 export const JOINERY = ['joinery_teal', 'joinery_green', 'joinery_blue', 'wood_dark'] as const;
 /**
@@ -161,6 +155,9 @@ function refit(
   }
 }
 
+/** Modules already refitted, by part and size. */
+const refits = new Map<string, THREE.BufferGeometry>();
+
 /** Add a Blender-authored module, refitted to `w` x `h` when it was drawn for an opening. */
 export function addModule(
   A: GeometrySink,
@@ -176,15 +173,18 @@ export function addModule(
     const fitted =
       !size || (width === size[0] && height === size[1])
         ? geo
-        : A.cache(`${name}:${i}:${width}:${height}`, (): THREE.BufferGeometry => {
-            const copy = geo.clone();
-            const position = copy.getAttribute('position');
-            refit(position, 0, size[0], width);
-            refit(position, 1, size[1], height);
-            // The clone carries any bounds already computed for the original size.
-            copy.boundingBox = copy.boundingSphere = null;
-            return copy;
-          });
+        : refits.getOrInsertComputed(
+            `${name}:${i}:${width}:${height}`,
+            (): THREE.BufferGeometry => {
+              const copy = geo.clone();
+              const position = copy.getAttribute('position');
+              refit(position, 0, size[0], width);
+              refit(position, 1, size[1], height);
+              // The clone carries any bounds already computed for the original size.
+              copy.boundingBox = copy.boundingSphere = null;
+              return copy;
+            }
+          );
     const finish = keys[key] ?? key;
     // A blown-out pane is only the dark behind it.
     A.add(finish, fitted, matrix, { visualOnly: !solid || finish === 'window_void' });
@@ -285,7 +285,7 @@ export function windowUnit(
   const boarded = state === 'boarded';
   const open = state === 'open' || state === 'ajar';
   const lit = state === 'lit';
-  const box = BOX_THIN(A);
+  const box = BOX_THIN;
 
   // ---- the dark room behind the opening -----------------------------------
   // Set back from the glass so the reveal shadows onto it and the two planes
@@ -294,14 +294,9 @@ export function windowUnit(
   if (back) {
     const bd = depth + (open ? 0.26 : 0.19);
     // Slightly oversized so the reveal never shows daylight round the edge.
-    A.add(
-      lit ? 'window_glow' : 'window_void',
-      PANE(A),
-      LL(pm, x, y, bd, 0, w + 0.14, h + 0.14, 1),
-      {
-        masks: lit ? [0.2, 0.4, 0.1] : [0.15, 0.9, 0.95],
-      }
-    );
+    A.add(lit ? 'window_glow' : 'window_void', PANE, LL(pm, x, y, bd, 0, w + 0.14, h + 0.14, 1), {
+      masks: lit ? [0.2, 0.4, 0.1] : [0.15, 0.9, 0.95],
+    });
     // A sliver of side wall inside the opening: gives the void a second value
     // and a real corner rather than reading as one flat card.
     if (!boarded) {
@@ -407,7 +402,7 @@ export function doorUnit(
   opts: DoorOptions
 ): void {
   const { t } = opts;
-  const box = BOX(A);
+  const box = BOX;
   // Outside, stone dresses the opening and the casing stands back in the reveal.
   const deep = opts.leaf ? 0.12 : t + 0.04;
   const casing = { masks: [0.5, 0.3, 0.15] as [number, number, number] };
@@ -416,12 +411,9 @@ export function doorUnit(
   A.add('wood_dark', box, LL(pm, x, y + h / 2 + 0.06, t * 0.5, 0, w + 0.15, 0.11, deep), casing);
   if (opts.leaf) addModule(A, 'door_stone', LL(pm, x, y, 0), {}, [w, h]);
   else
-    A.add(
-      'limestone',
-      BOX_SOFT(A),
-      LL(pm, x, y - h / 2 + 0.03, t * 0.5 - 0.02, 0, w + 0.1, 0.06, t),
-      { masks: [0.5, 0.4, 0.2] }
-    );
+    A.add('limestone', BOX_SOFT, LL(pm, x, y - h / 2 + 0.03, t * 0.5 - 0.02, 0, w + 0.1, 0.06, t), {
+      masks: [0.5, 0.4, 0.2],
+    });
   if (opts.leaf) {
     const { style, key, open } = opts.leaf;
     const leafW = cm(w - 0.06);
@@ -440,7 +432,7 @@ export function shopfront(
   rng: Rng,
   { t, drop, counter }: ShopOptions
 ): void {
-  const box = BOX(A);
+  const box = BOX;
   const paint = { leaf: rng.pick(JOINERY) };
   addModule(A, 'shop', LL(pm, x, y, 0), paint, [w, h]);
   if (drop > 0.02) {
@@ -489,11 +481,11 @@ export function balcony(
       addRun(A, 'railing', frame, -length / 2, length / 2, 0);
       continue;
     }
-    A.add(key, BOX(A), LL(frame, 0, 0.38, 0.05, 0, length, 0.76, 0.1), {
+    A.add(key, BOX, LL(frame, 0, 0.38, 0.05, 0, length, 0.76, 0.1), {
       masks: [0.1, 0.3, 0.15],
     });
     addRun(A, 'balustrade', frame, -length / 2, length / 2, 0);
-    A.add('limestone', BOX_SOFT(A), LL(frame, 0, 0.82, 0.04, 0, length + 0.1, 0.1, 0.22), {
+    A.add('limestone', BOX_SOFT, LL(frame, 0, 0.82, 0.04, 0, length + 0.1, 0.1, 0.22), {
       masks: [0.5, 0.2, 0.1],
     });
   }
@@ -517,7 +509,7 @@ export function parapet(
 ): void {
   const h = 0.78;
   const t = 0.22;
-  const box = BOX(A);
+  const box = BOX;
   const sides = [
     { side: 0, sx: cx, sz: cz - d / 2 + t / 2, sw: w, sd: t },
     { side: 2, sx: cx, sz: cz + d / 2 - t / 2, sw: w, sd: t },
@@ -568,7 +560,7 @@ export function stairRun(
   run: number,
   { carriage = true, railing, postEvery = 3, railKey = 'metal_rust', midRail }: StairOptions
 ): void {
-  const box = BOX(A);
+  const box = BOX;
   const nosing = 0.024;
   const H = steps * rise;
   const D = steps * run;
@@ -591,7 +583,7 @@ export function stairRun(
       });
     }
   }
-  const bar = BOX_THIN(A);
+  const bar = BOX_THIN;
   const hx = w / 2 - 0.05;
   for (const sx of [-1, 1]) {
     if (railing === 'right' && sx < 0) continue;
@@ -625,7 +617,7 @@ export function ladderRun(
   w: number,
   key = 'metal_rust'
 ): void {
-  const bar = BOX_THIN(A);
+  const bar = BOX_THIN;
   const n = Math.max(4, Math.round(h / 0.28));
   const rise = h / n;
   for (const sx of [-1, 1]) {
@@ -648,7 +640,7 @@ export function railFence(
   railKey = 'wood_dark'
 ): void {
   const h = 0.95;
-  const bar = BOX_THIN(A);
+  const bar = BOX_THIN;
   const n = Math.max(2, Math.round(length / 0.32) + 1);
   for (let i = 0; i < n; i++) {
     const z = (i / (n - 1)) * length;
@@ -760,7 +752,7 @@ export function awning(
     masks: [0.3, 0.5, 0.2],
   });
   // frame
-  const bar = BOX_THIN(A);
+  const bar = BOX_THIN;
   for (const sx of [-1, 1]) {
     A.add(
       'metal_rust',
@@ -808,66 +800,58 @@ const SHOE_CURVE = new THREE.CubicBezierCurve3(
   new THREE.Vector3(0, OUTLET_Y, -0.25)
 );
 
+const PIPE = new THREE.CylinderGeometry(PIPE_RADIUS, PIPE_RADIUS, 1, 8).translate(0, 0.5, 0);
+const SHOE = new THREE.TubeGeometry(SHOE_CURVE, 12, PIPE_RADIUS, 8);
+/** Give only the elbow an inward-facing wall; the shared metal stays FrontSide. */
+const SHOE_INNER = new THREE.TubeGeometry(SHOE_CURVE, 12, PIPE_RADIUS * 0.94, 8);
+{
+  const indices = SHOE_INNER.index!.array,
+    normals = SHOE_INNER.getAttribute('normal').array;
+  for (let i = 0; i < indices.length; i += 3) {
+    const swap = indices[i + 1];
+    indices[i + 1] = indices[i + 2];
+    indices[i + 2] = swap;
+  }
+  for (let i = 0; i < normals.length; i++) normals[i] = -normals[i];
+}
+const PIPE_RIM = new THREE.RingGeometry(PIPE_RADIUS * 0.94, PIPE_RADIUS, 8).rotateY(Math.PI);
+
 /** A downpipe from the foot of the panel up to `h`. */
 export function drainpipe(A: GeometrySink, pm: THREE.Matrix4, x: number, h: number): void {
-  const r = PIPE_RADIUS;
   const key = 'metal_rust';
-  const pipe = A.cache('pipe', (): THREE.BufferGeometry =>
-    new THREE.CylinderGeometry(r, r, 1, 8).translate(0, 0.5, 0)
-  );
-  const z = -r - 0.02;
+  const z = -PIPE_RADIUS - 0.02;
   // Straight sections share an axis and overlap the swept outlet at the foot.
   const segs = Math.max(2, Math.round(h / 1.6));
   let y = SHOE_HEIGHT - 0.02;
   for (let i = 0; i < segs; i++) {
     const sh = (h - SHOE_HEIGHT + 0.02) / segs;
-    A.add(key, pipe, LL(pm, x, y, z, 0, 1, sh, 1), {
+    A.add(key, PIPE, LL(pm, x, y, z, 0, 1, sh, 1), {
       masks: [0.85, 0.6, 0.1],
     });
-    A.add(key, pipe, LL(pm, x, y + sh - 0.03, z, 0, 1.22, 0.075, 1.22), { masks: [0.9, 0.7, 0.2] });
+    A.add(key, PIPE, LL(pm, x, y + sh - 0.03, z, 0, 1.22, 0.075, 1.22), { masks: [0.9, 0.7, 0.2] });
     y += sh;
   }
-  const shoe = A.cache(
-    'pipe-shoe',
-    (): THREE.BufferGeometry => new THREE.TubeGeometry(SHOE_CURVE, 12, r, 8)
-  );
-  A.add(key, shoe, LL(pm, x, 0, z), { masks: [0.85, 0.7, 0.3] });
-  // Give only the elbow an inward-facing wall; the shared metal stays FrontSide.
-  const inner = A.cache('pipe-shoe-inner', (): THREE.BufferGeometry => {
-    const g = new THREE.TubeGeometry(SHOE_CURVE, 12, r * 0.94, 8);
-    const indices = g.index!.array,
-      normals = g.getAttribute('normal').array;
-    for (let i = 0; i < indices.length; i += 3) {
-      const swap = indices[i + 1];
-      indices[i + 1] = indices[i + 2];
-      indices[i + 2] = swap;
-    }
-    for (let i = 0; i < normals.length; i++) normals[i] = -normals[i];
-    return g;
-  });
-  A.add(key, inner, LL(pm, x, 0, z), { masks: [0.2, 0.8, 0.65] });
-  const rim = A.cache('pipe-rim', (): THREE.BufferGeometry =>
-    new THREE.RingGeometry(r * 0.94, r, 8).rotateY(Math.PI)
-  );
-  A.add(key, rim, LL(pm, x, OUTLET_Y, z - 0.25), { masks: [0.9, 0.7, 0.3] });
+  A.add(key, SHOE, LL(pm, x, 0, z), { masks: [0.85, 0.7, 0.3] });
+  A.add(key, SHOE_INNER, LL(pm, x, 0, z), { masks: [0.2, 0.8, 0.65] });
+  A.add(key, PIPE_RIM, LL(pm, x, OUTLET_Y, z - 0.25), { masks: [0.9, 0.7, 0.3] });
   // A rainwater head at the top. Without it the pipe simply stops in mid-air,
   // which is what makes a downpipe read as a floating mast rather than as
   // plumbing that goes somewhere.
-  A.add(key, BOX_FINE(A), LL(pm, x, h - 0.09, z - 0.01, 0, 0.2, 0.2, 0.17), {
+  A.add(key, BOX_FINE, LL(pm, x, h - 0.09, z - 0.01, 0, 0.2, 0.2, 0.17), {
     masks: [0.85, 0.65, 0.25],
   });
-  A.add('metal_dark', BOX_FINE(A), LL(pm, x, h + 0.02, z - 0.01, 0, 0.24, 0.03, 0.2), {
+  A.add('metal_dark', BOX_FINE, LL(pm, x, h + 0.02, z - 0.01, 0, 0.24, 0.03, 0.2), {
     masks: [0.9, 0.55, 0.2],
   });
   // and the stain the overflow leaves down the render beside it
-  A.add(key, BOX_FINE(A), LL(pm, x, h - 0.24, z * 0.35, 0, 0.09, 0.3, 0.02), {
+  A.add(key, BOX_FINE, LL(pm, x, h - 0.24, z * 0.35, 0, 0.09, 0.3, 0.02), {
     masks: [0.2, 1.0, 0.6],
   });
   // brackets
   for (let i = 1; i < segs; i++) {
     A.add(
       'metal_dark',
-      BOX_FINE(A),
+      BOX_FINE,
       LL(pm, x, (i * h) / segs, z * 0.45, 0, 0.16, 0.03, Math.abs(z) * 0.9),
       {
         masks: [0.9, 0.6, 0.2],
@@ -901,17 +885,12 @@ export function rubbleMound(
 }
 
 // --------------------------------------------------------------- utilities --
-const _wp: [number, number, number] = [0, 0, 0];
-/** Transform a panel-space point to level space (returns a shared triple). */
+/** Transform a panel-space point to level space. */
 export function worldOf(
   pm: THREE.Matrix4,
   x: number,
   y: number,
   z: number
 ): [number, number, number] {
-  _p.set(x, y, z).applyMatrix4(pm);
-  _wp[0] = _p.x;
-  _wp[1] = _p.y;
-  _wp[2] = _p.z;
-  return _wp;
+  return _p.set(x, y, z).applyMatrix4(pm).toArray();
 }

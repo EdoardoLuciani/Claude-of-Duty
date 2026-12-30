@@ -28,7 +28,6 @@ export interface WeaponState {
   readonly spares: number[];
   mode: WeaponMode;
 }
-export type WeaponModelRecord = { [K in WeaponId]: AuthoredWeapon<K> }[WeaponId];
 export interface WeaponEntry {
   id: WeaponId;
   /** Mounted instance group per slot; an empty group has no parent. */
@@ -48,7 +47,7 @@ export interface WeaponEntry {
   /** Mounted optic: live parent, mount-local sight datum and catalog presentation. */
   mountedOptic: { mount: THREE.Object3D; sight: THREE.Vector3; optic: OpticData } | null;
   def: BuiltWeaponDef;
-  model: WeaponModelRecord;
+  model: AuthoredWeapon;
   group: THREE.Object3D;
   animation: WeaponAnimation;
   clips: Record<string, Clip>;

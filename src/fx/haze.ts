@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { clamp, Fn, screenUV, uniform, uniformTexture, vec2, vec4 } from 'three/tsl';
 import type { JoinNode, Node, Renderer, TextureNode } from 'three/webgpu';
 
-import { ParticleLayer, resetSpawn, setSpawnPosition } from './particles.ts';
+import { ParticleLayer, resetSpawn, setSpawnColorRamp, setSpawnPosition } from './particles.ts';
 
 /**
  * Screen-space refraction: depth-tested distortion sprites accumulate offsets
@@ -21,11 +21,15 @@ export class HazeSystem {
   scene: THREE.Scene = new THREE.Scene();
   declare layer: InstanceType<typeof ParticleLayer>;
   uActive: ReturnType<typeof uniform<'float'>> = uniform(0);
-  declare _live: boolean;
-  distortTexNode: ReturnType<typeof uniformTexture> = uniformTexture(new THREE.Texture());
-
-  rt: THREE.RenderTarget | null = null;
-  size: THREE.Vector2 = new THREE.Vector2(1, 1);
+  readonly rt: THREE.RenderTarget = new THREE.RenderTarget(1, 1, {
+    type: THREE.HalfFloatType,
+    format: THREE.RGFormat,
+    depthBuffer: false,
+    stencilBuffer: false,
+    generateMipmaps: false,
+    minFilter: THREE.LinearFilter,
+    magFilter: THREE.LinearFilter,
+  });
 
   constructor(o: HazeOptions) {
     this.scene.matrixAutoUpdate = false;
@@ -36,53 +40,32 @@ export class HazeSystem {
       atlas: o.atlas,
       renderOrder: 0,
     });
-    // The distortion fragment does its own occlusion test against the scene
-    // depth, so hardware depth-testing is off and the mesh is never culled.
+    // The distortion fragment fades against the scene depth itself, so hardware
+    // depth-testing is off.
     this.layer.material.depthTest = false;
     this.scene.add(this.layer.mesh);
-    this.layer.mesh.visible = true; // visibility is driven by instanceCount
-
-    this.distortTexNode.name = 'fx-distort-sample';
+    this.rt.texture.name = 'fx-distort';
   }
 
   /** Stage both transparent sides of the offset sprites for the boot graph
    * warm: zero vertices, no particles. Returns the restore. */
   stageWarmup(): () => void {
-    if (!this.rt) throw new Error('[haze] target not ready');
     const geometry = this.layer.geometry,
       { start, count } = geometry.drawRange;
     const instances = geometry.instanceCount,
-      visible = this.layer.mesh.visible,
-      live = this._live;
+      visible = this.layer.mesh.visible;
     geometry.setDrawRange(0, 0);
     geometry.instanceCount = 1;
     this.layer.mesh.visible = true;
-    this._live = true;
     return (): void => {
       geometry.setDrawRange(start, count);
       geometry.instanceCount = instances;
       this.layer.mesh.visible = visible;
-      this._live = live;
     };
   }
 
   resize(w: number, h: number): void {
-    const rw = Math.max(1, Math.floor(w * 0.5));
-    const rh = Math.max(1, Math.floor(h * 0.5));
-    if (this.rt && this.size.x === rw && this.size.y === rh) return;
-    this.size.set(rw, rh);
-    if (this.rt) this.rt.dispose();
-    this.rt = new THREE.RenderTarget(rw, rh, {
-      type: THREE.HalfFloatType,
-      format: THREE.RGFormat,
-      depthBuffer: false,
-      stencilBuffer: false,
-      generateMipmaps: false,
-      minFilter: THREE.LinearFilter,
-      magFilter: THREE.LinearFilter,
-    });
-    this.rt.texture.name = 'fx-distort';
-    this.distortTexNode.value = this.rt.texture;
+    this.rt.setSize(Math.max(1, Math.floor(w * 0.5)), Math.max(1, Math.floor(h * 0.5)));
   }
 
   /** Add one distortion sprite. `strength` is a screen-space offset in UV. */
@@ -107,15 +90,8 @@ export class HazeSystem {
     s.drag = 2;
     s.tile = tile;
     s.soft = 0.6;
-    s.alpha = 1;
     s.alphaCurve = 1.2;
-    s.r0 = strength;
-    s.g0 = strength;
-    s.b0 = strength;
-    s.i0 = 1;
-    s.r1 = strength;
-    s.g1 = strength;
-    s.b1 = strength;
+    setSpawnColorRamp(s, strength, strength, strength, strength, strength, strength);
     s.i1 = 1;
     this.layer.emit(s, now);
   }
@@ -123,12 +99,9 @@ export class HazeSystem {
   update(now: number, depthTexture: THREE.Texture): void {
     this.layer.setDepth(depthTexture);
     this.layer.flush(now);
-    const live = this.layer.mesh.visible;
-    this.layer.mesh.visible = true; // culling is by instanceCount, not visibility
-    this._live = live && !!this.rt;
     // render() skips idle frames, leaving the last offsets in the target.
     // Gate them here so a finished shockwave cannot warp later frames.
-    this.uActive.value = this._live ? 1 : 0;
+    this.uActive.value = this.layer.mesh.visible ? 1 : 0;
   }
 
   /**
@@ -136,7 +109,7 @@ export class HazeSystem {
    * graph after its current prepass, with the main camera. Skips idle frames.
    */
   render(renderer: Renderer, camera: THREE.Camera): void {
-    if (!this._live || !this.rt) return;
+    if (!this.layer.mesh.visible) return;
     const prevTarget = renderer.getRenderTarget();
     const prev = renderer.getClearColor(_col);
     const prevAlpha = renderer.getClearAlpha();
@@ -153,7 +126,8 @@ export class HazeSystem {
 
   /** Warp a resolved colour texture; build once at pipeline assembly, not per frame. */
   warpNode(colorNode: TextureNode): Node<'vec4'> {
-    const distort = this.distortTexNode;
+    const distort = uniformTexture(this.rt.texture);
+    distort.name = 'fx-distort-sample';
     const active = this.uActive;
     return Fn((): JoinNode<'vec4'> => {
       // Particle offsets are camera-space (Y up); native texture UVs point down.

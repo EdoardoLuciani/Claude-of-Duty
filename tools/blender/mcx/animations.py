@@ -7,6 +7,8 @@ import math
 import bpy
 from mathutils import Vector
 
+from common import fcurves
+
 FPS = 60
 # Reload beats (frames) the support glove rides in hands.py.
 MAG_OUT = (20, 61)  # released magazine travels out; hidden from frame 63
@@ -44,26 +46,23 @@ def build_animations(parts):
     def end_clip(name,end):
         for obj in parts:
             ad=obj.animation_data;action=ad.action
-            for layer in action.layers:
-                for action_strip in layer.strips:
-                    for bag in action_strip.channelbags:
-                        for curve in bag.fcurves:
-                            if curve.data_path == 'scale':
-                                for point in curve.keyframe_points: point.interpolation='CONSTANT'
-                            else:
-                                if obj == case:
-                                    for point in curve.keyframe_points:
-                                        point.interpolation = 'LINEAR'
-                                values = [curve.evaluate(frame) for frame in range(end + 1)]
-                                curve.keyframe_points.clear()
-                                curve.keyframe_points.add(len(values))
-                                curve.keyframe_points.foreach_set('co', [
-                                    component for frame, value in enumerate(values)
-                                    for component in (frame, value)
-                                ])
-                                for point in curve.keyframe_points:
-                                    point.interpolation = 'LINEAR'
-                                curve.update()
+            for curve in fcurves(action):
+                if curve.data_path == 'scale':
+                    for point in curve.keyframe_points: point.interpolation='CONSTANT'
+                else:
+                    if obj == case:
+                        for point in curve.keyframe_points:
+                            point.interpolation = 'LINEAR'
+                    values = [curve.evaluate(frame) for frame in range(end + 1)]
+                    curve.keyframe_points.clear()
+                    curve.keyframe_points.add(len(values))
+                    curve.keyframe_points.foreach_set('co', [
+                        component for frame, value in enumerate(values)
+                        for component in (frame, value)
+                    ])
+                    for point in curve.keyframe_points:
+                        point.interpolation = 'LINEAR'
+                    curve.update()
             track=ad.nla_tracks.new();track.name=name
             strip=track.strips.new(name,0,action);strip.action_frame_start=0;strip.action_frame_end=end
             strip.extrapolation='NOTHING';strip.blend_type='REPLACE'

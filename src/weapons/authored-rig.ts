@@ -14,10 +14,10 @@ import {
   type HandSide,
 } from './authored-hands.ts';
 import { requiredNode } from './authored-model.ts';
-import type { WeaponModelRecord } from './runtime-types.ts';
+import type { AuthoredWeapon } from './authored-weapon.ts';
 
-type RigModel = Pick<WeaponModelRecord, 'root' | 'animations'> &
-  Partial<Pick<WeaponModelRecord, 'aliases'>>;
+type RigModel = Pick<AuthoredWeapon, 'root' | 'animations'> &
+  Partial<Pick<AuthoredWeapon, 'aliases'>>;
 export interface AuthoredRig {
   root: THREE.Object3D;
   mixer: THREE.AnimationMixer;

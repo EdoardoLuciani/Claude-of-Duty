@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 
 import { FIXED_DT } from '../../src/core/config.ts';
 import type { FrameHook, Subsystem } from '../../src/core/registry.ts';
+import { keyEvent } from '../lib/context.ts';
 import { addLifecycle, createCoreFixture } from '../lib/core-fixture.ts';
-import { fixture } from '../lib/fixture.ts';
 
 // Default-off preserves existing callers/capture pumps. Suspension keeps input,
 // raw-time UI, rendering and first-render readiness alive, not gameplay hooks.
@@ -68,9 +68,7 @@ assert.equal(completed, 1, 'a successful waiting render is ready, not active');
 // not silently enable input, change capture freeze, or synthesize an extra tick.
 engine.input.down.add('Mouse0');
 engine.input.pointerLocked = true;
-engine.input._onKeyDown(
-  fixture<KeyboardEvent>({ code: 'Space', repeat: false, preventDefault(): void {} })
-);
+engine.input._onKeyDown(keyEvent('Space'));
 engine.input._pendingWheel = 1;
 engine.input._rawLook.x = 100;
 engine.input.enabled = false;

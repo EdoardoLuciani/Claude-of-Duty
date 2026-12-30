@@ -12,7 +12,7 @@ from mathutils.bvhtree import BVHTree
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import attachment_source
 import picatinny
-from common import select_clip
+from common import select_clip, sweep
 from m4.geometry import GUARD_FRONT, OPTIC_GROOVE
 from weapon_kit.solids import C
 
@@ -42,17 +42,16 @@ minimum_stock=math.inf;minimum_rear=math.inf;poses=0
 # AABB separation covers containment too. Components are kept separate so the
 # storage caps cannot inflate an empty space into a false single stock envelope.
 for name,info in clips.items():
-    duration=info['duration']
-    for frame in range(math.ceil(duration*120)+1):
-        select_clip(name,min(frame/120,duration));poses+=1
+    for time in sweep(name,info):
+        poses+=1
         for moving in charging:
             a=bounds([moving])
             for fixed in stock:
                 distance=gap(a,fixed_bounds[fixed]);minimum_stock=min(minimum_stock,distance)
-                assert distance>=.00045,f'{name}/{frame}: {moving.name} intersects stock/needs .45 mm separation ({distance*1000:.3f} mm)'
+                assert distance>=.00045,f'{name}/{time:.4f}: {moving.name} intersects stock/needs .45 mm separation ({distance*1000:.3f} mm)'
             for fixed in rear:
                 distance=gap(a,fixed_bounds[fixed]);minimum_rear=min(minimum_rear,distance)
-                assert distance>=.00045,f'{name}/{frame}: {moving.name} intersects MaTech/needs .45 mm separation ({distance*1000:.3f} mm)'
+                assert distance>=.00045,f'{name}/{time:.4f}: {moving.name} intersects MaTech/needs .45 mm separation ({distance*1000:.3f} mm)'
 print(f'M4_CHARGING_CLEARANCE_OK: {poses} poses, stock {minimum_stock*1000:.3f} mm, rear sight {minimum_rear*1000:.3f} mm')
 
 # Actual deformed glove/sleeve surfaces, not only the wrist/control origin.
@@ -85,8 +84,7 @@ head=[o for o in meshes if o.parent and o.parent.name=='bolt_head']
 # Sweep both exposed and enclosed mechanism surfaces, not just action endpoints.
 checked=set()
 for name in ('Fire','Last_Shot','Reload_Empty','Reload_Tactical'):
-    for frame in range(math.ceil(clips[name]['duration']*120)+1):
-        select_clip(name,min(frame/120,clips[name]['duration']))
+    for time in sweep(name,clips[name]):
         state=tuple(round(v,8) for obj in (bpy.data.objects['bolt'],bpy.data.objects['bolt_head'],bpy.data.objects['charging_handle']) for v in (*obj.location,*obj.rotation_quaternion))
         if state in checked:continue
         checked.add(state)
@@ -94,10 +92,10 @@ for name in ('Fire','Last_Shot','Reload_Empty','Reload_Tactical'):
         for moving in carrier+head+charging:
             bvh=tree([moving])
             for label,target in fixed_trees:
-                assert not bvh.overlap(target),f'{name}/{frame}: {moving.name} intersects {label}'
+                assert not bvh.overlap(target),f'{name}/{time:.4f}: {moving.name} intersects {label}'
         handle_tree=tree(charging)
         for moving in carrier+head:
-            assert not tree([moving]).overlap(handle_tree),f'{name}/{frame}: {moving.name} intersects the charging handle'
+            assert not tree([moving]).overlap(handle_tree),f'{name}/{time:.4f}: {moving.name} intersects the charging handle'
 print(f'M4_CHANNEL_CLEARANCE_OK: {len(checked)} distinct full-clip/midframe mechanism poses')
 
 select_clip('Idle')
@@ -240,13 +238,12 @@ hands=[o for o in scene.objects if o.type=='MESH' and any('authored hands' in c.
 moving=[o for o in meshes if o.parent.name not in ('receiver','handguard','IRON_sights','IRON_sights_removed','MUZZLE_device','MUZZLE_device_removed')]
 count=0
 for name,info in clips.items():
-    for frame in range(math.ceil(info['duration']*120)+1):
-        select_clip(name,min(frame/120,info['duration']))
+    for time in sweep(name,info):
         skin=tree(hands,0)
         mechanism=tree([o for o in moving if min(o.scale)>.5])
         for id,target in mounted.items():
-            assert not target.overlap(skin),(id,name,frame,'optic/hand intersection')
-            assert not target.overlap(mechanism),(id,name,frame,'optic/mechanism intersection')
+            assert not target.overlap(skin),(id,name,time,'optic/hand intersection')
+            assert not target.overlap(mechanism),(id,name,time,'optic/mechanism intersection')
         count+=1
 select_clip('Idle')
 for obj in loaded:bpy.data.objects.remove(obj,do_unlink=True)

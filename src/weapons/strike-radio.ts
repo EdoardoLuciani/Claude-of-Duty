@@ -127,16 +127,7 @@ export class StrikeRadio {
     // Steady in the hand: the aperture follows the view, not the radio's sway.
     group.getWorldQuaternion(designator.quaternion).invert();
     designator.quaternion.multiply(ctx.viewCamera.quaternion);
-    const hit = laser.update(
-      ctx.camera,
-      ctx.viewCamera,
-      designator,
-      weapons.physics,
-      weapons.player,
-      ctx.get('render').screenSize.height,
-      DESIGNATOR_RANGE,
-      DESIGNATOR
-    );
+    const hit = laser.update(designator, DESIGNATOR_RANGE, DESIGNATOR);
     this.marked = hit !== null;
     if (!hit) return;
     const { actor } = hit;

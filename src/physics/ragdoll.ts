@@ -20,29 +20,27 @@ interface BoneSpec {
   radius: number;
   mass: number;
   parent: number;
-  cone: number;
-  twist: number;
 }
 interface RagdollOptions {
   /** m/s^2 (negative) */
   gravity: number;
-  /** Gauss-Seidel iterations per fixed step */
-  iterations: number;
   actor: unknown;
   spec: BoneSpec[];
   /** The skeleton bone each spec entry drives. */
   boneMap: THREE.Bone[];
 }
-interface SkeletonSpecOptions {
-  mass: number;
-  radiusRatio: number;
-  cone: number;
-  twist: number;
-}
+
 function isBone(object: THREE.Object3D | null): object is THREE.Bone {
   return object instanceof THREE.Bone;
 }
 
+/** Gauss-Seidel iterations per fixed step. */
+const ITERATIONS = 8;
+/** Capsule radius as a share of bone length. */
+const RADIUS_RATIO = 0.42;
+// Joint limits. f32 rounding is part of the simulated result.
+const CONE_LIMIT = Math.fround(74 * DEG);
+const TWIST_LIMIT = Math.fround(38 * DEG);
 const LINEAR_DAMPING = 0.985;
 const FRICTION = 0.72;
 const MAX_PARTICLE_STEP = 0.35; // metres per fixed step, anti-explosion clamp
@@ -55,7 +53,6 @@ const vertexKey = (x: number, y: number, z: number): string =>
 export class Ragdoll {
   declare world: StaticWorld;
   declare gravity: number;
-  declare iterations: number;
   declare actor: unknown;
   declare boneNames: readonly string[];
   declare boneCount: number;
@@ -65,8 +62,6 @@ export class Ragdoll {
   declare boneLen: Float32Array;
   declare boneRadius: Float32Array;
   declare boneParent: Int32Array;
-  declare boneCone: Float32Array;
-  declare boneTwist: Float32Array;
   declare boneUp: Float32Array;
   declare px: Float64Array;
   declare py: Float64Array;
@@ -96,7 +91,6 @@ export class Ragdoll {
   constructor(world: StaticWorld, opts: RagdollOptions) {
     this.world = world;
     this.gravity = opts.gravity;
-    this.iterations = opts.iterations;
     this.actor = opts.actor;
 
     const { spec } = opts;
@@ -123,8 +117,6 @@ export class Ragdoll {
     this.boneLen = new Float32Array(nb);
     this.boneRadius = new Float32Array(nb);
     this.boneParent = new Int32Array(nb);
-    this.boneCone = new Float32Array(nb);
-    this.boneTwist = new Float32Array(nb);
     /** Reference up-vector per bone, parallel-transported for twist. */
     this.boneUp = new Float32Array(nb * 3);
 
@@ -136,8 +128,6 @@ export class Ragdoll {
       this.boneTail[i] = c;
       this.boneRadius[i] = s.radius;
       this.boneParent[i] = s.parent;
-      this.boneCone[i] = s.cone;
-      this.boneTwist[i] = s.twist;
       pm[a] += s.mass * 0.5;
       pm[c] += s.mass * 0.5;
     }
@@ -341,18 +331,18 @@ export class Ragdoll {
     }
 
     // --- Gauss-Seidel constraint solve ---
-    for (let it = 0; it < this.iterations; it++) {
+    for (let it = 0; it < ITERATIONS; it++) {
       this._solveDistance();
       this._solveCones();
       this._solveAttachments();
-      this._solveContacts(it === this.iterations - 1);
+      this._solveContacts(it === ITERATIONS - 1);
     }
     // One self-collision pass per step: enough to stop an arm sinking through
     // the chest, cheap enough to run on every corpse on screen.
     this._solveSelf();
     this._transportUp();
     // Repair the structural error left by the final contact/self-collision pass.
-    for (let it = 0; it < this.iterations; it++) {
+    for (let it = 0; it < ITERATIONS; it++) {
       this._solveDistance();
       this._solveAttachments();
     }
@@ -444,8 +434,6 @@ export class Ragdoll {
     for (let i = 0; i < this.boneCount; i++) {
       const p = this.boneParent[i];
       if (p < 0) continue;
-      const cone = this.boneCone[i];
-      if (cone >= Math.PI - 1e-3) continue;
 
       this.getBoneTransform(p, this._v3, this._q);
       this._v3b.fromArray(this.boneRestDirection, i * 3).applyQuaternion(this._q);
@@ -468,7 +456,7 @@ export class Ragdoll {
       if (dot > 1) dot = 1;
       else if (dot < -1) dot = -1;
       const angle = Math.acos(dot);
-      if (angle <= cone) continue;
+      if (angle <= CONE_LIMIT) continue;
 
       // axis = a x b (fall back to any perpendicular when anti-parallel)
       let kx = ay * bz - az * by;
@@ -491,9 +479,9 @@ export class Ragdoll {
       ky /= kl;
       kz /= kl;
 
-      // Rodrigues: rotate the parent direction by `cone` about k -> target dir
-      const ca = Math.cos(cone),
-        sa = Math.sin(cone);
+      // Rodrigues: rotate the parent direction by the limit about k -> target dir
+      const ca = Math.cos(CONE_LIMIT),
+        sa = Math.sin(CONE_LIMIT);
       const cross_x = ky * az - kz * ay;
       const cross_y = kz * ax - kx * az;
       const cross_z = kx * ay - ky * ax;
@@ -705,8 +693,7 @@ export class Ragdoll {
 
       // twist limit against the parent's frame
       const p = this.boneParent[i];
-      const lim = this.boneTwist[i];
-      if (p >= 0 && lim < Math.PI - 1e-3) {
+      if (p >= 0) {
         let rx = this.boneUp[p * 3],
           ry = this.boneUp[p * 3 + 1],
           rz = this.boneUp[p * 3 + 2];
@@ -723,9 +710,9 @@ export class Ragdoll {
           if (cs > 1) cs = 1;
           else if (cs < -1) cs = -1;
           const ang = Math.acos(cs);
-          if (ang > lim) {
-            // rotate u back towards r by (ang - lim)
-            const t = (ang - lim) / ang;
+          if (ang > TWIST_LIMIT) {
+            // rotate u back towards r by the excess
+            const t = (ang - TWIST_LIMIT) / ang;
             ux += (rx - ux) * t;
             uy += (ry - uy) * t;
             uz += (rz - uz) * t;
@@ -856,7 +843,7 @@ export class Ragdoll {
  */
 export function specFromSkeleton(
   skeleton: THREE.Skeleton,
-  opts: SkeletonSpecOptions
+  mass: number
 ): { spec: BoneSpec[]; boneMap: THREE.Bone[] } {
   const bones = skeleton.bones;
   const spec: BoneSpec[] = [];
@@ -888,11 +875,9 @@ export function specFromSkeleton(
       name: bone.name || `bone${i}`,
       head: [v.x, v.y, v.z] as const,
       tail: [v2.x, v2.y, v2.z] as const,
-      radius: Math.max(0.025, len * opts.radiusRatio),
+      radius: Math.max(0.025, len * RADIUS_RATIO),
       mass: 1,
       parent: parentSpec,
-      cone: opts.cone * DEG,
-      twist: opts.twist * DEG,
     });
     boneMap[si] = bone;
   }
@@ -903,7 +888,7 @@ export function specFromSkeleton(
     s.mass = Math.PI * s.radius * s.radius * l;
     vol += s.mass;
   }
-  if (vol > 0) for (const s of spec) s.mass = Math.max(0.4, (s.mass / vol) * opts.mass);
+  for (const s of spec) s.mass = Math.max(0.4, (s.mass / vol) * mass);
 
   return { spec, boneMap };
 }

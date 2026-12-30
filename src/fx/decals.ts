@@ -25,8 +25,8 @@ interface DecalSystemOptions {
   orm: THREE.Texture;
 }
 interface DecalOptions {
-  point: THREE.Vector3;
-  normal: THREE.Vector3;
+  point: THREE.Vector3Like;
+  normal: THREE.Vector3Like;
   size: number;
   tile: number;
   roll: number;
@@ -43,15 +43,11 @@ interface DecalOptions {
 
 export class DecalSystem {
   capacity: number;
-  maxVerts: number;
   pos: Float32Array;
   nrm: Float32Array;
   uvs: Float32Array;
   dec: Float32Array;
-  aPos: THREE.BufferAttribute;
-  aNrm: THREE.BufferAttribute;
-  aUv: THREE.BufferAttribute;
-  aDec: THREE.BufferAttribute;
+  _attributes: THREE.BufferAttribute[] = [];
   geometry: THREE.BufferGeometry;
   uNow: ReturnType<typeof uniform<'float'>>;
   material: MeshStandardNodeMaterial;
@@ -71,24 +67,21 @@ export class DecalSystem {
   constructor(o: DecalSystemOptions) {
     this.capacity = Math.max(8, o.capacity | 0);
     this.slotExpiry = new Float64Array(this.capacity);
-    this.maxVerts = this.capacity * this.vertsPerDecal;
-
-    this.pos = new Float32Array(this.maxVerts * 3);
-    this.nrm = new Float32Array(this.maxVerts * 3);
-    this.uvs = new Float32Array(this.maxVerts * 2);
-    this.dec = new Float32Array(this.maxVerts * 4);
 
     const g = new THREE.BufferGeometry();
     // Keep slot data resident between add()/flush() publications. Native WebGPU
     // animates fading through uNow, without an unconditional dynamic upload.
-    this.aPos = new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.StaticDrawUsage);
-    this.aNrm = new THREE.BufferAttribute(this.nrm, 3).setUsage(THREE.StaticDrawUsage);
-    this.aUv = new THREE.BufferAttribute(this.uvs, 2).setUsage(THREE.StaticDrawUsage);
-    this.aDec = new THREE.BufferAttribute(this.dec, 4).setUsage(THREE.StaticDrawUsage);
-    g.setAttribute('position', this.aPos);
-    g.setAttribute('normal', this.aNrm);
-    g.setAttribute('uv', this.aUv);
-    g.setAttribute('aDecal', this.aDec);
+    const stream = (name: string, itemSize: number): Float32Array => {
+      const array = new Float32Array(this.capacity * this.vertsPerDecal * itemSize);
+      const attr = new THREE.BufferAttribute(array, itemSize).setUsage(THREE.StaticDrawUsage);
+      g.setAttribute(name, attr);
+      this._attributes.push(attr);
+      return array;
+    };
+    this.pos = stream('position', 3);
+    this.nrm = stream('normal', 3);
+    this.uvs = stream('uv', 2);
+    this.dec = stream('aDecal', 4);
     g.setDrawRange(0, 0);
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e7);
     this.geometry = g;
@@ -378,14 +371,10 @@ export class DecalSystem {
       const vpd = this.vertsPerDecal;
       const start = this._dirtyLo * vpd;
       const count = (this._dirtyHi - this._dirtyLo + 1) * vpd;
-      this.aPos.addUpdateRange(start * 3, count * 3);
-      this.aPos.needsUpdate = true;
-      this.aNrm.addUpdateRange(start * 3, count * 3);
-      this.aNrm.needsUpdate = true;
-      this.aUv.addUpdateRange(start * 2, count * 2);
-      this.aUv.needsUpdate = true;
-      this.aDec.addUpdateRange(start * 4, count * 4);
-      this.aDec.needsUpdate = true;
+      for (const attr of this._attributes) {
+        attr.addUpdateRange(start * attr.itemSize, count * attr.itemSize);
+        attr.needsUpdate = true;
+      }
       this._dirtyLo = Infinity;
       this._dirtyHi = -Infinity;
     }

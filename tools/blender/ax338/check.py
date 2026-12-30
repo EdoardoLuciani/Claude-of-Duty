@@ -10,10 +10,10 @@ ROOT=Path(__file__).resolve().parents[3]
 sys.path.insert(0,str(ROOT/'tools/blender'))
 import attachment_source
 from attachment_source import surface
-from common import select_clip
+from common import select_clip, sweep
 from weapon_kit.solids import C
 CI=C.inverted()
-scene=bpy.context.scene;rig=bpy.data.objects['AX338_RIG']
+rig=bpy.data.objects['AX338_RIG']
 manifest=json.loads((ROOT/'.cache/blender/weapons/ax338/manifest.json').read_text())
 def points(name):
     o=bpy.data.objects[name];return [CI@(o.matrix_world@v.co) for v in o.data.vertices]
@@ -182,17 +182,17 @@ stock=bpy.data.objects['stock'];stock_parts=[o for o in stock.children if o.type
 hands=[o for o in bpy.data.objects if o.type=='MESH' and o.name.startswith(('AX338_left_','AX338_right_'))]
 mechanical_poses=0
 for name,info in manifest['clips'].items():
-    for frame in range(math.ceil(info['duration']*120)+1):
-        select_clip(name,min(frame/120,info['duration']));mechanical_poses+=1
+    for time in sweep(name,info):
+        mechanical_poses+=1
         moving=rig_surface(bolt_parts)
         for optic_id,target in mounted.items():
-            assert not moving.overlap(target),(name,frame,optic_id,'bolt hits optic')
-        assert not moving.overlap(iron_tree),(name,frame,'bolt hits irons')
+            assert not moving.overlap(target),(name,time,optic_id,'bolt hits optic')
+        assert not moving.overlap(iron_tree),(name,time,'bolt hits irons')
         # Actual deformed review glove/sleeve at the same native rate.
         moving=rig_surface(hands)
         for optic_id,target in mounted.items():
-            assert not moving.overlap(target),(name,frame,optic_id,'hand/sleeve hits optic')
-        assert not moving.overlap(iron_tree),(name,frame,'hand/sleeve hits irons')
+            assert not moving.overlap(target),(name,time,optic_id,'hand/sleeve hits optic')
+        assert not moving.overlap(iron_tree),(name,time,'hand/sleeve hits irons')
 select_clip('Idle')
 # The rifle has no authored fold clip: separately sweep the stock's actual left
 # hinge through 180 degrees at 1-degree intervals, without inventing an action.

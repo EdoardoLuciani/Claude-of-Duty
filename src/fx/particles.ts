@@ -177,9 +177,8 @@ interface ParticleOptions {
 }
 
 /**
- * 1x1 "infinitely far" depth stand-in. The soft-depth branch is disabled until
- * the render owner supplies a real depth texture, but the node graph must still
- * have a valid sampler bound or the WebGPU pipeline fails to create.
+ * 1x1 "infinitely far" depth: a sprite tested against it never fades. The
+ * first-person layers keep it, and the others hold it until setDepth().
  */
 const FAR_DEPTH = new THREE.DataTexture(
   new Float32Array([1e6, 0, 0, 0]),
@@ -200,7 +199,6 @@ function buildParticleMaterial(o: ParticleOptions): {
     uTime: UniformNode<'float', number>;
     uSprite: TextureNode;
     uDepth: TextureNode;
-    uSoftEnable: UniformNode<'vec2', THREE.Vector2>;
     uSunDir: UniformNode<'vec3', THREE.Vector3>;
     uSunCol: UniformNode<'vec3', THREE.Vector3>;
     uAmbTop: UniformNode<'vec3', THREE.Vector3>;
@@ -215,7 +213,6 @@ function buildParticleMaterial(o: ParticleOptions): {
     uTime: uniform(0),
     uSprite: uniformTexture(o.atlas),
     uDepth: uniformTexture(FAR_DEPTH),
-    uSoftEnable: uniform(new THREE.Vector2(0, 0)),
     uSunDir: uniform(new THREE.Vector3(0, 1, 0)),
     uSunCol: uniform(new THREE.Vector3(1, 0.95, 0.86)),
     uAmbTop: uniform(new THREE.Vector3(0.35, 0.42, 0.55)),
@@ -333,17 +330,12 @@ function buildParticleMaterial(o: ParticleOptions): {
     let a = tex.a.mul(vCol.a);
     Discard(a.lessThan(distort ? 0.004 : 0.0035));
 
-    if (distort) {
-      // Soft depth: an occluded distortion sprite is discarded outright rather
-      // than faded, so a shockwave cannot bleed through the wall in front of it.
-      const softOn = uniforms.uSoftEnable.x.greaterThan(0.5);
-      const sceneZ = uniforms.uDepth.sample(screenUV).r;
-      const sceneZf = select(sceneZ.greaterThan(0.001), sceneZ, float(1.0e6));
-      const visible = sceneZf.greaterThanEqual(vViewZ);
-      Discard(softOn.and(visible.not()));
-      const softFade = clamp(sceneZf.sub(vViewZ).div(vSoft), 0.0, 1.0);
-      a = a.mul(select(softOn, softFade, float(1.0)));
+    // Fade into the scene behind; zero where the scene is in front.
+    const sceneZ = uniforms.uDepth.sample(screenUV).r;
+    const sceneZf = select(sceneZ.greaterThan(0.001), sceneZ, float(1.0e6));
+    a = a.mul(clamp(sceneZf.sub(vViewZ).div(vSoft), 0.0, 1.0));
 
+    if (distort) {
       const ql = length(vQ);
       const dir = select(ql.greaterThan(1e-4), vQ.div(ql), vec2(0.0));
       const signedField = tex.r.sub(0.42).mul(2.0);
@@ -371,11 +363,6 @@ function buildParticleMaterial(o: ParticleOptions): {
       lit = lit.mul(mix(float(1.0), 0.55, clamp(tex.a.mul(1.1), 0.0, 1.0)));
       c = c.mul(lit);
     }
-
-    const softOn = uniforms.uSoftEnable.x.greaterThan(0.5);
-    const sceneZ = uniforms.uDepth.sample(screenUV).r;
-    const sceneZf = select(sceneZ.greaterThan(0.001), sceneZ, float(1.0e6));
-    a = a.mul(select(softOn, clamp(sceneZf.sub(vViewZ).div(vSoft), 0.0, 1.0), float(1.0)));
 
     // never let a sprite smear across the lens
     a = a.mul(clamp(vViewZ.sub(0.05).div(0.2), 0.0, 1.0));
@@ -420,7 +407,6 @@ export class ParticleLayer {
   declare uniforms: ReturnType<typeof buildParticleMaterial>['uniforms'];
   declare mesh: THREE.Mesh;
   cursor: number = 0;
-  highWater: number = 0;
   expireAt: number = -1;
   _dirtyLo: number = Infinity;
   _dirtyHi: number = -Infinity;
@@ -474,7 +460,6 @@ export class ParticleLayer {
   /** Fade sprites against the renderer's linear view depth. */
   setDepth(texture: THREE.Texture): void {
     this.uniforms.uDepth.value = texture;
-    this.uniforms.uSoftEnable.value.x = 1;
   }
 
   /**
@@ -484,7 +469,7 @@ export class ParticleLayer {
   emit(s: typeof SP, now: number, minLife = 0.016): number {
     const i = this.cursor;
     this.cursor = (i + 1) % this.capacity;
-    if (i + 1 > this.highWater) this.highWater = i + 1;
+    if (i >= this.geometry.instanceCount) this.geometry.instanceCount = i + 1;
 
     const a = this.array;
     const b = i * STRIDE;
@@ -549,7 +534,6 @@ export class ParticleLayer {
       this._dirtyHi = -Infinity;
     }
     this.uniforms.uTime.value = now;
-    this.geometry.instanceCount = this.highWater;
-    this.mesh.visible = now < this.expireAt && this.geometry.instanceCount > 0;
+    this.mesh.visible = now < this.expireAt;
   }
 }

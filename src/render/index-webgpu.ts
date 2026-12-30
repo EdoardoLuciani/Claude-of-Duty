@@ -65,7 +65,6 @@ export class RenderSystem {
   grade: ReturnType<typeof createGradeLut> = createGradeLut();
   _exposure: number = 1;
   _exposureTarget: number = 1;
-  _metering: boolean = false;
   _meterReady: boolean = false;
   _meterElapsed: number = 0;
   _graph: RenderGraph | null = null;
@@ -85,7 +84,8 @@ export class RenderSystem {
   declare depthTexture: Texture;
   declare hdrRt: RenderTarget;
   declare viewRt: RenderTarget;
-  declare _meterTask: Promise<void> | null;
+  /** The readback in flight; the next one waits for it. */
+  _meterTask: Promise<void> | null = null;
 
   static readonly id = 'render';
   static readonly deps: SystemId[] = [];
@@ -254,33 +254,31 @@ export class RenderSystem {
     // Sparse async measurements set a target; adaptation continues between
     // them. Time-based cadence bounds detection delay even at low frame rates.
     this._meterElapsed += dt;
-    if (this._meterElapsed >= METER_INTERVAL && !this._metering) {
+    if (this._meterElapsed >= METER_INTERVAL && !this._meterTask) {
       this._meterElapsed %= METER_INTERVAL;
-      this._meterTask = this._meter();
-      this._meterTask.catch((e): void => console.warn('[render] exposure meter', e));
+      this._meterTask = this._meter()
+        .catch((e): void => console.warn('[render] exposure meter', e))
+        .finally((): void => {
+          this._meterTask = null;
+        });
     }
   }
 
   async _meter(): Promise<void> {
-    this._metering = true;
-    try {
-      const meter = this._meterPass;
-      if (!meter) return;
-      const luminance = await meter.sample();
-      if (luminance == null || !Number.isFinite(luminance) || luminance <= 0) return;
-      // Mesopic camera: as scene luminance falls, let the adapted midtone
-      // fall too. This retains the distinction between moonlight and lamplight.
-      const lowLight = clamp01(-Math.log2((luminance * SCENE_LUX) / 250) / 12);
-      const key = EXPOSURE_KEY * 2 ** (-3.5 * lowLight);
-      // The meter measures scene luminance, including shelter. Keep the night
-      // sensor limit and mesopic key, irrespective of the sun outside the room.
-      const target = Math.max(0.003, Math.min(128000, key / (9.6 * luminance)));
-      this._exposureTarget = target;
-      if (!this._meterReady) this._exposure = target;
-      this._meterReady = true;
-    } finally {
-      this._metering = false;
-    }
+    const meter = this._meterPass;
+    if (!meter) return;
+    const luminance = await meter.sample();
+    if (luminance == null || !Number.isFinite(luminance) || luminance <= 0) return;
+    // Mesopic camera: as scene luminance falls, let the adapted midtone
+    // fall too. This retains the distinction between moonlight and lamplight.
+    const lowLight = clamp01(-Math.log2((luminance * SCENE_LUX) / 250) / 12);
+    const key = EXPOSURE_KEY * 2 ** (-3.5 * lowLight);
+    // The meter measures scene luminance, including shelter. Keep the night
+    // sensor limit and mesopic key, irrespective of the sun outside the room.
+    const target = Math.max(0.003, Math.min(128000, key / (9.6 * luminance)));
+    this._exposureTarget = target;
+    if (!this._meterReady) this._exposure = target;
+    this._meterReady = true;
   }
 
   resize(w: number, h: number): void {
@@ -403,7 +401,7 @@ export class RenderSystem {
   /** Destroys the GPU device, and with it every GPU resource of the session. */
   async dispose(): Promise<void> {
     this.renderer.onDeviceLost = (): void => {};
-    await this._meterTask?.catch((): void => {});
+    await this._meterTask;
     this.indirect.transfer?.local.dispose(); // Stops its worker.
     this._graph?.dispose();
     await this.renderer.dispose();

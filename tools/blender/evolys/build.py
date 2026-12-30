@@ -196,7 +196,7 @@ def build(out):
     clips=author_actions(ROOT,asset,rig,[rig,cover,charging,bolt,trigger,pouch,spare],belt,belt_pos)
     select_clip('Idle')
     scene['clips']=json.dumps(clips)
-    notes=bpy.data.texts.new('START HERE');notes.write('FN EVOLYS 7.62 / CURRENT STOCK / REMOVABLE IRONS / NO BIPOD\nOriginal game art, not a scan or certified CAD. Reference/photo caveats are in README.md.\nEight weapon/wrist/finger clips at 120 fps; belt_rig is a single batched skinned linked belt.\nShared review skins are not exported. Runtime ammunition controls belt-tail visibility.\nPacked original PBR maps. Select matching NLA tracks on every control and arm for review.\nGenerated preview: edit tools/blender/evolys/geometry.py, build.py and export.py; calibration and shared review arms are read-only inputs. Regeneration overwrites manual edits.\n')
+    notes=bpy.data.texts.new('START HERE');notes.write('FN EVOLYS 7.62 / CURRENT STOCK / REMOVABLE IRONS / NO BIPOD\nOriginal game art, not a scan or certified CAD. Reference/photo caveats are in README.md.\nEight weapon/wrist/finger clips at 120 fps; belt_rig is a single batched skinned linked belt.\nShared review skins are not exported. Runtime ammunition controls belt-tail visibility.\nPacked original PBR maps. Select matching NLA tracks on every control and arm for review.\nGenerated preview: edit tools/blender/evolys/geometry.py, build.py and actions.py; calibration and shared review arms are read-only inputs. Regeneration overwrites manual edits.\n')
     bpy.ops.wm.save_as_mainfile(filepath=str(out/'fn-evolys-762.blend'))
     # Save the editable original actions first; prepare only the in-memory runtime copy.
     prepare_export_actions([o for o in asset.objects if o.animation_data],clips,step_constant=True)

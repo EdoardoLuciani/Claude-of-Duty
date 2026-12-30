@@ -14,7 +14,7 @@ import type { SurfaceNav } from '../../src/ai/nav.ts';
 import type { PathResult } from '../../src/ai/path-result.ts';
 import { Squad } from '../../src/ai/squad.ts';
 import { type AgentPatch, makeAi, makeRng } from '../lib/agent-fixture.ts';
-import { brainPhysics, trackingAgent } from '../lib/ai-brain-fixture.ts';
+import { trackingAgent } from '../lib/ai-brain-fixture.ts';
 import { fixture } from '../lib/fixture.ts';
 import { testNav } from '../lib/test-nav.ts';
 
@@ -87,7 +87,7 @@ const hidden = new THREE.Vector3(10, 0, 1);
     lastKnownAge: 0,
     lastKnownKind: 'visual',
   });
-  const mate = makeSearchAgent({ state: STATE.IDLE, lastKnownAge: Infinity });
+  const mate = makeSearchAgent();
   sq.add(seer);
   sq.add(mate);
   sq.update(0.05);
@@ -101,9 +101,6 @@ const hidden = new THREE.Vector3(10, 0, 1);
     travelUntil0 = mate.search.travelUntil;
   for (let i = 0; i < 40; i++) {
     mate.lastKnownAge += 0.1;
-    seer.lastKnownAge = 0;
-    seer.hasTarget = true;
-    seer.targetVisible = true;
     sq.update(0.1);
   }
   assert.ok(mate.lastKnownAge >= age0 + 3.9, 'repeated shares must not rejuvenate');
@@ -133,9 +130,7 @@ const hidden = new THREE.Vector3(10, 0, 1);
   const until = a.search.until;
 
   // skip a candidate without resetting the deadline
-  a.search.dwell = 0;
   a.travel.hasMoveTarget = false;
-  a.travel.pathPending = false;
   const idx = a.search.index;
   a.travel.goTo = function (): false {
     this.pathPending = false;
@@ -159,11 +154,6 @@ const hidden = new THREE.Vector3(10, 0, 1);
 
   a.setState(STATE.ALERT);
   assert.ok(a.search.until > 0);
-  a.colliders = [];
-  a.group = new THREE.Group();
-  a.ragdoll = null;
-  a.controller = null;
-  a.phys = brainPhysics();
   a.dispose();
   assert.equal(a.search.until, 0, 'dispose cancels search');
 }
@@ -178,7 +168,6 @@ const hidden = new THREE.Vector3(10, 0, 1);
     lastKnown: seen.clone(),
     lastKnownKind: 'sound',
     lastKnownAge: 0.2,
-    cover: null,
   });
   a.combat.update(0.05);
   assert.equal(a.wantFire, false, 'sound evidence must not grant aimed fire');
@@ -191,7 +180,6 @@ const hidden = new THREE.Vector3(10, 0, 1);
     lastKnown: seen.clone(),
     lastKnownKind: 'visual',
     lastKnownAge: 0.2,
-    cover: null,
   });
   v.combat.update(0.05);
   assert.equal(v.wantFire, true, 'fresh visual memory may still suppress');
@@ -210,7 +198,6 @@ const hidden = new THREE.Vector3(10, 0, 1);
   const a = makeSearchAgent({
     ai,
     position: origin.clone(),
-    yaw: 0,
   });
   a.noteEvidence(seen, 'visual', 0);
   a.setState(STATE.ALERT);
@@ -265,7 +252,7 @@ const hidden = new THREE.Vector3(10, 0, 1);
 /* ---- genuine reacquisition returns to combat ----------------------------- */
 {
   const ai = makeAi(connected);
-  const a = makeSearchAgent({ ai, position: origin.clone(), yaw: 0 });
+  const a = makeSearchAgent({ ai, position: origin.clone() });
   a.noteEvidence(seen, 'visual', 0);
   a.setState(STATE.ALERT);
   assert.equal(a.state, STATE.ALERT);
@@ -344,10 +331,9 @@ const hidden = new THREE.Vector3(10, 0, 1);
   const a = makeSearchAgent({ ai, position: new THREE.Vector3(0, 0, 0) });
   // Isolate the queued-solve failure contract. The real candidate selector now
   // rejects disconnected goals before spending a solve (covered separately).
-  a.search.buildCandidates = (): undefined => {
+  a.search.buildCandidates = (): void => {
     a.positions.count = 1;
     a.positions.candidates[0].copy(a.lastKnown);
-    return undefined;
   };
   a.noteEvidence(new THREE.Vector3(10, 0, 10), 'visual', 0);
   ai._pathBudget = 0;
@@ -395,7 +381,6 @@ for (const answer of [NAV_PENDING, NAV_CANCELLED] as const) {
   a.search.origin.copy(seen);
   a.search.pending = true;
   a.search.until = 8;
-  a.search.travelUntil = 0;
   a.search.outcome = 'active';
   a.stateTime = 7;
   a.search.update(0.05);

@@ -192,6 +192,7 @@ function idleWeapons(player: PlayerSystem): WeaponSystem {
   weapons.player = player;
   weapons.audio = new AudioSystem();
   weapons.viewmodel = presentationViewmodel(createTestContext());
+  weapons._hideModuleEffects = (): void => {};
   return weapons;
 }
 async function harness(
@@ -331,6 +332,7 @@ function pickupOwner(ctx: EngineContext, player: PlayerSystem): WeaponSystem {
   owner.rng = new Rng(1);
   owner.player = player;
   owner.viewmodel = presentationViewmodel(ctx);
+  owner._hideModuleEffects = (): void => {};
   owner.state.spares.length = 0;
   return owner;
 }
@@ -737,8 +739,7 @@ assert(!intel.blocksUse());
 
 // Both interaction owners use the same real prompt adapter.
 ctx.ui.setPrompt({ text: 'replacement' }, 'ammo');
-intel._prompting = true;
-intel._clearPrompt();
+step(0.1);
 assert(ctx.ui.prompt.active, 'intel cleanup cannot clear an ammo prompt');
 ctx.ui.clearPrompt('ammo');
 assert(!ctx.ui.prompt.active);

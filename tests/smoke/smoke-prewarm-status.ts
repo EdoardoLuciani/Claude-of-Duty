@@ -16,12 +16,7 @@ for (const failure of [null, 'thrown', 'graph']) {
     log.push('graph');
     if (failure === 'graph') throw Error('graph failure');
   };
-  engine.ctx = createTestContext({
-    engine,
-    scene: engine.scene,
-    viewScene: engine.viewScene,
-    providers: { render },
-  });
+  engine.ctx = createTestContext({ providers: { render } });
   registry.addConstructor(WorldSystem);
   for (const dep of WorldSystem.deps) addLifecycle(registry, dep, {});
   addLifecycle(registry, 'early', {

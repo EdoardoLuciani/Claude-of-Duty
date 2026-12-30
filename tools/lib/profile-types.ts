@@ -33,7 +33,7 @@ export interface FrameSample {
 export interface ProfileStage {
   id: string;
   phase: string;
-  countOnly: boolean;
+  /** Null when only calls are counted. */
   ms: Float64Array | null;
   calls: Uint16Array;
 }

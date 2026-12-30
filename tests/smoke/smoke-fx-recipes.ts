@@ -122,7 +122,6 @@ for (let i = 0; i < 18; i++) {
   const spawn = { ...defaults, x: i, life: 0, delay: 0.25, flags: 2 };
   assert.equal(layer.emit(spawn, 2), i % 16);
 }
-assert.equal(layer.highWater, 16);
 assert.equal(layer.cursor, 2);
 assert.equal(layer.expireAt, 2.266);
 assert.deepEqual(

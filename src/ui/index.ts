@@ -6,6 +6,7 @@ import { isPlayerActor } from '../core/guards.ts';
 import { clamp, clamp01, damp, SPEED_OF_SOUND } from '../core/math.ts';
 import { SESSION_MODE_POLICY } from '../core/playable-maps.ts';
 import type { PlayableMap } from '../core/playable-maps.ts';
+import { SCORE } from '../game/index.ts';
 import { HEALTH } from '../player/tuning.ts';
 import type { WeaponMode } from '../weapons/defs.ts';
 import { AmmoPanel } from './ammo.ts';
@@ -141,7 +142,7 @@ export class UiSystem {
       this.hit.spawn(e.killed ? 'kill' : e.headshot ? 'head' : 'hit');
       if (e.killed) {
         this.killfeed.push(!!e.headshot);
-        const points = e.headshot ? 150 : 100;
+        const points = SCORE.elimination + (e.headshot ? SCORE.headshot : 0);
         this.banner.show('Enemy Eliminated', e.headshot ? `+${points} · HEADSHOT` : `+${points}`);
       }
     });
@@ -165,7 +166,7 @@ export class UiSystem {
     });
 
     ctx.events.on('wave:complete', (e): void => {
-      const points = Math.max(1, e.wave) * 250;
+      const points = e.wave * SCORE.wave;
       // The banner has a moment to itself before the shop countdown takes over.
       this.banner.show(`Wave ${e.wave} Cleared`, `+${points} · WAVE BONUS`, 2.4);
       this.sfx('objective', 0.7);

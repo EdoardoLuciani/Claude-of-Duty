@@ -376,7 +376,7 @@ def build(out):
     bpy.context.view_layer.update()
     detail(Detail(shop,asset,xyz,(1,0,0),(0,0,1),(0,1,0)),muzzle_z)
     shop.run(asset)
-    clips,controls=author_actions(ROOT,asset,rig,[rig,body,forend,bolt,trigger,shell],forend,bolt,trigger,shell)
+    clips=author_actions(ROOT,asset,rig,[rig,body,forend,bolt,trigger,shell],forend,bolt,trigger,shell)
     scene['clips']=json.dumps(clips);scene['basis']='game (x,y,z) -> Blender (x,-z,y); export_yup=True'
     select_clip('Idle')
     vertices=[C.inverted().to_4x4()@rig.matrix_world.inverted()@o.matrix_world@v.co for o in asset.objects if o.type=='MESH' and o.parent!=shell for v in o.data.vertices]

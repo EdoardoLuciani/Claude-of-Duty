@@ -26,7 +26,6 @@ const [dry, wet, level, cutoff, shelf] = params;
 mixer._pendingConcussion = { level: 1, at: 11, attack: 0.02 };
 mixer._concussionAttackUntil = 12;
 mixer.deafness = 0.8;
-mixer._tin = null;
 mixer._startTinnitus = (): void => {};
 
 mixer.resetHearing();

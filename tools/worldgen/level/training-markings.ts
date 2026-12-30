@@ -20,7 +20,7 @@ export function paintPlane(
   h: number,
   yaw = 0
 ): void {
-  A.add(key, PANE(A), trs(matrix, x, y, z, yaw, w, h, 1, -Math.PI / 2), PAINT);
+  A.add(key, PANE, trs(matrix, x, y, z, yaw, w, h, 1, -Math.PI / 2), PAINT);
 }
 
 export function paintRing(

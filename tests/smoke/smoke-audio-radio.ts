@@ -82,6 +82,7 @@ events.on('radio:strike', (): number => calls.push('radio_strike'));
 const w = new WeaponSystem();
 w.ctx = createTestContext({ events });
 w.viewmodel = presentationViewmodel(w.ctx);
+w._hideModuleEffects = (): void => {};
 w.radio.strikes = 2;
 assert(w.radio.equip());
 w.radioSys = new RadioSystem();

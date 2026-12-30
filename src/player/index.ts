@@ -44,7 +44,6 @@ export class PlayerSystem {
   _deathLook: THREE.PerspectiveCamera = new THREE.PerspectiveCamera();
   declare ctx: EngineContext;
   declare physics: PhysicsSystem;
-  /** The held weapon's own ADS look sensitivity, if it has one. Published by `weapons`. */
 
   static readonly id = 'player';
   static readonly deps: SystemId[] = ['physics', 'world', 'render'];

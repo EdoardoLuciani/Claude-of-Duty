@@ -2,7 +2,7 @@
 import math
 import bpy
 from mathutils import Matrix, Vector
-from common import active, select_clip
+from common import active, fcurves, select_clip
 from weapon_kit.bake import join
 
 
@@ -104,12 +104,9 @@ def build_skin(asset, parts, clips):
                 for path in ('location', 'rotation_quaternion', 'scale'):
                     bone.keyframe_insert(path, frame=frame, group=obj.name)
         # All scale channels remain discrete, including magazine/round handoffs.
-        for layer in action.layers:
-            for strip in layer.strips:
-                for bag in strip.channelbags:
-                    for curve in bag.fcurves:
-                        for key in curve.keyframe_points:
-                            key.interpolation = 'CONSTANT' if curve.data_path.endswith('.scale') else 'LINEAR'
+        for curve in fcurves(action):
+            for key in curve.keyframe_points:
+                key.interpolation = 'CONSTANT' if curve.data_path.endswith('.scale') else 'LINEAR'
         track = arm.animation_data.nla_tracks.new()
         track.name = name
         strip = track.strips.new(name, 0, action)

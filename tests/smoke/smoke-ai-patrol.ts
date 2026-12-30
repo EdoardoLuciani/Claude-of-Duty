@@ -83,11 +83,7 @@ for (const goal of [new THREE.Vector3(0.8, 0, 0), new THREE.Vector3(0, 0.2, 0)])
   const a = makeWalker({ grid: connected, physics }, start, 1);
   a.state = STATE.PATROL;
   a.patrol.points = [goal];
-  a.patrol.index = 0;
   a.rng = makeRng();
-  a.patrol.failStreak = 0;
-  a.patrol.wait = 0;
-  a.patrol.holding = false;
   a.travel.goTo(goal);
   a.recovery.count = 3;
   a.recovery.origin.copy(a.position);
@@ -122,11 +118,7 @@ for (const goal of [new THREE.Vector3(0.8, 0, 0), new THREE.Vector3(0, 0.2, 0)])
   const blocked = makeWalker({ grid: connected, physics }, start, 2);
   blocked.state = STATE.PATROL;
   blocked.patrol.points = [goal];
-  blocked.patrol.index = 0;
   blocked.rng = makeRng();
-  blocked.patrol.failStreak = 0;
-  blocked.patrol.wait = 0;
-  blocked.patrol.holding = false;
   const controller = blocked.controller;
   assert.ok(controller);
   controller.move = (): void => {
@@ -171,7 +163,6 @@ for (const goal of [new THREE.Vector3(0.8, 0, 0), new THREE.Vector3(0, 0.2, 0)])
   ai.pathsPerFrame = 2;
   const a = trackingAgent({
     ai,
-    id: 1,
     position: new THREE.Vector3(0, 0, 0),
     state: STATE.PATROL,
     patrol: { points: [new THREE.Vector3(10, 0, 10), new THREE.Vector3(10, 0, 9)] },
@@ -202,7 +193,6 @@ for (const goal of [new THREE.Vector3(0.8, 0, 0), new THREE.Vector3(0, 0.2, 0)])
   const ai = makeAi(connected);
   const a = trackingAgent({
     ai,
-    id: 2,
     position: new THREE.Vector3(1, 0, 1),
     state: STATE.PATROL,
     patrol: { points: [new THREE.Vector3(8, 0, 8)] },
@@ -219,7 +209,6 @@ for (const goal of [new THREE.Vector3(0.8, 0, 0), new THREE.Vector3(0, 0.2, 0)])
   // arrived at the only endpoint: stop spending the budget so others can move
   const late = trackingAgent({
     ai,
-    id: 12,
     position: new THREE.Vector3(2, 0, 2),
     state: STATE.PATROL,
     patrol: { points: [new THREE.Vector3(9, 0, 3)] },
@@ -276,7 +265,6 @@ for (const goal of [new THREE.Vector3(0.8, 0, 0), new THREE.Vector3(0, 0.2, 0)])
   const ai = makeAi(disconnected);
   const a = trackingAgent({
     ai,
-    id: 4,
     position: new THREE.Vector3(0, 0, 0),
     patrol: { points: [new THREE.Vector3(10, 0, 10)] },
   });
@@ -346,7 +334,6 @@ for (const goal of [new THREE.Vector3(0.8, 0, 0), new THREE.Vector3(0, 0.2, 0)])
   const ai = makeAi(grid);
   const a = trackingAgent({
     ai,
-    id: 11,
     position: new THREE.Vector3(1, 0, 1),
     state: STATE.PATROL,
     patrol: { points: [new THREE.Vector3(19, 0, 19)] },

@@ -25,9 +25,10 @@ import {
   suppresses,
 } from './attachment-rules.ts';
 import { requiredNode } from './authored-model.ts';
+import type { AuthoredWeapon } from './authored-weapon.ts';
 import { WEAPON_DEFS, type WeaponId } from './defs.ts';
 import { railOffset } from './rail-slots.ts';
-import type { WeaponEntry, WeaponModelRecord } from './runtime-types.ts';
+import type { WeaponEntry } from './runtime-types.ts';
 
 /** Mounted/inspection instances borrow the asset's geometry and finishes. */
 function makeOpticModel(gltf: GLTF): {
@@ -169,7 +170,7 @@ const REPLACED: Partial<
 type SlotVisuals = { bare: THREE.Object3D; fitted: THREE.Object3D | undefined };
 
 /** Authored hardware whose visibility follows the slot, excluding permanent parts. */
-export function slotVisuals(model: WeaponModelRecord, slot: Slot): SlotVisuals | undefined {
+export function slotVisuals(model: AuthoredWeapon, slot: Slot): SlotVisuals | undefined {
   const replaced = REPLACED[slot];
   if (!replaced) return;
   const [flag, name] = replaced;
@@ -185,7 +186,7 @@ export function slotVisuals(model: WeaponModelRecord, slot: Slot): SlotVisuals |
  * Every slot seats the same way; an asset's contact depth lives in its own mount datum.
  * Mount-local instances keep slide/cover/bone animation authoritative. Nothing is attached here. */
 function stageMount(
-  model: WeaponModelRecord,
+  model: AuthoredWeapon,
   slot: Slot,
   id: SlotAsset | null,
   assets: AttachmentAssets
@@ -208,7 +209,7 @@ function stageMount(
 /** Shared gameplay/inspection mount solver, run only when configuration changes.
  * Every asset/datum is validated before anything is attached or hidden. */
 export function mountAttachments(
-  model: WeaponModelRecord,
+  model: AuthoredWeapon,
   config: AttachmentConfig,
   assets: AttachmentAssets
 ): AttachmentMounts & {

@@ -176,7 +176,15 @@ const rng = new Rng(1);
 const shells = new ShellSystem(
   fixture<FxSystem>({ rng, physics: range, audioPing(): void {}, emitLit: (): number => 0 })
 );
-for (const { id, shell } of [P320, MPX, MCX, M4, EVOLYS, AX338, M590]) {
+for (const [id, { shell }] of [
+  ['pistol', P320],
+  ['smg', MPX],
+  ['mcx', MCX],
+  ['rifle', M4],
+  ['lmg', EVOLYS],
+  ['sniper', AX338],
+  ['shotgun', M590],
+] as const) {
   for (let batch = 0; batch < 3; batch++) {
     const slots = Array.from({ length: shells.slots.length }, (): RigidBody => {
       const position = new THREE.Vector3(rng.range(-2, 2), 1.4, rng.range(-2, 2));

@@ -2,7 +2,7 @@
 import bpy
 from mathutils import Vector
 
-from common import active
+from common import active, fcurves
 from weapon_kit.bake import join
 from weapon_kit.export import export_glb
 
@@ -44,17 +44,14 @@ def consolidate_mechanics(asset, parts):
             if not parent.animation_data:
                 continue
             source = next(track for track in parent.animation_data.nla_tracks if track.name == name).strips[0].action
-            for source_layer in source.layers:
-                for strip in source_layer.strips:
-                    for source_bag in strip.channelbags:
-                        for curve in source_bag.fcurves:
-                            path = 'pose.bones["MECH_' + parent.name + '"].' + curve.data_path
-                            target = bag.fcurves.new(data_path=path, index=curve.array_index)
-                            for key in curve.keyframe_points:
-                                offset = parent.location[curve.array_index] if curve.data_path == 'location' else 0
-                                point = target.keyframe_points.insert(key.co.x, key.co.y - offset, options={'FAST'})
-                                point.interpolation = key.interpolation
-                            target.update()
+            for curve in fcurves(source):
+                path = 'pose.bones["MECH_' + parent.name + '"].' + curve.data_path
+                target = bag.fcurves.new(data_path=path, index=curve.array_index)
+                for key in curve.keyframe_points:
+                    offset = parent.location[curve.array_index] if curve.data_path == 'location' else 0
+                    point = target.keyframe_points.insert(key.co.x, key.co.y - offset, options={'FAST'})
+                    point.interpolation = key.interpolation
+                target.update()
         track = armature.animation_data.nla_tracks.new()
         track.name = name
         track.strips.new(name, 0, action).extrapolation = 'NOTHING'

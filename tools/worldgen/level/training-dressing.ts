@@ -28,7 +28,7 @@ function box(
   roll = 0,
   masks = WORN
 ): void {
-  A.add(key, BOX_THIN(A), trs(matrix, x, y, z, yaw, w, h, d, pitch, roll), { masks });
+  A.add(key, BOX_THIN, trs(matrix, x, y, z, yaw, w, h, d, pitch, roll), { masks });
 }
 
 function equipmentShed(A: Assembler): void {

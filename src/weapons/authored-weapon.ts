@@ -9,12 +9,12 @@ import { authoredModel, rebaseNativeWeapon } from './authored-model.ts';
 import { buildManifestClips, type Clip } from './clips.ts';
 import type { WeaponId } from './defs.ts';
 import type { HandPoseData } from './hands.ts';
+import type { WeaponAnimation } from './runtime-types.ts';
 
 type Grip = { grip: HandPoseData };
 
 /** One weapon's authored asset and the gameplay data the asset does not carry. */
-export interface AuthoredWeaponSpec<Id extends WeaponId> {
-  id: Id;
+export interface AuthoredWeaponSpec {
   url: string;
   rig: string;
   /** Every manifest clip must exist in the GLB with its authored duration. */
@@ -29,12 +29,13 @@ export interface AuthoredWeaponSpec<Id extends WeaponId> {
   /** Rebase a +X-forward source onto this runtime origin. */
   origin?: readonly number[];
   finishes?: (material: MeshStandardNodeMaterial) => void;
+  createAnimation: (model: AuthoredWeapon) => WeaponAnimation;
 }
 
 /** Blender owns mechanisms and wrist/finger choreography; shared recoil, arm skin,
  * upper/forearm IK and the ammunition/event system remain in charge. */
-export interface AuthoredWeapon<Id extends WeaponId> {
-  id: Id;
+export interface AuthoredWeapon {
+  id: WeaponId;
   scene: THREE.Group;
   root: THREE.Object3D;
   /** Weapon-frame `MOUNT_optic` at load (rest pose), like `nodes.sight`; null without a mount. */
@@ -49,10 +50,11 @@ export interface AuthoredWeapon<Id extends WeaponId> {
   handPoses: { left: HandPoseData; right: HandPoseData };
 }
 
-export function makeAuthoredWeapon<Id extends WeaponId>(
+export function makeAuthoredWeapon(
   gltf: GLTF,
-  spec: AuthoredWeaponSpec<Id>
-): AuthoredWeapon<Id> {
+  id: WeaponId,
+  spec: AuthoredWeaponSpec
+): AuthoredWeapon {
   if (spec.origin) rebaseNativeWeapon(gltf, spec.origin);
   const { root, opticMountRest, animations, point } = authoredModel(
     gltf,
@@ -66,7 +68,7 @@ export function makeAuthoredWeapon<Id extends WeaponId>(
   });
   const { aliases = MAGAZINE_ALIASES, build = buildManifestClips } = spec;
   return {
-    id: spec.id,
+    id,
     scene: gltf.scene,
     root,
     opticMountRest,

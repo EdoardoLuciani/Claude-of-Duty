@@ -2,7 +2,7 @@ import { recordingUrls } from './recordings.ts';
 /** Recorded physical radio components; useful functional tones stay synthesized. */
 import type { Rng } from '../core/rng.ts';
 import type { NoiseBank } from './dsp.ts';
-import { gain } from './dsp.ts';
+import { mixLayers } from './dsp.ts';
 import { uiSound } from './foley.ts';
 import type { AudioVoice } from './types.ts';
 export const RADIO_URLS = {
@@ -27,8 +27,5 @@ export function radioCue(
   level = 1
 ): AudioVoice {
   const tones = uiSound(actx, bank, rng, kind, { when, level });
-  const out = gain(actx, 1);
-  recorded.node.connect(out);
-  tones.node.connect(out);
-  return { node: out, end: Math.max(recorded.end, tones.end), send: 0 };
+  return mixLayers(actx, 1, 0, [recorded, tones]);
 }

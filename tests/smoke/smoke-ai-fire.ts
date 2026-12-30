@@ -24,7 +24,6 @@ import {
   makeCombatAgent,
   midpointRng,
 } from '../lib/ai-brain-fixture.ts';
-import { createTestContext } from '../lib/context.ts';
 import { FRAME_SOURCES } from '../lib/frame-sources.ts';
 import { testNav } from '../lib/test-nav.ts';
 
@@ -47,28 +46,16 @@ function stubAgent(...over: AgentPatch[]): Agent {
       position: new THREE.Vector3(0, 0, 10),
       yaw: Math.PI,
       targetYaw: Math.PI,
-      crouch: false,
       aimWeight: 1,
-      speed: 0,
       aimTarget: new THREE.Vector3(0, 1.1, -10),
       eyeHeight: 1.62,
       rng,
-      ctx: createTestContext(),
       animator: brainAnimator({
         muzzleWorld: new THREE.Vector3(0.15, 1.42, 10),
         muzzleDir: new THREE.Vector3(0, 0, -1),
       }),
       peek: { timer: 9 },
-      rifle: {
-        range: COMBAT.viewRange,
-        fireRate: COMBAT.fireRate,
-        spread: 0,
-        magSize: 30,
-        ammo: 30,
-        burstLeft: 0,
-        fireCooldown: 0,
-        burstCooldown: 0,
-      },
+      rifle: { spread: 0, burstCooldown: 0 },
     },
     ...over
   );
@@ -531,15 +518,12 @@ for (const reason of [
       lastKnownAge: 0,
       lastKnownKind: 'visual',
       role: 'wrap',
-      desiredSpeed: 0,
       phys: nav.physics,
-      animator: brainAnimator({}),
-      combat: { wrapWait: 0, wrapDone: false },
+      animator: brainAnimator(),
     });
     ai.agents = [a];
     const sq = new Squad(ai, a.rng);
     sq.add(a);
-    a.role = 'wrap';
     sq.hasWrapDest = true;
     sq.wrapDest.copy(dest);
     a.controller = nav.physics.createCharacter({

@@ -312,18 +312,24 @@ export class Mixer {
     this.deafness = level;
     const t = this.actx.currentTime;
     const ramp = Math.max(0.001, attack);
-    const cutoff = 20000 * Math.pow(CONCUSSION_CUTOFF_RATIO, level);
     // A retrigger can interrupt the finite healthy-settle ramp. Hold the actual
     // current values before replacing automation, rather than jumping backward.
     holdParam(this.muffleLP.frequency, t);
     holdParam(this.muffleHS.gain, t);
     holdParam(this.muffleGain.gain, t);
-    this.muffleLP.frequency.setTargetAtTime(cutoff, t, ramp);
-    this.muffleHS.gain.setTargetAtTime(-8 * level, t, ramp);
-    this.muffleGain.gain.setTargetAtTime(1 - 0.3 * level, t, ramp);
+    this._muffle(ramp);
     this._fadeHearing(1, t + ramp * 3);
     this._concussionAttackUntil = t + ramp * 3;
     this._startTinnitus(level, Math.max(0.03, ramp));
+  }
+
+  /** Move the world muffle toward the current deafness. */
+  _muffle(smooth: number): void {
+    const t = this.actx.currentTime;
+    const cutoff = 20000 * Math.pow(CONCUSSION_CUTOFF_RATIO, this.deafness);
+    this.muffleLP.frequency.setTargetAtTime(cutoff, t, smooth);
+    this.muffleHS.gain.setTargetAtTime(-8 * this.deafness, t, smooth);
+    this.muffleGain.gain.setTargetAtTime(1 - 0.3 * this.deafness, t, smooth);
   }
 
   /** Linear complementary fades: equal-power would boost these correlated paths. */
@@ -444,12 +450,7 @@ export class Mixer {
       // shift actually behaves, and it feels dramatic.
       this.deafness = Math.max(0, this.deafness - dt * (0.1 + this.deafness * 0.22));
       if (this.deafness === 0) this._settleHearing();
-      else {
-        const cutoff = 20000 * Math.pow(CONCUSSION_CUTOFF_RATIO, this.deafness);
-        this.muffleLP.frequency.setTargetAtTime(cutoff, t, 0.25);
-        this.muffleHS.gain.setTargetAtTime(-8 * this.deafness, t, 0.25);
-        this.muffleGain.gain.setTargetAtTime(1 - 0.3 * this.deafness, t, 0.25);
-      }
+      else this._muffle(0.25);
     }
 
     if (this._tin) {

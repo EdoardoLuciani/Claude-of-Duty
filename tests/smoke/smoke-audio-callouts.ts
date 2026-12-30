@@ -63,7 +63,7 @@ const emitters: EmitterRecord[] = [],
   requests: Parameters<SpatialField['acquire']>[0][] = [];
 let refuse = false;
 const field = fixture<SpatialField>({
-  distanceTo: (x, y, z): number => Math.hypot(x, y, z),
+  distanceTo: ({ x, y, z }): number => Math.hypot(x, y, z),
   acquire(options): Emitter | null {
     requests.push(options);
     if (refuse) return null;

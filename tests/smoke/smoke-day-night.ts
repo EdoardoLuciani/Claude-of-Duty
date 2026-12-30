@@ -8,7 +8,6 @@ import { EnvironmentNode, MeshStandardNodeMaterial, type Renderer } from 'three/
 import type { Agent } from '../../src/ai/agent.ts';
 import { AiSystem } from '../../src/ai/index.ts';
 import { FxSystem } from '../../src/fx/index.ts';
-import { PhysicsSystem } from '../../src/physics/index.ts';
 import { RenderSystem } from '../../src/render/index-webgpu.ts';
 import { IndirectLighting } from '../../src/render/indirect-webgpu.ts';
 import { LampShadows } from '../../src/render/lamp-shadows.ts';
@@ -51,11 +50,7 @@ const sky = new SkySystem();
 let sunAltitude = 1;
 Object.defineProperty(sky, 'sunAltitude', { get: (): number => sunAltitude });
 sky.clockRunning = true;
-sky._skyDirty = sky._envDirty = false;
-sky.shared = fixture<SkySystem['shared']>({
-  uCloudParams: uniform(new THREE.Vector4()),
-  uStarParams: uniform(new THREE.Vector4()),
-});
+sky._bakeSky = sky._bakeEnv = (): void => {};
 sky.cloudShadowAt = (): number => 1;
 sky._applyLightIntensities = sky._updateCelestial = (): void => {};
 sky.update(0, ctx);
@@ -107,10 +102,6 @@ for (const [luminance, expected] of [
 const skyLights = new SkySystem();
 const { sunLight: sun, moonLight: moon } = skyLights;
 skyLights._cloudOcclusion = 0.5;
-skyLights.shared = fixture<SkySystem['shared']>({
-  uKeyDir: uniform(skyLights.keyDirection),
-  uKeyIrr: uniform(new THREE.Vector3()),
-});
 const providers = { sky: skyLights };
 const lightingCtx = createTestContext({ providers });
 // A shared material takes one lighting hook, however often it is patched.
@@ -158,8 +149,6 @@ for (const key of [moon, sun, moon]) {
   const celestial = new Celestial().setHour(1.5);
   skyLights.celestial = celestial;
   skyLights._placeLight(moon, celestial.moon, 0.026);
-  skyLights._baseSunIntensity = 0;
-  moon.intensity = 0.03;
   skyLights._applyLightIntensities();
   assert.equal(skyLights.keyLight, moon);
   const key = skyLights.keyDirection.clone();
@@ -177,7 +166,6 @@ for (const key of [moon, sun, moon]) {
     def: { ...testSoldier(), levels: [mesh.geometry, mesh.geometry, mesh.geometry] },
     level: 0,
     position: mesh.position,
-    radius: 0.34,
     height: 2,
     alive: true,
   });
@@ -188,7 +176,6 @@ for (const key of [moon, sun, moon]) {
     camera,
     providers,
   });
-  ai.phys = new PhysicsSystem();
   const originalSun = celestial.sun.clone();
   skyLights.keyDirection.copy(originalSun); // negative control: former astronomical direction
   ai._updateRelevance(ai.ctx);

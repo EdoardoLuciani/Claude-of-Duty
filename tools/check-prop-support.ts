@@ -115,8 +115,7 @@ for (const child of canonical.children) {
   if (!candidate && !supports.has(name)) continue;
   // The audit owns these meshes. Cache connected components on the shared
   // prototype, while registering separate physics object IDs per instance.
-  if (!geometry.hasAttribute('_solid'))
-    geometry.setAttribute('_solid', new THREE.BufferAttribute(solidIds(geometry).ids, 1));
+  geometry.setAttribute('_solid', new THREE.BufferAttribute(solidIds(geometry).ids, 1));
   if (!geometry.boundingBox) geometry.computeBoundingBox();
   mesh.geometry = geometry;
   mesh.name = name;

@@ -5,6 +5,7 @@ import * as THREE from 'three/webgpu';
 import { Rng } from '../../src/core/rng.ts';
 import type { RenderSystem } from '../../src/render/index-webgpu.ts';
 import { WeaponSystem } from '../../src/weapons/index.ts';
+import { WeaponLaser } from '../../src/weapons/laser.ts';
 import type { WeaponEntry } from '../../src/weapons/runtime-types.ts';
 import { ammoPickupFixture } from '../lib/ammo-pickup-fixture.ts';
 import { createTestContext } from '../lib/context.ts';
@@ -42,9 +43,8 @@ const scene = new THREE.Scene(),
   viewScene = new THREE.Scene();
 viewScene.add(group, radio, scopeOverlay, reticle, grenade);
 const weapon = fixture<WeaponEntry>({
-  id: 'rifle',
   group,
-  model: fixture<WeaponEntry['model']>({ id: 'rifle', scene: group, root: group }),
+  model: fixture<WeaponEntry['model']>({ id: 'rifle', scene: group }),
 });
 const system = new WeaponSystem();
 system.createGrenade = (): THREE.Mesh => new THREE.Mesh(heldGrenade.geometry, heldGrenade.material);
@@ -89,11 +89,11 @@ const assertRestored = (): void => {
 const render = fixture<RenderSystem>({ patchMaterials(): void {} });
 system.ctx = createTestContext({
   scene,
-  viewScene,
-  viewCamera: new THREE.PerspectiveCamera(),
   providers: { render },
 });
 system.pickups = ammoPickupFixture(system);
+system._laser = new WeaponLaser(system.ctx);
+scene.remove(system._laser.mesh); // Counted separately from the staged world objects.
 const { promise, resolve: loaded } = Promise.withResolvers<void>();
 system._restTask = promise;
 const pending = system.prewarmMaterials();

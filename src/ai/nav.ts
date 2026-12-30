@@ -391,147 +391,119 @@ export class SurfaceNav {
           )
             this.lastReason = 'partial-path';
           else {
-            const straight = this.query.findStraightPath(this._a, this._b, path.polys, {
-              maxStraightPathPoints: MAX_PATH,
-            });
-            try {
-              if (straight.status & Detour.DT_OUT_OF_NODES) this.lastReason = 'search-limit';
-              else if (straight.status & Detour.DT_BUFFER_TOO_SMALL) this.lastReason = 'path-limit';
-              else if (
-                !straight.success ||
-                straight.status & Detour.DT_PARTIAL_RESULT ||
-                !straight.straightPathCount ||
-                !(
-                  straight.straightPathFlags.get(straight.straightPathCount - 1) &
-                  Detour.DT_STRAIGHTPATH_END
+            let valid = true,
+              legStart = this._a,
+              corridorStart = 0;
+            const radius = actor.navStart?.radius ?? NAV_PROFILE.radius,
+              height = actor.navStart?.height ?? NAV_PROFILE.height;
+            const append = (p: NavCoordinate): number => {
+              (staged.points[n] ??= new THREE.Vector3()).copy(p);
+              return n++;
+            };
+            const walkingLeg = (end: THREE.Vector3, corridorEnd: number): boolean => {
+              const refs: number[] = [];
+              for (let k = corridorStart; k < corridorEnd; k++) refs.push(path.polys.get(k));
+              if (!refs.length) return false;
+              const leg = this.query.findStraightPath(legStart, end, refs, {
+                maxStraightPathPoints: MAX_PATH,
+              });
+              try {
+                if (
+                  !leg.success ||
+                  leg.status &
+                    (Detour.DT_PARTIAL_RESULT |
+                      Detour.DT_BUFFER_TOO_SMALL |
+                      Detour.DT_OUT_OF_NODES) ||
+                  !leg.straightPathCount ||
+                  !(
+                    leg.straightPathFlags.get(leg.straightPathCount - 1) &
+                    Detour.DT_STRAIGHTPATH_END
+                  )
                 )
-              )
-                this.lastReason = 'partial-path';
-              else {
-                let valid = true,
-                  legStart = this._a,
-                  corridorStart = 0;
-                const radius = actor.navStart?.radius ?? NAV_PROFILE.radius,
-                  height = actor.navStart?.height ?? NAV_PROFILE.height;
-                const append = (p: NavCoordinate): number => {
-                  (staged.points[n] ??= new THREE.Vector3()).copy(p);
-                  return n++;
-                };
-                const appendStraight = (result: typeof straight): void => {
-                  for (let k = 0; k < result.straightPathCount; k++)
-                    append({
-                      x: result.straightPath.get(k * 3),
-                      y: result.straightPath.get(k * 3 + 1),
-                      z: result.straightPath.get(k * 3 + 2),
-                    });
-                };
-                const walkingLeg = (end: THREE.Vector3, corridorEnd: number): boolean => {
-                  const refs: number[] = [];
-                  for (let k = corridorStart; k < corridorEnd; k++) refs.push(path.polys.get(k));
-                  if (!refs.length) return false;
-                  const leg = this.query.findStraightPath(legStart, end, refs, {
-                    maxStraightPathPoints: MAX_PATH,
+                  return false;
+                for (let k = 0; k < leg.straightPathCount; k++)
+                  append({
+                    x: leg.straightPath.get(k * 3),
+                    y: leg.straightPath.get(k * 3 + 1),
+                    z: leg.straightPath.get(k * 3 + 2),
                   });
-                  try {
-                    if (
-                      !leg.success ||
-                      leg.status &
-                        (Detour.DT_PARTIAL_RESULT |
-                          Detour.DT_BUFFER_TOO_SMALL |
-                          Detour.DT_OUT_OF_NODES) ||
-                      !leg.straightPathCount ||
-                      !(
-                        leg.straightPathFlags.get(leg.straightPathCount - 1) &
-                        Detour.DT_STRAIGHTPATH_END
-                      )
-                    )
-                      return false;
-                    appendStraight(leg);
-                    return true;
-                  } finally {
-                    leg.straightPath.destroy();
-                    leg.straightPathFlags.destroy();
-                    leg.straightPathRefs.destroy();
-                  }
-                };
-                // Pinned Detour may omit offmesh flags when a portal equals the
-                // straight start/end. The complete corridor is authoritative.
-                for (let i = 0; i < path.polys.size; i++) {
-                  const ref = path.polys.get(i);
-                  if (this.mesh.getTileAndPolyByRef(ref).poly.getType() === 0) continue;
-                  const link = this.ladderLinks.get(ref),
-                    previous = i > 0 ? path.polys.get(i - 1) : 0;
-                  const direction =
-                    link && previous === link.lowerRef
-                      ? 'up'
-                      : link && previous === link.upperRef
-                        ? 'down'
-                        : null;
-                  if (
-                    !link ||
-                    !direction ||
-                    !this.worker?.active ||
-                    i + 1 >= path.polys.size ||
-                    path.polys.get(i + 1) !== (direction === 'up' ? link.upperRef : link.lowerRef)
-                  ) {
-                    valid = false;
-                    break;
-                  }
-                  const d = link.descriptor,
-                    a = new THREE.Vector3().copy(d.points[direction === 'up' ? 0 : 3]);
-                  const b = new THREE.Vector3().copy(d.points[direction === 'up' ? 3 : 0]);
-                  const native = this.mesh.getOffMeshConnectionPolyEndPoints(previous, ref);
-                  const start = new THREE.Vector3().copy(native.start),
-                    end = new THREE.Vector3().copy(native.end);
-                  // Unknown stops before dependent proofs; all use original budgets.
-                  if (
-                    !native.success ||
-                    !this.canAttach(start, a, radius, height) ||
-                    !this.worker.checkLadder(
-                      d,
-                      direction,
-                      a,
-                      { segment: 0, distance: 0, moves: 0, pendingTime: 0 },
-                      radius,
-                      height
-                    ) ||
-                    !this.canAttach(b, end, radius, height) ||
-                    !walkingLeg(start, i)
-                  ) {
-                    valid = false;
-                    break;
-                  }
-                  const entryIndex = append(a),
-                    exitIndex = append(b);
-                  append(end);
-                  staged.ladderSteps.push({ entryIndex, exitIndex, ladderId: d.id, direction });
-                  legStart = end;
-                  corridorStart = i + 1;
-                }
-                if (valid) {
-                  if (staged.ladderSteps.length) valid = walkingLeg(this._b, path.polys.size);
-                  else appendStraight(straight);
-                }
-                if (valid && !this.worker?.pending) {
-                  // The start and actual requested goal were independently attached.
-                  (staged.points[n++] ??= new THREE.Vector3()).copy(to);
-                  for (let i = 0; i < n; i++)
-                    (out.points[i] ??= new THREE.Vector3()).copy(staged.points[i]);
-                  out.points.length = n;
-                  out.ladderSteps.length = 0;
-                  for (const step of staged.ladderSteps) out.ladderSteps.push({ ...step });
-                  this.lastOutcome = 'success';
-                  this.lastReason = 'complete';
-                } else {
-                  n = 0;
-                  this.lastReason = 'ladder-attachment';
-                }
+                return true;
+              } finally {
+                leg.straightPath.destroy();
+                leg.straightPathFlags.destroy();
+                leg.straightPathRefs.destroy();
               }
-            } finally {
-              straight.straightPath.destroy();
-              straight.straightPathFlags.destroy();
-              straight.straightPathRefs.destroy();
+            };
+            this.lastReason = 'ladder-attachment';
+            // Pinned Detour may omit offmesh flags when a portal equals the
+            // straight start/end. The complete corridor is authoritative.
+            for (let i = 0; i < path.polys.size; i++) {
+              const ref = path.polys.get(i);
+              if (this.mesh.getTileAndPolyByRef(ref).poly.getType() === 0) continue;
+              const link = this.ladderLinks.get(ref),
+                previous = i > 0 ? path.polys.get(i - 1) : 0;
+              const direction =
+                link && previous === link.lowerRef
+                  ? 'up'
+                  : link && previous === link.upperRef
+                    ? 'down'
+                    : null;
+              if (
+                !link ||
+                !direction ||
+                !this.worker?.active ||
+                i + 1 >= path.polys.size ||
+                path.polys.get(i + 1) !== (direction === 'up' ? link.upperRef : link.lowerRef)
+              ) {
+                valid = false;
+                break;
+              }
+              const d = link.descriptor,
+                a = new THREE.Vector3().copy(d.points[direction === 'up' ? 0 : 3]);
+              const b = new THREE.Vector3().copy(d.points[direction === 'up' ? 3 : 0]);
+              const native = this.mesh.getOffMeshConnectionPolyEndPoints(previous, ref);
+              const start = new THREE.Vector3().copy(native.start),
+                end = new THREE.Vector3().copy(native.end);
+              // Unknown stops before dependent proofs; all use original budgets.
+              if (
+                !native.success ||
+                !this.canAttach(start, a, radius, height) ||
+                !this.worker.checkLadder(
+                  d,
+                  direction,
+                  a,
+                  { segment: 0, distance: 0, moves: 0, pendingTime: 0 },
+                  radius,
+                  height
+                ) ||
+                !this.canAttach(b, end, radius, height) ||
+                !walkingLeg(start, i)
+              ) {
+                valid = false;
+                break;
+              }
+              const entryIndex = append(a),
+                exitIndex = append(b);
+              append(end);
+              staged.ladderSteps.push({ entryIndex, exitIndex, ladderId: d.id, direction });
+              legStart = end;
+              corridorStart = i + 1;
             }
+            if (valid && !walkingLeg(this._b, path.polys.size)) {
+              valid = false;
+              this.lastReason = 'partial-path';
+            }
+            if (valid && !this.worker?.pending) {
+              // The start and actual requested goal were independently attached.
+              (staged.points[n++] ??= new THREE.Vector3()).copy(to);
+              for (let i = 0; i < n; i++)
+                (out.points[i] ??= new THREE.Vector3()).copy(staged.points[i]);
+              out.points.length = n;
+              out.ladderSteps.length = 0;
+              for (const step of staged.ladderSteps) out.ladderSteps.push({ ...step });
+              this.lastOutcome = 'success';
+              this.lastReason = 'complete';
+            } else n = 0;
           }
         } finally {
           path.polys.destroy();

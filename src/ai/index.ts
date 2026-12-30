@@ -467,7 +467,6 @@ export class AiSystem {
   spawnPlayerCorpse(position: THREE.Vector3, yaw: number, impulse: THREE.Vector3 | null): Agent {
     const feet = this._v3.copy(position).clone();
     const corpse = this.spawn('vanguard', feet, yaw, { silentDeath: true });
-    corpse.isPlayerCorpse = true;
     const point = feet.clone();
     point.y += 1.15;
     corpse.die(point, impulse, 70);

@@ -35,19 +35,7 @@ for (const pellets of [1, 8, 96]) {
   const shooter = {},
     { sim } = range([a]);
   const def = buildDef('shotgun', BASE_ATTACHMENTS);
-  for (let i = 0; i < pellets; i++)
-    sim.spawn({
-      origin: v(),
-      dir: v(1, 0),
-      shooter,
-      weapon: def,
-      pellet: 0,
-      damage: def.damage,
-      penetration: def.penetration,
-      speed: def.muzzleVelocity,
-      dragK: def.dragK,
-      maxRange: def.maxRange,
-    });
+  for (let i = 0; i < pellets; i++) sim.spawn(v(), v(1, 0), def, 0, shooter);
   for (let i = 0; i < 5; i++) sim.fixedUpdate(1 / 120);
   assert.equal(calls, pellets, `${pellets} interleaved rounds each suppress exactly once`);
   sim.clear();
@@ -99,18 +87,7 @@ for (const pellets of [1, 8, 96]) {
     const { events, sim } = range([agent]);
     const weapon = buildDef(id, { ...BASE_ATTACHMENTS, muzzle: 'suppressor' });
     if (opts.blast) events.emit('weapon:fire', { actor: null, weapon, origin: v(), dir: v(1, 0) });
-    sim.spawn({
-      origin: v(),
-      dir: v(1, 0),
-      shooter: {},
-      weapon,
-      pellet: 0,
-      damage: weapon.damage,
-      penetration: weapon.penetration,
-      speed: weapon.muzzleVelocity,
-      dragK: weapon.dragK,
-      maxRange: opts.maxRange ?? 150,
-    });
+    sim.spawn(v(), v(1, 0), { ...weapon, maxRange: opts.maxRange ?? 150 }, 0, {});
     for (let i = 0; i < 60; i++) sim.fixedUpdate(1 / 120);
     return { agent, heard };
   };

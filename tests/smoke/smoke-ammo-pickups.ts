@@ -243,8 +243,11 @@ function matricesMatch(pickups: AmmoPickups): void {
   block(input, 'enabled', false);
   block(h.player.health, 'dead', true);
   block(h.player, 'controlEnabled', false);
-  block(ctx.time, 'scale', 0);
   block(h.player.healCtrl, 'active', true);
+  pickups.update(0.1);
+  assert.equal(pickups._nearest, first);
+  pickups.update(0);
+  assert.equal(pickups._nearest, null, 'a paused frame drops the interaction');
   pickups.update(0.45);
   assert.deepEqual(owner.state.spares, [owner.current.magSize]);
   assert.equal(prompts.at(-1)?.sub, '+1 full magazine · hold');
@@ -261,7 +264,6 @@ function matricesMatch(pickups: AmmoPickups): void {
   ctx.time.elapsed = 180;
   pickups.update(0.1);
   assert.equal(pickups._nearest, null);
-  assert.equal(pickups._prompting, false);
 }
 
 // The pickup prompt distinguishes a replacement from adding a spare.
@@ -335,9 +337,6 @@ function matricesMatch(pickups: AmmoPickups): void {
   const actor = { position: new THREE.Vector3(1, 2, 3) };
   const die = (dead: unknown): void =>
     pickups.onActorDeath({ actor: dead, point: actor.position, impulse: new THREE.Vector3() });
-  die({ ...actor, isPlayerCorpse: true });
-  die(null);
-  assert.equal(pickups.items.length, 0);
   const expected = new Rng(123);
   die(actor);
   const item = pickups.items.at(0);

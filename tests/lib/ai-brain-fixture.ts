@@ -26,7 +26,7 @@ import { createTestContext } from './context.ts';
 
 /** Presentation is inert in brain tests, but retains the actual animator state contract. */
 export function brainAnimator(
-  over: Partial<Pick<Animator, 'muzzleWorld' | 'muzzleDir' | 'ejectWorld'>> = {}
+  over: Partial<Pick<Animator, 'muzzleWorld' | 'muzzleDir'>> = {}
 ): Animator {
   const animator = new Animator(RIG, RIG.createSkeleton().bones);
   animator.fire = (): void => {};
@@ -34,7 +34,6 @@ export function brainAnimator(
   animator.reload = (): void => {};
   if (over.muzzleWorld) animator.muzzleWorld.copy(over.muzzleWorld);
   if (over.muzzleDir) animator.muzzleDir.copy(over.muzzleDir);
-  if (over.ejectWorld) animator.ejectWorld.copy(over.ejectWorld);
   return animator;
 }
 
@@ -54,29 +53,20 @@ export function makeCombatAgent(
   ai.cover = cover;
   const agent = makeAgent(
     {
-      id: 1,
-      alive: true,
       state: STATE.COMBAT,
       stateTime: 2,
       hasTarget: true,
       lastKnownKind: 'visual',
-      wantFire: false,
-      desiredSpeed: 0,
-      health: 100,
-      role: 'pin',
-      suppression: 0,
-      squad: null,
       ai,
       phys,
       grenade: { held: false, cooldown: 99 },
-      combat: { wrapWait: 0, wrapDone: true },
+      combat: { wrapDone: true },
       travel: { repathTimer: 5 },
     },
     defaults,
     ...overrides
   );
   cover.protects = (): boolean => true;
-  cover.release = (): void => {};
   const claimed = overrides.findLast((o): boolean => !!o.cover)?.cover;
   if (claimed) agent.coverPos.set(claimed.x, claimed.y, claimed.z);
   return { agent, cover };
@@ -87,14 +77,11 @@ export function trackingAgent(over: AgentPatch = {}): Agent {
   const ai = over.ai ?? makeAi();
   const agent = makeAgent(
     {
-      viewRange: 80,
       eyeHeight: 1.5,
-      viewCos: Math.cos((100 * Math.PI) / 180 / 2),
       rng: makeRng(),
       ai,
       phys: brainPhysics(),
       animator: brainAnimator({ muzzleWorld: new THREE.Vector3(0, 1.4, 0) }),
-      rifle: { range: 80 },
       travel: { repathTimer: 5 },
     },
     over

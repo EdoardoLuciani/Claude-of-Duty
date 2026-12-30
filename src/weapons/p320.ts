@@ -11,8 +11,7 @@ import { buildMagazineClips } from './clips.ts';
 import type { WeaponAnimation } from './runtime-types.ts';
 
 const EJECT_DELAY = 2 / 60;
-export const P320: AuthoredWeaponSpec<'pistol'> = {
-  id: 'pistol',
+export const P320: AuthoredWeaponSpec = {
   url: 'models/weapons/p320-full-size.runtime.glb',
   rig: 'P320_RIG',
   clips: manifest.clips,
@@ -24,11 +23,12 @@ export const P320: AuthoredWeaponSpec<'pistol'> = {
     // Proxy luminance from NISTIR 4399, tritium exit-sign photometry.
     material.emissiveIntensity *= 0.9 / SCENE_LUX;
   },
+  createAnimation: createP320Animation,
 };
 
 /** Samples the actual Blender curves, including fingers. Upper/forearm IK is
  * the only runtime solve; wrists and finger contact are not reconstructed. */
-export function createP320Animation(model: AuthoredWeapon<'pistol'>): WeaponAnimation {
+function createP320Animation(model: AuthoredWeapon): WeaponAnimation {
   const rig = createAuthoredRig(model, {
     scaled: ['magazine', 'magazine_spare'],
   });

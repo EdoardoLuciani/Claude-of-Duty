@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 
 import type { EngineContext } from '../core/context.ts';
-import type { EventWeapon } from '../core/events.ts';
 import type { PhysicsSystem } from '../physics/index.ts';
 import { type ActorRegionImpact, MAX_BULLET_LAYERS } from '../physics/penetration.ts';
+import type { BuiltWeaponDef } from './attachment-rules.ts';
 
 /**
  * Projectile ballistics.
@@ -21,18 +21,6 @@ const MAX_LIVE = 96;
 
 type BulletImpact = ReturnType<PhysicsSystem['fireBullet']>['impacts'][number];
 type ResolvedImpact = Pick<BulletImpact, 'point' | 'actor' | 'part' | 'amount'>;
-interface SpawnOptions {
-  origin: THREE.Vector3;
-  dir: THREE.Vector3;
-  speed: number;
-  damage: number;
-  penetration: number;
-  dragK: number;
-  maxRange: number;
-  weapon?: EventWeapon;
-  pellet?: number;
-  shooter?: unknown;
-}
 function isActorEntry(hit: BulletImpact): boolean {
   return !hit.exit && Boolean(hit.actor);
 }
@@ -72,7 +60,7 @@ class Projectile {
   travelled: number = 0;
   maxRange: number = 0;
   age: number = 0;
-  weapon: EventWeapon = null;
+  weapon: BuiltWeaponDef | null = null;
   pellet: number = 0;
   shooter: unknown = null;
   shot: number = 0;
@@ -97,7 +85,13 @@ export class ProjectileSim {
     for (let i = 0; i < MAX_LIVE; i++) this.pool.push(new Projectile());
   }
 
-  spawn(o: SpawnOptions): Projectile {
+  spawn(
+    origin: THREE.Vector3,
+    dir: THREE.Vector3,
+    def: BuiltWeaponDef,
+    pellet = 0,
+    shooter: unknown = this.ctx.get('player')
+  ): Projectile {
     let p: Projectile | null = null;
     for (let i = 0; i < this.pool.length; i++) {
       if (!this.pool[i].alive) {
@@ -112,21 +106,21 @@ export class ProjectileSim {
       this._retire(p);
     }
     p.alive = true;
-    p.pos.copy(o.origin);
-    p.prev.copy(o.origin);
-    p.origin.copy(o.origin);
-    p.vel.copy(o.dir).normalize().multiplyScalar(o.speed);
-    p.damage = o.damage;
-    p.penetration = o.penetration;
-    p.dragK = o.dragK;
-    p.maxRange = o.maxRange;
+    p.pos.copy(origin);
+    p.prev.copy(origin);
+    p.origin.copy(origin);
+    p.vel.copy(dir).normalize().multiplyScalar(def.muzzleVelocity);
+    p.damage = def.damage;
+    p.penetration = def.penetration;
+    p.dragK = def.dragK;
+    p.maxRange = def.maxRange;
     p.travelled = 0;
     p.age = 0;
-    p.weapon = o.weapon ?? null;
-    p.pellet = o.pellet ?? 0;
-    p.shooter = o.shooter ?? this.ctx.get('player');
+    p.weapon = def;
+    p.pellet = pellet;
+    p.shooter = shooter;
     p.shot = this.physics.nextShotId();
-    p.speed = o.speed;
+    p.speed = def.muzzleVelocity;
     p.hitActors.length = 0;
     p.layers = p.materialTime = 0;
     p.hasImpact = false;

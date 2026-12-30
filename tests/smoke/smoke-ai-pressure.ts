@@ -31,10 +31,7 @@ function fighter(state: AiState = 'combat'): Agent {
     visualAge: 0,
     lastKnown: new THREE.Vector3(0, 1.2, 8),
     phys: brainPhysics(),
-    animator: brainAnimator({
-      muzzleWorld: new THREE.Vector3(),
-      muzzleDir: new THREE.Vector3(0, 0, 1),
-    }),
+    animator: brainAnimator(),
     grenade: { held: false },
   });
   ai.agents.push(a);
@@ -57,7 +54,6 @@ function fighter(state: AiState = 'combat'): Agent {
   assert.ok(a.lastKnownAge < 0.2, 'sound still guides investigation');
   assert.equal(a.canFireAtLastKnown(), false);
   a.phys.lineOfSight = (): boolean => true;
-  a.yaw = 0;
   for (let i = 0; i < 30; i++) a.sense(0.05);
   assert.equal(a.hasTarget, true, 'real reacquisition restores combat');
   assert.equal(a.visualAge, 0);
@@ -112,7 +108,6 @@ for (const reason of ['reload', 'vault', 'suppression', 'muzzle', 'unacquired', 
     coverPoints: [p],
     walkingComponents: new Map([[1, 1]]),
     worker: null,
-    components: new Map([[1, 1]]),
     project(pos, out): number {
       out.copy(pos);
       return 1;
@@ -277,7 +272,7 @@ for (const reason of ['reload', 'vault', 'suppression', 'muzzle', 'unacquired', 
   const a = makeAgent({
     ai,
     phys,
-    animator: brainAnimator({ ejectWorld: new THREE.Vector3() }),
+    animator: brainAnimator(),
     rifle: { damage: 25 },
   });
   // The muzzle can start inside the shooter's own animated capsule. It must
@@ -361,7 +356,6 @@ for (const reason of ['reload', 'vault', 'suppression', 'muzzle', 'unacquired', 
       assert.equal(opts?.elevated, true);
       return point;
     },
-    release(): void {},
   });
   climber.travel.goTo = function (p): true {
     this.path = [climber.position.clone(), new THREE.Vector3().copy(p)];

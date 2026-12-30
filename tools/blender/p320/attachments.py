@@ -1,12 +1,11 @@
 """Physical checks for the fixed irons and remaining attachment mounts."""
-import math
 import bpy
 from mathutils import Vector
 from mathutils.geometry import barycentric_transform
 
 import attachment_source
 from attachment_source import surface as tree
-from common import select_clip
+from common import sweep
 
 
 def attachment_geometry(id, output=None):
@@ -59,7 +58,6 @@ def check_sight_emission(surface):
 
 
 def check_mounts(clips):
-    scene = bpy.context.scene
     rig = bpy.data.objects['P320_RIG']
     for obj, part in [(bpy.data.objects['MOUNT_muzzle'], 'barrel'),
                       (bpy.data.objects['MOUNT_rail'], 'frame')]:
@@ -68,13 +66,8 @@ def check_mounts(clips):
     thread = bpy.data.objects['Barrel | external muzzle thread']
     samples = 0
     for name, info in clips.items():
-        select_clip(name)
-        end = info['frames'][1]
-        for step in range(math.ceil(info['duration']*120)+1):
-            frame=min(step/120*scene.render.fps,end)
-            scene.frame_set(math.floor(frame),subframe=frame%1)
-            bpy.context.view_layer.update()
-            assert not tree([shroud]).overlap(tree([thread])), (name, frame, 'thread/slide')
+        for time in sweep(name, info):
+            assert not tree([shroud]).overlap(tree([thread])), (name, time, 'thread/slide')
             if name == 'Idle':
                 # The bare slide must stay below the fixed SIGLITE aim ray.
                 origin = rig.matrix_world @ Vector((0, -.026, .0537))

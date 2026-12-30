@@ -49,7 +49,6 @@ try {
       throw Error('async');
     },
   });
-  globalThis.removeEventListener = (): void => {};
   await assert.rejects(
     engine.dispose(),
     (e: unknown): boolean => e instanceof AggregateError && e.errors.length === 2
@@ -57,7 +56,6 @@ try {
   assert.deepEqual(order, ['events', 'async', 'sync', 'last']);
 } finally {
   console.error = error;
-  Reflect.deleteProperty(globalThis, 'removeEventListener');
 }
 
 // rAF scheduling stays native, but cancellation/deadline removes pending work.
@@ -148,7 +146,6 @@ try {
   owner.renderer = fixture<Renderer>({
     backend: new WebGPUBackend(),
   });
-  owner._warmAbort = new AbortController();
   owner._tagPrepassMesh = owner._tagViewMesh = (): void => {};
   let resets = 0;
   owner._graph = fixture<NonNullable<RenderSystem['_graph']>>({

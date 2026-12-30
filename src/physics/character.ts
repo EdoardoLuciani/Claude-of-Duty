@@ -143,14 +143,18 @@ export class CharacterController {
       this._slide(dx, dy, dz);
     } else {
       // 1. lift — a low ceiling shortens the lift automatically
-      const lift = this._sweepMove(0, this.stepHeight, 0);
+      let lift = this._sweepVertical(1, this.stepHeight);
+      if (lift < 0) {
+        lift = this.stepHeight;
+        this.position.y += lift;
+      }
       // 2. horizontal
       this._slide(dx, 0, dz);
       // 3. drop back down, plus this step's gravity, plus the stair-descent snap
       const want = lift + Math.max(0, -dy);
       const snap = this.snapDistance;
       const yBefore = this.position.y;
-      const dropped = this._sweepDown(want + snap);
+      const dropped = this._sweepVertical(-1, want + snap);
       if (dropped < 0) {
         // Nothing under us: fall exactly what was asked, no more.
         this.position.y = yBefore - want;
@@ -344,14 +348,12 @@ export class CharacterController {
     }
   }
 
-  /** Single swept translation with no sliding. Returns distance travelled. */
-  _sweepMove(dx: number, dy: number, dz: number): number {
-    const dist = Math.hypot(dx, dy, dz);
-    if (dist < 1e-7) return 0;
-    const inv = 1 / dist;
-    const ux = dx * inv,
-      uy = dy * inv,
-      uz = dz * inv;
+  /**
+   * Sweep straight up (`dir` 1) or down (-1) by up to `dist` without sliding.
+   * Returns the distance moved, or -1 if nothing was hit (the capsule is then
+   * left where it started).
+   */
+  _sweepVertical(dir: 1 | -1, dist: number): number {
     const hit = this._hit2;
     const ok = this.world.sweepCapsule(
       this.position.x,
@@ -361,37 +363,8 @@ export class CharacterController {
       this.p1y,
       this.position.z,
       this.radius,
-      ux,
-      uy,
-      uz,
-      dist + SKIN,
-      MASK.CHARACTER,
-      hit
-    );
-    const adv = ok ? Math.max(0, Math.min(hit.t - SKIN, dist)) : dist;
-    this.position.x += ux * adv;
-    this.position.y += uy * adv;
-    this.position.z += uz * adv;
-    return adv;
-  }
-
-  /**
-   * Sweep straight down up to `dist`. Returns the drop distance, or -1 if
-   * nothing was hit (the capsule is then left where it started).
-   */
-  _sweepDown(dist: number): number {
-    const hit = this._hit2;
-    const r = this.radius;
-    const ok = this.world.sweepCapsule(
-      this.position.x,
-      this.position.y + r,
-      this.position.z,
-      this.position.x,
-      this.position.y + this.height - r,
-      this.position.z,
-      r,
       0,
-      -1,
+      dir,
       0,
       dist + SKIN,
       MASK.CHARACTER,
@@ -399,7 +372,7 @@ export class CharacterController {
     );
     if (!ok) return -1;
     const adv = Math.max(0, Math.min(hit.t - SKIN, dist));
-    this.position.y -= adv;
+    this.position.y += dir * adv;
     return adv;
   }
 

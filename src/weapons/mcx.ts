@@ -10,8 +10,7 @@ const SHOT_START = 2 / 60;
 const EJECT_DELAY = 4 / 60 - SHOT_START;
 /** Finish the carrier's return before the next 75 ms shot. */
 const FIRE_SPEED = 2.5;
-export const MCX: AuthoredWeaponSpec<'mcx'> = {
-  id: 'mcx',
+export const MCX: AuthoredWeaponSpec = {
   url: 'models/weapons/mcx-virtus.runtime.glb',
   rig: 'MCX_RIG',
   clips: manifest.clips,
@@ -21,10 +20,11 @@ export const MCX: AuthoredWeaponSpec<'mcx'> = {
   shell: { caseLen: 0.0348, rimR: 0.0048 },
   // Source +X forward; the game origin is the shooting-hand web, not the chamber.
   origin: manifest.runtime_origin,
+  createAnimation: createMCXAnimation,
 };
 
 /** Native Blender wrists/fingers and mechanisms under shared movement/ADS/arm IK. */
-export function createMCXAnimation(model: AuthoredWeapon<'mcx'>): WeaponAnimation {
+function createMCXAnimation(model: AuthoredWeapon): WeaponAnimation {
   const rig = createAuthoredRig(model, {
     scaled: ['magazine', 'magazine_spare'],
   });

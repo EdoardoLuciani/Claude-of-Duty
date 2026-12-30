@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { attribute, float, max, smoothstep, uniform, uv } from 'three/tsl';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
 
-import type { EngineSystems } from '../core/context.ts';
+import type { EngineContext, EngineSystems } from '../core/context.ts';
 import { MASK } from '../physics/surfaces.ts';
 import { autoDimmer } from '../render/pre-gain.ts';
 import { SCENE_LUX } from '../sky/atmosphere.ts';
@@ -45,7 +45,7 @@ export class WeaponLaser {
   private readonly vertical = new THREE.Vector3();
   private readonly normal = new THREE.Vector3();
 
-  constructor(scene: THREE.Scene) {
+  constructor(private readonly ctx: EngineContext) {
     this.geometry.setAttribute('position', this.positions);
     this.geometry.setAttribute(
       'uv',
@@ -67,35 +67,35 @@ export class WeaponLaser {
     this.mesh.name = 'weapon-laser';
     this.mesh.frustumCulled = false;
     this.mesh.visible = false;
-    scene.add(this.mesh);
+    ctx.scene.add(this.mesh);
   }
 
   /** Draw the beam and return the surface it lands on (pooled), or null for none. */
   update(
-    camera: THREE.PerspectiveCamera,
-    viewCamera: THREE.PerspectiveCamera,
     emitter: THREE.Object3D,
-    physics: EngineSystems['physics'],
-    owner: unknown,
-    height: number,
     maxRange: number,
     beam = MODULE
   ): ReturnType<EngineSystems['physics']['raycast']> | null {
     // Sampling after the firing overlay keeps the ribbon on the lens and along
     // its -Z axis during sway, recoil and ADS alike.
-    if (!sampleMountedEmitter(camera, viewCamera, emitter, physics, this.origin, this.direction)) {
+    const { ctx } = this;
+    const { camera } = ctx;
+    if (!sampleMountedEmitter(ctx, emitter, this.origin, this.direction)) {
       this.mesh.visible = false;
       return null;
     }
     this.power.value = beam.power;
-    const hit = physics.raycast(this.origin, this.direction, maxRange, MASK.BULLET, owner);
+    const hit = ctx
+      .get('physics')
+      .raycast(this.origin, this.direction, maxRange, MASK.BULLET, ctx.get('player'));
     this.end.copy(hit.point);
     this.normal.copy(hit.normal);
 
     this.up.copy(camera.position).sub(this.origin);
     // Size the beam and spot in part by their projected coverage under temporal AA.
     const pixelScale =
-      (Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * 2 * beam.width) / height;
+      (Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * 2 * beam.width) /
+      ctx.get('render').screenSize.height;
     this.side.crossVectors(this.direction, this.up).normalize();
     const startWidth = Math.max(0.0012, this.origin.distanceTo(camera.position) * pixelScale * 0.4);
     const distance = this.end.distanceTo(camera.position);

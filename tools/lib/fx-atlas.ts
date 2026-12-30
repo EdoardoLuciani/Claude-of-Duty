@@ -742,35 +742,46 @@ const DECAL_RELIEF = [
   2.6, 3.0, 2.2, 2.4, 2.3, 1.4, 0.8, 0.7, 0.35, 2.4, 1.9, 1.6, 1.1, 1.5, 0.2, 1.7,
 ];
 
-/** RGBA bytes of the particle atlas. */
-export function buildParticleAtlas(rng: Rng, size: number): Uint8Array {
+/** Paint a 4x4 atlas to sRGB albedo + alpha; `texel` receives each point's raw `out`. */
+function paintTiles(
+  painters: Painter[],
+  rng: Rng,
+  size: number,
+  texel?: (index: number, out: readonly number[]) => void
+): Uint8Array {
   const n = new Noise(rng);
   const tile = size / ATLAS_COLS;
   const data = new Uint8Array(size * size * 4);
-  const out = [0, 0, 0, 0];
-  for (let t = 0; t < 16; t++) {
-    const paint = PARTICLE_PAINTERS[t];
+  const out: number[] = [];
+  for (const [t, paint] of painters.entries()) {
     const ox = (t % ATLAS_COLS) * tile;
     const oy = Math.floor(t / ATLAS_COLS) * tile;
     for (let py = 0; py < tile; py++) {
       const y = ((py + 0.5) / tile) * 2 - 1;
       for (let px = 0; px < tile; px++) {
         const x = ((px + 0.5) / tile) * 2 - 1;
-        const r = Math.hypot(x, y);
-        out[0] = out[1] = out[2] = out[3] = 0;
-        if (r < 1.45) paint(n, x, y, r, out);
+        out[0] = out[1] = out[2] = out[3] = out[6] = 0;
+        out[4] = 0.5;
+        out[5] = 1;
+        paint(n, x, y, Math.hypot(x, y), out);
         // A 1px transparent gutter stops bilinear/mip bleed between tiles.
         const gutter = px < 1 || py < 1 || px > tile - 2 || py > tile - 2 ? 0 : 1;
-        const i = ((oy + py) * size + ox + px) * 4;
+        const index = (oy + py) * size + ox + px;
+        const i = index * 4;
         data[i] = encodeSrgb(out[0]) * 255;
         data[i + 1] = encodeSrgb(out[1]) * 255;
         data[i + 2] = encodeSrgb(out[2]) * 255;
         data[i + 3] = clamp01(out[3]) * 255 * gutter;
+        texel?.(index, out);
       }
     }
   }
   return data;
 }
+
+/** RGBA bytes of the particle atlas. */
+export const buildParticleAtlas = (rng: Rng, size: number): Uint8Array =>
+  paintTiles(PARTICLE_PAINTERS, rng, size);
 
 /**
  * Bake the decal atlas: albedo+alpha, a normal map derived from the painted
@@ -780,45 +791,20 @@ export function buildDecalAtlas(
   rng: Rng,
   size: number
 ): { albedo: Uint8Array; normal: Uint8Array; orm: Uint8Array } {
-  const n = new Noise(rng);
   const tile = size / ATLAS_COLS;
-  const albedo = new Uint8Array(size * size * 4);
   const normal = new Uint8Array(size * size * 4);
   const orm = new Uint8Array(size * size * 4);
   const height = new Float32Array(size * size);
-  const out = [0, 0, 0, 0, 0.5, 1, 0];
-
-  for (let t = 0; t < 16; t++) {
-    const paint = DECAL_PAINTERS[t];
-    const ox = (t % ATLAS_COLS) * tile;
-    const oy = Math.floor(t / ATLAS_COLS) * tile;
-    for (let py = 0; py < tile; py++) {
-      const y = ((py + 0.5) / tile) * 2 - 1;
-      for (let px = 0; px < tile; px++) {
-        const x = ((px + 0.5) / tile) * 2 - 1;
-        const r = Math.hypot(x, y);
-        out[0] = out[1] = out[2] = out[3] = 0;
-        out[4] = 0.5;
-        out[5] = 1;
-        out[6] = 0;
-        if (r < 1.45) paint(n, x, y, r, out);
-        const gutter = px < 1 || py < 1 || px > tile - 2 || py > tile - 2 ? 0 : 1;
-        const idx = (oy + py) * size + ox + px;
-        const i = idx * 4;
-        albedo[i] = encodeSrgb(out[0]) * 255;
-        albedo[i + 1] = encodeSrgb(out[1]) * 255;
-        albedo[i + 2] = encodeSrgb(out[2]) * 255;
-        albedo[i + 3] = clamp01(out[3]) * 255 * gutter;
-        // ORM: r = baked AO (crevice darkening), g = roughness, b = metalness
-        const ao = clamp01(0.35 + 0.65 * smoothstep(0.05, 0.55, out[4]));
-        orm[i] = ao * 255;
-        orm[i + 1] = clamp01(out[5]) * 255;
-        orm[i + 2] = clamp01(out[6]) * 255;
-        orm[i + 3] = 255;
-        height[idx] = out[4];
-      }
-    }
-  }
+  const albedo = paintTiles(DECAL_PAINTERS, rng, size, (index, out): void => {
+    const i = index * 4;
+    // ORM: r = baked AO (crevice darkening), g = roughness, b = metalness
+    const ao = clamp01(0.35 + 0.65 * smoothstep(0.05, 0.55, out[4]));
+    orm[i] = ao * 255;
+    orm[i + 1] = clamp01(out[5]) * 255;
+    orm[i + 2] = clamp01(out[6]) * 255;
+    orm[i + 3] = 255;
+    height[index] = out[4];
+  });
 
   // Height -> tangent-space normal, sampled inside the tile only.
   for (let t = 0; t < 16; t++) {
@@ -832,17 +818,11 @@ export function buildDecalAtlas(
         const at = (dx: number, dy: number): number => height[(oy + cy + dy) * size + ox + cx + dx];
         const gx = (at(1, 0) - at(-1, 0)) * relief * 8;
         const gy = (at(0, 1) - at(0, -1)) * relief * 8;
-        let nx = -gx;
-        let ny = -gy;
-        let nz = 1;
-        const l = Math.hypot(nx, ny, nz) || 1;
-        nx /= l;
-        ny /= l;
-        nz /= l;
+        const l = Math.hypot(gx, gy, 1);
         const i = ((oy + py) * size + ox + px) * 4;
-        normal[i] = (nx * 0.5 + 0.5) * 255;
-        normal[i + 1] = (ny * 0.5 + 0.5) * 255;
-        normal[i + 2] = (nz * 0.5 + 0.5) * 255;
+        normal[i] = ((-gx / l) * 0.5 + 0.5) * 255;
+        normal[i + 1] = ((-gy / l) * 0.5 + 0.5) * 255;
+        normal[i + 2] = ((1 / l) * 0.5 + 0.5) * 255;
         normal[i + 3] = 255;
       }
     }

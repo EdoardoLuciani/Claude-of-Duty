@@ -48,12 +48,9 @@ const events: EngineEventMap['explosion'][] = []; // ctx.events explosion captur
 
 const input = createTestInput();
 const ctx = createTestContext({ input });
-ctx.camera.position.set(0, 1.6, 0);
 const player = initializePlayer(ctx);
 player.rig.eyePosition.set(0, 1.6, 0);
 player.rig.forward.set(0, 0, -1);
-player.addTrauma = (): void => {};
-player.setAdsProgress = (): void => {};
 const physics = new PhysicsSystem();
 const addRigidBody = physics.addRigidBody.bind(physics);
 physics.addRigidBody = (opts): RigidBody => {
@@ -329,7 +326,7 @@ resetLive();
 tap('grenade');
 assert.equal(wp.grenadeEquipped, true);
 calls.length = 0;
-assert.equal(wp.setWeaponImmediate('pistol'), true, 'slot switch applies');
+wp.setWeaponImmediate('pistol');
 assert.equal(wp.grenadeEquipped, false, 'the swap stows the equipped grenade');
 assert(calls.includes('end'), 'the stow calls endGrenade');
 assert.equal(wp.trigger.tryFire(), true, 'the bought gun fires right away');
@@ -341,7 +338,7 @@ commitLong();
 assert.equal(calls.at(-1), 'throw:long', 'throw committed (windup)');
 assert.equal(bodies.length, 0, 'release beat not reached yet');
 calls.length = 0;
-assert.equal(wp.setWeaponImmediate('smg'), true, 'market swap applies mid-throw');
+wp.setWeaponImmediate('smg'); // Like a market swap mid-throw.
 assert.equal(wp.grenade.live.length, 1, 'exactly one grenade in the world');
 assert.equal(bodies.length, 1, 'one rigid body — no double spawn');
 assert.equal(wp.grenadeEquipped, false, 'the grenade hand is cleared');
@@ -451,7 +448,8 @@ assert(calls.includes('endRadio'));
 wp._switchTo = null; // the harness has no holster clip to complete
 
 // Capture can present a mounted weapon without buying it; stowing is not a purchase.
-assert(!wp.owns('smg') && wp.setWeaponImmediate('smg'));
+assert(!wp.owns('smg'));
+wp.setWeaponImmediate('smg');
 tap('radio');
 tap('radioSend');
 assert(

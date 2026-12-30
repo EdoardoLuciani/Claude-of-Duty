@@ -170,10 +170,6 @@ function bulletHole(fx: FxSystem, p: Vec3Like, n: Vec3Like, o: BulletHoleOptions
     tile: o.tile,
     size,
     life: o.life ?? 90,
-    // Per-instance roll and mirror: the tile has asymmetric spall cracks, so
-    // this is what stops a walked burst from being N copies of one sprite.
-    roll: rng.float() * TAU,
-    flip: rng.float() < 0.5,
     depth: Math.max(0.03, size * 0.85),
     maxAngle: o.maxAngle ?? 62,
   });
@@ -186,7 +182,6 @@ function bulletHole(fx: FxSystem, p: Vec3Like, n: Vec3Like, o: BulletHoleOptions
     life: o.haloLife ?? 40,
     opacity: rng.range(0.08, 0.15) * (sooty ? 0.8 : 1),
     fade: 0.4,
-    roll: rng.float() * TAU,
     maxAngle: 74,
   });
 }
@@ -608,7 +603,6 @@ function metal(fx: FxSystem, p: Vec3Like, n: Vec3Like, inc: Vec3Like, e: number)
       tile: D.SCRAPE,
       size: rng.range(0.16, 0.28),
       life: 70,
-      roll: rng.float() * TAU,
     });
   } else {
     bulletHole(fx, p, n, {
@@ -823,7 +817,6 @@ function glass(fx: FxSystem, p: Vec3Like, n: Vec3Like, inc: Vec3Like): void {
     tile: rng.float() < 0.5 ? D.GLASS_CRACK : D.HOLE_GLASS,
     size: rng.range(0.3, 0.55),
     life: 120,
-    roll: rng.float() * TAU,
     maxAngle: 40,
   });
 }
@@ -953,7 +946,6 @@ function soft(fx: FxSystem, p: Vec3Like, n: Vec3Like, inc: Vec3Like, rubber: boo
     tile: D.TEAR,
     size: rng.range(0.09, 0.15),
     life: 80,
-    roll: rng.float() * TAU,
   });
 }
 

@@ -10,30 +10,6 @@ interface UiElementState {
   _owc?: Map<string, boolean>;
 }
 
-function elementStyle(): CSSStyleDeclaration {
-  return fixture<CSSStyleDeclaration>({
-    width: '',
-    height: '',
-    cssText: '',
-    setProperty(): void {},
-  });
-}
-
-function elementClasses(): DOMTokenList {
-  const tokens = new Set<string>();
-  return fixture<DOMTokenList>({
-    toggle(token: string, force?: boolean): boolean {
-      const present = force ?? !tokens.has(token);
-      if (present) tokens.add(token);
-      else tokens.delete(token);
-      return present;
-    },
-    contains(token: string): boolean {
-      return tokens.has(token);
-    },
-  });
-}
-
 function isElement(node: Node): node is Element {
   return node.nodeType === 1;
 }
@@ -45,37 +21,16 @@ function uiElement(tag: string, ownerDocument: Document): HTMLElement {
   const members: Partial<HTMLElement & UiElementState> = {
     nodeType: 1,
     tagName: tag.toUpperCase(),
-    id: '',
-    className: '',
     textContent: '',
-    tabIndex: -1,
     removed: false,
-    hidden: false,
     clientWidth: 100,
     clientHeight: 100,
-    style: elementStyle(),
-    classList: elementClasses(),
+    style: fixture<CSSStyleDeclaration>({ setProperty(): void {} }),
+    classList: fixture<DOMTokenList>({ toggle: (): boolean => true }),
     ownerDocument,
     children: fixture<HTMLCollection>({
-      get length(): number {
-        return children.length;
-      },
-      item(index: number): Element | null {
-        return children[index] ?? null;
-      },
       [Symbol.iterator](): ArrayIterator<Element> {
         return children.values();
-      },
-    }),
-    attributes: fixture<NamedNodeMap>({
-      get length(): number {
-        return attributes.size;
-      },
-      item(index: number): Attr | null {
-        return [...attributes.values()][index] ?? null;
-      },
-      [Symbol.iterator](): MapIterator<Attr> {
-        return attributes.values();
       },
     }),
     appendChild<T extends Node>(child: T): T {
@@ -84,7 +39,6 @@ function uiElement(tag: string, ownerDocument: Document): HTMLElement {
       return child;
     },
     onclick: null,
-    onpointerover: null,
     append(): void {},
     prepend(): void {},
     setAttribute(name: string, value: string): void {
@@ -119,10 +73,6 @@ function uiElement(tag: string, ownerDocument: Document): HTMLElement {
       {
         ...members,
         value: '0',
-        type: 'text',
-        min: '',
-        max: '',
-        step: '',
       },
       optional
     );
@@ -139,12 +89,6 @@ function uiElement(tag: string, ownerDocument: Document): HTMLElement {
           this.open = false;
         },
       },
-      optional
-    );
-  }
-  if (tag === 'button') {
-    return fixture<HTMLButtonElement & UiElementState>(
-      { ...members, type: 'button', value: '0' },
       optional
     );
   }

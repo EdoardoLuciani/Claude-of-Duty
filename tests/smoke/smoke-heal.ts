@@ -277,12 +277,10 @@ for (const motion of MOTIONS) {
   const wp = new WeaponSystem();
   const input = createTestInput();
   const ctx = createTestContext({ input });
-  ctx.camera.position.y = 1.6;
   const player = initializePlayer(ctx);
   player.cancelHeal = (): void => {
     wp.endHeal();
   };
-  player.setAdsProgress = (): void => {};
   const vm = presentationViewmodel(ctx);
   const patch: Partial<WeaponDef> = { label: 'test', magSize: 30, modes: ['auto'], rpm: 700 };
   initializeWeapons(wp, ctx, { player, viewmodel: vm, patch });
@@ -332,16 +330,11 @@ for (const motion of MOTIONS) {
   const ev = (code: string): KeyboardEvent =>
     fixture<KeyboardEvent>({
       code,
-      ctrlKey: false,
-      metaKey: false,
-      altKey: false,
       preventDefault(): void {
         n++;
       },
     });
   const restoreDocument = installUiDocument();
-  input.pointerLocked = false;
-  input._gameplayFocus = false;
   n = 0;
   input._preventBrowserShortcut(ev('Space'));
   check('unlocked Space is not swallowed', n === 0);
@@ -376,7 +369,6 @@ for (const motion of MOTIONS) {
     const ctx: EngineContext = createTestContext({ input, providers });
     const player = initializePlayer(ctx);
     providers.player = player;
-    player.setAdsProgress = noop;
     player.health.value = 40;
     const patch: Partial<WeaponDef> = { magSize: 30, modes: ['semi'], spreadAds: 0.1 };
     initializeWeapons(weapons, ctx, { player, patch });

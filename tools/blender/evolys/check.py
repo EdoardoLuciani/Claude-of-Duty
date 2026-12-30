@@ -11,7 +11,7 @@ ROOT=Path(__file__).resolve().parents[3];OUT=ROOT/'.cache/blender/weapons/fn-evo
 sys.path.insert(0,str(ROOT/'tools/blender'))
 import attachment_source
 import picatinny
-from common import select_clip
+from common import select_clip, sweep
 from evolys.geometry import LOWER_RAIL, RAIL_TOP
 from weapon_kit.solids import C
 manifest=json.loads((OUT/'manifest.json').read_text());scene=bpy.context.scene
@@ -260,8 +260,8 @@ for name,fractions,contact in (
                     assert attachment_source.outside_by(tree,point)>-.001,(name,f,finger,'firing finger crosses solid geometry')
 print('EVOLYS_FIRING_HOLD_OK: fitted finger pads, trigger travel and indexed transitions')
 for name,info in clips.items():
-    for frame in range(math.ceil(info['duration']*120)+1):
-        time=min(frame/120,info['duration']);select_clip(name,time);poses+=1
+    for time in sweep(name,info):
+        poses+=1
         # Exclude intentional pouch grips and inherited early feed-approach contact.
         free_hand=name in ('Draw','Holster','Inspect') or (name.startswith('Reload_') and (time<=.10*info['duration'] or time>=.90*info['duration']))
         pouch_trees=[]
@@ -272,10 +272,10 @@ for name,info in clips.items():
             tree=rig_tree(objects)
             if part not in moving:
                 for pouch_name,target in pouch_trees:
-                    assert not tree.overlap(target),(name,frame,part,pouch_name,'free hand crosses visible pouch')
+                    assert not tree.overlap(target),(name,time,part,pouch_name,'free hand crosses visible pouch')
             for attachment_id,target in attachments.items():
-                assert not tree.overlap(target),(name,frame,part,attachment_id,'attachment collision')
-            assert not tree.overlap(fixed_irons),(name,frame,part,'iron collision')
+                assert not tree.overlap(target),(name,time,part,attachment_id,'attachment collision')
+            assert not tree.overlap(fixed_irons),(name,time,part,'iron collision')
 print('EVOLYS_FREE_HAND_CLEARANCE_OK:',free_poses,'native free-motion poses; both hands against visible pouch instances')
 print(f'EVOLYS_ATTACHMENT_CLEARANCE_OK: {poses} native poses, railway/acog with irons, scope with irons removed, SRD762Ti and TOR Mini; cover, charging, stock, belt and both deformed hands; bipod N/A (not authored), sprint uses the same rigid mount')
 print('EVOLYS_CHECK_OK: mesh envelope, barrel, vents, packed maps, aligned removable irons, closed stock joints, one-pitch native feed, belt/solid clearance, enclosed tail and synchronized DCC wrists/skins')

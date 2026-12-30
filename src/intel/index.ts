@@ -84,7 +84,6 @@ export class IntelSystem {
   declare _hitFrame: number;
   declare _lastWave: number;
   declare _awaitRelease: boolean;
-  declare _prompting: boolean;
   declare budget: number;
 
   static readonly id = 'intel';
@@ -157,7 +156,7 @@ export class IntelSystem {
     if (!ctx.input.action('use')) this._awaitRelease = false;
     if (!this._canDiscover() || dt <= 0) {
       this._interrupt();
-      this._clearPrompt();
+      this.ctx.get('ui').clearPrompt('intel');
       return;
     }
     // HDR lens feeds the existing bloom; no extra point-light shader variants.
@@ -175,7 +174,7 @@ export class IntelSystem {
     const target = this._target();
     if (!target) {
       this._interrupt();
-      this._clearPrompt();
+      this.ctx.get('ui').clearPrompt('intel');
       return;
     }
     if (this._holding !== target) this._interrupt();
@@ -213,14 +212,13 @@ export class IntelSystem {
         : `Hold ${INTEL.hold}s · +${INTEL.credits} credits · triggers alarm`;
     this._prompt.progress = this._hold / INTEL.hold;
     ctx.get('ui').setPrompt(this._prompt, 'intel');
-    this._prompting = true;
     if (this._hold >= INTEL.hold) this._secure(target);
   }
 
   lateUpdate(dt: number, ctx: EngineContext): void {
     for (const cache of this._alive) {
       const operating = this._holding === cache;
-      if (dt <= 0 || ctx.time.scale <= 0) cache.open = 0;
+      if (dt <= 0) cache.open = 0;
       else if (operating) cache.open = Math.min(1, cache.open + dt / INTEL.lidOpenTime);
       else cache.open = Math.max(0, cache.open - dt / INTEL.lidCloseTime);
       const ease = cache.open * cache.open * (3 - 2 * cache.open);
@@ -335,7 +333,7 @@ export class IntelSystem {
     e.position.set(cache.x, cache.y + INTEL.targetHeight, cache.z);
     this._despawn(cache);
     this._interrupt();
-    this._clearPrompt();
+    this.ctx.get('ui').clearPrompt('intel');
     this._awaitRelease = true;
     this.ctx.events.emit('intel:secured', e);
   }
@@ -392,14 +390,9 @@ export class IntelSystem {
     this._sparkAt = 0;
   }
 
-  _clearPrompt(): void {
-    if (this._prompting) this.ctx.get('ui').clearPrompt('intel');
-    this._prompting = false;
-  }
-
   reset(): void {
     this._interrupt();
-    this._clearPrompt();
+    this.ctx.get('ui').clearPrompt('intel');
     for (const cache of this._alive.slice()) this._despawn(cache);
     this._used.clear();
     this._beepAt = this._announceAt = this._lastWave = 0;

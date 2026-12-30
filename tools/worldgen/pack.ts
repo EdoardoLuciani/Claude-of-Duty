@@ -112,11 +112,7 @@ export function buildCollision(source: THREE.Object3D): {
         INSTANCE_COLLISION_RATIO,
         INSTANCE_ERROR_METRES
       );
-      if (!geometry.hasAttribute('_solid'))
-        geometry.setAttribute(
-          '_solid',
-          new THREE.Float32BufferAttribute(solidIds(geometry).ids, 1)
-        );
+      geometry.setAttribute('_solid', new THREE.Float32BufferAttribute(solidIds(geometry).ids, 1));
       const mesh = new THREE.InstancedMesh(geometry, material, object.count);
       mesh.name = `collide_${object.name}`;
       Object.assign(mesh.userData, impact);

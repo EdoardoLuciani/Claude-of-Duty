@@ -109,7 +109,7 @@ function telemetryMeta(revision: string): NonNullable<TelemetrySystem['meta']> {
   });
   recorder.ctx.time.frame = 1;
   recorder.recording = true;
-  recorder.badge = fixture<HTMLDivElement>({ textContent: '' });
+  recorder.badge = fixture<HTMLDivElement>({});
   recorder._wrapRender();
   const frame = (now: number): void => {
     recorder.ctx.time.raw = now / 1000;
@@ -160,7 +160,7 @@ function telemetryMeta(revision: string): NonNullable<TelemetrySystem['meta']> {
   };
   const recorder = new TelemetrySystem();
   recorder.ctx = createTestContext({ input, providers: { player } });
-  recorder.badge = fixture<HTMLDivElement>({ textContent: '' });
+  recorder.badge = fixture<HTMLDivElement>({});
   recorder._note = fixture<HTMLDivElement>({
     style: fixture<CSSStyleDeclaration>({ display: '' }),
   });
@@ -180,7 +180,7 @@ try {
   const recorder = new TelemetrySystem();
   recorder.ctx = createTestContext();
   recorder.meta = telemetryMeta('code-A');
-  recorder.badge = fixture<HTMLDivElement>({ textContent: '' });
+  recorder.badge = fixture<HTMLDivElement>({});
   const jpeg = Uint8Array.from([0xff, 0xd8, 0xff, 0xd9]);
   const mark = { label: 'manual', note: '', screenshot: null };
   recorder.markers.push(mark);

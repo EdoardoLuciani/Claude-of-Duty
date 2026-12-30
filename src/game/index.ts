@@ -12,7 +12,8 @@ interface GameHudState extends WaveHudState {
   score: number;
 }
 
-const SCORE = Object.freeze({
+/** Points per event; the HUD banners announce the same values. */
+export const SCORE = Object.freeze({
   elimination: 100,
   headshot: 50,
   wave: 250,

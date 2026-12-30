@@ -22,6 +22,7 @@ import {
   releaseInstance,
   slotVisuals,
 } from './attachments.ts';
+import type { AuthoredWeapon } from './authored-weapon.ts';
 import { ProjectileSim } from './ballistics.ts';
 import { SWAY_MODS, WEAPON_DEFS, WEAPON_IDS } from './defs.ts';
 import type { WeaponId, WeaponMode, WeaponSlot } from './defs.ts';
@@ -34,7 +35,7 @@ import { loadWeapon, WEAPON_URLS } from './loaders.ts';
 import { GRENADE_URL, loadProp, MISSILE_URL, type PropAsset } from './prop-mesh.ts';
 import { RADIO_URL } from './radio-mesh.ts';
 import { Reloader } from './reloader.ts';
-import type { ViewState, WeaponEntry, WeaponModelRecord, WeaponState } from './runtime-types.ts';
+import type { ViewState, WeaponEntry, WeaponState } from './runtime-types.ts';
 import { ShellEjector } from './shell-ejector.ts';
 import { StrikeRadio, STRIKES_PER_LIFE } from './strike-radio.ts';
 import { Trigger } from './trigger.ts';
@@ -88,8 +89,8 @@ export class WeaponSystem {
   declare sim: ProjectileSim;
   declare pickups: AmmoPickups;
   private _attachments: AttachmentAssets = {};
-  private _laser: WeaponLaser | null = null;
-  _flashlight: WeaponFlashlight | null = null;
+  declare _laser: WeaponLaser;
+  declare _flashlight: WeaponFlashlight;
   _restTask: Promise<void> | null = null;
   declare player: EngineSystems['player'];
   declare physics: EngineSystems['physics'];
@@ -144,11 +145,9 @@ export class WeaponSystem {
     const t0 = performance.now();
     const spawn = [...this.owned];
     const rest = WEAPON_IDS.filter((id): boolean => !this.owned.has(id));
-    const load = (id: WeaponId): Promise<WeaponModelRecord> => loadWeapon(id, renderer);
+    const load = (id: WeaponId): Promise<AuthoredWeapon> => loadWeapon(id, renderer);
     // Attachments load alongside the spawn weapons. A failed asset only makes that
     // attachment unavailable; the base weapons and their irons remain usable.
-    this._laser = new WeaponLaser(ctx.scene);
-    this._flashlight = new WeaponFlashlight(ctx.scene, ctx.config.q.shadowMapSize);
     const attachments = loadAttachments(renderer).then((assets): void => {
       this._attachments = assets;
     });
@@ -187,7 +186,7 @@ export class WeaponSystem {
     );
   }
 
-  /** The other systems and the projectiles. Needs no models. */
+  /** The other systems, the projectiles and the beams. Needs no models. */
   _connect(ctx: EngineContext): void {
     this.ctx = ctx;
     this.rng = ctx.rng.fork();
@@ -197,6 +196,8 @@ export class WeaponSystem {
     this.ui = ctx.get('ui');
     this.radioSys = ctx.get('radio');
     this.sim = new ProjectileSim(ctx);
+    this._laser = new WeaponLaser(ctx);
+    this._flashlight = new WeaponFlashlight(ctx);
   }
 
   /** Follow the player and the run. The arms must have loaded. */
@@ -248,11 +249,10 @@ export class WeaponSystem {
   }
 
   /** Read-only market inspection; never mounts or animates the equipped model. */
-  async createInspectionModel(
+  createInspectionModel(
     id: WeaponId,
     config: AttachmentConfig
-  ): Promise<ReturnType<typeof createWeaponInspection>> {
-    await this._restTask;
+  ): ReturnType<typeof createWeaponInspection> {
     const entry = this.viewmodel.weapons.get(id);
     if (!entry) throw new Error(`[weapons] inspection unavailable: ${id}`);
     return createWeaponInspection(entry, config, this._attachments);
@@ -285,11 +285,7 @@ export class WeaponSystem {
 
   /** Includes asset readiness, not just the authored fit. Also works for unowned guns. */
   canConfigure(id: WeaponId, config: AttachmentConfig): boolean {
-    return (
-      isAttachmentConfig(config, id) &&
-      this._hasMesh(id) &&
-      hasAttachmentAssets(id, config, this._attachments)
-    );
+    return isAttachmentConfig(config, id) && hasAttachmentAssets(id, config, this._attachments);
   }
 
   /** Market: change an owned gun's attachments, or buy `id` fitted with `config`, replacing
@@ -324,7 +320,7 @@ export class WeaponSystem {
     this._storeBuild(state, Object.freeze({ ...config }));
     if (this.activeId === id) {
       this.viewmodel.sights.hide();
-      if (this._laser) this._laser.mesh.visible = false;
+      this._laser.mesh.visible = false;
     }
     return true;
   }
@@ -347,21 +343,15 @@ export class WeaponSystem {
     if (id === this.activeId) this._hideModuleEffects();
   }
 
-  _hasMesh(id: WeaponId): boolean {
-    return this.viewmodel.weapons.has(id);
-  }
-
   async _mountRest(
     ids: WeaponId[],
-    load: (id: WeaponId) => Promise<WeaponModelRecord>
+    load: (id: WeaponId) => Promise<AuthoredWeapon>
   ): Promise<void> {
-    const records = await Promise.all(
-      ids.map((id: WeaponId): Promise<WeaponModelRecord> => load(id))
-    );
+    const records = await Promise.all(ids.map((id: WeaponId): Promise<AuthoredWeapon> => load(id)));
     this.mount(records);
   }
 
-  private mount(records: WeaponModelRecord[]): void {
+  private mount(records: AuthoredWeapon[]): void {
     for (const record of records) {
       const { def, attachments } = this._requireState(record.id);
       this.viewmodel.addWeapon(record, def, attachments, this._attachments);
@@ -386,7 +376,7 @@ export class WeaponSystem {
       staged.push(asset.scene);
       this.viewmodel.rig.add(asset.scene);
     }
-    if (this._laser) reveal(this._laser.mesh);
+    reveal(this._laser.mesh);
     // Warm both bare and fitted states of the authored slot hardware.
     for (const w of this.viewmodel.weapons.values()) {
       for (const slot of SLOTS) {
@@ -529,16 +519,15 @@ export class WeaponSystem {
 
   /** Recompute the beam every frame after the final viewmodel pose, like the laser. */
   _updateFlashlight(dt: number): void {
-    const flashlight = this._flashlight;
-    if (!flashlight || dt <= 0) return;
+    if (dt <= 0) return;
     const emitter = this.state.flashlightEnabled ? this.flashlightEmitter : null;
-    if (emitter) flashlight.update(this.ctx.camera, this.ctx.viewCamera, emitter, this.physics);
-    else flashlight.suppress();
+    if (emitter) this._flashlight.update(emitter);
+    else this._flashlight.suppress();
   }
 
   _hideModuleEffects(): void {
-    this._flashlight?.suppress();
-    if (this._laser) this._laser.mesh.visible = false;
+    this._flashlight.suppress();
+    this._laser.mesh.visible = false;
   }
 
   /** Write the weapon's part of the HUD state. Polled by `ui` every lateUpdate. */
@@ -623,7 +612,7 @@ export class WeaponSystem {
       this.viewmodel.play('draw');
       return true;
     }
-    if (!this._hasMesh(id) || this.cycling || this._hands.grenadeLive) return false;
+    if (this.cycling || this._hands.grenadeLive) return false;
     this._interruptHeal('switch');
     this.grenade.stow();
     this.radio.stow();
@@ -894,21 +883,9 @@ export class WeaponSystem {
 
     const laser = this._laser;
     const emitter = this.heldRailEntry?.laserEmitter;
-    const showLaser = laser && emitter && this.state.laserEnabled;
-    if (laser) laser.mesh.visible = false;
-
-    if (laser && this.radio.markingTarget) this.radio.updateDesignator(laser, ctx);
-    else if (showLaser) {
-      laser.update(
-        ctx.camera,
-        ctx.viewCamera,
-        emitter,
-        this.physics,
-        this.player,
-        ctx.get('render').screenSize.height,
-        this.current.maxRange
-      );
-    }
+    laser.mesh.visible = false;
+    if (this.radio.markingTarget) this.radio.updateDesignator(laser, ctx);
+    else if (emitter && this.state.laserEnabled) laser.update(emitter, this.current.maxRange);
   }
 
   /**
@@ -955,8 +932,7 @@ export class WeaponSystem {
   }
 
   /** Swap without the draw animation: market purchases, harness and debug. */
-  setWeaponImmediate(id: WeaponId): boolean {
-    if (!this._hasMesh(id)) return false;
+  setWeaponImmediate(id: WeaponId): void {
     // Finish a bolt cycle cut short by the swap; stopClip() below drops its chamber event.
     this.reloader.chamber(true);
     this._switchTo = null;
@@ -978,7 +954,6 @@ export class WeaponSystem {
     this.trigger.cooldown = 0;
     this.trigger.burstLeft = 0;
     this.reloader.tubeLoop = false;
-    return true;
   }
 
   _runDebug(): void {

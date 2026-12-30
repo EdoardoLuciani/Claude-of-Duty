@@ -45,7 +45,7 @@ TEXELS = {'Rear iron aperture': 3, 'Deployed sight': 2, 'MPX continuous': 1.25, 
           'Charging latch': 1.4, 'External barrel': .5, 'Buttpad': .7, 'Foregrip rail': .8, 'Curved 30-round': 1.1}
 
 
-def detail(d, breech, barrel_end, magazine):
+def detail(d, barrel_end, magazine):
     """What only the bake sees; words are documented, their typography and the pin seats approximate."""
     upper, lower, well = 'MPX continuous rounded upper', 'Lower receiver shoulder', 'Flared 9mm magazine well'
     guard, shell, butt = 'Hollow five-slot M-LOK handguard', 'Curved 30-round magazine shell', 'Factory telescoping stock moulding'
@@ -501,7 +501,7 @@ def build(out):
                         rail_rear, rail_front, steel, body, asset, bottom=-.005)
 
     # Stage 3: bake. Every part keeps its object, now carrying its runtime mesh.
-    detail(Detail(shop,asset,lambda v:v,(0,1,0),(1,0,0),(0,0,1)),breech,barrel_end,(centres,normals))
+    detail(Detail(shop,asset,lambda v:v,(0,1,0),(1,0,0),(0,0,1)),barrel_end,(centres,normals))
     shop.run(asset)
 
     # Stage 4: native weapon/review-hand actions.

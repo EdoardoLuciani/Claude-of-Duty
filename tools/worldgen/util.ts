@@ -58,9 +58,9 @@ interface ClothOptions {
 /**
  * WORLD — geometry toolkit.
  *
- * Everything in the level is built here from primitives: chamfered boxes,
- * extruded wall panels with real openings, prisms, cloth grids, tubes and
- * noise-deformed rocks. Nothing is loaded; nothing is a single plane.
+ * The shapes built in code: chamfered boxes, extruded wall panels with real
+ * openings, prisms, cloth grids, tubes and noise-deformed rocks. Modelled
+ * pieces come from Blender through blender-meshes.ts.
  *
  * Two conventions that the rest of the world compiler relies on:
  *

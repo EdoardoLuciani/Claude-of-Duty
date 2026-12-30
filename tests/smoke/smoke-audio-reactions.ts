@@ -43,7 +43,7 @@ audio.rng = rng;
 assert(audio._build('bark', 1, 8, { bark: 'hurt', voice: 1 }).end > 1);
 assert.equal(fixtureBuffer(at(sources, -1).buffer).key, 'reaction-1-hurt');
 const calls: Array<{ kind?: string | undefined; voice?: number | undefined }> = [];
-audio._playAt = (kind, _x, _y, _z, { bark, voice }): boolean => {
+audio._playAt = (kind, _at, { bark, voice }): boolean => {
   if (kind === 'bark') calls.push({ kind: bark, voice });
   return true;
 };

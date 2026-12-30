@@ -4,7 +4,6 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 
 import { bindingLabel } from '../../src/core/bindings.ts';
-import type { EngineContext } from '../../src/core/context.ts';
 import { GRENADE_FUSE } from '../../src/core/grenades.ts';
 import { Input } from '../../src/core/input.ts';
 import { Rng } from '../../src/core/rng.ts';
@@ -16,17 +15,16 @@ import type { UiSystem } from '../../src/ui/index.ts';
 import { BASE_ATTACHMENTS } from '../../src/weapons/attachment-rules.ts';
 import m590Manifest from '../../src/weapons/authored/m590/manifest.json' with { type: 'json' };
 import { ProjectileSim } from '../../src/weapons/ballistics.ts';
-import { buildManifestClips, Clip } from '../../src/weapons/clips.ts';
+import { buildManifestClips } from '../../src/weapons/clips.ts';
 import { WEAPON_IDS } from '../../src/weapons/defs.ts';
 import type { WeaponId } from '../../src/weapons/defs.ts';
-import { WeaponFlashlight } from '../../src/weapons/flashlight.ts';
 import { HandEquipment } from '../../src/weapons/hand-equipment.ts';
 import { WeaponSystem } from '../../src/weapons/index.ts';
 import type { WeaponEntry } from '../../src/weapons/runtime-types.ts';
 import { Viewmodel } from '../../src/weapons/viewmodel.ts';
 import { ammoPickupFixture } from '../lib/ammo-pickup-fixture.ts';
 import { weaponState } from '../lib/ballistics-fixture.ts';
-import { createTestContext } from '../lib/context.ts';
+import { createTestContext, createTestInput, keyEvent } from '../lib/context.ts';
 import { fixture } from '../lib/fixture.ts';
 import { FRAME_SOURCES } from '../lib/frame-sources.ts';
 import {
@@ -68,9 +66,7 @@ interface WeaponHarness {
   shots: { fired: number };
 }
 function makeHarness(): WeaponHarness {
-  const input = new Input(fixture<HTMLCanvasElement>({}), { sensitivity: 1, invertY: false });
-  input.pointerLocked = true;
-  input._pollGamepad = (): void => {};
+  const input = createTestInput({ pointerLocked: true });
   const wp = new WeaponSystem();
   wp.createGrenade = (): THREE.Mesh => new THREE.Mesh();
   const clips: string[] = [],
@@ -79,7 +75,6 @@ function makeHarness(): WeaponHarness {
     bodies: Array<RigidBodyOptions | undefined> = [];
   const player = initializePlayer(createTestContext({ input }));
   player.rig.eyePosition.set(0, 1.6, 0);
-  player.setAdsProgress = (): void => {};
   player.cancelHeal = (reason): void => {
     cancellations.push(reason);
     wp.endHeal();
@@ -93,7 +88,6 @@ function makeHarness(): WeaponHarness {
   const physics = new PhysicsSystem();
   const ctx = createTestContext({
     input,
-    engine: fixture<EngineContext['engine']>({ gameplaySuspended: false }),
     providers: { player, physics, ui, weapons: wp },
   });
   // A projectile spawn is the only per-pellet side effect of an accepted shot,
@@ -130,16 +124,12 @@ function makeHarness(): WeaponHarness {
         input._onMouseDown(
           fixture<MouseEvent>({ target: input.canvas, button: Number(code.slice(5)) })
         );
-      else
-        input._onKeyDown(
-          fixture<KeyboardEvent>({ code, repeat: false, preventDefault(): void {} })
-        );
+      else input._onKeyDown(keyEvent(code));
     }
     for (const code of up) {
       if (code.startsWith('Mouse'))
         input._onMouseUp(fixture<MouseEvent>({ button: Number(code.slice(5)) }));
-      else
-        input._onKeyUp(fixture<KeyboardEvent>({ code, repeat: false, preventDefault(): void {} }));
+      else input._onKeyUp(keyEvent(code));
     }
     input._pendingWheel = wheel;
     input.beginFrame();
@@ -193,10 +183,10 @@ for (const [primary, first, second] of [
   const total = rounds(wp);
   assert(wp.reloader.start());
   wp._onClipEvent('magout', 'reloadTac');
-  assert(wp.setWeaponImmediate('pistol'));
+  wp.setWeaponImmediate('pistol');
   const sidearmSize = wp.current.magSize;
   assert.deepEqual(hudOf(wp).spares, [sidearmSize, sidearmSize]);
-  assert(wp.setWeaponImmediate('rifle'));
+  wp.setWeaponImmediate('rifle');
   assert.equal(rounds(wp), total, 'swap before seating leaves both magazines unchanged');
   assert.equal(wp.state.mag, 7);
 
@@ -304,7 +294,6 @@ for (const [primary, first, second] of [
   wp.activeId = 'rifle';
   wp.viewmodel.stopClip();
   wp.viewmodel.active = rifle;
-  wp._flashlight = new WeaponFlashlight(new THREE.Scene(), 512);
   const light = wp._flashlight.light;
   // Late update samples the final weapon pose; the harness only runs update.
   const lit = (): boolean => {
@@ -421,7 +410,8 @@ for (const [primary, first, second] of [
 {
   const { wp } = makeHarness();
   assert(wp.applyBuild('sniper', BASE_ATTACHMENTS) && wp.trigger.tryFire() && wp.cycling);
-  assert(wp.applyBuild('pistol', BASE_ATTACHMENTS) && wp.setWeaponImmediate('sniper'));
+  assert(wp.applyBuild('pistol', BASE_ATTACHMENTS));
+  wp.setWeaponImmediate('sniper');
   assert(wp.state.chambered, 'a market swap finishes the interrupted bolt cycle');
 }
 
@@ -478,7 +468,6 @@ function shotgunViewmodel(
     group: new THREE.Group(),
     foregripMotion: null,
     clips: buildManifestClips(clips, m590Manifest.clips),
-    sight: new THREE.Vector3(),
     mountedOptic: null,
     animation: fixture<WeaponEntry['animation']>({ reset(): void {}, update(): void {} }),
     model: fixture<WeaponEntry['model']>({ root: new THREE.Group() }),
@@ -529,7 +518,6 @@ function shotgunViewmodel(
       }),
     }
   );
-  vm.addRecoil = (): void => {};
   wp.state.mag = 1;
   assert(wp.reloader.start());
   for (let i = 0; i < 12; i++) vm.update(1 / 60, wp._state);
@@ -553,12 +541,11 @@ function shotgunViewmodel(
       group: new THREE.Group(),
       foregripMotion: null,
       clips: {
-        draw: new Clip('draw', 0.6, []),
-        holster: new Clip('holster', 0.3, [{ t: 0.29, name: 'end' }]),
+        draw: { name: 'draw', duration: 0.6, events: [] },
+        holster: { name: 'holster', duration: 0.3, events: [{ t: 0.29, name: 'end' }] },
       },
       lhandPose: 'wrap',
       rhandPose: 'wrap',
-      sight: new THREE.Vector3(),
       mountedOptic: null,
       animation: fixture<WeaponEntry['animation']>({
         reset(): void {},
@@ -1507,15 +1494,15 @@ for (const [name, gate] of INTERRUPTIONS) {
   const dirs: THREE.Vector3[] = [];
   h.wp.sim = fixture<ProjectileSim>({
     clear(): void {},
-    spawn(o): ReturnType<ProjectileSim['spawn']> {
-      dirs.push(o.dir.clone());
+    spawn(_origin, dir): ReturnType<ProjectileSim['spawn']> {
+      dirs.push(dir.clone());
       return fixture({});
     },
   });
   h.wp.viewmodel.syncToCamera = (): void => {};
   h.wp._onPlayerDeath();
   h.wp.resetForNewGame();
-  assert.equal(h.wp.setWeaponImmediate('shotgun'), true);
+  h.wp.setWeaponImmediate('shotgun');
   assert.equal(h.wp.trigger.tryFire(), true);
   assert.equal(dirs.length, h.wp.state.def.pellets);
   assert(

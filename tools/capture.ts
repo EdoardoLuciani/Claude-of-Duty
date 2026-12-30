@@ -71,16 +71,6 @@ if (!isAttachmentConfig(requested, WEAPON))
   throw new Error(`${WEAPON} does not accept ${JSON.stringify(requested)}.`);
 const ATTACHMENTS: AttachmentConfig = requested;
 
-// Self-contained functions serialized by Playwright into the browser.
-function pump(frames: number): Promise<number> {
-  if (!window.__PUMP__) throw new Error('capture pump unavailable');
-  return window.__PUMP__(frames);
-}
-function present(frames: number): Promise<number> {
-  if (!window.__PRESENT__) throw new Error('capture presentation unavailable');
-  return window.__PRESENT__(frames);
-}
-
 const server = await ensureDevServer({ port: PORT });
 let browser: Awaited<ReturnType<typeof launchChromium>> | undefined;
 const logs: string[] = [];
@@ -117,10 +107,9 @@ try {
     if (args.weapon || SLOTS.some((slot): boolean => ATTACHMENTS[slot] !== null))
       await page.evaluate(
         ({ id, config }): void => {
-          const weapons = window.__ENGINE__?.ctx.get('weapons');
-          if (!weapons) throw new Error('weapons not ready');
           // Acquires a non-starting weapon.
-          if (!weapons.applyBuild(id, config)) throw new Error(`Cannot acquire/configure ${id}`);
+          if (!window.__ENGINE__!.ctx.get('weapons').applyBuild(id, config))
+            throw new Error(`Cannot acquire/configure ${id}`);
         },
         {
           id: WEAPON,
@@ -134,12 +123,10 @@ try {
       const applied = await page.evaluate(
         ({ s, settle }): ReturnType<NonNullable<Window['__APPLY_SHOT__']>> => {
           if (s === 'default') {
-            const engine = window.__ENGINE__;
-            if (!engine) throw new Error('engine not ready');
-            return { applied: s, pos: engine.camera.position.toArray(), fov: engine.camera.fov };
+            const { camera } = window.__ENGINE__!;
+            return { applied: s, pos: camera.position.toArray(), fov: camera.fov };
           }
-          if (!window.__APPLY_SHOT__) throw new Error('capture shot API unavailable');
-          const result = window.__APPLY_SHOT__(s, { grabFrame: settle });
+          const result = window.__APPLY_SHOT__!(s, { grabFrame: settle });
           if ('error' in result) throw new Error(result.error);
           return result;
         },
@@ -148,12 +135,11 @@ try {
       if (args.weapon)
         await page.evaluate(
           ({ id, shot }): void => {
-            const e = window.__ENGINE__;
-            if (!e) throw new Error('engine not ready');
+            const e = window.__ENGINE__!;
             const weapons = e.ctx.get('weapons');
             // The named debug pose selects the reference rifle; switch afterwards
             // while retaining its settled hip/ADS state.
-            if (!weapons.setWeaponImmediate(id)) throw new Error(`Cannot equip ${id}`);
+            weapons.setWeaponImmediate(id);
             if (shot === 'ads') {
               e.camera.fov = e.config.fov * (weapons.current?.adsFovScale ?? e.config.adsFovScale);
               e.camera.updateProjectionMatrix();
@@ -162,15 +148,15 @@ try {
           { id: WEAPON, shot: SHOT }
         );
       logs.push(`[shot] ${JSON.stringify(applied)}`);
-      await page.evaluate(pump, SETTLE);
+      await page.evaluate((frames): Promise<number> => window.__PUMP__!(frames), SETTLE);
       const clip = CLIP && (await page.evaluate(advanceClipTo, { name: CLIP, at: AT }));
-      await page.evaluate(present, 2);
+      await page.evaluate((): Promise<number> => window.__PRESENT__!(2));
       mkdirSync(dirname(OUT), { recursive: true });
       if (args.indirect !== undefined) {
-        const data = await page.evaluate(async (white): Promise<string> => {
-          if (!window.__CAPTURE_INDIRECT__) throw Error('indirect capture unavailable');
-          return window.__CAPTURE_INDIRECT__(white);
-        }, Number(args.indirect));
+        const data = await page.evaluate(
+          (white): Promise<string> => window.__CAPTURE_INDIRECT__!(white),
+          Number(args.indirect)
+        );
         await Bun.write(OUT, Buffer.from(data, 'base64'));
       } else await captureNative(page, OUT);
       const info: unknown = await page.evaluate('window.__RENDER_INFO__ ?? null');

@@ -9,7 +9,6 @@ import type { RenderSystem } from '../../src/render/index-webgpu.ts';
 import type { UiSystem } from '../../src/ui/index.ts';
 import type { ArmAsset } from '../../src/weapons/arm-asset.ts';
 import type { ProjectileSim } from '../../src/weapons/ballistics.ts';
-import { Clip } from '../../src/weapons/clips.ts';
 import { WEAPON_IDS } from '../../src/weapons/defs.ts';
 import type { WeaponDef } from '../../src/weapons/defs.ts';
 import { WeaponSystem } from '../../src/weapons/index.ts';
@@ -28,7 +27,7 @@ export function presentationViewmodel(ctx: EngineContext, calls: string[] = []):
     blood: fixture<ArmAsset['blood']>({ setHealthFraction(): void {} }),
   });
   vm.play = (name: string): number => {
-    vm.clip = new Clip(name, 1, []);
+    vm.clip = { name, duration: 1, events: [] };
     vm.clipT = 0;
     return 1;
   };
@@ -55,7 +54,6 @@ export function presentationViewmodel(ctx: EngineContext, calls: string[] = []):
   vm.heldRadio.end = (): void => {
     calls.push('endRadio');
   };
-  vm.heldRadio.setScreen = (): void => {};
   vm.heldBandage.hold = (): void => {
     vm.heldBandage.state = 1;
   };
@@ -95,10 +93,8 @@ export function initializeWeapons(
   withDefaults(ctx, defaults, (): void => weapons._connect(ctx));
   // Nothing spawns, so its physics is never queried.
   weapons.sim.spawn = (): ReturnType<ProjectileSim['spawn']> => fixture({});
-  weapons.sim.clear = (): void => {};
   weapons.viewmodel = viewmodel;
   weapons.pickups = ammoPickupFixture(weapons);
-  weapons._hasMesh = (): boolean => true;
   for (const id of WEAPON_IDS) {
     const state = weapons._makeState(id);
     Object.assign(state.def, patch);

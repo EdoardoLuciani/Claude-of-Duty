@@ -30,8 +30,6 @@ function fixture(dead: boolean, stance: PlayerStance): RespawnFixture {
   physics.groundHeight = (): number => 2;
   const providers: TestProviders = { world, physics };
   const ctx = createTestContext({ events, providers });
-  ctx.time.elapsed = 10;
-  ctx.config.fov = 75;
   const player = initializePlayer(ctx);
   providers.player = player;
   player.movement.teleport(-35, 0, -45);
@@ -54,7 +52,6 @@ function fixture(dead: boolean, stance: PlayerStance): RespawnFixture {
 
   const ai = new AiSystem();
   ai.ctx = ctx;
-  ai._v3 = new THREE.Vector3();
   const placementOrigins: THREE.Vector3[] = [];
   ai.playerPosition = function (out, sample): THREE.Vector3 {
     const result = AiSystem.prototype.playerPosition.call(this, out, sample);
@@ -120,7 +117,6 @@ for (const dead of [true, false]) {
   ai.cover = emptyCover(new PhysicsSystem());
   ai.populate = (): number => 6;
   ctx.config.deterministic = false;
-  ctx.time.elapsed = 60;
   ai.startWave(2);
 
   const nextWaveIn = (): number => {

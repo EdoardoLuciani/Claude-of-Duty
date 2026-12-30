@@ -15,12 +15,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import attachment_source
 import picatinny
 from attachment_source import FOREGRIP_ADAPTER_SURFACES, bounds, geometry, tree
-from common import ease, select_clip
+from common import ease, select_clip, sweep
 from weapon_kit.actions import C, quat, set_hand_pose
 from mcx.hands import C as MCX_BASIS
 from mpx.actions import C as MPX_BASIS
 from review_hands import author_review_hands, eq, turn
-from rail_modules import MODULES as RAIL_MODULES, PROFILES, frames, seek
+from rail_modules import MODULES as RAIL_MODULES, PROFILES
 
 # Hand basis, underside rail parts (teeth first) and catalog muzzle props.
 WEAPONS = {
@@ -87,10 +87,9 @@ def draft_arm(label, name, clip, fit, motion, controls, rig, carrier, home, basi
     # A hold only moves with a sliding carrier; one pose then stands for the whole clip.
     moves = timing or carrier.animation_data
     samples = []
-    for frame in frames(scene, clip) if moves else [0]:
-        seek(scene, frame)
+    for time in sweep(name, clip) if moves else [0]:
         slide = (rig.matrix_world.inverted() @ carrier.matrix_world).translation - home
-        samples.append((frame, slide, wrist.location.copy(), [o.rotation_quaternion.copy() for o in joints]))
+        samples.append((time, slide, wrist.location.copy(), [o.rotation_quaternion.copy() for o in joints]))
     for obj in joints:
         for track in obj.animation_data.nla_tracks:
             track.mute = True
@@ -108,8 +107,8 @@ def draft_arm(label, name, clip, fit, motion, controls, rig, carrier, home, basi
     peel, bow = basis @ Vector(motion['peelOffset']), basis @ Vector(motion['bow'])
     peel_rotation = quat(eq(motion['peelRotation']), basis)
     phase, cap = motion['peelPhase'], motion['returnLeadCap']
-    for frame, slide, stock, rotations in samples:
-        time = frame / scene.render.fps
+    for time, slide, stock, rotations in samples:
+        frame = time * scene.render.fps
         progress = release_progress(time, timing)
         open_by, away = ease(progress / phase), ease((progress - phase) / (1 - phase))
         lead = motion.get('returnLead', {}).get(name, 0) if timing and time >= timing[2] else 0
@@ -242,19 +241,17 @@ def main(weapon, renders):
             arms[id] = draft_arm(f'{id}-{name}', name, clip, fit, motions[id], controls, rig, carrier, home, basis)
             glove = next(o for o in arms[id] if o.type == 'MESH' and 'Glove' in o.name)
             gloves[id] = glove, contact_patches(glove)
-        select_clip(name)
         skins = {id: Body(arm) for id, arm in arms.items()}
-        for frame in frames(scene, clip):
-            seek(scene, frame)
+        for time in sweep(name, clip):
             inverse = rig.matrix_world.inverted()
             for body in (*solids.values(), rail, firing_arm):
                 body.pose(inverse)
             rays = [inverse @ o.matrix_world for o in emitters]
             for id, grip in grip_bodies.items():
-                at, skin, was = (id, name, frame), skins[id], skins[id].tree
+                at, skin, was = (id, name, time), skins[id], skins[id].tree
                 grip.pose(inverse)
                 skin.pose(inverse)
-                progress = release_progress(frame / scene.render.fps, motions[id]['clips'].get(name))
+                progress = release_progress(time, motions[id]['clips'].get(name))
                 for what, solid in solids.items():
                     assert not grip.hits(solid), (*at, 'grip intersects', what)
                     # Stock mid-clip motion deliberately touches the receiver, controls and magazine or shell.
@@ -274,7 +271,7 @@ def main(weapon, renders):
             motion = 'transition' if name in motions[id]['clips'] else 'hold'
             print(f'{weapon} / {id} / {name}: {motion} clears weapon and attachments; palm/pad gap ≤ {gap*1000:.2f} mm', flush=True)
         if renders and name in CAPTURE_CLIPS:
-            seek(scene, 0 if name == 'Idle' else .32 * clip['duration'] * scene.render.fps)
+            select_clip(name, 0 if name == 'Idle' else .32 * clip['duration'])
             extras = [*attachments, *(o for arm in arms.values() for o in arm)]
             for obj in (*firing_arm.objects, *(o for skin in skins.values() for o in skin.objects)):
                 obj.color = (.17, .20, .15, 1) if 'Sleeve' in obj.name else (.12, .16, .19, 1)

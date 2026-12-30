@@ -11,7 +11,7 @@ from mathutils import Matrix, Vector
 ROOT=Path(__file__).resolve().parents[3]
 sys.path.insert(0,str(ROOT/'tools/blender'))
 from attachment_source import geometry, surface
-from common import select_clip
+from common import fcurves, select_clip, sweep
 from weapon_kit.solids import C
 ref=json.loads((ROOT/'src/weapons/authored/m590/hand-reference.json').read_text())
 manifest=json.loads((ROOT/'.cache/blender/weapons/m590/manifest.json').read_text())
@@ -55,11 +55,7 @@ for o in controls:
     assert {t.name for t in o.animation_data.nla_tracks}==set(manifest['clips']),o.name
     for t in o.animation_data.nla_tracks:
         assert len(t.strips)==1 and t.strips[0].action_frame_start==0
-        for layer in t.strips[0].action.layers:
-            for strip in layer.strips:
-                for bag in strip.channelbags:
-                    for curve in bag.fcurves:
-                        assert all(math.isfinite(v) for key in curve.keyframe_points for v in key.co)
+        assert all(math.isfinite(v) for curve in fcurves(t.strips[0].action) for key in curve.keyframe_points for v in key.co)
 for name,pos in manifest['sockets'].items():
     o=bpy.data.objects['SOCKET_'+name];assert o.parent==rig
     assert (point(o)-Vector(pos)).length<1e-7,name
@@ -223,11 +219,10 @@ stock_edges=Counter((face[i],face[(i+1)%3]) for face in stock_faces.tolist() for
 assert all(count==1 and stock_edges[(b,a)]==1 for (a,b),count in stock_edges.items()),'closed consistently oriented stock'
 right_poses=0
 for name,clip in manifest['clips'].items():
-    for frame in range(math.ceil(clip['duration']*120)+1):
-        select_clip(name,min(frame/120,clip['duration']))
+    for time in sweep(name,clip):
         for skin in right_skin:
             overlaps=tree([skin]).overlap(firing_fixed)
-            assert not overlaps,(name,frame,skin.name,'right skin intersects stock/receiver/guard',len(overlaps))
+            assert not overlaps,(name,time,skin.name,'right skin intersects stock/receiver/guard',len(overlaps))
         right_poses+=1
 select_clip('Idle')
 print('M590_RIGHT_SKIN_CLEARANCE_OK:',right_poses,'120Hz poses across all seven clips; both right skins; zero crossings, no exceptions')
@@ -237,18 +232,18 @@ minimum=math.inf;poses=0;seen=set();skin_poses=0
 left_glove=[o for o in review.objects if o.type=='MESH' and o.name.startswith('M590_left_')]
 for name in ('Pump','Reload_Empty'):
     d=manifest['clips'][name]['duration']
-    for frame in range(math.ceil(d*120)+1):
-        select_clip(name,min(frame/120,d));poses+=1
+    for time in sweep(name,manifest['clips'][name]):
+        poses+=1
         stroke=(CI.to_3x3()@bpy.data.objects['forend'].location).z
         assert -.000001<=stroke<=.089001
-        if name=='Pump' or frame/120<=.22*d or frame/120>=.78*d:
-            assert not tree(left_glove).overlap(fixed),(name,frame,'planted shared glove intersects receiver/barrel')
+        if name=='Pump' or time<=.22*d or time>=.78*d:
+            assert not tree(left_glove).overlap(fixed),(name,time,'planted shared glove intersects receiver/barrel')
             skin_poses+=1
         state=round(stroke,8)
         if state in seen:continue
         seen.add(state)
         moving=tree(forend_objects)
-        assert not moving.overlap(fixed),(name,frame,'pump/receiver/barrel intersection')
+        assert not moving.overlap(fixed),(name,time,'pump/receiver/barrel intersection')
         rear_edges=[]
         for o in pick('Factory ribbed slide'):
             matrix=CI@rig_transform(o)
@@ -291,7 +286,7 @@ select_clip('Idle')
 # Mount checks append actual shared source optics only after the original
 # mechanism/skin gates, so they cannot alter those source selections.
 from m590.mounts import check_mounts
-check_mounts(manifest,rig_transform,meshes,review,select_clip,tree,point,CI)
+check_mounts(manifest,rig_transform,meshes,review,tree,point,CI)
 print('M590_SOURCE_OK:',len(meshes),'editable component meshes;',len(controls),'native controls;',poses,'120Hz mechanism/contact poses;',len(seen),'distinct strokes;',skin_poses,'actual deformed glove clearance poses; rear clearance',minimum*1000,'mm; wrist/shell drift',max_drift*1000,'mm')
 
 # Actual shared rail attachment, independent of the optic catalog.
@@ -300,4 +295,4 @@ check_rail_modules('m590')
 
 # Dedicated large-bore can; independent of the receiver's optic/rail fit seam.
 from m590.muzzle import check_muzzle
-check_muzzle(manifest,rig_transform,meshes,review,select_clip,tree,point,CI)
+check_muzzle(manifest,rig_transform,meshes,review,tree,point,CI)

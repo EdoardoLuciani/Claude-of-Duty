@@ -182,7 +182,7 @@ const SHOTS: Record<string, ShotDefinition> = {
     vm.heldGrenade.cook('long');
     vm.heldGrenade.cookBlend = 1;
     vm.heldGrenade.throw('long');
-    vm.heldGrenade.throwT = vm.heldGrenade.releaseAt;
+    vm.heldGrenade.throwT = vm.heldGrenade.timeline.releaseAt;
     vm.onClipEvent = null;
   }),
   grenadeThrowShort: grenadeShot((vm): void => {
@@ -190,7 +190,7 @@ const SHOTS: Record<string, ShotDefinition> = {
     vm.heldGrenade.cook('short');
     vm.heldGrenade.cookBlend = 1;
     vm.heldGrenade.throw('short');
-    vm.heldGrenade.throwT = vm.heldGrenade.releaseAt;
+    vm.heldGrenade.throwT = vm.heldGrenade.timeline.releaseAt;
     vm.onClipEvent = null;
   }),
   bandage: grenadeShot((vm): void => {

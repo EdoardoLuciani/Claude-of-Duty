@@ -64,10 +64,7 @@ function createStartFixture(): {
   player.setControlEnabled = (value): void => {
     order.push(`control:${value}`);
   };
-  engine.ctx = createTestContext({
-    engine,
-    providers: { player },
-  });
+  engine.ctx = createTestContext({ providers: { player } });
   const suspend = engine.setGameplaySuspended.bind(engine);
   engine.setGameplaySuspended = (value): void => {
     suspend(value);

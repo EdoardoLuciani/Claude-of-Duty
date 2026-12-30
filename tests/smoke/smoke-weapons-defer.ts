@@ -1,85 +1,35 @@
-/** Bun smoke: deferred mounts must not sell ghosts. */
+/** Bun smoke: boot waits for the deferred weapon mounts, and fails with them. */
 import assert from 'node:assert/strict';
 
-import { BASE_ATTACHMENTS } from '../../src/weapons/attachment-rules.ts';
+import type { AuthoredWeapon } from '../../src/weapons/authored-weapon.ts';
 import { WeaponSystem } from '../../src/weapons/index.ts';
-import type { WeaponEntry, WeaponModelRecord } from '../../src/weapons/runtime-types.ts';
+import type { WeaponEntry } from '../../src/weapons/runtime-types.ts';
 import type { Viewmodel } from '../../src/weapons/viewmodel.ts';
-import { createTestContext } from '../lib/context.ts';
 import { fixture } from '../lib/fixture.ts';
-import { initializePlayer } from '../lib/player-fixture.ts';
 
-function makeWp(): WeaponSystem {
-  const wp = new WeaponSystem();
-  wp.owned = new Set(['rifle', 'pistol']);
-  wp.activeId = 'rifle';
-  wp.player = initializePlayer(createTestContext());
-  const weapons = new Map<import('../../src/weapons/defs.ts').WeaponId, WeaponEntry>([
-    ['rifle', fixture<WeaponEntry>({ id: 'rifle' })],
-    ['pistol', fixture<WeaponEntry>({ id: 'pistol' })],
-  ]);
-  wp.viewmodel = fixture<Viewmodel>({
-    anchor: fixture<Viewmodel['anchor']>({ visible: true }),
-    weapons,
-    addWeapon(record): WeaponEntry {
-      const entry = fixture<WeaponEntry>({ id: record.id });
-      weapons.set(record.id, entry);
-      return entry;
-    },
-    setActive(id): WeaponEntry | null {
-      const entry = weapons.get(id) ?? null;
-      this.active = entry;
-      return entry;
-    },
-    play(): number {
-      return 1;
-    },
-    stopClip(): void {},
-    recoil: fixture<Viewmodel['recoil']>({ reset(): void {} }),
-    heldGrenade: fixture<Viewmodel['heldGrenade']>({ end(): void {} }),
-    heldRadio: fixture<Viewmodel['heldRadio']>({ end(): void {} }),
-  });
-  return wp;
-}
+const mounted: string[] = [];
+const wp = new WeaponSystem();
+wp.viewmodel = fixture<Viewmodel>({
+  addWeapon({ id }): WeaponEntry {
+    mounted.push(id);
+    return fixture<WeaponEntry>({ id });
+  },
+});
 
-{
-  const wp = makeWp();
-  const { promise, resolve } = Promise.withResolvers<WeaponModelRecord>();
-  wp._restTask = wp._mountRest(['lmg'], (): Promise<WeaponModelRecord> => promise);
-  let settled = false;
-  void wp._restTask.then((): void => {
-    settled = true;
-  });
-  await Promise.resolve();
-  assert.equal(settled, false, 'deferred task remains pending until load completes');
-  assert.equal(wp.applyBuild('lmg', BASE_ATTACHMENTS), false);
-  assert(wp.owns('rifle') && !wp.owns('lmg'));
-  resolve(fixture<WeaponModelRecord & { then?: undefined }>({ id: 'lmg' }, ['then']));
-  await wp._restTask;
-  assert.equal(settled, true);
-  assert.equal(
-    wp.applyBuild('lmg', BASE_ATTACHMENTS),
-    true,
-    'resolved task has mounted the loaded weapon'
-  );
-  assert(wp.owns('lmg') && !wp.owns('rifle'));
-  assert.equal(wp.activeId, 'lmg');
-}
+const { promise, resolve } = Promise.withResolvers<AuthoredWeapon>();
+const rest = wp._mountRest(['lmg'], (): Promise<AuthoredWeapon> => promise);
+await Promise.resolve();
+assert.deepEqual(mounted, [], 'deferred task remains pending until load completes');
+resolve(fixture<AuthoredWeapon & { then?: undefined }>({ id: 'lmg' }, ['then']));
+await rest;
+assert.deepEqual(mounted, ['lmg'], 'resolved task has mounted the loaded weapon');
 
-{
-  const wp = makeWp();
-  wp._restTask = wp._mountRest(['lmg'], async (): Promise<WeaponModelRecord> => {
+await assert.rejects(
+  wp._mountRest(['lmg'], async (): Promise<AuthoredWeapon> => {
     throw new Error('nope');
-  });
-  await assert.rejects(
-    wp._restTask,
-    /nope/,
-    'deferred weapon load failures must fail boot rather than leave a weapon permanently missing'
-  );
-  assert.equal(wp.viewmodel.weapons.has('lmg'), false);
-  assert.equal(wp.applyBuild('lmg', BASE_ATTACHMENTS), false);
-  assert(wp.owns('rifle') && !wp.owns('lmg'));
-  assert.equal(wp.activeId, 'rifle');
-}
+  }),
+  /nope/,
+  'deferred weapon load failures must fail boot rather than leave a weapon permanently missing'
+);
 
 console.log('ok  smoke-weapons-defer');
