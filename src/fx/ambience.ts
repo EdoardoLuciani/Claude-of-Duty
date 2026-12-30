@@ -91,7 +91,7 @@ export class Ambience {
     const fx = this.fx;
     const rng = fx.rng;
     cone(V, rng, 0, 1, 0, 0.6, 0.7);
-    const s = resetSpawn();
+    const s = resetSpawn(rng);
     const r = e.radius;
     s.x = e.x + rng.signed() * r * 0.6;
     s.y = e.y + rng.range(0, r * 0.4);
@@ -116,7 +116,6 @@ export class Ambience {
     s.soft = 0.8;
     s.turb = r * 0.5;
     s.turbFreq = 0.55;
-    s.seed = rng.float();
     fx.emitLit(s);
 
     if (e.ember > 0 && rng.float() < e.ember) {
@@ -166,7 +165,7 @@ export class Ambience {
     const half = this.moteBox * 0.5;
     const bright = 0.16 * this.sunFactor;
     for (let i = 0; i < n; i++) {
-      const s = resetSpawn();
+      const s = resetSpawn(rng);
       s.x = cx + rng.signed() * half;
       s.y = cy + rng.signed() * half * 0.42;
       s.z = cz + rng.signed() * half;
@@ -189,7 +188,6 @@ export class Ambience {
       s.soft = 0.05;
       s.turb = rng.range(0.05, 0.22);
       s.turbFreq = rng.range(0.15, 0.5);
-      s.seed = rng.float();
       fx.emitMote(s);
     }
   }

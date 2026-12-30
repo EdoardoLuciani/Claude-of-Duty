@@ -270,7 +270,7 @@ export function muzzleFlash(fx: MuzzleFx, o: MuzzleOptions): MuzzleProfile {
   const tb = C2.b;
 
   // Keep the hottest part centred on the barrel crown.
-  let s = resetSpawn();
+  let s = resetSpawn(rng);
   setSpawnPosition(s, p.x, p.y, p.z);
   s.tile = P.FLASH_CORE;
   s.size0 = CROWN_SIZE * flameScale;
@@ -285,10 +285,9 @@ export function muzzleFlash(fx: MuzzleFx, o: MuzzleOptions): MuzzleProfile {
   s.soft = 0.15;
   s.rot = rng.float() * TAU; // per-shot roll: the churn never repeats
   s.spin = rng.signed() * 3.0;
-  s.seed = rng.float();
   emitFlame(fx, s, view);
   // Smaller, brighter heart inside the surrounding gas.
-  s = resetSpawn();
+  s = resetSpawn(rng);
   setSpawnPosition(s, p.x, p.y, p.z);
   s.tile = P.FLASH_CORE;
   s.size0 = HEART_SIZE * flameScale;
@@ -303,7 +302,6 @@ export function muzzleFlash(fx: MuzzleFx, o: MuzzleOptions): MuzzleProfile {
   s.soft = 0.12;
   s.rot = rng.float() * TAU;
   s.spin = rng.signed() * 4.0;
-  s.seed = rng.float();
   emitFlame(fx, s, view);
 
   // Petal count, roll and choke vary per shot to avoid a symmetric starburst. The bore frame's
@@ -328,7 +326,7 @@ export function muzzleFlash(fx: MuzzleFx, o: MuzzleOptions): MuzzleProfile {
     const choke =
       i === weak ? rng.range(0.4, 0.62) : i === big ? rng.range(1.1, 1.35) : rng.range(0.78, 1.0);
     const push = rng.range(0.6, 2.2) * choke;
-    s = resetSpawn();
+    s = resetSpawn(rng);
     s.tile = P.FLASH_LOBE;
     s.size0 = (LOBE_SIZE + LOBE_SIZE_SPAN * rng.float()) * flameScale * choke;
     s.size1 = (LOBE_END + LOBE_END_SPAN * Math.pow(rng.float(), 1.5)) * flameScale * choke;
@@ -351,12 +349,11 @@ export function muzzleFlash(fx: MuzzleFx, o: MuzzleOptions): MuzzleProfile {
     s.i1 = (view ? 0.6 : 1.6) * flameGain * choke;
     s.alphaCurve = 0.75;
     s.soft = 0.15;
-    s.seed = rng.float();
     emitFlame(fx, s, view);
   }
 
   // forward gas jet: velocity-aligned, so it stretches down the bore
-  s = resetSpawn();
+  s = resetSpawn(rng);
   setSpawnPosition(s, p.x + d.x * 0.04, p.y + d.y * 0.04, p.z + d.z * 0.04);
   setSpawnVelocity(s, d.x * JET_SPEED, d.y * JET_SPEED, d.z * JET_SPEED);
   s.tile = P.STREAK;
@@ -371,7 +368,6 @@ export function muzzleFlash(fx: MuzzleFx, o: MuzzleOptions): MuzzleProfile {
   s.i1 = 0;
   s.alphaCurve = 0.6;
   s.soft = 0.12;
-  s.seed = rng.float();
   emitFlame(fx, s, view);
 
   // Forward-constrained powder cools from ~2600 K to 1200 K; velocity controls
@@ -387,7 +383,7 @@ export function muzzleFlash(fx: MuzzleFx, o: MuzzleOptions): MuzzleProfile {
     // gas, so a grain heading sideways past the shooter's face is a bug.
     clampCone(V, d.x, d.y, d.z, COS55);
     const sp = rng.range(2.5, 8.5);
-    s = resetSpawn();
+    s = resetSpawn(rng);
     setSpawnPosition(s, p.x + d.x * 0.012, p.y + d.y * 0.012, p.z + d.z * 0.012);
     setSpawnVelocity(s, V.x * sp, V.y * sp, V.z * sp);
     s.tile = P.STREAK;
@@ -406,7 +402,6 @@ export function muzzleFlash(fx: MuzzleFx, o: MuzzleOptions): MuzzleProfile {
     s.flags = 1;
     s.alphaCurve = 0.5;
     s.soft = 0.05;
-    s.seed = rng.float();
     fx.emitAdd(s);
   }
 
@@ -478,7 +473,7 @@ export function muzzleFlash(fx: MuzzleFx, o: MuzzleOptions): MuzzleProfile {
   for (let i = 0; i < nSmoke; i++) {
     cone(V, rng, d.x, d.y, d.z, 1.0, 0.7);
     const sp = rng.range(0.4, 2.2) * prof.smoke;
-    s = resetSpawn();
+    s = resetSpawn(rng);
     s.x = p.x + d.x * rng.range(0.0, 0.09);
     s.y = p.y + d.y * rng.range(0.0, 0.09);
     s.z = p.z + d.z * rng.range(0.0, 0.09);
@@ -499,7 +494,6 @@ export function muzzleFlash(fx: MuzzleFx, o: MuzzleOptions): MuzzleProfile {
     s.soft = 0.25;
     s.turb = 0.06;
     s.turbFreq = 1.6;
-    s.seed = rng.float();
     emitLit(s);
   }
 

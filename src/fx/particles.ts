@@ -36,6 +36,7 @@ import {
 import { MeshBasicNodeMaterial } from 'three/webgpu';
 import type { Node, TextureNode, UniformNode } from 'three/webgpu';
 
+import type { Rng } from '../core/rng.ts';
 import { packHdr } from '../render/pre-gain.ts';
 import { SCENE_LUX } from '../sky/atmosphere.ts';
 
@@ -109,7 +110,8 @@ export const SP = {
   flags: 0,
 };
 
-export function resetSpawn(): typeof SP {
+/** Shared scratch at its defaults; `rng` gives the particle its own noise seed. */
+export function resetSpawn(rng?: Rng): typeof SP {
   const s = SP;
   s.x = s.y = s.z = 0;
   s.vx = s.vy = s.vz = 0;
@@ -133,7 +135,7 @@ export function resetSpawn(): typeof SP {
   s.alphaCurve = 1;
   s.turb = 0;
   s.turbFreq = 1;
-  s.seed = 0;
+  s.seed = rng ? rng.float() : 0;
   s.flags = 0;
   return s;
 }

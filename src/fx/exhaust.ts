@@ -35,7 +35,7 @@ function flame(
   stretch: number,
   intensity: number
 ): void {
-  const s = resetSpawn();
+  const s = resetSpawn(fx.rng);
   setSpawnPosition(s, nozzle.x + aft.x * back, nozzle.y + aft.y * back, nozzle.z + aft.z * back);
   setSpawnVelocity(s, -aft.x * speed, -aft.y * speed, -aft.z * speed);
   s.tile = P.FLASH_CORE;
@@ -47,7 +47,6 @@ function flame(
   s.i0 = s.i1 = intensity;
   s.flags = PARTICLE_FLAG_BORN_VISIBLE;
   s.soft = 0.2;
-  s.seed = fx.rng.float();
   fx.emitAdd(s);
 }
 
@@ -66,7 +65,7 @@ export function motorExhaust(
   flame(fx, nozzle, aft, speed, 0.15, 0.75, 0, intensity);
   flame(fx, nozzle, aft, speed, 1.1, 0.5, PLUME_LENGTH / speed, intensity / 2);
   for (let n = Math.floor(length / PUFF_SPACING + rng.float()); n > 0; n--) {
-    const s = resetSpawn();
+    const s = resetSpawn(rng);
     const back = 1 + rng.float() * length;
     setSpawnPosition(s, nozzle.x + aft.x * back, nozzle.y + aft.y * back, nozzle.z + aft.z * back);
     setSpawnVelocity(
@@ -89,7 +88,6 @@ export function motorExhaust(
     s.soft = 0.6;
     s.turb = 0.3;
     s.turbFreq = 0.8;
-    s.seed = rng.float();
     fx.emitLit(s);
   }
 }
