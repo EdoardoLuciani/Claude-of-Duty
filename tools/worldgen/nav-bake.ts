@@ -1,4 +1,10 @@
-import { Detour, exportNavMesh, type OffMeshConnectionParams } from '@recast-navigation/core';
+import {
+  Detour,
+  exportNavMesh,
+  type NavMesh,
+  type OffMeshConnectionParams,
+} from '@recast-navigation/core';
+import { generateTiledNavMesh } from '@recast-navigation/generators';
 import * as THREE from 'three';
 
 import { INFANTRY } from '../../src/ai/capabilities.ts';
@@ -17,6 +23,9 @@ import {
   validateNativeNav,
 } from '../lib/nav-format.ts';
 import { buildTiledNavMesh } from './nav-tiles.ts';
+
+// Starting the workers costs more than building a small mesh, such as a test fixture.
+const WORKER_TRIANGLES = 10_000;
 
 interface NavBakeResult {
   buffer: Uint8Array;
@@ -117,6 +126,16 @@ function bakeCover(nav: SurfaceNav, phys: PhysicsSystem): BakedCoverPoint[] {
   return points;
 }
 
+function buildSerialNavMesh(
+  positions: Float32Array,
+  offMeshConnections: OffMeshConnectionParams[]
+): NavMesh {
+  const indices = Uint32Array.from({ length: positions.length / 3 }, (_, i): number => i);
+  const generated = generateTiledNavMesh(positions, indices, { ...NAV_CONFIG, offMeshConnections });
+  if (!generated.success) throw new Error(`[nav bake] ${generated.error}`);
+  return generated.navMesh;
+}
+
 // Bake from the cooked collision BVH; controller-backed smoke fixtures use the same profile.
 export async function bakePhysicsNav(
   phys: PhysicsSystem,
@@ -126,17 +145,18 @@ export async function bakePhysicsNav(
 ): Promise<NavBakeResult> {
   const positions = phys.staticWorld.pos.subarray(0, phys.triangleCount * 9);
   const ladders = checkedLadderDescriptors(volumes);
-  const navMesh = await buildTiledNavMesh(
-    positions,
-    ladders.map((d): OffMeshConnectionParams => ({
-      startPosition: d.points[0],
-      endPosition: d.points[3],
-      radius: NAV_LINK_RADIUS,
-      bidirectional: true,
-      flags: NAV_LADDER_FLAG,
-      userId: d.id,
-    }))
-  );
+  const offMeshConnections = ladders.map((d): OffMeshConnectionParams => ({
+    startPosition: d.points[0],
+    endPosition: d.points[3],
+    radius: NAV_LINK_RADIUS,
+    bidirectional: true,
+    flags: NAV_LADDER_FLAG,
+    userId: d.id,
+  }));
+  const navMesh =
+    phys.triangleCount < WORKER_TRIANGLES
+      ? buildSerialNavMesh(positions, offMeshConnections)
+      : await buildTiledNavMesh(positions, offMeshConnections);
   const { componentRecords, walkingComponents } = navigationComponents(navMesh);
   const nav = new SurfaceNav(phys, navMesh, componentRecords, walkingComponents, {
     ladders,
