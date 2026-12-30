@@ -3,7 +3,7 @@ import math
 import bpy
 from common import active
 from prop_kit.shapes import circle
-from weapon_kit.shapes import chamfered
+from weapon_kit.shapes import chamfered, skin
 
 def create_primitives(asset, body, materials):
     anodized = materials['anodized']
@@ -21,12 +21,7 @@ def create_primitives(asset, body, materials):
             obj.parent = parent
             obj.matrix_parent_inverse = parent.matrix_world.inverted()
         if bevel:
-            mod = obj.modifiers.new('Machined edge radius', 'BEVEL')
-            # Sub-millimetre machined chamfers need one segment; the large
-            # rounded transitions override this in `loft`.
-            mod.width = bevel; mod.segments = 1
-            mod = obj.modifiers.new('Weighted corner normals', 'WEIGHTED_NORMAL')
-            mod.keep_sharp = True; mod.weight = 40
+            obj.modifiers.new('Machined edge radius', 'BEVEL').width = bevel
         return obj
 
 
@@ -38,35 +33,26 @@ def create_primitives(asset, body, materials):
         return finish(obj, name, mat, parent, bevel)
 
 
-    def profile(name, points, width, mat=anodized, parent=body, bevel=.0008, y=0, rounded=False):
-        # Outline extrusions are two-ring lofts; ordinary plates remain flat-shaded.
+    def profile(name, points, width, mat=anodized, parent=body, bevel=.0008, y=0):
+        # Outline extrusions are two-ring lofts.
         rings = [[(x, y+s*width/2, z) for x, z in points] for s in (-1, 1)]
-        return loft(name, rings, mat, parent, bevel, rounded)
+        return loft(name, rings, mat, parent, bevel)
 
 
-    def loft(name, rings, mat, parent=body, bevel=.001, rounded=True):
+    def loft(name, rings, mat, parent=body, bevel=.001):
         # Explicit cross-sections: continuous shoulders, not raised plate overlays.
-        n = len(rings[0])
         verts = [point for ring in rings for point in ring]
-        faces = [tuple(range(n-1, -1, -1)), tuple(range((len(rings)-1)*n, len(rings)*n))]
-        faces += [(j*n+i, j*n+(i+1)%n, (j+1)*n+(i+1)%n, (j+1)*n+i)
-                  for j in range(len(rings)-1) for i in range(n)]
-        mesh = bpy.data.meshes.new(name); mesh.from_pydata(verts, [], faces); mesh.update()
+        mesh = bpy.data.meshes.new(name); mesh.from_pydata(verts, [], skin(len(rings[0]), len(rings))); mesh.update()
         obj = bpy.data.objects.new(name, mesh); asset.objects.link(obj)
         active(obj); bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT')
         bpy.ops.mesh.normals_make_consistent(inside=False); bpy.ops.object.mode_set(mode='OBJECT')
-        for polygon in mesh.polygons: polygon.use_smooth = rounded and len(polygon.vertices) == 4
-        finish(obj, name, mat, parent, bevel)
-        if bevel and rounded:
-            mod = obj.modifiers.get('Machined edge radius')
-            mod.segments = 4; mod.harden_normals = True
-        return obj
+        return finish(obj, name, mat, parent, bevel)
 
 
     def plate(name, points, width, chamfer, mat=anodized, parent=body, y=0, bevel=.0004):
         """A side outline cut from flat stock, its whole rim broken at 45 degrees."""
         rings = [[(x, y+across, z) for x, z in outline] for across, outline in chamfered(points, width, chamfer)]
-        return loft(name, rings, mat, parent, bevel, rounded=False)
+        return loft(name, rings, mat, parent, bevel)
 
 
     def turned(name, x, y, stations, mat, parent):
@@ -80,7 +66,6 @@ def create_primitives(asset, body, materials):
         if axis == 'X': obj.rotation_euler[1] = math.pi/2
         if axis == 'Y': obj.rotation_euler[0] = math.pi/2
         bpy.ops.object.transform_apply(location=False, rotation=True, scale=False)
-        for p in obj.data.polygons: p.use_smooth = len(p.vertices) == 4
         return finish(obj, name, mat, parent, bevel)
 
 
@@ -139,7 +124,7 @@ def create_primitives(asset, body, materials):
         """Sink a side-view outline into a wall standing `wall` from the centre, with 45-degree edges."""
         floor = chamfered(points, 1, depth)[0][1]
         cut(obj, loft('CUT', [[(x, side*y, z) for x, z in outline] for y, outline in
-                              [(wall+.004, points), (wall, points), (wall-depth, floor)]], None, None, 0, False))
+                              [(wall+.004, points), (wall, points), (wall-depth, floor)]], None, None, 0))
 
 
     def tube(name, loc, radius, inner, length, mat=steel, parent=body):

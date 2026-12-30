@@ -6,11 +6,11 @@ import {
   BANDAGE_CONTACT,
   BANDAGE_ELBOW_R,
   BANDAGE_PATH,
-  BANDAGE_POSES,
   BANDAGE_SEGMENT_INDICES,
   BANDAGE_SEGMENTS,
   BANDAGE_WIDTH,
 } from './bandage-path.ts';
+import { HAND_POSES } from './hand-poses.ts';
 import { aimBone, handBasis } from './hands.ts';
 import type { Viewmodel } from './viewmodel.ts';
 
@@ -134,7 +134,7 @@ export class HeldBandage {
     vm.rig.getWorldQuaternion(_q).invert();
     _q2.premultiply(_q);
     _finger.copy(_handR).sub(this.elbowR);
-    _back.set(lerp(a[6], b[6], f), lerp(a[7], b[7], f), lerp(a[8], b[8], f)).applyQuaternion(_q2);
+    _back.set(lerp(a[3], b[3], f), lerp(a[4], b[4], f), lerp(a[5], b[5], f)).applyQuaternion(_q2);
     aimBone(_handQuatR, _finger, _back);
     const pose = p < 0.15 || p > 0.9 ? 'bandageLoose' : 'bandage';
     if (vm.armR.pose !== pose) vm.armR.setPose(pose, 0.12);
@@ -142,11 +142,11 @@ export class HeldBandage {
       // Authored pressure beats: tighten on the pull, soften to feed the roll.
       // Keep a firm cylinder hold, with slightly different pressure per finger.
       const grip =
-        clamp01(lerp(a[10], b[10], f) + 0.15 * press) *
+        clamp01(lerp(a[7], b[7], f) + 0.15 * press) *
         smootherstep(0, 1, (p - 0.12) / 0.08) *
         (1 - smootherstep(0, 1, (p - 0.9) / 0.08));
-      const soft = BANDAGE_POSES.bandageLoose,
-        firm = BANDAGE_POSES.bandage;
+      const soft = HAND_POSES.bandageLoose,
+        firm = HAND_POSES.bandage;
       for (let k = 0; k < 4; k++)
         for (let j = 0; j < 3; j++) {
           vm.armR.fingers[k].joints[j].rotation.x = -lerp(
@@ -161,7 +161,7 @@ export class HeldBandage {
     }
     vm.armR.solve(_handR, _handQuatR, this.elbowR);
     // Cloth and physical winding share the authored, nonuniform timing.
-    this.sync(lerp(a[9], b[9], f));
+    this.sync(lerp(a[6], b[6], f));
   }
 
   private sync(feed: number): void {

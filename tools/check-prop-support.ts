@@ -6,7 +6,6 @@ import * as THREE from 'three';
 
 import { buildWorld } from '#worldgen/build';
 import { Assembler } from '#worldgen/builder';
-import { PLACEMENTS } from '#worldgen/placement';
 
 import { isMesh } from '../src/core/three-guards.ts';
 import { StaticWorld } from '../src/physics/bvh.ts';
@@ -74,11 +73,6 @@ const candidates = new Set([
 ]);
 /** Fixed furniture that other props rest on. */
 const supports = new Set(['tray', 'wall_shelf', 'workbench', 'shop_counter']);
-const key = (name: string, p: readonly number[]): string =>
-  `${name}:${p.map((n): string => n.toFixed(3)).join(',')}`;
-const ids = new Map(
-  PLACEMENTS.map(({ prototype, id, position }): [string, string] => [key(prototype, position), id])
-);
 const material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
 const assembler = new Assembler();
 const visible = new THREE.Group();
@@ -157,7 +151,7 @@ for (const prop of props) {
   if (!sampled || nearest < minGap) continue;
   const position = new THREE.Vector3().setFromMatrixPosition(prop.matrix).toArray();
   results.push({
-    name: ids.get(key(prop.name, position)) ?? prop.name,
+    name: prop.name,
     position,
     gap: Number.isFinite(nearest) ? nearest : null,
   });

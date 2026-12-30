@@ -227,8 +227,6 @@ def main(weapon, renders):
     attachments = [o for objects in (*mounted.values(), *grips.values()) for o in objects]
     if renders:
         renders.mkdir(parents=True, exist_ok=True)
-        for studio in bpy.data.collections:
-            studio.hide_render |= studio.name.startswith('STUDIO')
         for obj in meshes:
             obj.color = (.26, .21, .15, 1) if obj.parent == carrier else (.09, .10, .11, 1)
         for obj in attachments:

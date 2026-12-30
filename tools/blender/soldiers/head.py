@@ -133,11 +133,10 @@ def scarf(look, field, seed, cover):
     folds = noise(flow, (.050, .0085, .03), seed + 5) + .55 * noise(flow, (.030, .0045, .03), seed + 6)
     d.h += 2.6 * MM * folds
     d.crumple(p, .012, 1.0 * MM, seed + 7)
-    if look.get('weave') is not None:
-        # Woven check, printed on the cloth's own coordinates.
-        u, v = flow[:, 0] / .0125, (flow[:, 1] + .3 * flow[:, 2]) / .0125
-        check = ((np.floor(u) + np.floor(v)) % 2) * smoothstep(.10, .25, np.minimum(np.abs(u % 1 - .5), np.abs(v % 1 - .5)) + .12)
-        d.tint(check * .75, look['weave'])
+    # Woven check, printed on the cloth's own coordinates.
+    u, v = flow[:, 0] / .0125, (flow[:, 1] + .3 * flow[:, 2]) / .0125
+    check = ((np.floor(u) + np.floor(v)) % 2) * smoothstep(.10, .25, np.minimum(np.abs(u % 1 - .5), np.abs(v % 1 - .5)) + .12)
+    d.tint(check * .75, look['weave'])
     d.finish().wear(seed + 8, .35, .42, scale=.0013, rounds=5).dust(seed + 9, look['dust'] * .8, fade=(0, .02))
     return [d.part('Scarf', _neck, 1100, hide=lambda q: field.sample(q) < .0005)]
 

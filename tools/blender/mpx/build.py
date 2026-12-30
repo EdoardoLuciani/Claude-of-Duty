@@ -352,8 +352,6 @@ def build(out):
     tube('Muzzle thread protector', (barrel_end,0,0), .0105, .0077, .012, steel, device)
     adapter = empty('MUZZLE_device_removed', parent=body)
     tube('MPX suppressor adapter sleeve', (barrel_end+.001,0,0), .0093, .0077, .018, steel, adapter)
-    adapter.hide_render = True
-    adapter.hide_viewport = True
     # Game-fit direct-thread adapter, not factory hardware or internal engineering.
     muzzle_mount = empty('MOUNT_muzzle', (barrel_end+.004,0,0), body)
     muzzle_mount.rotation_euler.z = -math.pi/2
@@ -468,8 +466,6 @@ def build(out):
     box('Front iron post',(.284,0,.070),(.003,.0016,.008),steel,irons,.0001)
     for side in (-1,1):
         box('Front iron guard',(.284,side*.007,.070),(.006,.003,.018),steel,irons,.0007)
-    folded.hide_render = True
-    folded.hide_viewport = True
     optic_mount = empty('MOUNT_optic', (.025,0,.044), body)
     optic_mount.rotation_euler.z = -math.pi/2
 
@@ -526,9 +522,6 @@ def build(out):
     spare.scale = (1, 1, 1)
     bpy.context.view_layer.update()
     # The preview is saved; join its parts in memory, one draw per rigid parent.
-    folded.hide_viewport = False
-    adapter.hide_viewport = False
-    bpy.context.view_layer.update()
     for parent in {o.parent: None for o in asset.objects if o.type=='MESH'}:
         join([o for o in asset.objects if o.type=='MESH' and o.parent==parent],parent.name+'_mesh')
     prepare_export_actions(list(asset.objects), clips)

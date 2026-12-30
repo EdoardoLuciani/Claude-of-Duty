@@ -272,7 +272,7 @@ active(rig)
 for obj in meshes:
     obj.select_set(True)
 bpy.ops.export_scene.gltf(filepath=str(OUT / 'arms.glb'), export_format='GLB', use_selection=True, export_animations=False,
-                          export_tangents=True, export_extras=True)
+                          export_tangents=True)
 bpy.ops.wm.save_as_mainfile(filepath=str(OUT / 'player-arms.blend'))
 vertices = sum(len(o.data.vertices) for o in meshes)
 triangles = sum(len(p.vertices) - 2 for o in meshes for p in o.data.polygons)

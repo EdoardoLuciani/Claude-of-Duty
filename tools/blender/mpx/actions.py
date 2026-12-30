@@ -159,7 +159,4 @@ def author_actions(root, asset, rig, parts, mag, spare, bolt, trigger, release, 
         free_left_path(keys)
         clips[name]['events'] = [{'time': d-.0001, 'event': 'end'}]; finish(name)
     kit.review(root, 'MPX')
-    # Restore an invertible canonical pose before exporting static children.
-    for o in parts:
-        o.location, o.rotation_quaternion = rest[o.name]; o.scale = (1, 1, 1)
     return clips

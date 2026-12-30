@@ -139,7 +139,6 @@ def build(out):
     rigid={name:empty(name,pivots.get(name,(0,0,0)),rig) for name in ('receiver','handguard','stock','IRON_sights','MUZZLE_device','MUZZLE_device_removed',
                                                                      'feed_cover','charging_handle','bolt','trigger','pouch','pouch_spare')}
     body,hg,stock,irons,device,adapter,cover,charging,bolt,trigger,pouch,spare=rigid.values()
-    adapter.hide_render=True;adapter.hide_viewport=True
     data=bpy.data.armatures.new('Belt bones');belt=bpy.data.objects.new('belt_rig',data);asset.objects.link(belt);belt.parent=rig;belt.rotation_mode='QUATERNION'
     shop=Workshop('EVOLYS',out/'textures',apart=('feed_cover','charging_handle','bolt','pouch','pouch_spare','belt_rig','IRON_sights','MUZZLE_device','MUZZLE_device_removed'),density=TEXELS)
     mats={name:shop.finish(name,make) for name,make in FINISHES.items()}
@@ -205,7 +204,6 @@ def build(out):
         join([o for o in asset.objects if o.type=='MESH' and o.parent==parent],parent.name+'_mesh')
     # The receiver and handguard never move against the rig, so they share one draw.
     join([o for o in asset.objects if o.type=='MESH' and o.parent in (body,hg)],'static_surfaces').parent=rig
-    adapter.hide_viewport=False
     export_glb(out/'fn-evolys-762.glb',asset)
     doc,binary=glb.read(out/'fn-evolys-762.glb');glb.check_clips(doc,binary,clips)
     stats=glb.summary(out/'fn-evolys-762.glb',doc)

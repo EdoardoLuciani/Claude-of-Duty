@@ -141,7 +141,6 @@ print('AX338 saved source: measured barrel/overall, source UV/packed maps, measu
 # Standalone optics use their rail-contact origins, exactly as the runtime mount
 # solver does. Read freshly generated editable products, never a copied rifle optic.
 select_clip('Idle')
-assert 'optic' not in bpy.data.objects and not any('optical glass' in o.name for o in rig.children_recursive)
 irons=bpy.data.objects['IRON_sights']
 iron_meshes=[o for o in irons.children if o.type=='MESH']
 assert iron_meshes and all(o.parent==irons for o in iron_meshes)

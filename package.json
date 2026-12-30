@@ -5,8 +5,7 @@
   "license": "ISC",
   "type": "module",
   "imports": {
-    "#worldgen/*": "./tools/worldgen/*.ts",
-    "#query-snapshot": "./src/physics/query-snapshot.ts"
+    "#worldgen/*": "./tools/worldgen/*.ts"
   },
   "scripts": {
     "verify": "bun run static && bun run build:ci && bun test",

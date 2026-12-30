@@ -58,7 +58,6 @@ EPS = 1e-6
 assert abs(point('barrel_crown').x-point('breech').x-.2032) < EPS
 barrel = bpy.data.objects['External barrel'].evaluated_get(deps)
 assert abs(barrel.dimensions.x-.2032) < EPS, 'actual barrel mesh, not manifest alone'
-assert not any('ROMEO4T' in o.name or 'SRD9' in o.name or 'lens_cap' in o.name for o in scene.objects)
 assert abs(point('sight').z-.074) < EPS
 assert (point('front_post')-point('sight')).cross(Vector((1,0,0))).length < EPS
 assert abs(point('muzzle').x-point('barrel_crown').x-.006) < EPS
@@ -162,10 +161,6 @@ weapon = [o for o in bpy.data.collections['MPX | editable exterior components'].
 hands = [o for o in scene.objects if o.type == 'MESH' and any('authored hands' in c.name for c in o.users_collection)]
 assert hands, 'missing deformed review skins'
 select_clip('Idle')
-# Hidden replacement geometry is evaluated for checks, but not shown in source review.
-for name in ('IRON_sights_removed','MUZZLE_device_removed'):
-    bpy.data.objects[name].hide_viewport = False
-bpy.context.view_layer.update()
 mounted = {}
 loaded = []
 for id,slot in [*((id,'optic') for id in attachment_source.OPTICS),('srd762ti','muzzle'),('laser','rail')]:

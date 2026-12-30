@@ -198,8 +198,6 @@ def produce():
     # The first of each kind is the one that bakes, so keep those apart.
     spots = [spots[0], spots[17], spots[4], *spots[1:4], *spots[5:17], *spots[18:]]
     for i, (x, y, z) in enumerate(spots):
-        if abs(x) > .2:
-            continue
         r = rng.uniform(.034, .039)
         # Circumscribed, so the baked sphere stays inside the coarse shell.
         prof = [(.74, -.74), (1.1, -.1), (.86, .68), (0, 1.06)]

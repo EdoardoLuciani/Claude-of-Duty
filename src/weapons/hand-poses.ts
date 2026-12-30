@@ -112,6 +112,38 @@ export const HAND_POSES = {
     thumb: [0, 0.05],
     thumbBase: [0.1, -1, -0.25],
   },
+  // Closed roll grip, softer presentation grip, and a dedicated support fist.
+  // The generic 'wrap' is too open for a clenched support hand.
+  bandage: {
+    fingers: [
+      [0.85, 1.35, 0.75],
+      [0.9, 1.4, 0.8],
+      [0.95, 1.45, 0.85],
+      [1, 1.45, 0.85],
+    ],
+    thumb: [0.85, 0.65],
+    thumbBase: [0.2, -0.9, -0.55],
+  },
+  bandageLoose: {
+    fingers: [
+      [0.65, 1.05, 0.65],
+      [0.75, 1.2, 0.7],
+      [0.85, 1.3, 0.75],
+      [0.9, 1.35, 0.8],
+    ],
+    thumb: [0.75, 0.55],
+    thumbBase: [0.2, -0.92, -0.5],
+  },
+  bandageFist: {
+    fingers: [
+      [1.35, 1.55, 0.95],
+      [1.4, 1.6, 1],
+      [1.4, 1.6, 1],
+      [1.45, 1.6, 1],
+    ],
+    thumb: [0.9, 0.75],
+    thumbBase: [0.2, -1.15, -0.65],
+  },
 };
 /**
  * Eased blend per digit, index finger to thumb, at even steps of the transition. To change a digit's

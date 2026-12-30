@@ -3,8 +3,6 @@ import { mock } from 'node:test';
 
 import * as THREE from 'three';
 
-import { querySnapshot, restoreSnapshot } from '#query-snapshot';
-
 import { AttachmentQueries, NAV_CANCELLED, NAV_PENDING } from '../../src/ai/attachment-queries.ts';
 import { checkAttachment } from '../../src/ai/attachment.ts';
 import type { BakedCoverPoint } from '../../src/ai/nav-format.ts';
@@ -13,6 +11,7 @@ import { CoverMap, SurfaceNav } from '../../src/ai/nav.ts';
 import { StaticWorld } from '../../src/physics/bvh.ts';
 import { CharacterController } from '../../src/physics/character.ts';
 import type { PhysicsSystem } from '../../src/physics/index.ts';
+import { querySnapshot, restoreSnapshot } from '../../src/physics/query-snapshot.ts';
 import { LAYER, MASK } from '../../src/physics/surfaces.ts';
 import { MovementWorker } from '../lib/attachment-worker-fixture.ts';
 import { fixture } from '../lib/fixture.ts';

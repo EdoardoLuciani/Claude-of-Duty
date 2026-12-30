@@ -13,7 +13,6 @@ import {
 import { type AttachmentAssets, configureWeaponAttachments } from './attachments.ts';
 import { requiredNode } from './authored-model.ts';
 import type { AuthoredWeapon } from './authored-weapon.ts';
-import { BANDAGE_POSES } from './bandage-path.ts';
 import type { Clip } from './clips.ts';
 import { createForegripMotion } from './foregrip-motion.ts';
 import { Arm } from './hands.ts';
@@ -284,10 +283,6 @@ export class Viewmodel {
     this.armAsset = arms;
     this.armR.attachAsset(arms);
     this.armL.attachAsset(arms);
-    for (const [name, pose] of Object.entries(BANDAGE_POSES)) {
-      this.armR.poses.set(name, pose);
-      this.armL.poses.set(name, pose);
-    }
   }
 
   update(dt: number, s: ViewState): void {

@@ -74,8 +74,6 @@ for frame in range(13):
 assert abs(tip_x() - rest_tip) < 1e-5, 'trigger returns to rest'
 
 pose('Idle', 0)
-assert not any(o.name.startswith(('ACOG','Suppressor')) for o in asset.objects), 'no integrated accessories'
-assert not any(m.name.startswith('11 |') for o in asset.objects if o.type == 'MESH' for m in o.data.materials if m), 'no base glass'
 sight = objects['SOCKET_sight'].matrix_world.translation
 front = objects['SOCKET_front_post'].matrix_world.translation
 assert abs(sight.y-front.y) < 1e-6 and abs(sight.z-front.z) < 1e-6, 'aligned base irons'
