@@ -69,6 +69,7 @@ function snapshot(f: ClimbFixture): object {
     placements: f.placements(),
   };
 }
+
 for (const ladder of [authored, { ...authored, nx: 0, nz: -1 }])
   test(`ladder exits follow the normal (${ladder.nx}, ${ladder.nz})`, (): void => {
     for (const exit of ['jump', 'top', 'bottom']) {
@@ -109,7 +110,7 @@ for (const ladder of [authored, { ...authored, nx: 0, nz: -1 }])
       );
     }
   });
-// A later catch must replace the previous ladder's direction, not retain it.
+
 test('a later catch replaces the ladder direction', (): void => {
   let current = authored;
   const { movement: m } = fixture(null, { ladderAt: (): typeof current => current });
@@ -119,12 +120,14 @@ test('a later catch replaces the ladder direction', (): void => {
   assert.equal(m._tryClimb(1), true);
   assert.deepEqual([m.climbMotion.nx, m.climbMotion.nz], [0, -1]);
 });
+
 test('no ladder in reach leaves the state unchanged', (): void => {
   const f = fixture(null, { ladderAt: (): null => null }),
     before = snapshot(f);
   assert.equal(f.movement._tryClimb(1), false, 'no ladder in reach');
   assert.deepEqual(snapshot(f), before);
 });
+
 test('the ladder lookup returns the authored volume', (): void => {
   assert.equal(
     new WorldQueries(manifest).ladderAt(authored.x, authored.y0, authored.z),

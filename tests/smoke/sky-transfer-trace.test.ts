@@ -13,9 +13,9 @@ import { cellOf, probeLookup } from '../../tools/worldgen/transfer-trace.ts';
 import { physicsFor } from '../lib/nav240/fixtures.ts';
 import { boxMesh } from '../lib/static-world.ts';
 
-// A sealed building on open ground, with a plinth and a window ledge much narrower than the
-// probe lattice. Light on those strips once came from the dark room behind them.
 test('narrow strips stay lit and a sealed interior stays dark', async (): Promise<void> => {
+  // A sealed building on open ground, with a plinth and a window ledge much narrower than the
+  // probe lattice. Light on those strips once came from the dark room behind them.
   const scene = new Group();
   // Overlapped rather than touching: coincident faces tie for the nearest hit.
   scene.add(boxMesh(0, -0.1, 0, 24, 0.2, 24));

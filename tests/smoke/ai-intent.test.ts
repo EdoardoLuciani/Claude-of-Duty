@@ -17,8 +17,8 @@ import { makeAgent, makeAi } from '../lib/agent-fixture.ts';
 import { midpointRng } from '../lib/ai-brain-fixture.ts';
 import { createTestContext } from '../lib/context.ts';
 
-/** The squad's choice against a shooter who stays planted in plain contact, unless `over` says otherwise. */
 test('the squad chooses its tactic against a planted shooter', (): void => {
+  /** The squad's choice against a shooter who stays planted in plain contact, unless `over` says otherwise. */
   const decide = (
     over: Partial<Parameters<typeof decideIntent>[0]> = {}
   ): ReturnType<typeof decideIntent> =>

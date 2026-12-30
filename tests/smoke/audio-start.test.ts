@@ -8,25 +8,23 @@ import { MARKET_MUSIC, TentRadio } from '../../src/audio/music.ts';
 import { createAudioContext, FixtureAudioBuffer } from '../lib/audio-fixture.ts';
 import { fixture } from '../lib/fixture.ts';
 
-// Baked market soundtrack asset must exist and be non-empty.
 test('the baked market soundtrack exists', (): void => {
   const bakedMusic = new URL(`../../public/${MARKET_MUSIC.url}`, import.meta.url);
   assert(statSync(bakedMusic).size > 100_000, 'baked market soundtrack asset must be present');
 });
 
-// No standard Web Audio API means optional audio stays disabled.
-test('the test runtime has no Web Audio API', (): void => {
+test('audio stays disabled without the Web Audio API', async (): Promise<void> => {
   assert.equal(globalThis.AudioContext, undefined);
-});
-
-test('a transient load failure allows a retry', async (): Promise<void> => {
   spyOn(console, 'warn').mockImplementation((): void => {});
   const audio = new AudioSystem();
   await audio.start();
   assert.equal(audio.running, false);
   assert.equal(audio.actx, null);
   audio.dispose();
+});
 
+test('a transient load failure allows a retry', async (): Promise<void> => {
+  spyOn(console, 'warn').mockImplementation((): void => {});
   // Transient load failure must neither access the mixer nor permanently mute the session.
   let attempts = 0;
   vi.stubGlobal('fetch', async (): Promise<Response> => {
@@ -53,7 +51,6 @@ test('a transient load failure allows a retry', async (): Promise<void> => {
   radio.dispose();
 });
 
-// Leaving a session while the worklet loads must not build a late audio graph.
 test('leaving while the worklet loads builds no audio graph', async (): Promise<void> => {
   const worklet = Promise.withResolvers<void>();
   const ctx = createAudioContext();

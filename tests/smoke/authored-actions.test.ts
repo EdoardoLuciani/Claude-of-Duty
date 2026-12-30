@@ -18,7 +18,6 @@ import {
 } from '../../src/weapons/authored-hands.ts';
 import { createAuthoredRig } from '../../src/weapons/authored-rig.ts';
 
-// Gesture precedence, interrupted firing, last-shot choice and clock boundaries.
 test('gesture precedence, interrupted firing, last shot and clock boundaries', (): void => {
   const samples: [string, number][] = [];
   const state = {

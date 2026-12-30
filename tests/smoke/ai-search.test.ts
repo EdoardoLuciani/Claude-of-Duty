@@ -1,13 +1,9 @@
+/** Headless regressions for issue 268: evidence ordering and bounded search. */
 import { afterAll, test } from 'bun:test';
 import assert from 'node:assert/strict';
 
 import * as THREE from 'three';
 
-/**
- * Headless regressions for issue 268: evidence ordering and bounded search.
- *
- *   bun test ./tests/smoke/ai-search.test.ts
- */
 import { STATE } from '../../src/ai/agent-state.ts';
 import type { Agent } from '../../src/ai/agent.ts';
 import { AttachmentQueries, NAV_CANCELLED, NAV_PENDING } from '../../src/ai/attachment-queries.ts';
@@ -415,10 +411,6 @@ test('a fresh sound in inactive alert starts a search', (): void => {
   assert.equal(a.state, STATE.ALERT);
 });
 
-afterAll((): void => {
-  connected.dispose();
-  disconnected.dispose();
-});
 // An inaccessible roof cue gets a reachable ground-floor investigation point,
 // without inventing visual contact or silently claiming upstairs arrival.
 test('an inaccessible roof cue gets a reachable ground-floor search', async (): Promise<void> => {
@@ -436,4 +428,9 @@ test('an inaccessible roof cue gets a reachable ground-floor search', async (): 
   assert.equal(a.wantFire, false);
   assert.equal(a.lastKnown.y, 3.45, 'preserve the actual evidence height');
   stacked.dispose();
+});
+
+afterAll((): void => {
+  connected.dispose();
+  disconnected.dispose();
 });

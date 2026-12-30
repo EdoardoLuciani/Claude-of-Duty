@@ -3,11 +3,6 @@ import assert from 'node:assert/strict';
 
 import * as THREE from 'three';
 
-/**
- * Bun smoke test for contact-minimap rules — no browser.
- *
- *   bun test ./tests/smoke/contact.test.ts
- */
 import type { Agent } from '../../src/ai/agent.ts';
 import { fireJitter, hudContact } from '../../src/ai/contact.ts';
 import { AiSystem } from '../../src/ai/index.ts';

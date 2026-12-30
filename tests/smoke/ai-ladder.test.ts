@@ -90,6 +90,7 @@ function run(
   const end = d.points[direction === 'up' ? 3 : 0];
   assert.ok(Math.hypot(c.position.x - end.x, c.position.y - end.y, c.position.z - end.z) < 1e-6);
 }
+
 test('every ladder is climbable both ways for every profile', (): void => {
   for (const d of descriptors)
     for (const profile of profiles)
@@ -239,7 +240,7 @@ const volume: WorldLadder = {
   nx: 1,
   nz: 0,
 };
-// The offline bake rejects invalid authored ladder geometry.
+
 test('the bake rejects invalid ladder geometry', (): void => {
   for (const change of [{ nx: 2 }, { y1: 0 }, { radius: -1 }]) {
     assert.throws((): unknown => checkedLadderDescriptors([{ ...volume, ...change }]));
@@ -261,6 +262,7 @@ function fixture(
     c = controller(physics.staticWorld, d, 'up', profiles[0]);
   return { physics, c };
 }
+
 for (const direction of ['up', 'down'] as const)
   test(`climbing ${direction} arrives on a supported landing`, (): void => {
     const { physics } = fixture(undefined, direction === 'up' ? 'top' : 'floor'),
@@ -292,6 +294,7 @@ for (const direction of ['up', 'down'] as const)
     assert.deepEqual(c.position, target);
     restored(c);
   });
+
 test('a blocked start fails without moving the body', (): void => {
   const { c } = fixture(boxMesh(0.605, 1, 0, 0.2, 2, 2));
   const before = { ...c.position },
@@ -300,6 +303,7 @@ test('a blocked start fails without moving the body', (): void => {
   assert.deepEqual(c.position, before);
   restored(c);
 });
+
 test('an overhead obstruction fails the climb', (): void => {
   const { c } = fixture(boxMesh(0, 2.2, 0, 0.3, 0.15, 2));
   const m = new LadderMotor(c, d, 'up');
@@ -308,6 +312,7 @@ test('an overhead obstruction fails the climb', (): void => {
   assert.equal(m.failure, 'trajectory');
   restored(c);
 });
+
 for (const reason of ['support', 'trajectory', 'entry', 'initial-support'] as const)
   test(`a climb without valid ${reason} fails`, (): void => {
     // 'support' has a supported entry but no upper platform: no projected-roof success.

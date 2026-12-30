@@ -199,7 +199,6 @@ test('an engine failure is terminal', async (): Promise<void> => {
   }
 });
 
-// The asset loader must not swallow mandatory navigation download failures.
 test('a navigation download failure propagates', async (): Promise<void> => {
   const models = new ModelSystem();
   models._loadWorldGLB = async (): Promise<Group> => new Group();

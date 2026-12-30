@@ -1,4 +1,3 @@
-/** Bun smoke: boot waits for the deferred weapon mounts, and fails with them. */
 import { test } from 'bun:test';
 import assert from 'node:assert/strict';
 

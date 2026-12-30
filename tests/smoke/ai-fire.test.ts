@@ -1,16 +1,14 @@
-import { afterAll, test } from 'bun:test';
-import assert from 'node:assert/strict';
-
-import * as THREE from 'three';
-
 /**
  * Headless regressions for issue 275.
  *
  * Combat fire must not stall forever on failed/deferred navigation or
  * cover waits. Assert shots and wait bounds, not just wantFire.
- *
- *   bun test ./tests/smoke/ai-fire.test.ts
  */
+import { afterAll, test } from 'bun:test';
+import assert from 'node:assert/strict';
+
+import * as THREE from 'three';
+
 import { STATE } from '../../src/ai/agent-state.ts';
 import type { Agent } from '../../src/ai/agent.ts';
 import type { BakedCoverPoint } from '../../src/ai/nav-format.ts';
@@ -281,6 +279,7 @@ for (const state of [STATE.COMBAT, STATE.FLANK, STATE.RETREAT])
     if (state !== STATE.COMBAT)
       assert.equal(a.travel.hasMoveTarget, true, 'defensive fire preserves escape route');
   });
+
 test('a suppressed move to shelter returns fire upright', (): void => {
   const a = stubAgent({ suppression: 1.6, cover: farCover(), travel: { hasMoveTarget: true } });
   a.travel.moveTarget.copy(a.coverPos);
@@ -304,6 +303,7 @@ test('a suppressed move to shelter returns fire upright', (): void => {
   tickAgent(a);
   assert.equal(a.state, STATE.COMBAT, 'resume normal combat after pressure subsides');
 });
+
 test('invalid shelter does not mute an exposed soldier', (): void => {
   const a = stubAgent({ suppression: 1.6, state: STATE.SUPPRESSED, cover: farCover() });
   assert.ok(a.ai.cover);
@@ -314,6 +314,7 @@ test('invalid shelter does not mute an exposed soldier', (): void => {
   assert.equal(a.state, STATE.COMBAT);
   assert.ok(shots.length > 0, 'invalid shelter must not leave an exposed soldier mute');
 });
+
 test('selecting shelter under pressure does not silence defensive fire', (): void => {
   const a = stubAgent({ suppression: 1.6, travel: { repathTimer: 0 } });
   wirePath(a);
@@ -325,6 +326,7 @@ test('selecting shelter under pressure does not silence defensive fire', (): voi
   assert.ok(a.desiredSpeed > 0);
   assert.ok(shots.length > 0, 'selecting cover must not silence defensive fire');
 });
+
 for (const reason of [
   'unacquired',
   'stale',
@@ -359,6 +361,7 @@ for (const reason of [
     if (reason === 'friendly') assert.equal(a.rifle.fireBlock, 'friendly');
     if (reason === 'reload') assert.equal(a.rifle.fireBlock, 'reload');
   });
+
 test('light suppression shortens an exposure and heavy suppression cancels it', (): void => {
   const cover = coverPoint({ x: 0, y: 0, z: 10, high: false });
   const a = stubAgent({ cover, suppression: 0.8, peek: { active: true, timer: 0.5 } });
@@ -547,7 +550,7 @@ test('a deferred wrap route enters flank and moves', async (): Promise<void> => 
   nav.dispose();
 });
 
-/* frame-rate independent cadence (issue 605): fire eligibility is held fixed */
+// Issue 605. Fire eligibility is held fixed.
 test('fire cadence is independent of frame rate', (): void => {
   const held = new Set<Agent>();
   const shooter = (

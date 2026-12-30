@@ -153,7 +153,7 @@ for (const [primary, first, second] of [
   [true, 'lmg', 'sniper'],
   [false, 'smg', 'shotgun'],
 ] as const)
-  test(`buying ${primary} respects the loadout slots`, (): void => {
+  test(`${primary ? 'primary' : 'secondary'} purchases respect the loadout slots`, (): void => {
     const { wp } = makeHarness();
     assert.deepEqual([...wp.owned].toSorted(), ['rifle', 'pistol'].toSorted());
     assert(wp.applyBuild(first, BASE_ATTACHMENTS), 'a new gun replaces its own slot');
@@ -179,7 +179,7 @@ for (const [primary, first, second] of [
     assert.deepEqual([...wp.owned].toSorted(), ['pistol'].toSorted());
     assert.equal(wp.activeId, 'pistol');
   });
-// Persistent magazines transfer once at the seating beat and stay with their weapon.
+
 test('magazines transfer once when seated and stay with their weapon', (): void => {
   const { wp } = makeHarness();
   const capacity = wp.current.magSize;
@@ -221,7 +221,7 @@ test('magazines transfer once when seated and stay with their weapon', (): void 
   wp.fillSpares(wp.state, 4);
   assert.equal(wp.collectAmmoBox(), 0, 'no box is used if all four spares are full');
 });
-// Mounted laser switches belong to the gun, not the flashlight or active slot.
+
 test('the laser switch belongs to its gun', (): void => {
   const { wp, input, tap, frame, player } = makeHarness();
   Object.assign(wp, {
@@ -386,12 +386,14 @@ test('the laser switch belongs to its gun', (): void => {
     'new run discards the combo and switch'
   );
 });
+
 test('one shell spawns eight pellets and one shot event', (): void => {
   const { wp, shots } = makeHarness();
   assert(wp.applyBuild('shotgun', BASE_ATTACHMENTS) && wp.trigger.tryFire());
   assert.equal(shots.fired, 8, 'one shotgun shell spawns eight pellets');
   assert.equal(wp.trigger.pendingShots, 1, 'pellets still produce one accepted-shot event');
 });
+
 test('the bolt cycle blocks fire and switching', (): void => {
   const { wp, tap } = makeHarness();
   assert(wp.applyBuild('sniper', BASE_ATTACHMENTS) && wp.trigger.tryFire());
@@ -413,6 +415,7 @@ test('the bolt cycle blocks fire and switching', (): void => {
   wp.reloader.complete(true);
   assert(wp.state.chambered && wp.state.mag === wp.current.magSize - 1);
 });
+
 test('a market swap finishes the bolt cycle', (): void => {
   const { wp } = makeHarness();
   assert(wp.applyBuild('sniper', BASE_ATTACHMENTS) && wp.trigger.tryFire() && wp.cycling);
@@ -421,7 +424,6 @@ test('a market swap finishes the bolt cycle', (): void => {
   assert(wp.state.chambered, 'a market swap finishes the interrupted bolt cycle');
 });
 
-// A market swap selects the new gun without drawing it over a cooking grenade.
 test('a market swap does not draw over a cooking grenade', (): void => {
   const { wp, tap, frame } = makeHarness();
   const vm = (wp.viewmodel = new Viewmodel(wp.ctx));
@@ -580,7 +582,6 @@ test('the incoming weapon samples its own state on draw', (): void => {
   assert(vm.rig.position.distanceTo(new THREE.Vector3().fromArray(rifle.def.hipPos)) < 0.02);
 });
 
-// Same-frame operations retain their order, independent of physical event order.
 test('same-frame operations keep their order', (): void => {
   const { wp, frame } = makeHarness();
   const order: string[] = [];
@@ -637,6 +638,7 @@ for (const accessory of ['KeyG', 'KeyX'])
     frame({ down: ['Mouse0'] });
     assert.equal(shots.fired, 0, 'accessory input does not fire the underlying weapon');
   });
+
 test('inspect starts the weapon clip', (): void => {
   const { wp, tap, clips } = makeHarness();
   tap('KeyI');
@@ -974,6 +976,7 @@ test('radio keys move the cursor and send', (): void => {
   tap('Digit2');
   assert(!wp.radioEquipped && wp._switchTo === 'pistol', 'the other slot stows and switches');
 });
+
 test('slot selection precedes opening the radio', (): void => {
   const { wp, tap } = makeHarness();
   tap('KeyX', 'Digit2');
@@ -1050,6 +1053,7 @@ for (const [code, other, type] of [
     frame({ down: ['Mouse0'] });
     assert.equal(shots.fired, 1, 'the weapon fires after grenade:done');
   });
+
 test('fire wins simultaneous cook presses and taps commit', (): void => {
   const { tap, frame, clips } = makeHarness();
   tap('KeyG');
@@ -1058,6 +1062,7 @@ test('fire wins simultaneous cook presses and taps commit', (): void => {
   frame();
   assert.equal(clips.at(-1), 'throw:long', 'same-frame tap commits on the next update');
 });
+
 test('an action release commits while its key is still held', (): void => {
   const { wp, tap, frame, clips } = makeHarness();
   tap('KeyG');
@@ -1108,12 +1113,14 @@ for (const [code, reason] of [
     assert.deepEqual(cancellations, [reason]);
     assert(!wp.healing, `${reason} unwinds the bandage hand`);
   });
+
 test('the wheel interrupts healing', (): void => {
   const { wp, frame, cancellations } = makeHarness();
   assert(wp.beginHeal());
   frame({ wheel: 1 });
   assert.deepEqual(cancellations, ['switch'], 'wheel remains a heal interruption');
 });
+
 for (const code of ['Digit1', 'KeyB'])
   test(`${code} does not interrupt healing`, (): void => {
     const { wp, tap, cancellations } = makeHarness();
@@ -1124,6 +1131,7 @@ for (const code of ['Digit1', 'KeyB'])
       'same-slot/fire-mode do not interrupt healing'
     );
   });
+
 for (const blocked of ['disabled', 'frozen', 'dead', 'controls', 'input'])
   test(`${blocked} blocks weapon input`, (): void => {
     const { wp, input, player, tap } = makeHarness();
@@ -1384,6 +1392,7 @@ const INTERRUPTIONS: Array<
     },
   ],
 ];
+
 for (const [name, gate] of INTERRUPTIONS)
   test(`${name} releases no owed rounds`, (): void => {
     const h = cadenceHarness('rifle');

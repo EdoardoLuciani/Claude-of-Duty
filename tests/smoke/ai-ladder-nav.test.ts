@@ -12,7 +12,7 @@ import type { NavCache, NavRoute } from '../../src/ai/nav.ts';
 import { NAV_CANCELLED, NAV_PENDING, SurfaceNav } from '../../src/ai/nav.ts';
 import { validateNativeNav, validateNav } from '../../tools/lib/nav-format.ts';
 import { makeAgent, makeAi } from '../lib/agent-fixture.ts';
-import { NativeWorker } from '../lib/attachment-worker-fixture.ts';
+import { RecordingWorker } from '../lib/attachment-worker-fixture.ts';
 import { ladderProfiles } from '../lib/ladder-fixture.ts';
 import { loadMap } from '../lib/nav240/fixtures.ts';
 
@@ -76,9 +76,9 @@ test('agents route over ladders through the real worker and reject corrupt links
     originalFoot.apply(this, args);
   };
   nav._checkAttachment = (): never => assert.fail('route proof executed a full main-thread oracle');
-  const browserWorker = new NativeWorker({ record: true });
+  const browserWorker = new RecordingWorker();
   const service = (nav.worker = new AttachmentQueries(nav, {
-    workerFactory: (): NativeWorker => browserWorker,
+    workerFactory: (): RecordingWorker => browserWorker,
   }));
   const profiles = ladderProfiles();
   const nativeSolve = nav.query.findPath.bind(nav.query);
@@ -332,8 +332,6 @@ test('agents route over ladders through the real worker and reject corrupt links
     assert.equal(fallen.animator.climbing, false);
     for (const a of ai.agents) a.dispose();
   } finally {
-    nav._probe.move = originalFoot;
-    nav._checkAttachment = originalOracle;
     nav.dispose();
   }
 

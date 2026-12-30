@@ -71,7 +71,6 @@ test('the native harness picks a device and explains readiness failures', async 
   await assert.rejects(waitForGame(page), /hardware WebGPU/);
   adapter.isFallbackAdapter = false;
   assert.equal((await waitForGame(page)).architecture, 'rdna-4');
-  vi.unstubAllEnvs();
   // The serialized capture works without dev module URLs. Check restoration
   // and the blank guard, including rejected readback and screenshot.
   let target: object | null = {},

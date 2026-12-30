@@ -1,23 +1,16 @@
 import type { ClientMessage, WorkerMessage } from '../../src/ai/attachment-types.ts';
 
-/** The production worker, with optional protocol recording. */
-export class NativeWorker extends Worker {
+/** The production worker, keeping a copy of every message sent to it. */
+export class RecordingWorker extends Worker {
   readonly messages: ClientMessage[] = [];
-  readonly results: Extract<WorkerMessage, { type: 'result' }>[] = [];
-  readonly record: boolean;
-  constructor({ record = false } = {}) {
+  constructor() {
     super(new URL('../../src/ai/attachment-worker.ts', import.meta.url));
-    this.record = record;
-    if (record)
-      this.addEventListener('message', ({ data }: MessageEvent<WorkerMessage>): void => {
-        if (data.type === 'result') this.results.push(data);
-      });
   }
   override postMessage(
     message: ClientMessage,
     transfer?: Transferable[] | StructuredSerializeOptions
   ): void {
-    if (this.record) this.messages.push(structuredClone(message));
+    this.messages.push(structuredClone(message));
     if (Array.isArray(transfer)) super.postMessage(message, transfer);
     else super.postMessage(message, transfer);
   }

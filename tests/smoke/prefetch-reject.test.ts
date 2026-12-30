@@ -1,8 +1,3 @@
-/**
- * Eager model prefetches must not become unhandled rejections before boot awaits them.
- *
- *   bun test ./tests/smoke/prefetch-reject.test.ts
- */
 import { test, vi } from 'bun:test';
 import assert from 'node:assert/strict';
 

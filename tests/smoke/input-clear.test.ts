@@ -6,8 +6,8 @@ import { Input } from '../../src/core/input.ts';
 import { keyEvent } from '../lib/context.ts';
 import { fixture } from '../lib/fixture.ts';
 
-// Keep canonical coverage/conflict checks without a second literal binding table.
-test('clearing input discards held, edge, pending, look, wheel and stick state', (): void => {
+test('bindings never conflict, and clearing input discards all held and pending state', (): void => {
+  // Keep canonical coverage/conflict checks without a second literal binding table.
   const owners = new Map<string, string>();
   for (const [action, codes] of Object.entries(DEFAULT_BINDINGS)) {
     assert(codes.length > 0);

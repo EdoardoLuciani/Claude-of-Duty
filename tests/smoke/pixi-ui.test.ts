@@ -106,7 +106,6 @@ test('the HUD shares the device and lays out at any density', async (): Promise<
       fixture<Parameters<PixiHud['update']>[4]>({})
     );
   try {
-    vi.stubGlobal('devicePixelRatio', 1);
     dprHud.resize(1918, 1078, 1);
     for (const dpr of [1.25, 2, 1]) {
       vi.stubGlobal('devicePixelRatio', dpr);

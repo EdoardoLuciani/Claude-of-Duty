@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import * as THREE from 'three';
 
+import { ATTACHMENT_DEADLINE_MS } from '../../src/ai/attachment-connection.ts';
 import { AttachmentQueries, NAV_CANCELLED, NAV_PENDING } from '../../src/ai/attachment-queries.ts';
 import { checkAttachment } from '../../src/ai/attachment.ts';
 import type { BakedCoverPoint } from '../../src/ai/nav-format.ts';
@@ -235,45 +236,6 @@ test('the attachment worker claims, cancels, reports errors and tears down', asy
   service.dispose();
   assert(worker.terminated);
 
-  // Endpoint caches must share the worker generation, including cached failures.
-  {
-    const grid = await testNav(),
-      // Outside the baked edge, so the endpoint differs from the live foot.
-      source = new THREE.Vector3(-2.4, 0.008, 0.5),
-      output = new THREE.Vector3();
-    grid.worker = new AttachmentQueries(grid, {
-      workerFactory: (): MovementWorker => new MovementWorker(),
-    });
-    await grid.worker.start();
-    const cache: NavCache = {
-      nav: null,
-      position: new THREE.Vector3(),
-      point: new THREE.Vector3(),
-      ref: 0,
-      radius: 0.36,
-      height: 1.8,
-    };
-    const ref = grid.project(source, output, cache);
-    assert(ref);
-    assert(!output.equals(source));
-    const attach = grid.canAttach.bind(grid);
-    let checks = 0,
-      endpoints: [THREE.Vector3, THREE.Vector3] | undefined;
-    grid.canAttach = function (...args: Parameters<SurfaceNav['canAttach']>): boolean {
-      checks++;
-      endpoints = [args[0].clone(), args[1].clone()];
-      return attach.apply(this, args);
-    };
-    assert.equal(grid.project(source, output, cache), ref);
-    assert.equal(checks, 0);
-    cache.position.x += 1;
-    grid.project(source, output, cache, true);
-    assert.equal(checks, 1, 'a moved endpoint is proven again');
-    assert(endpoints);
-    assert(endpoints[0].equals(output) && endpoints[1].equals(source));
-    grid.dispose();
-  }
-
   // Teardown while init waits must settle without leaving the deadline timer.
   const stalled = new AttachmentQueries(nav, {
     workerFactory: (): MovementWorker => new MovementWorker({ silent: true }),
@@ -323,77 +285,88 @@ test('the attachment worker claims, cancels, reports errors and tears down', asy
         }
       }
   assert(unknown > 0 && fast > 0);
+});
 
-  // Startup timeout, worker restart ignoring stale ready, and used-length snapshot BVH parity.
-  {
-    const turn = (): Promise<void> =>
-      new Promise((resolve): NodeJS.Timeout => setTimeout(resolve, 0));
-    const until = async (ready: () => boolean): Promise<void> => {
-      while (!ready()) await turn();
-    };
-    const realSet = globalThis.setTimeout,
-      realClear = globalThis.clearTimeout;
-    const deadlines = new Map<unknown, () => void>();
-    vi.stubGlobal(
-      'setTimeout',
-      (
-        fn: (...args: unknown[]) => void,
-        delay?: number,
-        ...args: unknown[]
-      ): ReturnType<typeof setTimeout> => {
-        const token = realSet(fn, delay, ...args);
-        if (delay === 10000) {
-          realClear(token);
-          deadlines.set(token, (): void => fn(...args));
-        }
-        return token;
-      }
-    );
-    vi.stubGlobal('clearTimeout', (timer: Parameters<typeof clearTimeout>[0]): void => {
-      if (!deadlines.delete(timer))
-        realClear(typeof timer === 'object' && timer !== null ? Number(timer) : timer);
-    });
-    const timedOut = new AttachmentQueries(nav, {
-      workerFactory: (): MovementWorker => new MovementWorker({ silent: true }),
-    });
-    const started = timedOut.start();
-    await until((): boolean => deadlines.size > 0);
-    [...deadlines.values()][0]();
-    await assert.rejects(started, /deadline/);
-    assert(timedOut.error);
-    assert.equal(deadlines.size, 0);
-    timedOut.dispose();
-    vi.unstubAllGlobals();
+test('a worker that never answers fails at the deadline', async (): Promise<void> => {
+  const service = new AttachmentQueries(await testNav(), {
+    workerFactory: (): MovementWorker => new MovementWorker({ silent: true }),
+  });
+  vi.useFakeTimers();
+  const failed = assert.rejects(service.start(), /deadline/);
+  await vi.advanceTimersByTimeAsync(ATTACHMENT_DEADLINE_MS);
+  await failed;
+  const timers = vi.getTimerCount();
+  vi.useRealTimers();
+  assert.equal(timers, 0);
+  assert(service.error);
+  service.dispose();
+});
 
-    const snapWorld = new StaticWorld();
-    addTriangles(snapWorld, FLOOR, 'concrete');
-    snapWorld.addMesh(new THREE.Mesh(new THREE.PlaneGeometry(8, 8, 32, 32)), 'metal', LAYER.DEBRIS);
-    snapWorld.build();
-    const copy = await querySnapshot(snapWorld);
-    assert(copy);
-    assert(copy.snapshot.nodeBounds.length < snapWorld.nodeBounds.length);
-    const restored = restoreSnapshot(structuredClone(copy.snapshot, { transfer: copy.transfer }));
-    assert(copy.transfer.every((buf): boolean => buf.byteLength === 0));
-    assert(snapWorld.pos.byteLength > 0);
-    const boxes: Parameters<StaticWorld['queryAabb']>[] = [
-      [-0.3, -0.3, 0.01, 0.3, 0.3, 1, MASK.ALL],
-      [-0.2, -0.2, 0, 0.4, 0.4, 1, LAYER.STATIC],
-      [-4, -4, -1, 4, 4, 1, MASK.ALL],
-      [8, 0, 0, 9, 1, 1, MASK.ALL],
-    ];
-    for (const box of boxes) {
-      const expected = snapWorld.queryAabb(...box);
-      const actual = restored.queryAabb(...box);
-      assert.deepEqual(
-        restored.candidates.slice(0, actual),
-        snapWorld.candidates.slice(0, expected)
-      );
-    }
-    let clock = 0;
-    spyOn(performance, 'now').mockImplementation((): number => (clock += 3));
-    let current = true;
-    const pending = querySnapshot(snapWorld, (): boolean => current);
-    current = false;
-    assert.equal(await pending, null, 'cancel during copy aborts');
+test('a query snapshot answers like its world and can be cancelled', async (): Promise<void> => {
+  const snapWorld = new StaticWorld();
+  addTriangles(snapWorld, FLOOR, 'concrete');
+  snapWorld.addMesh(new THREE.Mesh(new THREE.PlaneGeometry(8, 8, 32, 32)), 'metal', LAYER.DEBRIS);
+  snapWorld.build();
+  const copy = await querySnapshot(snapWorld);
+  assert(copy);
+  assert(copy.snapshot.nodeBounds.length < snapWorld.nodeBounds.length);
+  const restored = restoreSnapshot(structuredClone(copy.snapshot, { transfer: copy.transfer }));
+  assert(copy.transfer.every((buf): boolean => buf.byteLength === 0));
+  assert(snapWorld.pos.byteLength > 0);
+  const boxes: Parameters<StaticWorld['queryAabb']>[] = [
+    [-0.3, -0.3, 0.01, 0.3, 0.3, 1, MASK.ALL],
+    [-0.2, -0.2, 0, 0.4, 0.4, 1, LAYER.STATIC],
+    [-4, -4, -1, 4, 4, 1, MASK.ALL],
+    [8, 0, 0, 9, 1, 1, MASK.ALL],
+  ];
+  for (const box of boxes) {
+    const expected = snapWorld.queryAabb(...box);
+    const actual = restored.queryAabb(...box);
+    assert.deepEqual(restored.candidates.slice(0, actual), snapWorld.candidates.slice(0, expected));
   }
+  let clock = 0;
+  spyOn(performance, 'now').mockImplementation((): number => (clock += 3));
+  let current = true;
+  const pending = querySnapshot(snapWorld, (): boolean => current);
+  current = false;
+  assert.equal(await pending, null, 'cancel during copy aborts');
+});
+
+// Endpoint caches must share the worker generation, including cached failures.
+test('endpoint caches share the worker generation', async (): Promise<void> => {
+  const grid = await testNav(),
+    // Outside the baked edge, so the endpoint differs from the live foot.
+    source = new THREE.Vector3(-2.4, 0.008, 0.5),
+    output = new THREE.Vector3();
+  grid.worker = new AttachmentQueries(grid, {
+    workerFactory: (): MovementWorker => new MovementWorker(),
+  });
+  await grid.worker.start();
+  const cache: NavCache = {
+    nav: null,
+    position: new THREE.Vector3(),
+    point: new THREE.Vector3(),
+    ref: 0,
+    radius: 0.36,
+    height: 1.8,
+  };
+  const ref = grid.project(source, output, cache);
+  assert(ref);
+  assert(!output.equals(source));
+  const attach = grid.canAttach.bind(grid);
+  let checks = 0,
+    endpoints: [THREE.Vector3, THREE.Vector3] | undefined;
+  grid.canAttach = function (...args: Parameters<SurfaceNav['canAttach']>): boolean {
+    checks++;
+    endpoints = [args[0].clone(), args[1].clone()];
+    return attach.apply(this, args);
+  };
+  assert.equal(grid.project(source, output, cache), ref);
+  assert.equal(checks, 0);
+  cache.position.x += 1;
+  grid.project(source, output, cache, true);
+  assert.equal(checks, 1, 'a moved endpoint is proven again');
+  assert(endpoints);
+  assert(endpoints[0].equals(output) && endpoints[1].equals(source));
+  grid.dispose();
 });

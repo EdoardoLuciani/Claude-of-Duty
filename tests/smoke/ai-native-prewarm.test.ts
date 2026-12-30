@@ -11,8 +11,8 @@ import type { RenderSystem } from '../../src/render/index-webgpu.ts';
 import { createTestContext } from '../lib/context.ts';
 import { fixture } from '../lib/fixture.ts';
 
-/** One variant as the exporter writes it: joints in its own order, sockets as empties. */
 test('soldier loading, prewarm staging, ownership and level selection', async (): Promise<void> => {
+  /** One variant as the exporter writes it: joints in its own order, sockets as empties. */
   function soldierScene(): THREE.Group {
     const scene = new THREE.Group();
     const names = RIG.names.toReversed();

@@ -1,3 +1,4 @@
+/** Issue #356: height-aware lob, cooked 3D arc clearance and live launch parity. */
 import { test } from 'bun:test';
 import assert from 'node:assert/strict';
 
@@ -5,12 +6,11 @@ import * as THREE from 'three';
 
 import { AiSystem } from '../../src/ai/index.ts';
 import { GRENADE } from '../../src/ai/tuning.ts';
-import { WorldSystem } from '../../src/world/index.ts';
-/** Issue #356: height-aware lob, cooked 3D arc clearance and live launch parity. */
 import type { EngineEventMap } from '../../src/core/events.ts';
 import { GRENADE_BODY, GRENADE_FUSE, updateGrenades } from '../../src/core/grenades.ts';
 import { PhysicsSystem } from '../../src/physics/index.ts';
 import { WeaponSystem } from '../../src/weapons/index.ts';
+import { WorldSystem } from '../../src/world/index.ts';
 import { makeAgent } from '../lib/agent-fixture.ts';
 import { brainAnimator } from '../lib/ai-brain-fixture.ts';
 import { createTestContext } from '../lib/context.ts';
@@ -31,6 +31,7 @@ function fixture(): {
   addBox(phys, [0, -0.1, 0, 100, 0.2, 100]);
   return { ai, phys };
 }
+
 test('throws clear ceilings, walls and allies at any elevation and land as planned', (): void => {
   function measureFlight(
     phys: PhysicsSystem,

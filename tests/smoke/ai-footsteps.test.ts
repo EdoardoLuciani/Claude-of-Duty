@@ -1,17 +1,15 @@
-import { test } from 'bun:test';
-import assert from 'node:assert/strict';
-
 /**
- * Bun smoke test for enemy footsteps the player can hear — no browser.
+ * Enemy footsteps the player can hear.
  *
  * The player has always heard their own boots. This covers the other direction:
  * the animator marks the foot plant off its stride phase, the agent turns that
  * into `ai:footstep`, and the rate of those events is the clip's own cadence —
  * walking, sprinting and crouch-walking each sound like themselves, and an
  * actor in the air or mid-vault makes no sound at all.
- *
- *   bun test ./tests/smoke/ai-footsteps.test.ts
  */
+import { test } from 'bun:test';
+import assert from 'node:assert/strict';
+
 import type { Agent } from '../../src/ai/agent.ts';
 import type { Animator } from '../../src/ai/animator.ts';
 import type { EngineEventMap } from '../../src/core/events.ts';
@@ -90,10 +88,6 @@ function soldier(lod = false): {
   return { agent, animator, run };
 }
 
-/* ------------------------------------------------------------------ */
-/* the animator's plant signal                                        */
-/* ------------------------------------------------------------------ */
-
 test('the animator pulses once per foot plant', (): void => {
   const { animator } = soldier();
   const dt = 1 / 60;
@@ -122,10 +116,6 @@ test('the animator pulses once per foot plant', (): void => {
   }
   assert.equal(idlePulses, 0, 'standing still plants nothing');
 });
-
-/* ------------------------------------------------------------------ */
-/* gait, surface and cadence reach the event                           */
-/* ------------------------------------------------------------------ */
 
 test('walking reports gait, surface and cadence', (): void => {
   const s = soldier();
@@ -158,10 +148,6 @@ test('crouch-walking reports a quieter gait', (): void => {
   assert.ok(crept.length >= 4 && crept.length <= 6, `crouch: ~1.5 plants/s, got ${crept.length}`);
   for (const e of crept) assert.equal(e.gait, 'crouch', 'crouch-walking reports the crouch gait');
 });
-
-/* ------------------------------------------------------------------ */
-/* silence: no ground, no sound                                        */
-/* ------------------------------------------------------------------ */
 
 test('an airborne actor makes no footsteps', (): void => {
   const s = soldier();

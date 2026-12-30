@@ -30,7 +30,7 @@ test('menus show canonical labels and contextual prompts', async (): Promise<voi
       assert.ok(labels.has(label), `${action}: missing ${label}`);
   }
   assert.ok(labels.has('Mouse') && labels.has('Mouse wheel'), 'mouse reference retained');
-  // Gameplay eligibility belongs to smoke-intel; this suite
+  // Gameplay eligibility belongs to intel.test.ts; this suite
   // owns canonical labels, DOM accessibility, pause/focus and contextual prompts.
   const pauses: boolean[] = [];
   const controlChanges: boolean[] = [];

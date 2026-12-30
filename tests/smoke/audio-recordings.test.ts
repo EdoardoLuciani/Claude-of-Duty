@@ -21,8 +21,8 @@ import {
   fixtureEntries,
 } from '../lib/audio-fixture.ts';
 
-/** Every bank of recordings besides the firearm reports and the heartbeat. */
 test('every local recording loads once in take order, or fails the boot', async (): Promise<void> => {
+  /** Every bank of recordings besides the firearm reports and the heartbeat. */
   const AUDIO_BANKS: ReadonlyArray<Record<string, readonly string[]>> = [
     CALLOUT_URLS,
     ENVIRONMENT_URLS,

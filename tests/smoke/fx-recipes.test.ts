@@ -14,8 +14,8 @@ import type { RenderSystem } from '../../src/render/index-webgpu.ts';
 import { createTestContext } from '../lib/context.ts';
 import { fixture } from '../lib/fixture.ts';
 
-// Evicting one permanent mark must keep the batch visible until the last one goes.
-test('particle packing, slot reuse and expiry', (): void => {
+test('decals, particle packing, slot reuse and expiry', (): void => {
+  // Evicting one permanent mark must keep the batch visible until the last one goes.
   const atlas = new THREE.Texture();
   const marks = new DecalSystem({ capacity: 8, albedo: atlas, normal: atlas, orm: atlas });
   assert(marks.mesh.receiveShadow, 'marks in a dark room must not catch light through its walls');

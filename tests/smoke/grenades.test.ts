@@ -1,19 +1,17 @@
-import { test } from 'bun:test';
-import assert from 'node:assert/strict';
-
-import * as THREE from 'three';
-
 /**
- * Bun smoke test for the grenade launch flow — no browser.
+ * The grenade launch flow.
  *
  * Issue #83: G no longer throws. G equips the grenade (weapon stowed; a
  * weapon key stows it back); LMB held + release cooks and LONG-throws; RMB
  * held + release cooks and SHORT-throws; each throw type has its own
  * viewmodel animation and its own launch velocity. Overcooking detonates in
  * the hand.
- *
- *   bun test ./tests/smoke/grenades.test.ts
  */
+import { test } from 'bun:test';
+import assert from 'node:assert/strict';
+
+import * as THREE from 'three';
+
 import { AudioSystem } from '../../src/audio/index.ts';
 import { type ActionId, DEFAULT_BINDINGS } from '../../src/core/bindings.ts';
 import type { EngineEventMap } from '../../src/core/events.ts';
@@ -40,8 +38,6 @@ import {
   presentationViewmodel,
 } from '../lib/player-fixture.ts';
 import { addTriangles } from '../lib/static-world.ts';
-
-// ---- fakes ---------------------------------------------------------------
 
 test('grenade and radio equip, cook, throw and send', async (): Promise<void> => {
   const calls: string[] = []; // viewmodel grenade calls, in order

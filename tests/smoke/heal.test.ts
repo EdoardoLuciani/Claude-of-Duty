@@ -1,11 +1,9 @@
 /**
- * Bun smoke test for bandage healing — no browser.
+ * Bandage healing.
  *
  * Replaces passive regen with hold-to-heal consumables. Covers the contract
  * in issue #287: no waiting refill, cancel preserves the item, completion
  * heals and consumes once, armour-only hits do not cancel, health damage does.
- *
- *   bun test ./tests/smoke/heal.test.ts
  */
 import { test } from 'bun:test';
 import assert from 'node:assert/strict';
@@ -76,6 +74,7 @@ class HealingWeapons extends WeaponSystem {
   }
   override setHealProgress(): void {}
 }
+
 /** An injured player, already holding the heal key when `start` is set. */
 function makePlayer(start = true): {
   player: PlayerSystem;

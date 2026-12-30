@@ -25,6 +25,7 @@ const ai = fixture<AiSystem>({
   grid: emptyNav(),
   cover: emptyCover(f.physics),
 });
+
 for (const name of VARIANT_NAMES)
   test(`${name} fits the baked infantry profile`, (): void => {
     const scale = VARIANTS[name];
@@ -59,7 +60,6 @@ for (const name of VARIANT_NAMES)
     a.mesh.skeleton.dispose();
   });
 
-// The real controller traverses authored stairs at base and max scale.
 test('the controller climbs authored stairs at base and max scale', async (): Promise<void> => {
   const source = await loadMap();
   const map = {

@@ -1,8 +1,3 @@
-/**
- * Bun smoke test for telemetry archives — no browser.
- *
- *   bun test ./tests/smoke/telemetry.test.ts
- */
 import { spyOn, test, vi } from 'bun:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';

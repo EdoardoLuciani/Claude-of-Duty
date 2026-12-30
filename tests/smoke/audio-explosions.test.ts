@@ -44,12 +44,14 @@ function weights(distance: number): Record<'close' | 'mid' | 'far', number> {
   result[to] = mix;
   return result;
 }
+
 for (const edge of [20, 50, 65, 90, 180])
   test(`bands blend continuously across ${edge} m`, (): void => {
     const a = weights(edge - 1e-6),
       b = weights(edge + 1e-6);
     for (const key of fixtureKeys(a)) assert(Math.abs(a[key] - b[key]) < 1e-6);
   });
+
 test('band weights always sum to one', (): void => {
   for (let distance = 0; distance <= 400; distance += 0.25) {
     const w = Object.values(weights(distance));
@@ -168,6 +170,7 @@ test('explosions play full recorded takes without repeats', (): void => {
     assert.equal(played[3], 'explosions');
   }
 });
+
 // A blast dips the rest of the mix only as far as it is loud at the listener.
 for (const [distance, least, most] of [
   [5, 0.8, 0.9],

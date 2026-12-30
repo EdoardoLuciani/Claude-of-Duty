@@ -11,6 +11,7 @@ import { addBox } from '../lib/static-world.ts';
 import { testNav } from '../lib/test-nav.ts';
 
 type Box = Parameters<typeof addBox>[1];
+
 test('vaults sweep collision, land safely and cancel cleanly', async (): Promise<void> => {
   async function obstructed(...boxes: Box[]): Promise<{ nav: SurfaceNav; phys: PhysicsSystem }> {
     const nav = await testNav(),

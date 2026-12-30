@@ -1,4 +1,3 @@
-#!/usr/bin/env bun
 /** Resolved rounds suppress and crack once per agent even when flight segments interleave. */
 import { test } from 'bun:test';
 import assert from 'node:assert/strict';
@@ -16,6 +15,7 @@ import { makeAgent } from '../lib/agent-fixture.ts';
 import { createTestContext } from '../lib/context.ts';
 
 const v = (x = 0, y = 1, z = 0): THREE.Vector3 => new THREE.Vector3(x, y, z);
+
 /** Agents wired to the bus that real simulated rounds publish on. */
 function range(agents: Agent[]): { events: EventBus; sim: ProjectileSim } {
   const events = new EventBus(),
@@ -30,6 +30,7 @@ function range(agents: Agent[]): { events: EventBus; sim: ProjectileSim } {
     sim: new ProjectileSim(createTestContext({ events, providers: { physics: phys } })),
   };
 }
+
 for (const pellets of [1, 8, 96])
   test(`${pellets} interleaved rounds each suppress once`, (): void => {
     let calls = 0;
@@ -72,7 +73,7 @@ test('suppression deduplicates per round and receiver', (): void => {
   emit(104);
   assert.deepEqual(counts, [4, 4]);
 });
-// A supersonic round cracks from its flight path; it never gives the shooter away.
+
 test('a supersonic round cracks from its path without revealing the shooter', (): void => {
   const listen = (
     id: WeaponId,

@@ -21,7 +21,6 @@ import { BASE_ATTACHMENTS, buildDef } from '../../src/weapons/attachment-rules.t
 import type { BuiltWeaponDef, MuzzleId } from '../../src/weapons/attachment-rules.ts';
 import { makeAgent, makeAi } from '../lib/agent-fixture.ts';
 import { brainAnimator, brainPhysics, BrainPlayer, coverPoint } from '../lib/ai-brain-fixture.ts';
-import { NativeWorker } from '../lib/attachment-worker-fixture.ts';
 import { createTestContext } from '../lib/context.ts';
 import { fixture as partialFixture } from '../lib/fixture.ts';
 import { loadMap, physicsFor } from '../lib/nav240/fixtures.ts';
@@ -90,6 +89,7 @@ for (const stance of ['stand', 'crouch', 'prone'] as const)
     a.sense(0.1);
     assert.equal(a.targetVisible, false, 'head fallback cannot bypass the view cone');
   });
+
 test('an upper-body slit stays visible', (): void => {
   const f = fixture('stand', 1.25);
   addBox(f.phys, [0, 2.55, 9, 5, 2, 0.15]);
@@ -101,6 +101,7 @@ test('an upper-body slit stays visible', (): void => {
   );
   assert.equal(f.a.targetVisible, true);
 });
+
 // Strike dust hides the player like a wall, until it thins out.
 test('strike dust hides the player until it thins out', (): void => {
   const f = fixture();
@@ -120,12 +121,14 @@ test('strike dust hides the player until it thins out', (): void => {
   f.a.sense(0.01);
   assert.equal(f.a.targetVisible, true, 'and clears');
 });
+
 test('a fully concealed body is never acquired', (): void => {
   const f = fixture('stand', 4);
   for (let i = 0; i < 100; i++) f.a.sense(0.02);
   assert.equal(f.a.hasTarget, false, 'fully concealed body never acquires');
   assert.equal(f.a.targetVisible, false);
 });
+
 test('an open chest costs one ray and a dead player is no target', (): void => {
   const f = fixture();
   let rays = 0;
@@ -144,6 +147,7 @@ test('an open chest costs one ray and a dead player is no target', (): void => {
   f.a.sense(0.01);
   assert.equal(f.a.targetVisible, false, 'disabled/dead hitbox is not a target');
 });
+
 // Gameplay lean, not camera bob/recoil, moves the damageable upper capsule.
 test('leaning moves the visible upper body', (): void => {
   const f = fixture('stand', 3, 0.5),
@@ -160,6 +164,7 @@ test('leaning moves the visible upper body', (): void => {
     dir = a.lastKnown.clone().sub(eye).normalize();
   assert.equal(phys.raycast(eye, dir, 20, phys.LAYER.PLAYER).actor, player);
 });
+
 // Impact spam cannot relocate or refresh a suspect, nor stack penetration exits.
 test('impact spam cannot relocate or refresh a suspect', (): void => {
   const a = makeAgent({ ai: makeAi() });
@@ -209,7 +214,6 @@ test('impact locations cannot replace a gunshot', (): void => {
   assert.equal(a.hasTarget, false);
 });
 
-// The player's build sets how far the report carries.
 test('the weapon build sets how far the report carries', (): void => {
   const ai = makeAi(),
     events = new EventBus();
@@ -349,6 +353,7 @@ for (const width of [1, 14])
 // the second remains disconnected and must retain visible observation alternatives.
 const map = await loadMap(),
   grid = await SurfaceNav.load(map.surfaceRaw, map.physics);
+
 // E5's street-facing opaque curtain blocks the chest and head sightlines.
 test('the E5 curtain blocks sight', (): void => {
   const levelToWorld = new THREE.Matrix4().fromArray(map.meta.transform);
@@ -362,7 +367,7 @@ test('the E5 curtain blocks sight', (): void => {
     );
   }
 });
-// A suspended observer cannot keep broadcasting a frozen visual contact.
+
 test('a suspended observer stops sharing its visual contact', (): void => {
   const ai = makeAi(grid),
     descriptor = grid.ladders[0],
@@ -421,6 +426,7 @@ test('a suspended observer stops sharing its visual contact', (): void => {
   assert.equal(squad.contactAge, a.visualAge, 'expired sight cannot refresh squad contact');
   a.dispose();
 });
+
 test('investigation routes between recorded roofs only where they connect', async (): Promise<void> => {
   for (const [from, target, reachable] of [
     [[-3.384, 0.091, -3.351], [-5.65, 8.16, 8.512], true],
@@ -473,9 +479,7 @@ test('investigation routes between recorded roofs only where they connect', asyn
       );
       assert.ok(origin.y - foot.y > 1, 'the elevated clue is not a valid route foot');
       assert.equal(grid.project(foot, v()), roof);
-      const service = (grid.worker = new AttachmentQueries(grid, {
-        workerFactory: (): NativeWorker => new NativeWorker(),
-      }));
+      const service = (grid.worker = new AttachmentQueries(grid));
       const nativeCheck = grid._checkAttachment.bind(grid);
       grid._checkAttachment = (): never =>
         assert.fail('full route eligibility must not run on the main thread');
@@ -538,6 +542,7 @@ test('investigation routes between recorded roofs only where they connect', asyn
     );
   }
 });
+
 // September 30: a 6.8m cover change proposed a ~99m stair circuit. Check
 // selection and the deferred-solve path, then accept a genuinely local move.
 for (const deferred of [false, true])
@@ -609,9 +614,7 @@ test('losing contact starts a real investigation', async (): Promise<void> => {
     rifle: { muzzleBlocked: true },
   });
   const known = a.lastKnown.clone();
-  const service = (grid.worker = new AttachmentQueries(grid, {
-    workerFactory: (): NativeWorker => new NativeWorker(),
-  }));
+  const service = (grid.worker = new AttachmentQueries(grid));
   await service.start();
   a.think(0.016);
   a.rifle.update(0.016);
@@ -678,6 +681,7 @@ test('losing contact starts a real investigation', async (): Promise<void> => {
   service.dispose();
   grid.worker = null;
 });
+
 afterAll((): void => {
   grid.dispose();
 });

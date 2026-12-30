@@ -39,7 +39,6 @@ function fighter(state: AiState = 'combat'): Agent {
   return a;
 }
 
-// Hearing can keep evidence fresh, but must not prolong visual acquisition.
 test('hearing keeps evidence fresh without prolonging visual acquisition', (): void => {
   const a = fighter();
   a.ai.playerPosition = (out): THREE.Vector3 => out.set(0, 1.2, 8);
@@ -104,6 +103,7 @@ test('suppressive fire ends with the visual-memory gate', (): void => {
   a.lastKnownKind = 'report';
   assert.equal(a.canFireAtLastKnown(), false);
 });
+
 // A walkable peek with no firing lane is a failure, not a fallback exposure.
 test('a peek without a firing lane is a failed position', (): void => {
   const p = coverPoint({ x: 0, y: 0, z: 0, dx: 0, dz: 1, high: true, claimed: -1 });
@@ -183,6 +183,7 @@ test('peek travel does not consume the firing window but still times out', (): v
   assert.equal(a.cover, null);
   assert.equal(a.combat.coverFailure, 'peek-execution');
 });
+
 // A combat label (or suppression) isn't covering fire for someone else's move.
 test('only a designated holder counts as covering fire', (): void => {
   const holder = fighter(),
@@ -341,7 +342,6 @@ test('the firing guard refuses a shot that would penetrate into an ally', (): vo
   assert.ok(damage[0] > 0 && damage[0] < a.rifle.damage);
 });
 
-// A fresh squad report can start one climb, never grant a personal target.
 test('a squad report starts one climb and grants no personal target', (): void => {
   const holder = fighter(),
     climber = fighter();
@@ -397,6 +397,7 @@ test('a squad report starts one climb and grants no personal target', (): void =
   assert.equal(climber.combat.coverFailure, 'elevated-route-cost');
   assert.equal(climber.cover, null, 'complete but tactically excessive paths are rejected');
 });
+
 // Async local samples belong to one frozen intent, but live sight and the
 // complete current-foot route are still mandatory before movement.
 test('cover samples belong to one intent and still need live sight and route', (): void => {
@@ -437,6 +438,7 @@ test('cover samples belong to one intent and still need live sight and route', (
   a.positions.pick(a.lastKnown, center);
   assert.equal(a.positions.count, 0, 'static eligibility cannot replace current firing clearance');
 });
+
 // Reposition route admission is not arrival at the previous move target.
 for (const admitted of [true, false])
   test(`a pending reposition route is not arrival (admitted: ${admitted})`, (): void => {
@@ -498,6 +500,7 @@ for (const admitted of [true, false])
       );
     }
   });
+
 // A pending search keeps its stored cue geometry; small new sounds must not
 // replace every physical query before its response arrives.
 test('a pending search keeps its original cue', (): void => {

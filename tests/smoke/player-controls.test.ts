@@ -1,9 +1,9 @@
+/** Player consumers of canonical controls, exercised in fixed/update input phase order. */
 import { test } from 'bun:test';
 import assert from 'node:assert/strict';
 
 import * as THREE from 'three';
 
-/** Player consumers of canonical controls, exercised in fixed/update input phase order. */
 import { AudioSystem } from '../../src/audio/index.ts';
 import type { EngineContext } from '../../src/core/context.ts';
 import type { EngineEventMap } from '../../src/core/events.ts';
@@ -98,6 +98,7 @@ for (const steps of [1, 3])
     frame({ steps });
     assert.equal(player.stance, 'prone', 'held prone does not retoggle');
   });
+
 for (const [code, stance] of [
   ['KeyC', 'crouch'],
   ['KeyZ', 'prone'],
@@ -112,6 +113,7 @@ for (const [code, stance] of [
     frame({ steps: 3 });
     assert.equal(player.stance, stance, 'request is consumed exactly once');
   });
+
 test('a buffered jump leaves the ladder once', (): void => {
   const { player, frame } = fixture();
   Object.assign(player.movement.climbMotion, { active: true, y: 2, y0: 0, y1: 10 });
@@ -123,6 +125,7 @@ test('a buffered jump leaves the ladder once', (): void => {
   frame({ steps: 2 });
   assert(player.movement.velocity.y > 0, 'jump-off rise survives subsequent substeps');
 });
+
 test('a control handoff discards pending commands', (): void => {
   const { player, input, frame } = fixture();
   frame({ down: ['KeyC'] });
@@ -167,6 +170,7 @@ function sprintThenCoast(frames: number): PlayerFixture {
   for (let i = 0; i < frames; i++) f.frame();
   return f;
 }
+
 test('crouching just after a sprint still slides', (): void => {
   const { player, frame } = sprintThenCoast(6);
   const carried = player.horizontalSpeed;
@@ -175,6 +179,7 @@ test('crouching just after a sprint still slides', (): void => {
   assert.equal(player.sliding, true, 'crouch just after releasing sprint still slides');
   assert(player.horizontalSpeed < carried, 'a slide adds no speed');
 });
+
 test('spent momentum only crouches', (): void => {
   const { player, frame } = sprintThenCoast(30);
   assert.equal(player.horizontalSpeed, STANCE.stand.speed, 'coasting settles at walking speed');
@@ -212,6 +217,7 @@ test('walking permits healing', (): void => {
     'held H after completion does not restart'
   );
 });
+
 for (const motion of ['sprint', 'jump'])
   test(`${motion} interrupts a heal before it completes`, (): void => {
     const { player, events, frame } = fixture();
@@ -232,6 +238,7 @@ for (const motion of ['sprint', 'jump'])
       assert.equal(player.airborne, true, 'airborne guard still prevents final-frame healing');
     }
   });
+
 // A missile shakes the view far outside its damage radius, with its sound, and gives the aim back.
 test('a missile shakes the view and gives the aim back', (): void => {
   const { player, ctx, frame } = fixture();

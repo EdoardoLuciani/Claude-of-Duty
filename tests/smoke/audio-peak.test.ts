@@ -4,8 +4,8 @@ import assert from 'node:assert/strict';
 import { EnergyPeakController } from '../../src/audio/energy.ts';
 import { LookaheadPeakGain } from '../../src/audio/peak.ts';
 
-// Copied from the private limiter tuning: the oracle must not share its constants.
 test('the peak limiter bounds every sample without clipping', (): void => {
+  // Copied from the private limiter tuning: the oracle must not share its constants.
   const CEILING = 0.99;
   const RELEASE_MS = 80;
 

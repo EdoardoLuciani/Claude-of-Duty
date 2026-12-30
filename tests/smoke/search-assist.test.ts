@@ -1,11 +1,7 @@
+/** Headless regressions for issue 277: last-enemy search assist. */
 import { test } from 'bun:test';
 import assert from 'node:assert/strict';
 
-/**
- * Headless regressions for issue 277: last-enemy search assist.
- *
- *   bun test ./tests/smoke/search-assist.test.ts
- */
 import * as THREE from 'three';
 
 import type { Agent } from '../../src/ai/agent.ts';

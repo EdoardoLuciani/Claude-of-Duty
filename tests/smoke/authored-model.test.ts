@@ -66,6 +66,7 @@ const track = (times: number[]): THREE.VectorKeyframeTrack =>
   );
 const clip = (name: string, ...tracks: THREE.KeyframeTrack[]): THREE.AnimationClip =>
   new THREE.AnimationClip(name, undefined, tracks);
+
 // gltfpack 1.3 with -af 0: every constant track is one key at t=0.
 const collapsed = (name: string): THREE.AnimationClip => clip(name, track([0]), track([0]));
 const authored = {
@@ -84,8 +85,8 @@ function check(
   authoredModel(fixture<GLTF>({ scene, animations: [c] }), rig.name, [c.name], manifest);
 }
 
-// Idle is a single pose: the cook's one key at t=0 is exactly its authored 0 s.
 test('clip durations must match their authored lengths', (): void => {
+  // Idle is a single pose: the cook's one key at t=0 is exactly its authored 0 s.
   check(collapsed('Idle'));
 
   // Cooked key times are float32, so authored lengths round by ~1e-7.
@@ -137,6 +138,7 @@ test('clip durations must match their authored lengths', (): void => {
     /missing Inspect clip/
   );
 });
+
 // Repeated mount/remove borrows one asset, restores base datums/tuning and
 // leaves no orphan glass/socket.
 test('attachments mount and unmount without leaking or drifting', (): void => {
@@ -801,6 +803,7 @@ test('attachments mount and unmount without leaking or drifting', (): void => {
     'the inspect wrist remains seated in rig space'
   );
 });
+
 // Laser uses the bullet mask/query without publishing damage; AI wins over the
 // wall behind it, moving/disabling that collider immediately moves the spot.
 test('the laser spot follows the nearest surface without dealing damage', (): void => {
@@ -922,6 +925,7 @@ test('the laser spot follows the nearest surface without dealing damage', (): vo
   }
   assert.equal(laser.geometry.drawRange.count, 6, 'a miss draws only the beam, no floating dot');
 });
+
 // The TLR beam maps its drawn view-space emitter into the world camera and never lights past a wall.
 test('the flashlight beam never passes a wall', (): void => {
   const physics = new PhysicsSystem();
@@ -970,6 +974,7 @@ test('the flashlight beam never passes a wall', (): void => {
   flashlight.suppress();
   assert(light.intensity === 0 && !light.shadow.needsUpdate);
 });
+
 // Every rail slot places an attachment the weapon actually fits; a stray or misspelled
 // key would otherwise seat at the mount datum without complaint.
 for (const [model, entries] of Object.entries(railSlots))
@@ -980,6 +985,7 @@ for (const [model, entries] of Object.entries(railSlots))
     for (const attachment of Object.keys(entries))
       assert(fits.has(attachment), `${id} has a rail slot for unfitted ${attachment}`);
   });
+
 // Foregrip release windows end inside the authored clips the Blender review keyed them on.
 test('foregrip releases end inside the authored clips', (): void => {
   const manifests = {

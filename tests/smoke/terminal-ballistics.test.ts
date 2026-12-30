@@ -1,4 +1,3 @@
-#!/usr/bin/env bun
 /** Behavioural contract: one trajectory owns collisions, damage and feedback. */
 import { test } from 'bun:test';
 import assert from 'node:assert/strict';
@@ -139,7 +138,6 @@ function fire(...args: Parameters<typeof resolve>): ReturnType<typeof resolve> {
   return shot;
 }
 
-// A material's visible finish is not its structural resistance.
 test('a visible finish is not structural resistance', (): void => {
   const f = fixture();
   wall(f, 'plaster', 0.34, 2, { ballisticSurface: 'concrete' });
@@ -152,6 +150,7 @@ test('a visible finish is not structural resistance', (): void => {
   assert.equal(f.segments.length, 1);
   assert.ok(f.segments[0].to.x < 2, 'feedback stops at the blocking front face');
 });
+
 test('sandbags stop a round and cloth only shows the impact', (): void => {
   const f = fixture();
   wall(f, 'fabric', 0.25, 2, { ballisticSurface: 'sand' });
@@ -161,6 +160,7 @@ test('sandbags stop a round and cloth only shows the impact', (): void => {
   assert.equal(shot.impacts[0].surface, 'fabric', 'cloth still drives its visible impact');
   assert.equal(f.damage.length, 0);
 });
+
 for (const layerName of ['PLAYER', 'ACTOR'] as const)
   test(`a round damages the ${layerName} target once through cover`, (): void => {
     const f = fixture();
@@ -232,6 +232,7 @@ for (const shell of ['mesh', 'sheet', 'body', 'merged', 'instanced'])
     assert.equal(f.segments.length, 1);
     assert.ok(Math.abs(shot.end.x - 1.9) < 1e-5);
   });
+
 // An isolated analytic shell still penetrates; it must exclude itself, not all proxies.
 test('an isolated analytic shell still penetrates', (): void => {
   const f = fixture();
@@ -242,6 +243,7 @@ test('an isolated analytic shell still penetrates', (): void => {
   assert.ok(f.damage[0].amount > 0 && f.damage[0].amount < 40);
   assert.equal(f.effects.filter((e): boolean => e.exit).length, 1);
 });
+
 // Proxies inside mesh cover are also collisions, not skipped material interiors.
 test('a proxy inside mesh cover still collides', (): void => {
   const f = fixture();
@@ -251,6 +253,7 @@ test('a proxy inside mesh cover still collides', (): void => {
   assert.equal(fire(f).stopReason, 'overlapping-solids');
   assert.equal(f.damage.length, 0);
 });
+
 test('a body cannot carry a round past enclosed masonry', (): void => {
   const f = fixture();
   const first = actor(f, 2);
@@ -338,6 +341,7 @@ for (const declaredSheet of [false, true])
       );
     }
   });
+
 test('sheet thickness grows with incidence angle', (): void => {
   const f = fixture();
   const plane = new THREE.Mesh(new THREE.PlaneGeometry(10, 10).rotateY(-Math.PI / 2));
@@ -389,7 +393,6 @@ test('analytic proxies have real thickness', (): void => {
   assert.equal(fire(f).impacts.length, 1);
 });
 
-// Resolve before publication: killing an actor cannot change downstream hits.
 test('killing an actor does not change downstream hits', (): void => {
   const f = fixture();
   const first = actor(f, 2),
@@ -719,7 +722,6 @@ for (const cleanup of ['clear', 'recycle', 'expiry'])
     assert.notEqual(f.damage[1].shot, oldShot);
   });
 
-// Player flight hands muzzle damage and travelled distance to the same resolver.
 test('player flight passes muzzle damage and distance to the resolver', (): void => {
   const f = fixture();
   wall(f, 'wood', 0.05, 5);
@@ -768,6 +770,7 @@ function timedFlight(
   const speed = p.vel.length();
   return { step, hit, speed };
 }
+
 test('continuation keeps timing, gravity and energy loss', (): void => {
   const clear = timedFlight(false),
     covered = timedFlight(true),
@@ -864,6 +867,7 @@ test('fixed ticks do not reset the layer limit', (): void => {
   assert.equal(f.damage.length, 0);
   assert.equal(reason, 'layer-limit');
 });
+
 test('continuation cannot exceed the original range', (): void => {
   const f = fixture();
   wall(f, 'wood', 0.02);

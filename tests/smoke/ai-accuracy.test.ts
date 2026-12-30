@@ -1,13 +1,9 @@
+/** Deterministic accuracy / reaction baselines for issue 276. */
 import { test } from 'bun:test';
 import assert from 'node:assert/strict';
 
 import * as THREE from 'three';
 
-/**
- * Deterministic accuracy / reaction baselines for issue 276.
- *
- *   bun test ./tests/smoke/ai-accuracy.test.ts
- */
 import { STATE } from '../../src/ai/agent-state.ts';
 import type { Agent } from '../../src/ai/agent.ts';
 import { Animator } from '../../src/ai/animator.ts';
@@ -49,8 +45,11 @@ const DT = 1 / 60;
 const SEEDS = [0x51eed01, 0xa11e5, 0xc0ffee];
 
 const events = new EventBus();
-const phys = new PhysicsSystem();
-phys.ctx = createTestContext({ events });
+function testPhysics(): PhysicsSystem {
+  const phys = new PhysicsSystem();
+  phys.ctx = createTestContext({ events });
+  return phys;
+}
 
 function inRange(name: string, value: number, [lo, hi]: readonly [number, number]): void {
   assert.ok(value >= lo && value <= hi, `${name}=${value.toFixed(3)} outside [${lo}, ${hi}]`);
@@ -60,7 +59,7 @@ function mean(xs: number[]): number {
   return xs.reduce((s, x): number => s + x, 0) / xs.length;
 }
 
-function makeAi(player: BrainPlayer, world = phys): AiSystem {
+function makeAi(player: BrainPlayer, world: PhysicsSystem): AiSystem {
   const ai = brainAi(world, player, events);
   ai.emitReload = (): void => {};
   return ai;
@@ -110,7 +109,8 @@ function aimAt(a: Agent): void {
   alignMuzzle(a);
 }
 
-function recordShots(ai: AiSystem, world = phys): boolean[] {
+function recordShots(ai: AiSystem): boolean[] {
+  const world = ai.phys;
   const shots: boolean[] = [];
   ai.onAgentFire = (_a, origin, dir): boolean => {
     const wall = world.raycast(origin, dir, 200, world.MASK.WORLD);
@@ -149,10 +149,10 @@ function hitRate(shots: boolean[]): number {
   return shots.length ? shots.filter(Boolean).length / shots.length : 0;
 }
 
-// Automatic-fire hearing must not reset stronger visual acquisition progress.
 test('automatic-fire hearing does not reset visual acquisition', (): void => {
+  const phys = testPhysics();
   const player = new BrainPlayer(phys);
-  const ai = makeAi(player);
+  const ai = makeAi(player, phys);
   const a = makeShooter(ai, 70, new Rng(1));
   const origin = ai.playerPosition(new THREE.Vector3());
   for (let i = 0; i < 20; i++) a.hear(origin, 180, 'gunfire');
@@ -165,22 +165,20 @@ test('automatic-fire hearing does not reset visual acquisition', (): void => {
     assert.ok(a.awareness >= before, 'gunfire cannot lower awareness');
   }
   assert.equal(a.hasTarget, true, 'interleaved sight and automatic fire still acquire');
-  phys.removeCollider(player.hitbox);
 });
 
-/* 1. acquisition */
 test('acquisition, spread and hit rates stay inside the tuned windows', (): void => {
   let acquire10 = 0;
   for (const dist of [10, 25, 50] as const) {
+    const phys = testPhysics();
     const player = new BrainPlayer(phys);
-    const ai = makeAi(player);
+    const ai = makeAi(player, phys);
     const a = makeShooter(ai, dist, new Rng(1), { alertness: 1 });
     let t = 0;
     while (t < 2.5 && !a.hasTarget) {
       tickSenseThink(a, DT);
       t += DT;
     }
-    phys.removeCollider(player.hitbox);
     assert.ok(a.hasTarget, `acquire ${dist}m never locked`);
     assert.ok(
       Math.abs(t - acquireSeconds(dist, 1)) <= 4 * DT,
@@ -190,15 +188,16 @@ test('acquisition, spread and hit rates stay inside the tuned windows', (): void
     if (dist === 10) acquire10 = t;
   }
 
-  /* 2. dispersion */
+  /* dispersion */
   function spreadRate(
     dist: number,
     stance: PlayerStance,
     seed: number,
     { n = 220, ...over }: AgentPatch & { n?: number } = {}
   ): number {
+    const phys = testPhysics();
     const player = new BrainPlayer(phys, stance);
-    const ai = makeAi(player);
+    const ai = makeAi(player, phys);
     const a = makeShooter(
       ai,
       dist,
@@ -213,7 +212,6 @@ test('acquisition, spread and hit rates stay inside the tuned windows', (): void
     );
     const shots = recordShots(ai);
     dumpShots(a, n);
-    phys.removeCollider(player.hitbox);
     assert.equal(shots.length, n, `spread ${dist}m ${stance} fired ${shots.length}/${n}`);
     return hitRate(shots);
   }
@@ -240,7 +238,7 @@ test('acquisition, spread and hit rates stay inside the tuned windows', (): void
     'suppression must widen dispersion'
   );
 
-  /* 3. aimed fire (lerp + wobble + spread) */
+  /* aimed fire (lerp + wobble + spread) */
   function runEncounter(
     dist: number,
     stance: PlayerStance,
@@ -248,8 +246,9 @@ test('acquisition, spread and hit rates stay inside the tuned windows', (): void
     seed: number,
     over: AgentPatch = {}
   ): { ttfs: number | null; shots: number; rate: number } {
+    const phys = testPhysics();
     const player = new BrainPlayer(phys, stance);
-    const ai = makeAi(player);
+    const ai = makeAi(player, phys);
     const rng = new Rng(seed);
     const a = makeShooter(ai, dist, rng, over);
     const shots = recordShots(ai);
@@ -267,7 +266,6 @@ test('acquisition, spread and hit rates stay inside the tuned windows', (): void
       t += DT;
       if (first == null && shots.length) first = t;
     }
-    phys.removeCollider(player.hitbox);
     return { ttfs: first, shots: shots.length, rate: hitRate(shots) };
   }
 
@@ -363,7 +361,7 @@ test('walls block acquisition and rounds', (): void => {
   a.state = STATE.COMBAT;
   a.wantFire = true;
   a.rifle.burstLeft = 40;
-  const shots = recordShots(ai, world);
+  const shots = recordShots(ai);
   dumpShots(a, 30);
   assert.equal(shots.filter(Boolean).length, 0, 'rounds must not pass the wall');
 });

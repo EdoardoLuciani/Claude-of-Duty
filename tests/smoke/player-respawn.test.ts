@@ -1,10 +1,10 @@
+/** Respawn must publish the reset damage capsule before nested restart consumers run. */
 import { test, vi } from 'bun:test';
 import assert from 'node:assert/strict';
 
 import * as THREE from 'three';
 
 import { AiSystem } from '../../src/ai/index.ts';
-/** Respawn must publish the reset damage capsule before nested restart consumers run. */
 import { OPENING_WAVE_DELAY } from '../../src/ai/tuning.ts';
 import { EventBus } from '../../src/core/registry.ts';
 import { PhysicsSystem } from '../../src/physics/index.ts';
@@ -115,6 +115,7 @@ for (const dead of [true, false])
       }
     }
   });
+
 test('a restart rearms the opening wave', (): void => {
   const ai = new AiSystem();
   const ctx = createTestContext();

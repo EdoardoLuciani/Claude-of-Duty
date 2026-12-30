@@ -20,6 +20,7 @@ import { createWorldViewPipeline } from '../../src/render/webgpu-pipeline.ts';
 import { renderFixture } from '../lib/render-fixture.ts';
 
 const grade = createGradeLut();
+
 for (const effects of [false, true])
   test(`the frame graph builds its prepass (effects: ${effects})`, (): void => {
     const scene = new Scene(),

@@ -1,16 +1,30 @@
+/**
+ * The market and armour systems.
+ * Exercises the credits mirror (score:change), the post-wave grace period,
+ * opening/closing, purchasing rules and reset.
+ */
 import { spyOn, test } from 'bun:test';
 import assert from 'node:assert/strict';
 
 import * as THREE from 'three';
 
+import { AiSystem } from '../../src/ai/index.ts';
+import { ATTACHMENT_OFFERS } from '../../src/market/attachments.ts';
+import { MarketSystem } from '../../src/market/index.ts';
+import { Health } from '../../src/player/health.ts';
 import {
   BASE_ATTACHMENTS,
   buildDef,
   OPTIC_IDS,
   resolveShotRecoil,
 } from '../../src/weapons/attachment-rules.ts';
+import { WEAPON_DEFS, WEAPON_IDS } from '../../src/weapons/defs.ts';
+import type { WeaponId } from '../../src/weapons/defs.ts';
+import { WeaponSystem } from '../../src/weapons/index.ts';
 import type { WeaponEntry } from '../../src/weapons/runtime-types.ts';
 import type { Viewmodel } from '../../src/weapons/viewmodel.ts';
+import { createTestContext } from '../lib/context.ts';
+import type { TestProviders } from '../lib/context.ts';
 import { fixture } from '../lib/fixture.ts';
 import { flatWorld, initializePlayer } from '../lib/player-fixture.ts';
 import {
@@ -19,23 +33,6 @@ import {
   opticAsset,
   rigidAsset,
 } from '../lib/weapon-attachment-fixture.ts';
-
-/**
- * Bun smoke test for the market and armour systems — no browser.
- * Exercises the credits mirror (score:change), the post-wave grace period,
- * opening/closing, purchasing rules and reset.
- *
- *   bun test ./tests/smoke/market.test.ts
- */
-import { AiSystem } from '../../src/ai/index.ts';
-import { ATTACHMENT_OFFERS } from '../../src/market/attachments.ts';
-import { MarketSystem } from '../../src/market/index.ts';
-import { Health } from '../../src/player/health.ts';
-import { WEAPON_DEFS, WEAPON_IDS } from '../../src/weapons/defs.ts';
-import type { WeaponId } from '../../src/weapons/defs.ts';
-import { WeaponSystem } from '../../src/weapons/index.ts';
-import { createTestContext } from '../lib/context.ts';
-import type { TestProviders } from '../lib/context.ts';
 
 test('market purchases, credits, grace period and armour', async (): Promise<void> => {
   const check = (name: string, cond: unknown): void => assert(cond, name);

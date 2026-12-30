@@ -1,13 +1,9 @@
+/** Headless regressions for issue 274: patrol/search recovery after route failure. */
 import { afterAll, test } from 'bun:test';
 import assert from 'node:assert/strict';
 
 import * as THREE from 'three';
 
-/**
- * Headless regressions for issue 274: patrol/search recovery after route failure.
- *
- *   bun test ./tests/smoke/ai-patrol.test.ts
- */
 import { STATE } from '../../src/ai/agent-state.ts';
 import type { Agent } from '../../src/ai/agent.ts';
 import type { AiSystem } from '../../src/ai/index.ts';
@@ -24,6 +20,7 @@ import { makeWalker } from '../lib/nav240/harness.ts';
 import { testNav } from '../lib/test-nav.ts';
 
 const connected = await testNav();
+
 // Pads cannot supply an alternative patrol leg within their own component.
 const disconnected = await testNav([
   [0, 0, 0, 1.2, 1.2],

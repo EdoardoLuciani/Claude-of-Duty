@@ -114,7 +114,6 @@ function matricesMatch(pickups: AmmoPickups): void {
   }
 }
 
-// Boot warms the same shared case and ring batches gameplay later reuses.
 test('boot warms the batches gameplay reuses', (): void => {
   const { pickups, owner } = harness();
   const rngBefore = rngState(owner.rng);
@@ -267,7 +266,6 @@ test('the nearest pickup is held, with intel and busy hands first', (): void => 
   assert.equal(pickups._nearest, null);
 });
 
-// The pickup prompt distinguishes a replacement from adding a spare.
 test('the prompt distinguishes a replacement from a spare', (): void => {
   const { pickups, input, owner, prompts, events } = harness();
   const capacity = owner.current.magSize;

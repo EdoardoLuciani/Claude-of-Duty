@@ -1,9 +1,9 @@
+// Disabled native input must not leak held or stale axes into actual Player consumers.
 import { test, vi } from 'bun:test';
+import assert from 'node:assert/strict';
 
 import { createTestContext, createTestInput } from '../lib/context.ts';
 import { flatWorld, initializePlayer } from '../lib/player-fixture.ts';
-// Disabled native input must not leak held or stale axes into actual Player consumers.
-import assert from 'node:assert/strict';
 
 test('disabled gamepad input leaks no stick axes', (): void => {
   let polls = 0;
