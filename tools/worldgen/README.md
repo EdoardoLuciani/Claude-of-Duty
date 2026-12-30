@@ -59,6 +59,6 @@ bun tools/check-prop-support.ts          # report floating props (--gap, --json,
 ```
 
 The sky transfer is cached in `.cache/sky-transfer` and reused while its collision,
-playable bounds, transfer code and solar site match. `source-hash.ts` hashes the exporter and its imports;
+playable bounds and transfer code match. `source-hash.ts` hashes the exporter and its imports;
 changing it rebuilds every bundle. `bun tests/e2e/sky-reference.ts` checks the transfer on
 the native renderer.

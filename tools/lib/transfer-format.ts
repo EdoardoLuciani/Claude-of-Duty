@@ -15,7 +15,6 @@ import {
   type TransferField,
   VERSION,
 } from '../../src/core/sky-transfer.ts';
-import { Celestial } from '../../src/sky/celestial.ts';
 import { hashFiles, sourceClosure } from './source-hash.ts';
 
 export const TRANSFER_LIMIT = 32 * 1024 * 1024;
@@ -27,23 +26,16 @@ export interface TransferInputs {
   collisionAsset: string;
   transform: readonly number[];
   bakeSourceHash: string;
-  latitudeDeg: number;
-  northAngleDeg: number;
-  dayOfYear: number;
 }
 export function transferInputs(
   root: string,
   collisionAsset: string,
   transform: readonly number[]
 ): TransferInputs {
-  const { latitudeDeg, northAngleDeg, dayOfYear } = new Celestial().site;
   return {
     collisionAsset,
     transform,
     bakeSourceHash: hashFiles(root, sourceClosure(root, ['tools/worldgen/transfer-bake.ts'])),
-    latitudeDeg,
-    northAngleDeg,
-    dayOfYear,
   };
 }
 /** Quantize each face's sky and solar responses against their peaks, from the tracer's

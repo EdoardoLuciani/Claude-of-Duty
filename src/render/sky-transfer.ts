@@ -199,6 +199,8 @@ export class SkyTransfer {
   private readonly average;
   private readonly resolve;
   private readonly work: ComputeNode[] = [];
+  /** Buffers whose data is only needed until the first upload. */
+  private readonly uploads: StorageBufferAttribute[];
   private readonly beam = uniform(new Vector3());
   private readonly knot = uniform(0);
   private revision = -1;
@@ -216,6 +218,9 @@ export class SkyTransfer {
     this.reach.format = RedIntegerFormat;
     this.reach.type = UnsignedIntType;
     this.reach.needsUpdate = true;
+    this.reach.onUpdate = (): void => {
+      this.reach.image.data = null;
+    };
     // One slab per face, stacked along Y.
     this.light = new Storage3DTexture(w, FACES * h, d);
     this.light.name = 'World indirect light';
@@ -237,6 +242,7 @@ export class SkyTransfer {
       .setName('Average sky sectors');
     const faces = new StorageBufferAttribute(new Uint32Array(field.faces.buffer), 1),
       targets = new StorageBufferAttribute(sites, 2);
+    this.uploads = [faces, targets];
     const words = storage(faces, 'uint').toReadOnly(),
       pairs = storage(targets, 'uvec2').toReadOnly();
     this.resolve = Fn((): void => {
@@ -304,6 +310,7 @@ export class SkyTransfer {
     if (skyChanged) work.push(this.average);
     work.push(this.resolve);
     void renderer.compute(work);
+    for (const buffer of this.uploads.splice(0)) buffer.array = new Uint32Array(0);
   }
 
   /** Irradiance, and the visible fraction of the sky above the surface. */

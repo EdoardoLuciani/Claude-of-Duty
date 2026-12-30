@@ -41,25 +41,6 @@ export interface TransferField {
   faces: Uint8Array;
 }
 
-type PlaneType<T> = {
-  new (buffer: ArrayBufferLike, offset: number, length: number): T;
-  BYTES_PER_ELEMENT: number;
-};
-/** Read successive typed arrays from an asset. */
-function arrayReader(
-  bytes: Uint8Array,
-  offset: number
-): <T>(Type: PlaneType<T>, count: number) => T {
-  return <T>(Type: PlaneType<T>, count: number): T => {
-    const start = offset;
-    offset += Type.BYTES_PER_ELEMENT * count;
-    const span = bytes.subarray(start, offset);
-    // Metadata and preceding byte planes need not end at the next type's alignment.
-    const view = span.byteOffset % Type.BYTES_PER_ELEMENT ? new Uint8Array(span) : span;
-    return new Type(view.buffer, view.byteOffset, view.byteLength / Type.BYTES_PER_ELEMENT);
-  };
-}
-
 /** Stored planes group equal bytes of successive records for gzip. */
 export function fromPlanes(data: Uint8Array, stride: number): Uint8Array {
   const out = new Uint8Array(data.length),
@@ -72,14 +53,17 @@ export function fromPlanes(data: Uint8Array, stride: number): Uint8Array {
 export function readTransfer(bytes: Uint8Array): TransferField {
   const header = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength),
     n = header.getUint32(8, true),
-    read = arrayReader(bytes, HEADER + header.getUint32(12, true));
-  const origin = read(Int32Array, 3),
-    size = read(Int32Array, 3),
-    hours = read(Float32Array, HOURS);
+    start = HEADER + header.getUint32(12, true),
+    end = start + 24 + 4 * HOURS + 8 * n,
+    // A copy, as the metadata need not end on a whole word.
+    words = new Uint8Array(bytes.subarray(start, end)).buffer,
+    origin = new Int32Array(words, 0, 3),
+    size = new Int32Array(words, 12, 3),
+    hours = new Float32Array(words, 24, HOURS);
   let site = 0;
-  const sites = read(Uint32Array, n).map((delta): number => (site += delta)),
-    reach = read(Uint32Array, n),
-    faces = fromPlanes(read(Uint8Array, n * FACES * FACE_BYTES), FACE_BYTES);
+  const sites = new Uint32Array(words, 24 + 4 * HOURS, n).map((delta): number => (site += delta)),
+    reach = new Uint32Array(words, 24 + 4 * HOURS + 4 * n, n),
+    faces = fromPlanes(bytes.subarray(end, end + n * FACES * FACE_BYTES), FACE_BYTES);
   // Stored as the change since the hour before, which gzip packs tighter.
   for (let o = 0; o < faces.length; o += FACE_BYTES)
     for (let b = SUN_AT, last = 0; b < FACE_BYTES; b++) {

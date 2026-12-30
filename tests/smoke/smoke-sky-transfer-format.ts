@@ -30,8 +30,8 @@ assert.throws(
 );
 assert.throws((): unknown => validateTransfer(bytes.subarray(0, -1), expected), /dimensions/);
 assert.throws(
-  (): unknown => validateTransfer(bytes, { ...expected, latitudeDeg: 0 }),
-  /latitudeDeg mismatch/
+  (): unknown => validateTransfer(bytes, { ...expected, collisionAsset: '' }),
+  /collisionAsset mismatch/
 );
 
 // Two probes of bright, dim and dark faces: each keeps its place and its energy.
