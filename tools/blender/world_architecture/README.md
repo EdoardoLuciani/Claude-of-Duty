@@ -21,8 +21,6 @@ A module is a function that adds parts to a `kit.Module`.
   mouldings their size.
 - Each part names a finish from `src/world/palette.ts`.
 - `solid=True` parts also become collision, navigation and light blockers. Leave ornament non-solid.
-- **Solid masonry must cross a whole metre of height or be thicker than the light bake's one-metre
-  grid.** A thin solid course between two grid rows bakes black.
 - `hide` drops faces buried in the wall. Bevel every visible edge: the narrow bevel faces carry the
   wear that chips paint and bleaches stone.
 - Vertex colours hold wear, grime and occlusion, computed at export.

@@ -1,43 +1,9 @@
-// At the same W5 solid pier, the mesh can draw through the wall, but the
-// foreground probe must stay inside. Run after the fixed dynamic poses.
-export async function viewWallLighting(): Promise<{
-  exposed: number;
-  clipped: number;
-  firstInside: number;
-  outdoorView: number;
-}> {
-  const e = window.__ENGINE__!,
-    world = e.ctx.get('world'),
-    cam = e.camera;
-  const player = e.ctx.get('player'),
-    vm = e.ctx.get('weapons').viewmodel,
-    pump = window.__PUMP__!,
-    measure = window.__MEASURE_FIELD__!;
-  world.levelToWorld(-19.2, 1.65, 32, cam.position);
-  cam.lookAt(world.levelToWorld(-20, 1.65, 32));
-  player.teleport(cam.position, cam.rotation);
-  await pump(8);
-  const [, outdoorView] = await measure({ position: cam.position.toArray(), receiver: 'view' });
-
-  // Jump behind the solid pier without giving the outdoor history time to fade.
-  world.levelToWorld(-18.02, 1.65, 32, cam.position);
-  cam.lookAt(world.levelToWorld(-20, 1.65, 32));
-  player.teleport(cam.position, cam.rotation);
-  vm.syncToCamera();
-  const position = vm.muzzleWorld(cam.position.clone()).toArray();
-  const [, firstInside] = await measure({ position, receiver: 'view' });
-  await pump(8);
-  const [, exposed] = await measure({ position });
-  const [, clipped] = await measure({ position, receiver: 'view' });
-  return { exposed, clipped, firstInside, outdoorView };
-}
-
-type Sweep = { start: number; firstStep: number; maxStep: number; settled: number };
+type Sweep = { start: number; maxStep: number; settled: number };
 
 // Continuously move the camera at real strafe (W2 storefront, mark 005) and
 // run (W5 doorway) speeds, reading the rendered viewmodel luminance each
-// frame without pausing or settling the probe mid-sweep. Frames step on a fixed
-// 60 fps clock so the blend sees the same dt however long each readback takes.
+// frame without pausing mid-sweep. Frames step on a fixed 60 fps clock however long each
+// readback takes.
 export async function viewStrafeLighting(
   sceneLux: number
 ): Promise<{ strafe: Sweep; sprint: Sweep }> {
@@ -86,7 +52,7 @@ export async function viewStrafeLighting(
     e.ctx.get('sky').setTimeOfDay(hour);
     move(0);
     await pump(12);
-    // Step inside rAF: three.js advances its frame, and the probe update, per animation frame.
+    // Step inside rAF: three.js advances its frame per animation frame.
     let clock = performance.now();
     const frame = (): Promise<void> =>
       new Promise((resolve): void => {
@@ -97,7 +63,6 @@ export async function viewStrafeLighting(
       });
     let start = 0,
       prev = 0,
-      firstStep = 0,
       maxStep = 0;
     for (let i = 0; i < steps; i++) {
       move(i);
@@ -106,14 +71,13 @@ export async function viewStrafeLighting(
       if (i === 0) start = value;
       else {
         const step = Math.abs(Math.log2(Math.max(0.1, value) / Math.max(0.1, prev)));
-        if (i === 1) firstStep = step;
         maxStep = Math.max(maxStep, step);
       }
       prev = value;
     }
     e.step(performance.now()); // Resync the engine clock before pumping in real time.
     await pump(60);
-    return { start, firstStep, maxStep, settled: await viewNits() };
+    return { start, maxStep, settled: await viewNits() };
   };
 
   // Mark 005: continuous 4.2 m/s strafe across W2 storefront at 60 fps.
@@ -126,50 +90,14 @@ export async function viewStrafeLighting(
     cam.lookAt(aim.copy(cam.position).add(forward));
   });
 
-  // W5 doorway: continuous 0.2 m/frame (12 m/s at 60 fps) from sunlit street into dim interior.
-  const sprint = await sweep(16.5, 25, (i): void => {
-    const t = i / 24;
+  // W5 doorway: a 7 m/s sprint at 60 fps from sunlit street into dim interior.
+  const sprint = await sweep(16.5, 42, (i): void => {
+    const t = i / 41;
     cam.position.set(13.54 + (9.5 - 13.54) * t, 1.65, 27.12 + (29.7 - 27.12) * t);
     cam.lookAt(8.0, 1.45, 30.6);
   });
 
   return { strafe, sprint };
-}
-
-// The briefing changes the hour while gameplay time is frozen. The weapon must
-// relight with the world then, not when time resumes.
-export async function viewFrozenHour({
-  day,
-  night,
-}: {
-  day: number;
-  night: number;
-}): Promise<{ day: number; frozen: number; settled: number }> {
-  const e = window.__ENGINE__!,
-    world = e.ctx.get('world'),
-    sky = e.ctx.get('sky'),
-    cam = e.camera,
-    pump = window.__PUMP__!,
-    measure = window.__MEASURE_FIELD__!;
-  world.levelToWorld(-19.2, 1.65, 32, cam.position);
-  cam.lookAt(world.levelToWorld(-20, 1.65, 32));
-  e.ctx.get('player').teleport(cam.position, cam.rotation);
-  sky.setTimeOfDay(day);
-  await pump(30);
-  const position = cam.position.toArray();
-  const [, dayView] = await measure({ position, receiver: 'view' });
-  e.setGameplaySuspended(true);
-  try {
-    sky.setTimeOfDay(night);
-    await pump(30);
-    const [, frozen] = await measure({ position, receiver: 'view' });
-    e.setGameplaySuspended(false);
-    await pump(60);
-    const [, settled] = await measure({ position, receiver: 'view' });
-    return { day: dayView, frozen, settled };
-  } finally {
-    e.setGameplaySuspended(false);
-  }
 }
 
 // Executed inside the Survival page. Measure scene-linear beauty for the sun

@@ -624,7 +624,7 @@ try {
         failures.push(`glare changes relative strength at gain ${gain}`);
     }
   }
-  // Independent first-hit gather for a unit solar beam (not codec output).
+  // Independent first-hit gather for a unit solar beam (not the baked volume).
   for (const [i, expected] of [0.08783, 0.04363].entries()) {
     if (!(Math.abs(canopy[i].bounce / expected - 1) < 0.1))
       failures.push(`canopy solar response ${i}: ${canopy[i].bounce}, expected ${expected}`);

@@ -151,14 +151,7 @@ export interface BuildingInfo {
     y1: number;
     reserved: boolean;
   }>;
-  balconies: Array<{
-    side: number;
-    x: number;
-    y: number;
-    w: number;
-    pm: THREE.Matrix4;
-  }>;
-  awnings: Array<{ x: number; y: number; pm: THREE.Matrix4 }>;
+  balconies: Array<{ side: number; x: number; w: number }>;
 }
 
 /**
@@ -314,7 +307,6 @@ export function buildBuilding(A: Assembler, spec: BuildingSpec): BuildingInfo {
     floorY,
     roofY: y,
     balconies: [],
-    awnings: [],
     facadeOpenings: [],
     traversable: [],
     ladders: [],
@@ -322,8 +314,7 @@ export function buildBuilding(A: Assembler, spec: BuildingSpec): BuildingInfo {
 
   // ---------------------------------------------------------------- plinth --
   // A base course everywhere: catches the ground grime band and stops the walls
-  // reading as slabs dropped on a plane. It stands too little proud to survive collision
-  // simplification, so it must stay within the light bake's 6 cm depth tolerance.
+  // reading as slabs dropped on a plane.
   if (!spec.enterable) {
     A.add(
       'ashlar',
@@ -577,7 +568,6 @@ function buildFacade(
               legs: supports === 'posts',
             })
           );
-          info.awnings.push({ x: bx, y: awY, pm });
         }
         break;
       }
@@ -662,7 +652,7 @@ function buildFacade(
           // The slab continues the floor, just under the door sill.
           const balY = 0.03;
           balcony(A, pm, bx, balY, bwid, { depth, railing, key: wallKey });
-          info.balconies.push({ side, x: bx, y: balY, w: bwid, pm });
+          info.balconies.push({ side, x: bx, w: bwid });
         });
         break;
       }

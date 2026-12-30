@@ -1,357 +1,439 @@
+import { Matrix4, Triangle, Vector3 } from 'three';
+
+import { clamp } from '../../src/core/math.ts';
 import {
-  encodeOct,
-  encodeScatter,
+  FACES,
   HOURS,
-  LOBES,
-  SCATTER_AZ,
-  SCATTER_BINS,
-  SCATTER_Y,
-} from '../../src/core/sky-transfer-grid.ts';
-import { apertureSky } from './transfer-aperture.ts';
-import { type AtlasLayout, hitPatch } from './transfer-atlas.ts';
-import type { EmitterCurves } from './transfer-curves.ts';
-import { type IncidentCache, incidentLookup } from './transfer-incident.ts';
-import type { Receivers } from './transfer-jobs.ts';
+  LOOKUP_BIAS,
+  PAST_FALLOFF,
+  PAST_LIMIT,
+  REACH_BITS,
+  REACH_LEAST,
+  REACH_MAX,
+  SECTORS,
+  SKY_AZ,
+  SKY_ROWS,
+} from '../../src/core/sky-transfer.ts';
 import { firstHit, type RayTree } from './transfer-ray-tree.ts';
 
-const TRACE_RANGE = 1000;
-const SMALL_APERTURE = Math.PI / 8;
-const MIN_BOUNCE = 1e-5;
-const SPARSE = 1024;
-const EXACT = 4; // The first pass integrated and stored the aperture cones.
-const MID = 4096;
-const DENSE = 12288;
-/** Equal-solid-angle Fibonacci quadrature, ordered by octant and angular tile
- * for cache locality. Reordering changes neither directions nor their weights. */
-function sphere(rays: number, phase = 0.737): Float64Array {
-  const out = new Float64Array(4 * rays),
-    order = new Uint32Array(rays),
-    keys = new Uint32Array(rays);
-  for (let i = 0; i < rays; i++) {
-    const y = ((i + 0.5) * 2) / rays - 1,
-      a = i * 2.399963229728653 + phase,
-      r = Math.sqrt(1 - y * y),
-      x = r * Math.cos(a),
-      z = r * Math.sin(a);
-    const az = Math.atan2(z, x) / (2 * Math.PI);
-    out.set([x, y, z, Math.floor(y * 16) * 32 + Math.floor((az - Math.floor(az)) * 32)], 4 * i);
-    order[i] = i;
-    keys[i] =
-      (Number(y < 0) * 4 + Number(x < 0) * 2 + Number(z < 0)) * 4096 +
-      Math.floor((az + 0.5) * 64) * 32 +
-      Math.floor((y + 1) * 16);
-  }
-  order.sort((a, b): number => keys[a] - keys[b]);
-  const sorted = new Float64Array(out.length);
-  for (let j = 0; j < rays; j++) sorted.set(out.subarray(4 * order[j], 4 * order[j] + 4), 4 * j);
-  return sorted;
-}
-// Weighted spherical Lloyd fit over visible equal-solid-angle bins. Moment fields: xyz, cosine mass, unweighted count.
-function coneEncoder(out: DataView): (bins: Float64Array, row: number, rays: number) => void {
-  const active: number[] = [],
-    unit = new Float64Array(512 * 5),
-    c = new Float64Array(3 * LOBES),
-    s = new Float64Array(5 * LOBES),
-    dist = new Float64Array(512);
-  function dot(k: number, j: number): number {
-    return c[3 * k] * unit[j] + c[3 * k + 1] * unit[j + 1] + c[3 * k + 2] * unit[j + 2];
-  }
-  return (bins, row, rays): void => {
-    active.length = 0;
-    s.fill(0);
-    dist.fill(1);
-    for (let j = 0; j < bins.length; j += 5)
-      if (bins[j + 3]) {
-        active.push(j);
-        const len = Math.hypot(bins[j], bins[j + 1], bins[j + 2]);
-        for (let a = 0; a < 3; a++) unit[j + a] = bins[j + a] / len;
-      }
+/** Linear response of one probe face: irradiance per unit radiance of each sky sector, then per
+ * unit sun beam at each hour. */
+export const TERMS = SECTORS + HOURS;
+const NORMAL_BIAS = 0.025;
+const PATCH = 0.5;
+const CLASSIFY_RAYS = 96;
+const COARSE_RAYS = 384;
+const FINE_RAYS = 1024;
+// A room is lit through a few small openings, so it needs far more rays to find them.
+const ROOM_RAYS = 8192;
+const ROOM_SKY = 0.1;
+const VIEW_RAYS = 1500;
 
-    if (active.length) {
-      for (let k = 0; k < LOBES; k++) {
-        let best = 0;
-        for (let t = 1; t < active.length; t++)
-          if (dist[t] * bins[active[t] + 3] > dist[best] * bins[active[best] + 3]) best = t;
-        for (let a = 0; a < 3; a++) c[3 * k + a] = unit[active[best] + a];
-        for (let t = 0; t < active.length; t++) dist[t] = Math.min(dist[t], 1 - dot(k, active[t]));
-      }
-      for (let it = 0; it < 12; it++) {
-        s.fill(0);
-        for (const j of active) {
-          let best = 0,
-            score = dot(0, j);
-          for (let k = 1; k < LOBES; k++) {
-            const v = dot(k, j);
-            if (v > score) {
-              score = v;
-              best = k;
-            }
-          }
-          for (let a = 0; a < 5; a++) s[best * 5 + a] += bins[j + a];
-        }
-        let move = 0;
-        for (let k = 0; k < LOBES; k++) {
-          const j = k * 5,
-            len = Math.hypot(s[j], s[j + 1], s[j + 2]);
-          if (!len) continue;
-          move++;
-          for (let a = 0; a < 3; a++) {
-            const v = s[j + a] / len;
-            move -= v * c[3 * k + a];
-            c[3 * k + a] = v;
-          }
-        }
-        if (move < 1e-8) break;
-      }
-    }
-    for (let k = 0; k < LOBES; k++) {
-      const j = 5 * k,
-        off = (row * LOBES + k) * 6;
-      out.setUint16(off, encodeOct(s[j], s[j + 1], s[j + 2]), true);
-      out.setUint16(off + 2, Math.round((65535 * s[j + 4]) / (rays / 2)), true);
-      out.setFloat16(off + 4, s[j + 3] * ((4 * Math.PI) / rays), true);
+export interface Scene {
+  tree: RayTree;
+  normals: Float32Array;
+  positions: Float32Array;
+  reflectance: Float32Array;
+  /** Level space to world, rigid. */
+  transform: readonly number[];
+  origin: Int32Array;
+  size: Int32Array;
+  /** Where players can stand, in level space: minimum then maximum corner. */
+  playable: readonly number[];
+  /** Unit directions to the sun, one per hour. */
+  sun: Float32Array;
+  /** Per triangle: projection axis, min U, min V, width and height in patches, first patch. */
+  patches: Int32Array;
+  /** How many of its four points are lit, for each patch and hour, filled in on first use, and whether it is filled. */
+  lit: Uint8Array;
+  known: Uint8Array;
+}
+export interface Lattice {
+  /** Sites which something visible or a character would read, then those in free space. */
+  wanted: Uint8Array;
+  /** The reach word of each wanted site. */
+  reach: Uint32Array;
+}
+export interface Gather {
+  sites: Uint32Array;
+  /** Probe of each lattice site, or -1. */
+  index: Int32Array;
+  reach: Uint32Array;
+  previous: Float32Array;
+  next: Float32Array;
+  /** Visible fraction of the sky above each face's plane. */
+  access: Float32Array;
+  last: boolean;
+}
+
+/** Equal-solid-angle directions, sorted into octants so successive rays share tree nodes. */
+function sphere(rays: number): Float64Array {
+  const dirs = Array.from({ length: rays }, (_, i): [number, number, number] => {
+    const y = ((i + 0.5) * 2) / rays - 1,
+      a = i * Math.PI * (3 - Math.sqrt(5)),
+      r = Math.sqrt(1 - y * y);
+    return [r * Math.cos(a), y, r * Math.sin(a)];
+  });
+  const key = ([x, y, z]: number[]): number =>
+    ((Number(x < 0) * 4 + Number(y < 0) * 2 + Number(z < 0)) * 8 + Math.floor(4 * Math.abs(y))) *
+      8 +
+    Math.floor(8 * Math.abs(x));
+  return Float64Array.from(dirs.sort((a, b): number => key(a) - key(b)).flat());
+}
+function siteAxes({ transform: m }: Scene): number[] {
+  return [0, 1, 2, 4, 5, 6, 8, 9, 10].map((i): number => m[i]);
+}
+function sitePosition({
+  size: [w, h],
+  origin,
+  transform,
+}: Scene): (site: number, out: Vector3) => Vector3 {
+  const m = new Matrix4().fromArray(transform);
+  return (site, out) =>
+    out
+      .set(
+        origin[0] + 0.5 + (site % w),
+        origin[1] + 0.5 + (Math.floor(site / w) % h),
+        origin[2] + 0.5 + Math.floor(site / (w * h))
+      )
+      .applyMatrix4(m);
+}
+
+/** From world space to lattice units, where a probe is a whole number. */
+export function cellOf(
+  scene: Pick<Scene, 'transform' | 'origin'>
+): (x: number, y: number, z: number, out: Vector3) => Vector3 {
+  const inverse = new Matrix4().fromArray(scene.transform).invert(),
+    [ox, oy, oz] = scene.origin;
+  return (x, y, z, out) => {
+    out.set(x, y, z).applyMatrix4(inverse);
+    return out.set(out.x - ox - 0.5, out.y - oy - 0.5, out.z - oz - 0.5);
+  };
+}
+
+/** Look around from every site at eye height above a floor, and mark the probes that lighting
+ * the view, or a character standing there, would read. */
+export function viewer(scene: Scene, { wanted }: Lattice): (site: number) => void {
+  const { normals, size, origin, playable } = scene,
+    [w, h] = size,
+    intersect = firstHit(scene.tree),
+    dirs = sphere(VIEW_RAYS),
+    at = sitePosition(scene),
+    cell = cellOf(scene),
+    p = new Vector3(),
+    q = new Vector3(),
+    hit = { triangle: 0, distance: 0, back: false };
+  const mark = (x: number, y: number, z: number): void => {
+    if (x >= 0 && y >= 0 && z >= 0 && x < size[0] && y < size[1] && z < size[2])
+      wanted[(z * h + y) * w + x] = 1;
+  };
+  return (site): void => {
+    const x = site % w,
+      y = Math.floor(site / w) % h,
+      z = Math.floor(site / (w * h));
+    if (
+      [x, y, z].some(
+        (c, k): boolean => c + origin[k] < playable[k] || c + origin[k] >= playable[k + 3]
+      )
+    )
+      return;
+    at(site, p);
+    if (!intersect(p.x, p.y, p.z, 0, -1, 0, hit, 2) || hit.back || hit.distance < 1) return;
+    for (let k = 0; k < 36; k++)
+      mark(x + (k % 3) - 1, y + (Math.floor(k / 3) % 4) - 2, z + Math.floor(k / 12) - 1);
+    for (let j = 0; j < dirs.length; j += 3) {
+      const dx = dirs[j],
+        dy = dirs[j + 1],
+        dz = dirs[j + 2];
+      if (!intersect(p.x, p.y, p.z, dx, dy, dz, hit) || hit.back) continue;
+      const n = 3 * hit.triangle;
+      cell(
+        p.x + hit.distance * dx + LOOKUP_BIAS * normals[n],
+        p.y + hit.distance * dy + LOOKUP_BIAS * normals[n + 1],
+        p.z + hit.distance * dz + LOOKUP_BIAS * normals[n + 2],
+        q
+      ).floor();
+      for (let k = 0; k < 8; k++) mark(q.x + (k & 1), q.y + ((k >> 1) & 1), q.z + (k >> 2));
     }
   };
 }
-/** Open surfaces use the coarse gather. Refine a non-negligible signal seen
- * through less than an eighth of the cosine hemisphere: a few bright hits
- * through an opening otherwise dominate the relative error. No clock holdout,
- * map identity or probe position enters the decision. */
-export function receiverTracer(
-  tree: RayTree,
-  atlas: AtlasLayout,
-  palette: EmitterCurves,
-  rows: Receivers,
-  normals: Float32Array,
-  reflectance: Float32Array,
-  cache: IncidentCache,
-  final: boolean
-): (row: number) => void {
-  const aperture = apertureSky(tree),
-    intersect = firstHit(tree, TRACE_RANGE),
-    sparse = sphere(SPARSE),
-    mid = sphere(MID - SPARSE, 2.19),
-    broad = sphere(MID),
-    dense = sphere(DENSE);
-  const base = palette.values.length / HOURS,
-    lookup = final ? incidentLookup(cache, rows.frames) : null;
-  const weights = new Float64Array(base + cache.keys.length),
-    touched = new Uint32Array(weights.length),
-    reflected = new Float64Array(SCATTER_BINS),
-    scatterView = new DataView(rows.scatter.buffer),
-    bins = new Float64Array(512 * 5),
-    apertureBins = new Float64Array(bins.length),
-    sums = new Float64Array(HOURS),
-    hit = { triangle: 0, distance: 0, back: false },
-    xyz = new Float64Array(3),
-    cones = coneEncoder(new DataView(rows.sky.buffer, rows.sky.byteOffset, rows.sky.byteLength));
-  // Sample the rendering equation in reverse. Direct sky and the first solar
-  // reflection use every primary ray. Continue a stratified subset at hits;
-  // cosine sampling cancels the Lambertian cosine and π at subsequent vertices.
-  const randomDirs = sphere(8192);
-  let invDistance = 0;
-  function gather(
-    row: number,
-    dirs: Float64Array,
-    stride: number,
-    stream = Math.imul(row + 1, 0x27d4eb2d)
-  ): number {
-    let used = 0,
-      sky = 0;
-    const i = row * 6,
-      f = rows.frames,
-      x = f[i],
-      y = f[i + 1],
-      z = f[i + 2],
-      nx = f[i + 3],
-      ny = f[i + 4],
-      nz = f[i + 5];
-    for (let j = 0; j < dirs.length; j += 4) {
-      const dx = dirs[j],
-        dy = dirs[j + 1],
-        dz = dirs[j + 2],
-        cos = nx * dx + ny * dy + nz * dz;
-      if (cos <= 0) continue;
-      if (intersect(x, y, z, dx, dy, dz, hit)) {
-        if (!final) invDistance += cos / Math.max(0.01, hit.distance);
-        let px = x,
-          py = y,
-          pz = z,
-          vx = dx,
-          vy = dy,
-          vz = dz,
-          throughput = cos;
-        let seed = Math.imul((j >>> 2) + 1, 0x9e3779b1) ^ stream;
-        for (let bounce = 0; ; bounce++) {
-          px += hit.distance * vx;
-          py += hit.distance * vy;
-          pz += hit.distance * vz;
-          xyz[0] = px;
-          xyz[1] = py;
-          xyz[2] = pz;
-          const tr = hit.triangle,
-            patch = hitPatch(atlas, tr, xyz, hit.back),
-            id = patch < 0 ? -1 : palette.index[patch];
-          if (id >= 0) {
-            if (weights[id] === 0) touched[used++] = id;
-            weights[id] += throughput;
-          }
-          const refl = reflectance[tr];
-          if (refl === 0) break;
-          throughput *= refl;
-          const sign = hit.back ? -1 : 1,
-            hx = sign * normals[3 * tr],
-            hy = sign * normals[3 * tr + 1],
-            hz = sign * normals[3 * tr + 2];
-          if (lookup) {
-            const next = lookup(px, py, pz, hx, hy, hz);
-            if (next >= 0) {
-              const id = base + next;
-              if (weights[id] === 0) touched[used++] = id;
-              weights[id] += throughput / Math.PI;
-              break;
-            }
-          }
-          if (bounce === 0) {
-            if ((j >>> 2) % stride !== 0) break;
-            throughput *= stride;
-          }
-          seed = Math.imul(seed ^ (seed >>> 16), 0x21f0aaad);
-          seed = Math.imul(seed ^ (seed >>> 15), 0x735a2d97);
-          seed ^= seed >>> 15;
-          if (bounce >= 1) {
-            if (seed >>> 0 >= refl * 4294967296) break;
-            throughput /= refl;
-          }
-          const k = 4 * ((seed >>> 12) & 8191);
-          // Normal plus uniform sphere direction, normalized, is cosine distributed.
-          vx = hx + randomDirs[k];
-          vy = hy + randomDirs[k + 1];
-          vz = hz + randomDirs[k + 2];
-          const inv = 1 / Math.sqrt(vx * vx + vy * vy + vz * vz);
-          vx *= inv;
-          vy *= inv;
-          vz *= inv;
-          px += hx * 0.001;
-          py += hy * 0.001;
-          pz += hz * 0.001;
-          if (!intersect(px, py, pz, vx, vy, vz, hit)) {
-            if (vy > 0) {
-              const az = Math.atan2(vz, vx) / (2 * Math.PI) + 0.5;
-              const bin =
-                (Math.floor(az * SCATTER_AZ) % SCATTER_AZ) +
-                SCATTER_AZ * Math.min(SCATTER_Y - 1, Math.floor(vy * SCATTER_Y));
-              reflected[bin] += throughput;
-            }
-            break;
-          }
-        }
-      } else if (dy > 0) {
-        const b = dirs[j + 3] * 5;
-        bins[b] += cos * dx;
-        bins[b + 1] += cos * dy;
-        bins[b + 2] += cos * dz;
-        bins[b + 3] += cos;
-        bins[b + 4]++;
-        sky += cos;
-      }
-    }
-    for (let k = 0; k < used; k++) {
-      const id = touched[k],
-        w = weights[id];
-      weights[id] = 0;
-      if (id < base) {
-        const p = id * HOURS;
-        for (let h = 0; h < HOURS; h++) sums[h] += w * palette.values[p + h];
-      } else {
-        const r = id - base,
-          p = r * HOURS;
-        for (let h = 0; h < HOURS; h++) sums[h] += w * cache.curves[p + h];
-        for (let b = 0; b < SCATTER_BINS; b++) reflected[b] += w * cache.sky[r * SCATTER_BINS + b];
-      }
-    }
-    return sky;
-  }
-  return (row): void => {
-    sums.fill(0);
-    bins.fill(0);
-    reflected.fill(0);
-    invDistance = 0;
-    // The first pass already measured primary visibility. Pick the final budget
-    // from that observation rather than dispatching and discarding a pilot.
-    let rays = SPARSE,
-      sky: number,
-      enclosed: boolean,
-      bounced = false;
-    if (final) {
-      const pilot = cache.pilot[row] & 3;
-      enclosed = pilot === 3;
-      rays = pilot >= 2 ? DENSE : pilot === 1 ? MID : SPARSE;
-      // Neighbours with the same continuation stream can all miss the same
-      // small opening. Pooling or interpolating those estimates won't recover
-      // its light. In enclosed cells, continue every cache miss and scramble
-      // by chart address so the pooled samples have independent directions.
-      sky = gather(
-        row,
-        rays === DENSE ? dense : rays === MID ? broad : sparse,
-        enclosed ? 1 : 4,
-        Math.imul(enclosed ? cache.keys[row] : 1, 0x85ebca77)
-      );
-    } else {
-      sky = gather(row, sparse, 2);
-      let maxSum = 0;
-      for (let h = 0; h < HOURS; h++) if (sums[h] > maxSum) maxSum = sums[h];
-      const visibility = (sky * 4 * Math.PI) / SPARSE,
-        peak = (maxSum * 4 * Math.PI) / SPARSE;
-      enclosed = visibility < 0.05 && peak < 0.015;
-      bounced =
-        peak > MIN_BOUNCE ||
-        reflected.some((v): boolean => (v * 4 * Math.PI) / SPARSE > MIN_BOUNCE);
-      cache.pilot[row] =
-        visibility < SMALL_APERTURE && (sky > 0 || bounced)
-          ? enclosed
-            ? 3
-            : visibility < 0.05
-              ? 2
-              : 1
-          : 0;
-      if (enclosed && (sky > 0 || bounced)) {
-        sky += gather(row, mid, 2);
-        rays = MID;
-      }
-    }
-    const area = (4 * Math.PI) / rays;
-    for (let k = 0; k < HOURS; k++) sums[k] *= area;
-    for (let k = 0; k < SCATTER_BINS; k++) reflected[k] *= area;
-    if (final)
-      bounced =
-        sums.some((v): boolean => v > MIN_BOUNCE) || reflected.some((v): boolean => v > MIN_BOUNCE);
-    const exact =
-      !(cache.pilot[row] & EXACT) &&
-      sky * area < 0.05 &&
-      (sky > 0 || bounced) &&
-      rows.frames[6 * row + 4] > -0.999999 &&
-      aperture(rows.frames, 6 * row, apertureBins);
-    if (exact) {
-      cones(apertureBins, row, 4 * Math.PI);
-      cache.pilot[row] |= EXACT;
-    }
-    if (!final) {
-      const direct = exact ? apertureBins : bins,
-        solid = exact ? 1 : area;
-      cache.radiusSq[row] = Math.min(0.7, (0.15 * Math.PI) / (area * invDistance)) ** 2;
-      for (let b = 0; b < 512; b++) {
-        const y = (Math.floor(b / 32) + 0.5) / 16,
-          a = ((b % 32) + 16) % 32;
-        reflected[Math.floor(y * SCATTER_Y) * SCATTER_AZ + Math.floor((a * SCATTER_AZ) / 32)] +=
-          direct[5 * b + 3] * solid;
-      }
-      cache.sky.set(reflected, row * SCATTER_BINS);
-      cache.curves.set(sums, row * HOURS);
+
+/** Keep the wanted sites in free space, and measure their reach. */
+export function classifier(scene: Scene, { wanted, reach }: Lattice): (site: number) => void {
+  const intersect = firstHit(scene.tree),
+    dirs = sphere(CLASSIFY_RAYS),
+    axes = siteAxes(scene),
+    at = sitePosition(scene),
+    p = new Vector3(),
+    hit = { triangle: 0, distance: 0, back: false };
+  return (site): void => {
+    if (!wanted[site]) return;
+    at(site, p);
+    let back = 0;
+    for (let j = 0; j < dirs.length; j += 3)
+      if (intersect(p.x, p.y, p.z, dirs[j], dirs[j + 1], dirs[j + 2], hit) && hit.back) back++;
+    // Seeing the backs of surfaces means standing inside something.
+    if (4 * back > CLASSIFY_RAYS) {
+      wanted[site] = 0;
       return;
     }
-    encodeScatter(scatterView, row, reflected);
-    rows.curves.set(sums, row * HOURS);
-    if (!(cache.pilot[row] & EXACT)) cones(bins, row, rays);
+    let word = 0;
+    for (let face = 0; face < FACES; face++) {
+      const a = 3 * (face >> 1),
+        s = face & 1 ? 1 : -1;
+      // Slightly past the next probe, so as not to miss a wall which lies exactly on it.
+      if (intersect(p.x, p.y, p.z, s * axes[a], s * axes[a + 1], s * axes[a + 2], hit, 1.01))
+        word |= (REACH_MAX - Math.round((REACH_MAX - 1) * hit.distance)) << (REACH_BITS * face);
+    }
+    reach[site] = word;
+  };
+}
+
+/** Find the hours of a half-metre patch in `lit`, tracing its four points on first use. */
+function patchHours(scene: Scene): (triangle: number, x: number, y: number, z: number) => number {
+  const { patches, positions: v, normals, sun, lit, known } = scene,
+    intersect = firstHit(scene.tree),
+    hit = { triangle: 0, distance: 0, back: false },
+    corners = new Triangle(),
+    points = Array.from({ length: 4 }, (): Vector3 => new Vector3());
+  return (t, x, y, z): number => {
+    const o = 6 * t,
+      axis = patches[o],
+      u0 = patches[o + 1],
+      v0 = patches[o + 2],
+      width = patches[o + 3],
+      height = patches[o + 4],
+      n = 3 * t,
+      nx = normals[n],
+      ny = normals[n + 1],
+      nz = normals[n + 2],
+      a = (axis + 1) % 3,
+      b = (axis + 2) % 3,
+      at = (k: number): number => (k === 0 ? x : k === 1 ? y : z),
+      pu = clamp(Math.floor(at(a) / PATCH) - u0, 0, width - 1),
+      pv = clamp(Math.floor(at(b) / PATCH) - v0, 0, height - 1),
+      patch = patches[o + 5] + pv * width + pu;
+    if (Atomics.load(known, patch)) return patch * HOURS;
+    corners.a.fromArray(v, 9 * t);
+    corners.b.fromArray(v, 9 * t + 3);
+    corners.c.fromArray(v, 9 * t + 6);
+    for (const [k, p] of points.entries()) {
+      const u = (u0 + pu + 0.25 + 0.5 * (k & 1)) * PATCH,
+        w = (v0 + pv + 0.25 + 0.5 * (k >> 1)) * PATCH;
+      p.setComponent(a, u).setComponent(b, w);
+      p.setComponent(
+        axis,
+        corners.a.getComponent(axis) -
+          ((u - corners.a.getComponent(a)) * normals[n + a] +
+            (w - corners.a.getComponent(b)) * normals[n + b]) /
+            normals[n + axis]
+      );
+      corners.closestPointToPoint(p, p);
+    }
+    for (let h = 0; h < HOURS; h++) {
+      const dx = sun[3 * h],
+        dy = sun[3 * h + 1],
+        dz = sun[3 * h + 2],
+        bias = nx * dx + ny * dy + nz * dz < 0 ? -NORMAL_BIAS : NORMAL_BIAS;
+      let open = 0;
+      for (const p of points)
+        if (!intersect(p.x + bias * nx, p.y + bias * ny, p.z + bias * nz, dx, dy, dz, hit)) open++;
+      lit[patch * HOURS + h] = open;
+    }
+    // Racing workers write the same bytes.
+    Atomics.store(known, patch, 1);
+    return patch * HOURS;
+  };
+}
+
+/** Project each triangle's bounding rectangle onto its dominant axis, in patches. */
+export function layoutPatches(positions: Float32Array, normals: Float32Array): [number[], number] {
+  const layout: number[] = [];
+  let count = 0;
+  for (let t = 0; t < normals.length / 3; t++) {
+    const size = [0, 1, 2].map((k): number => Math.abs(normals[3 * t + k])),
+      axis = size.indexOf(Math.max(...size)),
+      [[u0, u1], [v0, v1]] = [(axis + 1) % 3, (axis + 2) % 3].map((k): number[] => {
+        const c = [0, 3, 6].map((i): number => positions[9 * t + i + k]);
+        return [Math.floor(Math.min(...c) / PATCH), Math.floor(Math.max(...c) / PATCH) + 1];
+      });
+    layout.push(axis, u0, v0, u1 - u0, v1 - v0, count);
+    count += (u1 - u0) * (v1 - v0);
+  }
+  return [layout, count];
+}
+
+/** The probes a receiver interpolates, and their weights: the lookup of `volumeLight` in
+ * `src/render/sky-transfer.ts`, without its repeated sites or its drop through open air. Returns
+ * how many it found. */
+export function probeLookup(
+  [w, h, d]: Int32Array,
+  index: Int32Array,
+  reach: Uint32Array
+): (cell: Vector3, probes: Int32Array, weights: Float64Array) => number {
+  const at = new Float64Array(3);
+  return ({ x, y, z }, probes, weights): number => {
+    const cx = Math.floor(x),
+      cy = Math.floor(y),
+      cz = Math.floor(z);
+    at[0] = x - cx;
+    at[1] = y - cy;
+    at[2] = z - cz;
+    let count = 0;
+    for (let k = 0; k < 8; k++) {
+      const px = cx + (k & 1),
+        py = cy + ((k >> 1) & 1),
+        pz = cz + (k >> 2);
+      if (px < 0 || py < 0 || pz < 0 || px >= w || py >= h || pz >= d) continue;
+      const probe = index[(pz * h + py) * w + px];
+      if (probe < 0) continue;
+      let weight = 1,
+        past = 0;
+      for (let a = 0; a < 3; a++) {
+        const up = (k >> a) & 1,
+          bits = (reach[probe] >>> (REACH_BITS * (2 * a + 1 - up))) & REACH_MAX,
+          distance = Math.abs(at[a] - up);
+        weight *= 1 - distance;
+        past = Math.max(
+          past,
+          (distance * (REACH_MAX - 1)) / Math.max(REACH_MAX - bits, REACH_LEAST)
+        );
+      }
+      probes[count] = probe;
+      weights[count++] = weight * 2 ** -clamp(PAST_FALLOFF * (past - 1), 0, PAST_LIMIT);
+    }
+    return count;
+  };
+}
+
+/** Gather the light arriving at a probe. A hit reflects the sun on its patch, plus whatever the
+ * previous pass measured at a probe beside it: each pass adds one bounce.
+ *
+ * A face with a wall within reach behind it mostly lights that wall, so it gathers where that wall
+ * looks up its light: across an alley, the light at the probe can be nothing like it. */
+export function gatherer(scene: Scene, job: Gather): (probe: number) => void {
+  const { size, normals, reflectance, sun, lit } = scene,
+    { sites, index, reach, previous, next, access, last } = job,
+    intersect = firstHit(scene.tree),
+    lookup = probeLookup(size, index, reach),
+    probes = new Int32Array(8),
+    weights = new Float64Array(8),
+    patchAt = patchHours(scene),
+    at = sitePosition(scene),
+    cell = cellOf(scene),
+    axes = siteAxes(scene),
+    // For the faces which share their rays, and for each which has its own.
+    [coarse, fine, room] = [COARSE_RAYS, FINE_RAYS, ROOM_RAYS].map((rays): Float64Array[] => [
+      sphere(rays),
+      sphere(rays / 2),
+    ]),
+    p = new Vector3(),
+    q = new Vector3(),
+    hit = { triangle: 0, distance: 0, back: false },
+    radiance = new Float64Array(TERMS),
+    // Per face, how much one ray counts: its solid angle times the cosine.
+    gain = new Float64Array(FACES),
+    sum = new Float64Array(FACES * TERMS),
+    seen = new Float64Array(FACES),
+    above = new Float64Array(FACES);
+  // A random neighbour of a point, picked by its weight there.
+  const beside = (random: number): number => {
+    const count = lookup(q, probes, weights);
+    let total = 0;
+    for (let k = 0; k < count; k++) total += weights[k];
+    let left = random * total;
+    for (let k = 0; k < count; k++) if ((left -= weights[k]) <= 0) return probes[k];
+    return -1;
+  };
+  /** Add the light arriving at `p` to the faces in a bit mask. */
+  const trace = (probe: number, dirs: Float64Array, faces: number): void => {
+    const area = (4 * Math.PI) / (dirs.length / 3);
+    for (let j = 0; j < dirs.length; j += 3) {
+      const dx = dirs[j],
+        dy = dirs[j + 1],
+        dz = dirs[j + 2];
+      let facing = false;
+      gain.fill(0);
+      for (let a = 0; a < 3; a++) {
+        const c = dx * axes[3 * a] + dy * axes[3 * a + 1] + dz * axes[3 * a + 2],
+          face = 2 * a + Number(c > 0);
+        if (!((faces >> face) & 1)) continue;
+        facing = true;
+        gain[face] = area * Math.abs(c);
+        if (dy > 0) above[face]++;
+      }
+      if (!facing) continue;
+      if (!intersect(p.x, p.y, p.z, dx, dy, dz, hit)) {
+        if (dy <= 0) continue;
+        const az = Math.floor((Math.atan2(dz, dx) / (2 * Math.PI) + 0.5) * SKY_AZ) % SKY_AZ,
+          row = SKY_ROWS.findIndex((top): boolean => dy <= top) - 1,
+          sector = row * SKY_AZ + az;
+        for (let face = 0; face < FACES; face++)
+          if (gain[face] > 0) {
+            sum[face * TERMS + sector] += gain[face];
+            seen[face]++;
+          }
+        continue;
+      }
+      const t = hit.triangle,
+        albedo = reflectance[t] / Math.PI;
+      if (!albedo) continue;
+      const side = hit.back ? -1 : 1,
+        nx = side * normals[3 * t],
+        ny = side * normals[3 * t + 1],
+        nz = side * normals[3 * t + 2],
+        x = p.x + hit.distance * dx,
+        y = p.y + hit.distance * dy,
+        z = p.z + hit.distance * dz,
+        patch = patchAt(t, x, y, z);
+      radiance.fill(0, 0, SECTORS);
+      for (let k = 0; k < HOURS; k++) {
+        const c = nx * sun[3 * k] + ny * sun[3 * k + 1] + nz * sun[3 * k + 2];
+        radiance[SECTORS + k] = c > 0 ? (albedo * c * lit[patch + k]) / 4 : 0;
+      }
+      cell(x + LOOKUP_BIAS * nx, y + LOOKUP_BIAS * ny, z + LOOKUP_BIAS * nz, q);
+      // A hash, as `Rng` slows the whole bake by a fifth.
+      const random = (Math.imul(j + 1, 0x9e3779b1) ^ Math.imul(probe + 1, 0x27d4eb2d)) >>> 0,
+        neighbour = beside(random / 2 ** 32);
+      if (neighbour >= 0)
+        for (let a = 0; a < 3; a++) {
+          const c = nx * axes[3 * a] + ny * axes[3 * a + 1] + nz * axes[3 * a + 2],
+            weight = albedo * c * c,
+            from = (neighbour * FACES + 2 * a + Number(c > 0)) * TERMS;
+          if (weight > 1e-4 * albedo)
+            for (let k = 0; k < TERMS; k++) radiance[k] += weight * previous[from + k];
+        }
+      for (let face = 0; face < FACES; face++) {
+        const c = gain[face];
+        if (c > 0) for (let k = 0, o = face * TERMS; k < TERMS; k++) sum[o + k] += c * radiance[k];
+      }
+    }
+  };
+  return (probe): void => {
+    const [shared, single] = !last
+      ? coarse
+      : Math.max(...access.subarray(probe * FACES, (probe + 1) * FACES)) < ROOM_SKY
+        ? room
+        : fine;
+    sum.fill(0);
+    seen.fill(0);
+    above.fill(0);
+    let free = 0;
+    for (let face = 0; face < FACES; face++) {
+      const bits = (reach[probe] >>> (REACH_BITS * (face ^ 1))) & REACH_MAX,
+        back = (REACH_MAX - bits) / (REACH_MAX - 1) - LOOKUP_BIAS;
+      if (!bits || back <= 0) {
+        free |= 1 << face;
+        continue;
+      }
+      q.fromArray(axes, 3 * (face >> 1));
+      at(sites[probe], p).addScaledVector(q, face & 1 ? -back : back);
+      trace(probe, single, 1 << face);
+    }
+    at(sites[probe], p);
+    trace(probe, shared, free);
+    next.set(sum, probe * FACES * TERMS);
+    for (let face = 0; face < FACES; face++)
+      access[probe * FACES + face] = above[face] ? seen[face] / above[face] : 0;
   };
 }

@@ -103,14 +103,14 @@ jobs:
         with:
           path: public/models/world
           key: world-${{ steps.source.outputs.world }}
-      # The traces dominate a world rebuild, but change less often than the world.
-      - name: Restore sky-transfer traces
+      # The sky dominates a world rebuild, but changes less often than the world.
+      - name: Restore sky transfer
         id: sky
         if: steps.world.outputs.cache-hit != 'true'
         uses: actions/cache/restore@v6
         with:
-          path: .cache/sky-transfer/*.trace
-          key: sky-transfer-v1-
+          path: .cache/sky-transfer/*.sky
+          key: sky-transfer-v2-
 
       - run: bun run build
       - name: Save world
@@ -119,14 +119,14 @@ jobs:
         with:
           path: public/models/world
           key: ${{ steps.world.outputs.cache-primary-key }}
-      - name: Save sky-transfer traces
+      - name: Save sky transfer
         if: >-
           github.ref != 'refs/heads/main' &&
-          !endsWith(steps.sky.outputs.cache-matched-key, hashFiles('.cache/sky-transfer/*.trace'))
+          !endsWith(steps.sky.outputs.cache-matched-key, hashFiles('.cache/sky-transfer/*.sky'))
         uses: actions/cache/save@v6
         with:
-          path: .cache/sky-transfer/*.trace
-          key: sky-transfer-v1-${{ hashFiles('.cache/sky-transfer/*.trace') }}
+          path: .cache/sky-transfer/*.sky
+          key: sky-transfer-v2-${{ hashFiles('.cache/sky-transfer/*.sky') }}
       # Each finished asset lists its files in `.built`, so failed and cancelled runs count too.
       - name: Pack this PR's rebuilt assets
         id: pr-pack

@@ -1,4 +1,4 @@
-import { SURFACE_NAMES, type SurfaceName } from './surfaces.ts';
+import { SURFACE_NAMES, type SurfaceName } from '../../src/physics/surfaces.ts';
 
 // Linear visible diffuse reflectance of representative finishes. The collision
 // bake has no texture, specular lobe or transmission; metal represents painted

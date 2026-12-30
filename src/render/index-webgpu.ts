@@ -402,7 +402,6 @@ export class RenderSystem {
   async dispose(): Promise<void> {
     this.renderer.onDeviceLost = (): void => {};
     await this._meterTask;
-    this.indirect.transfer?.local.dispose(); // Stops its worker.
     this._graph?.dispose();
     await this.renderer.dispose();
   }

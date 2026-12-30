@@ -1,9 +1,9 @@
 import type { StaticWorld } from '../../src/physics/bvh.ts';
 import { BARY_EPS } from '../../src/physics/math.ts';
 import { MASK } from '../../src/physics/surfaces.ts';
-import { sharedFloat64, sharedInt32, sharedUint8 } from './transfer-shared.ts';
+import { share, sharedFloat64, sharedInt32, sharedUint8 } from './transfer-shared.ts';
 
-/** A spatial kd tree for many rays from each chart point. Bounds are implicit in
+/** A spatial kd tree for many rays from each probe. Bounds are implicit in
  * the traversal interval: an interior node costs one split, not two box tests. */
 export interface RayTree {
   dimension: Int32Array;
@@ -13,6 +13,7 @@ export interface RayTree {
   planes: Float64Array;
   axes: Uint8Array;
 }
+const RANGE = 1000;
 const MAX_DEPTH = 32,
   PLANE = 10,
   BINS = 16,
@@ -235,18 +236,11 @@ export function makeRayTree(w: StaticWorld): RayTree {
     lo[dim] = min;
   }
   build(parts, 0);
-  const integers = (values: number[]): Int32Array => {
-    const a = sharedInt32(values.length);
-    a.set(values);
-    return a;
-  };
-  const s = sharedFloat64(split.length);
-  s.set(split);
   return {
-    dimension: integers(dimension),
-    right: integers(right),
-    split: s,
-    refs: integers(refs),
+    dimension: share(sharedInt32, dimension),
+    right: share(sharedInt32, right),
+    split: share(sharedFloat64, split),
+    refs: share(sharedInt32, refs),
     axes,
     planes,
   };
@@ -257,8 +251,7 @@ interface RayHit {
   distance: number;
 }
 export function firstHit(
-  tree: RayTree,
-  range: number
+  tree: RayTree
 ): (
   x: number,
   y: number,
@@ -273,7 +266,7 @@ export function firstHit(
     stack = new Int32Array(MAX_DEPTH + 1),
     lo = new Float64Array(stack.length),
     hi = new Float64Array(stack.length);
-  return (x, y, z, dx, dy, dz, hit, limit = range): boolean => {
+  return (x, y, z, dx, dy, dz, hit, limit = RANGE): boolean => {
     let node = 0,
       min = 0,
       max = limit,

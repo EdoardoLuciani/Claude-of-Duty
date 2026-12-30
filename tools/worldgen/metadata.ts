@@ -31,14 +31,13 @@ interface BakedBuilding extends Pick<BuildingInfo, 'floorY' | 'roofY' | 'travers
 }
 /** All of level.json; the game reads the `WorldManifest` part. */
 export type BakedManifest = Omit<WorldManifest, 'buildings' | 'spawns'> & {
-  skyConfigHash: string;
   spawns: (WorldManifest['spawns'][number] & { id: string })[];
   buildings?: BakedBuilding[];
 };
 /** Manifest fields a map builder authors; the exporter adds the bundle header and products. */
 export type BuildMetadata = Omit<
   BakedManifest,
-  'version' | 'sourceHash' | 'assets' | 'navigation' | 'stats' | 'mapId' | 'skyConfigHash'
+  'version' | 'sourceHash' | 'assets' | 'navigation' | 'stats' | 'mapId'
 >;
 
 export const COURTYARD_LOCAL_BOUNDS = new THREE.Box3(
