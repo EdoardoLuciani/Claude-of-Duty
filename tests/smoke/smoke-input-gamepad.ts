@@ -1,11 +1,10 @@
 import { createTestContext } from '../lib/context.ts';
 import { fixture } from '../lib/fixture.ts';
+import { flatWorld, initializePlayer } from '../lib/player-fixture.ts';
 // Disabled native input must not leak held or stale axes into actual Player consumers.
 import assert from 'node:assert/strict';
 
 import { Input } from '../../src/core/input.ts';
-import { PlayerSystem } from '../../src/player/index.ts';
-import { Movement } from '../../src/player/movement.ts';
 
 const originalNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
 let polls = 0;
@@ -21,12 +20,10 @@ Object.defineProperty(globalThis, 'navigator', {
 });
 try {
   const input = new Input(fixture<HTMLCanvasElement>({}), { sensitivity: 0.002, invertY: false });
-  const player = new PlayerSystem();
-  const ctx = createTestContext({ input });
+  const ctx = createTestContext({ input, providers: { world: flatWorld() } });
   ctx.config.adsSensScale = 0.7;
   ctx.time.dt = 1 / 60;
-  player.ctx = ctx;
-  player.movement = new Movement(ctx);
+  const player = initializePlayer(ctx);
   const movement = player.movement;
   const neutral = { moveX: 0, moveY: 0, lookX: 0, lookY: 0 };
   const held = { moveX: 1, moveY: -1, lookX: 1, lookY: -1 };

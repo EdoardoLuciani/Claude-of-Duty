@@ -1,13 +1,11 @@
-import { Vector3 } from 'three';
+import { Box3, Vector3 } from 'three';
 
 import { AudioSystem } from '../../src/audio/index.ts';
-import type { EngineContext } from '../../src/core/context.ts';
+import type { EngineContext, EngineSystems, SystemId } from '../../src/core/context.ts';
 import { PhysicsSystem } from '../../src/physics/index.ts';
-import { CameraRig } from '../../src/player/camera.ts';
-import { HealController } from '../../src/player/heal.ts';
-import { Health } from '../../src/player/health.ts';
 import { PlayerSystem } from '../../src/player/index.ts';
-import { Movement } from '../../src/player/movement.ts';
+import { RadioSystem } from '../../src/radio/index.ts';
+import type { RenderSystem } from '../../src/render/index-webgpu.ts';
 import type { UiSystem } from '../../src/ui/index.ts';
 import type { ArmAsset } from '../../src/weapons/arm-asset.ts';
 import { ProjectileSim } from '../../src/weapons/ballistics.ts';
@@ -17,8 +15,10 @@ import type { WeaponDef } from '../../src/weapons/defs.ts';
 import { WeaponSystem } from '../../src/weapons/index.ts';
 import { ReticleMaterials } from '../../src/weapons/materials-tsl.ts';
 import { Viewmodel } from '../../src/weapons/viewmodel.ts';
-import { createTestContext } from './context.ts';
+import { WorldSystem } from '../../src/world/index.ts';
+import { createTestContext, type TestProviders } from './context.ts';
 import { fixture } from './fixture.ts';
+import { addTriangles, FLOOR } from './static-world.ts';
 
 /** Real viewmodel state, with rendering/hand presentation held inert by each test. */
 export function presentationViewmodel(ctx: EngineContext, calls: string[] = []): Viewmodel {
@@ -71,14 +71,30 @@ export function presentationViewmodel(ctx: EngineContext, calls: string[] = []):
   return vm;
 }
 
-export function initializeWeaponStates(
+interface WeaponSetup {
+  player: PlayerSystem;
+  viewmodel?: Viewmodel;
+  /** Applied to every weapon definition. */
+  patch?: Partial<WeaponDef>;
+}
+
+/** Start `weapons` with its real links and listeners, but no authored model assets. */
+export function initializeWeapons(
   weapons: WeaponSystem,
-  patch: Partial<WeaponDef> = {}
+  ctx: EngineContext,
+  { player, viewmodel = presentationViewmodel(ctx), patch = {} }: WeaponSetup
 ): void {
-  // Silent until a test supplies its own.
-  weapons.audio = new AudioSystem();
-  weapons.ui = fixture<UiSystem>({ setPrompt(): void {}, clearPrompt(): void {} });
-  // These state-machine tests intentionally do not load authored model assets.
+  const defaults: TestProviders = {
+    player,
+    physics: new PhysicsSystem(),
+    // Silent until a test supplies its own.
+    audio: new AudioSystem(),
+    ui: fixture<UiSystem>({ setPrompt(): void {}, clearPrompt(): void {} }),
+    radio: new RadioSystem(),
+  };
+  withDefaults(ctx, defaults, (): void => weapons._connect(ctx));
+  weapons.sim = inertProjectileSim();
+  weapons.viewmodel = viewmodel;
   weapons._hasMesh = (): boolean => true;
   for (const id of WEAPON_IDS) {
     const state = weapons._makeState(id);
@@ -87,23 +103,44 @@ export function initializeWeaponStates(
     state.mode = state.def.modes[0];
     weapons.states.set(id, state);
   }
+  weapons._listen();
 }
 
 /** A sim that never spawns, so its physics is never queried. */
-export function inertProjectileSim(): ProjectileSim {
+function inertProjectileSim(): ProjectileSim {
   const sim = new ProjectileSim(createTestContext({ providers: { physics: new PhysicsSystem() } }));
   sim.spawn = (): ReturnType<ProjectileSim['spawn']> => fixture({});
   sim.clear = (): void => {};
   return sim;
 }
 
+/** Run `start` with `defaults` standing in for providers `ctx` lacks. Only `start` sees them, so
+ * a missing provider still fails at its first later use. */
+function withDefaults(ctx: EngineContext, defaults: TestProviders, start: () => void): void {
+  const { get } = ctx;
+  ctx.get = <K extends SystemId>(id: K): EngineSystems[K] =>
+    (ctx.has(id) ? undefined : defaults[id]) ?? get(id);
+  start();
+  ctx.get = get;
+}
+
+/** A 6 m square with one spawn at its centre and no ladders. */
+export function flatWorld(): WorldSystem {
+  const world = new WorldSystem();
+  world.bounds = new Box3(new Vector3(-3, -5, -3), new Vector3(3, 5, 3));
+  world.spawnPoints = [{ position: new Vector3(), yaw: 0, tag: 'test' }];
+  world.ladderAt = (): null => null;
+  return world;
+}
+
+/** A player started by its real `init`, on a flat floor unless `ctx` provides a world. */
 export function initializePlayer(ctx: EngineContext): PlayerSystem {
+  const physics = new PhysicsSystem();
+  addTriangles(physics.staticWorld, FLOOR, 'concrete');
+  physics.rebuildStatic();
+  const render = fixture<RenderSystem>({ registerPass: (): (() => void) => (): void => {} });
   const player = new PlayerSystem();
-  player.ctx = ctx;
-  player.movement = new Movement(ctx);
-  player.rig = new CameraRig(ctx);
-  player.health = new Health(ctx, player.rig);
-  player.healCtrl = new HealController(player);
+  withDefaults(ctx, { physics, world: flatWorld(), render }, (): void => player.init(ctx));
   return player;
 }
 

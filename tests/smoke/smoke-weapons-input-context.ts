@@ -3,19 +3,13 @@ import assert from 'node:assert/strict';
 
 import * as THREE from 'three';
 
-import { AudioSystem } from '../../src/audio/index.ts';
 import { bindingLabel } from '../../src/core/bindings.ts';
 import type { EngineContext } from '../../src/core/context.ts';
 import { GRENADE_FUSE } from '../../src/core/grenades.ts';
 import { Input } from '../../src/core/input.ts';
-import { EventBus } from '../../src/core/registry.ts';
 import { Rng } from '../../src/core/rng.ts';
 import { type PhysicsRigidBodyOptions, PhysicsSystem } from '../../src/physics/index.ts';
-import { CameraRig } from '../../src/player/camera.ts';
-import { HealController } from '../../src/player/heal.ts';
-import { Health } from '../../src/player/health.ts';
 import { PlayerSystem } from '../../src/player/index.ts';
-import { Movement } from '../../src/player/movement.ts';
 import type { RadioSystem } from '../../src/radio/index.ts';
 import type { UiSystem } from '../../src/ui/index.ts';
 import { BASE_ATTACHMENTS } from '../../src/weapons/attachment-rules.ts';
@@ -33,6 +27,7 @@ import { ArmedWeaponSystem, weaponState } from '../lib/ballistics-fixture.ts';
 import { createTestContext } from '../lib/context.ts';
 import { fixture } from '../lib/fixture.ts';
 import { FRAME_SOURCES } from '../lib/frame-sources.ts';
+import { initializePlayer, initializeWeapons } from '../lib/player-fixture.ts';
 import {
   laserLightAsset,
   mountableWeapon,
@@ -69,53 +64,42 @@ function makeHarness(): WeaponHarness {
     prompts: Array<Parameters<UiSystem['setPrompt']>[0] & { owner: unknown }> = [],
     cancellations: string[] = [],
     bodies: Array<PhysicsRigidBodyOptions | undefined> = [];
-  const player = new PlayerSystem();
-  player.ctx = createTestContext({ input });
-  player.movement = new Movement(player.ctx);
-  player.rig = new CameraRig(player.ctx);
+  const player = initializePlayer(createTestContext({ input }));
   player.rig.eyePosition.set(0, 1.6, 0);
-  player.health = new Health(player.ctx, null);
-  player.healCtrl = new HealController(player);
   player.setAdsProgress = (): void => {};
   player.cancelHeal = (reason): boolean => {
     cancellations.push(reason);
     wp.endHeal();
     return true;
   };
-  wp.player = player;
-  wp.audio = new AudioSystem();
-  wp.ui = fixture<UiSystem>({
+  const ui = fixture<UiSystem>({
     setPrompt(prompt, owner): void {
       prompts.push({ ...prompt, owner });
     },
     clearPrompt(): void {},
   });
-  wp.ctx = createTestContext({
+  const physics = new PhysicsSystem();
+  const ctx = createTestContext({
     input,
     engine: fixture<EngineContext['engine']>({ gameplaySuspended: false }),
-    scene: new THREE.Scene(),
-    camera: new THREE.PerspectiveCamera(),
-    events: new EventBus(),
-    providers: { player, ui: wp.ui, weapons: wp },
+    providers: { player, physics, ui, weapons: wp },
   });
-  wp.rng = new Rng(372);
   // A projectile spawn is the only per-pellet side effect of an accepted shot,
   // so counting them measures real trigger output.
   const shots = { fired: 0 };
-  wp.sim = fixture<ProjectileSim>({
+  const sim = fixture<ProjectileSim>({
     spawn(): ReturnType<ProjectileSim['spawn']> {
       shots.fired++;
       return fixture({});
     },
     clear(): void {},
   });
-  wp.physics = new PhysicsSystem();
-  const addRigidBody = wp.physics.addRigidBody.bind(wp.physics);
-  wp.physics.addRigidBody = (options): ReturnType<PhysicsSystem['addRigidBody']> => {
+  const addRigidBody = physics.addRigidBody.bind(physics);
+  physics.addRigidBody = (options): ReturnType<PhysicsSystem['addRigidBody']> => {
     bodies.push(options);
     return addRigidBody(options);
   };
-  wp.viewmodel = fixture<Viewmodel>({
+  const viewmodel = fixture<Viewmodel>({
     anchor: new THREE.Object3D(),
     weapons: new Map(
       WEAPON_IDS.map((id): [WeaponId, WeaponEntry] => [id, fixture<WeaponEntry>({ id })])
@@ -173,7 +157,9 @@ function makeHarness(): WeaponHarness {
     recoil: fixture<Viewmodel['recoil']>({ reset(): void {} }),
     sights: fixture<Viewmodel['sights']>({ applyScopeRecoil(): void {}, hide(): void {} }),
   });
-  for (const id of WEAPON_IDS) wp.states.set(id, wp._makeState(id));
+  initializeWeapons(wp, ctx, { player, viewmodel });
+  wp.rng = new Rng(372);
+  wp.sim = sim;
   wp.owned = new Set(['rifle', 'pistol']);
   wp.activeId = 'rifle';
   const frame = ({ down = [], up = [], wheel = 0, dt = 1 / 60 }: FrameOptions = {}): void => {

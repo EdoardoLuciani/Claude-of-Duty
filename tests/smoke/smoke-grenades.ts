@@ -34,9 +34,8 @@ import type { WeaponLaser } from '../../src/weapons/laser.ts';
 import { createTestContext } from '../lib/context.ts';
 import { fixture } from '../lib/fixture.ts';
 import {
-  inertProjectileSim,
   initializePlayer,
-  initializeWeaponStates,
+  initializeWeapons,
   presentationViewmodel,
 } from '../lib/player-fixture.ts';
 import { addTriangles } from '../lib/static-world.ts';
@@ -83,6 +82,7 @@ const ctx = createTestContext({ input: fixture<Input>(input) });
 ctx.camera.position.set(0, 1.6, 0);
 const player = initializePlayer(ctx);
 player.rig.eyePosition.set(0, 1.6, 0);
+player.rig.forward.set(0, 0, -1);
 player.addTrauma = (): void => {};
 player.setAdsProgress = (): void => {};
 const physics = new PhysicsSystem();
@@ -94,22 +94,18 @@ physics.addRigidBody = (opts): RigidBody => {
 };
 const wp = new WeaponSystem();
 wp.createGrenade = (): THREE.Mesh => new THREE.Mesh();
-wp.ctx = createTestContext({
+const wpCtx = createTestContext({
   input: ctx.input,
   camera: ctx.camera,
-  providers: { player },
+  providers: { player, physics },
 });
-wp.ctx.events.on('explosion', (payload): void => {
+wpCtx.events.on('explosion', (payload): void => {
   events.push({ type: 'explosion', payload });
 });
-wp.rng = new Rng(0x1234abcd);
-wp.sim = inertProjectileSim();
-const vm = presentationViewmodel(wp.ctx, calls);
+const vm = presentationViewmodel(wpCtx, calls);
 vm.heldGrenade.releasePoint = (out): THREE.Vector3 => out.copy(player.eyePosition);
-wp.viewmodel = vm;
-wp.physics = physics;
-wp.player = player;
-initializeWeaponStates(wp);
+initializeWeapons(wp, wpCtx, { player, viewmodel: vm });
+wp.rng = new Rng(0x1234abcd);
 wp.owned = new Set(['rifle', 'pistol']);
 wp.activeId = 'rifle';
 

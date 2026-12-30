@@ -9,20 +9,15 @@ import type { EngineEventMap } from '../../src/core/events.ts';
 import { Input } from '../../src/core/input.ts';
 import { StaticWorld } from '../../src/physics/bvh.ts';
 import { CharacterController } from '../../src/physics/character.ts';
-import { PhysicsSystem } from '../../src/physics/index.ts';
-import { CameraRig } from '../../src/player/camera.ts';
-import { HealController } from '../../src/player/heal.ts';
-import { Health } from '../../src/player/health.ts';
 import { PlayerSystem } from '../../src/player/index.ts';
 import { LEDGE_NONE, LedgeProbe } from '../../src/player/mantle.ts';
-import { Movement } from '../../src/player/movement.ts';
 import { HEALING, MOVE, STANCE } from '../../src/player/tuning.ts';
 import { WeaponSystem } from '../../src/weapons/index.ts';
 import type { WeaponEntry } from '../../src/weapons/runtime-types.ts';
 import type { Viewmodel } from '../../src/weapons/viewmodel.ts';
-import { WorldSystem } from '../../src/world/index.ts';
-import { createTestContext } from '../lib/context.ts';
+import { createTestContext, type TestProviders } from '../lib/context.ts';
 import { fixture as partialFixture } from '../lib/fixture.ts';
+import { flatWorld, initializePlayer } from '../lib/player-fixture.ts';
 
 // Real player, movement, health and input; only collision and weapon presentation are inert.
 interface FrameOptions {
@@ -45,19 +40,15 @@ function fixture(): PlayerFixture {
     invertY: false,
   });
   input.pointerLocked = true;
-  const player = new PlayerSystem();
   const events: HealEvent[] = [];
   const weapons = new WeaponSystem();
   weapons.setHealProgress = (): void => {};
-  const world = new WorldSystem();
-  world.ladderAt = (): null => null;
+  const providers: TestProviders = { weapons, world: flatWorld(), audio: new AudioSystem() };
   const ctx = createTestContext({
     input,
     engine: partialFixture<EngineContext['engine']>({ gameplaySuspended: false }),
-    providers: { weapons, player, world, audio: new AudioSystem() },
+    providers,
   });
-  weapons.ctx = ctx;
-  weapons.player = player;
   weapons.states.set('rifle', weapons._makeState('rifle'));
   weapons.viewmodel = partialFixture<Viewmodel>({
     active: partialFixture<WeaponEntry>({ id: 'rifle' }),
@@ -73,13 +64,10 @@ function fixture(): PlayerFixture {
   ctx.events.on('player:heal', (payload): void => {
     events.push({ name: 'player:heal', ...payload });
   });
-  player.ctx = ctx;
-  player.movement = new Movement(ctx);
-  player.rig = new CameraRig(ctx);
-  player.health = new Health(ctx, player.rig);
-  player.healCtrl = new HealController(player);
-  player.physics = new PhysicsSystem();
-  player.movement.probe = new LedgeProbe(null);
+  const player = initializePlayer(ctx);
+  providers.player = weapons.player = player;
+  weapons.ctx = ctx;
+  player.movement.probe ??= new LedgeProbe(null);
   player.movement.probe.probe = (): typeof LEDGE_NONE => LEDGE_NONE;
   const character = new CharacterController(new StaticWorld());
   character.grounded = true;

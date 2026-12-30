@@ -35,7 +35,7 @@ interface HealPlayer {
   movement: { jumped: boolean };
 }
 
-interface HealHudState {
+export interface HealHudState {
   bandages: number;
   healing: boolean;
   healProgress: number;

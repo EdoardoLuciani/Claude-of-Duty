@@ -16,7 +16,6 @@ import { bindingLabel } from '../../src/core/bindings.ts';
 import type { EngineContext } from '../../src/core/context.ts';
 import type { EngineEventMap } from '../../src/core/events.ts';
 import { Input } from '../../src/core/input.ts';
-import { Rng } from '../../src/core/rng.ts';
 import { MarketSystem } from '../../src/market/index.ts';
 import { Health } from '../../src/player/health.ts';
 import type { PlayerSystem } from '../../src/player/index.ts';
@@ -30,14 +29,14 @@ import { UiSystem } from '../../src/ui/index.ts';
 import { Killfeed } from '../../src/ui/killfeed.ts';
 import { MarketCountdown } from '../../src/ui/market.ts';
 import { Banner, Prompt } from '../../src/ui/prompts.ts';
+import type { WeaponDef } from '../../src/weapons/defs.ts';
 import { WeaponSystem } from '../../src/weapons/index.ts';
 import { createTestContext, createTestInput } from '../lib/context.ts';
 import type { TestProviders } from '../lib/context.ts';
 import { fixture } from '../lib/fixture.ts';
 import {
-  inertProjectileSim,
   initializePlayer,
-  initializeWeaponStates,
+  initializeWeapons,
   presentationViewmodel,
   setPlayerMotion,
 } from '../lib/player-fixture.ts';
@@ -380,18 +379,9 @@ for (const motion of ['sprinting', 'sliding', 'mantling', 'airborne', 'jumped'] 
     return true;
   };
   player.setAdsProgress = (): void => {};
-  wp.ctx = ctx;
-  wp.rng = new Rng(1);
-  wp.sim = inertProjectileSim();
   const vm = presentationViewmodel(ctx);
-  wp.viewmodel = vm;
-  wp.player = player;
-  initializeWeaponStates(wp, {
-    label: 'test',
-    magSize: 30,
-    modes: ['auto'],
-    rpm: 700,
-  });
+  const patch: Partial<WeaponDef> = { label: 'test', magSize: 30, modes: ['auto'], rpm: 700 };
+  initializeWeapons(wp, ctx, { player, viewmodel: vm, patch });
   wp.activeId = 'rifle';
   wp.owned = new Set(['rifle', 'smg', 'pistol']);
 
@@ -485,11 +475,8 @@ for (const motion of ['sprinting', 'sliding', 'mantling', 'airborne', 'jumped'] 
     providers.player = player;
     player.setAdsProgress = noop;
     player.health.value = 40;
-    weapons.ctx = ctx;
-    weapons.player = player;
-    weapons.sim = inertProjectileSim();
-    weapons.viewmodel = presentationViewmodel(ctx);
-    initializeWeaponStates(weapons, { magSize: 30, modes: ['semi'], spreadAds: 0.1 });
+    const patch: Partial<WeaponDef> = { magSize: 30, modes: ['semi'], spreadAds: 0.1 };
+    initializeWeapons(weapons, ctx, { player, patch });
     weapons.activeId = 'rifle';
     weapons.owned = new Set(['rifle', 'pistol']);
     assert.equal(player.healCtrl.tryStart(), true);
@@ -507,20 +494,6 @@ for (const motion of ['sprinting', 'sliding', 'mantling', 'airborne', 'jumped'] 
     ui.hudTarget = ui.hudVisible = 1;
     ui._blipCount = 0;
     ui._blipView = [];
-    player.getHudState = (): ReturnType<PlayerSystem['getHudState']> => ({
-      health: player.health.value,
-      maxHealth: player.health.max,
-      dead: false,
-      maxArmour: player.health.maxArmour,
-      suppression: 0,
-      position: player.position,
-      armour: player.health.armour,
-      bandages: player.healCtrl.bandages,
-      healing: player.healCtrl.active,
-      healProgress: player.healCtrl.active ? 0.3 : 0,
-      hurt: 0,
-      pulse: 0,
-    });
     ui._playerPos = (): THREE.Vector3 => new THREE.Vector3();
     ui._collectBlips = noop;
     ui.menu = fixture<UiSystem['menu']>({ open: false, update: noop });

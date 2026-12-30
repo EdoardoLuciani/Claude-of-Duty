@@ -117,6 +117,7 @@ export function makeAi(grid = emptyNav()): AiSystem {
   // tests place it with `playerPosition`.
   const player = initializePlayer(createTestContext());
   player.position.set(1e4, 0, 1e4);
+  player._syncHitbox();
   const physics = new PhysicsSystem();
   ai.ctx = createTestContext({ providers: { physics, player } });
   ai.rng = new Rng(1);

@@ -68,7 +68,7 @@ export function createCombatProfile(
   const lane = combatLane(ai, ctx.get('world'), ctx.get('physics'), offsets);
   const base = lane.positions[0],
     yaw = Math.atan2(-lane.fx, -lane.fz);
-  player.teleport({ x: base.x, y: base.y + player.eyeHeight, z: base.z }, yaw);
+  player.teleport({ x: base.x, y: base.y + player.rig.eye, z: base.z }, yaw);
   player.health.setDebugValue(10000);
   player.health.armour = 0;
   let squad = ai.createSquad();

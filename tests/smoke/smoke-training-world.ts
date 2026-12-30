@@ -210,7 +210,7 @@ const ctx = createTestContext({
   },
 });
 ctx.config.mode = 'training';
-await runner.init(ctx);
+runner.init(ctx);
 // Catch the authored ladder from its lower platform, then verify the actual top
 // exit (not the mast itself) has standing clearance and a deck underneath.
 const ladder = queries.ladders[0];
