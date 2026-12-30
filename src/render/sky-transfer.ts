@@ -62,7 +62,7 @@ const BORROWED = 0x3fffffff;
 const SUN_STEP = 0.002;
 
 interface Lattice {
-  /** Reach and flags of every site. */
+  /** Reach and flags of every site, or how far to drop from a cell without probes. */
   reach: Uint32Array;
   /** Pairs of lattice site and the probe that lights it. */
   sites: Uint32Array;
@@ -103,6 +103,14 @@ function lattice({ size: [w, h, d], sites, reach }: TransferField): Lattice {
           pairs.push(next, i);
         }
   }
+  // Open air far above a floor stores nothing: note how many cells down the highest probes are.
+  const lit = (site: number): boolean =>
+    corners.some(({ offset }): boolean => (out[site + offset] & PRESENT) !== 0);
+  for (let site = 0; site < out.length; site++)
+    if (Math.floor(site / w) % h && !lit(site)) {
+      const below = site - w;
+      out[site] = lit(below) ? 1 : out[below] && out[below] + 1;
+    }
   return { reach: out, sites: Uint32Array.from(pairs) };
 }
 
@@ -156,30 +164,26 @@ const volumeLight =
     }
     return mix(sum,vec4f(ambient,1),outside);
   }
+  if((guard&${PRESENT}u)==0u&&guard>0u){cell.y-=guard;f.y=0;}
   var mass=0.;
-  // Open air far above a floor stores nothing: it reads the highest probes below.
-  loop{
-    for(var k=0u;k<8u;k++){
-      let corner=vec3u(k&1u,(k>>1u)&1u,k>>2u);
-      let site=cell+corner;
-      let b=select(1-f,f,corner==vec3u(1));
-      let word=textureLoad(reach,site,0).x;
-      var w=b.x*b.y*b.z;
-      if(w<=0||(word&${PRESENT}u)==0u){continue;}
-      if((word&${BORROWED}u)==${BORROWED}u){w*=1e-20;}
-      else{
-        let bits=(vec3u(word)>>(${REACH_BITS}u*(vec3u(1,3,5)-corner)))&vec3u(${REACH_MAX}u);
-        let past=abs(f-vec3f(corner))*${REACH_MAX - 1}/max(vec3f(${REACH_MAX}u-bits),vec3f(${REACH_LEAST}));
-        w*=exp2(-clamp(${PAST_FALLOFF}*(max(past.x,max(past.y,past.z))-1),0,${PAST_LIMIT}));
-      }
-      for(var a=0;a<3;a++){
-        if(lobes[a]<.001){continue;}
-        sum+=w*lobes[a]*textureLoad(light,site+vec3u(0,faces[a]*size.y,0),0);
-      }
-      mass+=w;
+  for(var k=0u;k<8u;k++){
+    let corner=vec3u(k&1u,(k>>1u)&1u,k>>2u);
+    let site=cell+corner;
+    let b=select(1-f,f,corner==vec3u(1));
+    let word=textureLoad(reach,site,0).x;
+    var w=b.x*b.y*b.z;
+    if(w<=0||(word&${PRESENT}u)==0u){continue;}
+    if((word&${BORROWED}u)==${BORROWED}u){w*=1e-20;}
+    else{
+      let bits=(vec3u(word)>>(${REACH_BITS}u*(vec3u(1,3,5)-corner)))&vec3u(${REACH_MAX}u);
+      let past=abs(f-vec3f(corner))*${REACH_MAX - 1}/max(vec3f(${REACH_MAX}u-bits),vec3f(${REACH_LEAST}));
+      w*=exp2(-clamp(${PAST_FALLOFF}*(max(past.x,max(past.y,past.z))-1),0,${PAST_LIMIT}));
     }
-    if(mass>0||cell.y==0u){break;}
-    cell.y--;f.y=0;
+    for(var a=0;a<3;a++){
+      if(lobes[a]<.001){continue;}
+      sum+=w*lobes[a]*textureLoad(light,site+vec3u(0,faces[a]*size.y,0),0);
+    }
+    mass+=w;
   }
   if(mass<=0){return vec4f(ambient,1);}
   return mix(sum/mass,vec4f(ambient,1),outside);

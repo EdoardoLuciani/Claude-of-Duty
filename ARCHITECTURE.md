@@ -161,7 +161,7 @@ with a small compute pass when either changes. It does not model specular or tra
   wall, at any strip width, so geometry needs no lightmap charts and no alignment. Light can
   still leak at the edge of a room from a probe diagonally outside it.
 - `probeLookup` in `tools/worldgen/transfer-trace.ts` and `volumeLight` in
-  `src/render/sky-transfer.ts` are the same lookup: change them together.
+  `src/render/sky-transfer.ts` weigh probes alike: change them together.
 
 `tools/capture.ts --indirect=<lux>` visualizes incident light.
 

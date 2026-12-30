@@ -264,7 +264,8 @@ export function layoutPatches(positions: Float32Array, normals: Float32Array): [
 }
 
 /** The probes a receiver interpolates, and their weights: the lookup of `volumeLight` in
- * `src/render/sky-transfer.ts`, without its repeated sites. Returns how many it found. */
+ * `src/render/sky-transfer.ts`, without its repeated sites or its drop through open air. Returns
+ * how many it found. */
 export function probeLookup(
   [w, h, d]: Int32Array,
   index: Int32Array,
@@ -346,19 +347,19 @@ export function gatherer(scene: Scene, job: Gather): (probe: number) => void {
   };
   /** Add the light arriving at `p` to the faces in a bit mask. */
   const trace = (probe: number, dirs: Float64Array, faces: number): void => {
-    const area = (12 * Math.PI) / dirs.length;
+    const area = (4 * Math.PI) / (dirs.length / 3);
     for (let j = 0; j < dirs.length; j += 3) {
       const dx = dirs[j],
         dy = dirs[j + 1],
         dz = dirs[j + 2];
-      let facing = 0;
+      let facing = false;
       for (let a = 0; a < 3; a++) {
         const c = dx * axes[3 * a] + dy * axes[3 * a + 1] + dz * axes[3 * a + 2],
           face = 2 * a + Number(c > 0);
         gain[2 * a] = gain[2 * a + 1] = 0;
         if (!((faces >> face) & 1)) continue;
+        facing = true;
         gain[face] = area * Math.abs(c);
-        facing++;
         if (dy > 0) above[face]++;
       }
       if (!facing) continue;
@@ -419,16 +420,14 @@ export function gatherer(scene: Scene, job: Gather): (probe: number) => void {
     above.fill(0);
     let free = 0;
     for (let face = 0; face < FACES; face++) {
-      const bits = (reach[probe] >>> (REACH_BITS * (face ^ 1))) & REACH_MAX;
-      if (!bits) {
+      const bits = (reach[probe] >>> (REACH_BITS * (face ^ 1))) & REACH_MAX,
+        back = (REACH_MAX - bits) / (REACH_MAX - 1) - LOOKUP_BIAS;
+      if (!bits || back <= 0) {
         free |= 1 << face;
         continue;
       }
-      const a = 3 * (face >> 1),
-        back =
-          Math.max(0, (REACH_MAX - bits) / (REACH_MAX - 1) - LOOKUP_BIAS) * (face & 1 ? -1 : 1);
-      at(sites[probe], p);
-      p.set(p.x + back * axes[a], p.y + back * axes[a + 1], p.z + back * axes[a + 2]);
+      q.fromArray(axes, 3 * (face >> 1));
+      at(sites[probe], p).addScaledVector(q, face & 1 ? -back : back);
       trace(probe, single, 1 << face);
     }
     at(sites[probe], p);
