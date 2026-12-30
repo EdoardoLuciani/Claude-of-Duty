@@ -17,7 +17,7 @@ interface SavedSettings extends Partial<Preferences> {
 }
 
 const STORAGE_KEY = 'ow:preferences:v1';
-/** Settings for this page once storage refuses a write. */
+/** Settings for this page after storage refuses a write, until it accepts one. */
 let unsaved: SavedSettings | null = null;
 
 /** Blocked or corrupt storage gives nothing saved, so defaults apply. */
@@ -65,6 +65,7 @@ export function forgetPreferences(keys: readonly (keyof SavedSettings)[]): void 
 function write(saved: SavedSettings): void {
   try {
     globalThis.localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
+    unsaved = null;
   } catch {
     unsaved = saved; // Storage blocked: settings last for this page.
   }

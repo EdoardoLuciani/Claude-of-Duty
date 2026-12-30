@@ -102,6 +102,10 @@ test('menus show canonical labels and contextual prompts', async (): Promise<voi
   storage.blocked = true;
   assert.deepEqual(loadPreferences(), {});
   savePreference('fov', 80);
+  assert.deepEqual(loadPreferences(), { fov: 80 }, 'a refused write lasts for this page');
+  storage.blocked = false;
+  savePreference('fov', 90);
+  assert.deepEqual(loadPreferences(), { fov: 90 }, 'storage takes over once it accepts a write');
   const flatten = (node: Element): Element[] => [
     node,
     ...Array.from(node.children).flatMap(flatten),
