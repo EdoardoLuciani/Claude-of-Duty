@@ -85,8 +85,6 @@ export class RenderSystem {
   declare depthTexture: Texture | null;
   declare hdrRt: RenderTarget;
   declare viewRt: RenderTarget;
-  declare _disposing: boolean;
-  declare _warmTask: Promise<{ ms: number; geometries: number; frameUnchanged: boolean }> | null;
   declare _meterTask: Promise<void> | null;
 
   static readonly id = 'render';
@@ -98,7 +96,6 @@ export class RenderSystem {
     // Sky is registered before init; its stable direction exists before its GPU resources.
     this.sunDir = ctx.get('sky').keyDirection;
     this.renderer = await createWebGpuRenderer(ctx.canvas, (error): void => {
-      if (this._disposing) return;
       this._warmAbort.abort(error);
       ctx.engine.fail('render', 'deviceLost', error);
       ctx.engine.stop();
@@ -350,11 +347,7 @@ export class RenderSystem {
       this._releaseGraph();
     };
   }
-  warmGraph(): Promise<{ ms: number; geometries: number; frameUnchanged: boolean }> {
-    this._warmTask = this._warmGraphFrames();
-    return this._warmTask;
-  }
-  async _warmGraphFrames(): Promise<{ ms: number; geometries: number; frameUnchanged: boolean }> {
+  async warmGraph(): Promise<{ ms: number; geometries: number; frameUnchanged: boolean }> {
     const started = performance.now(),
       frame = this.ctx.time.frame;
     const graph = this._graph;
@@ -408,7 +401,7 @@ export class RenderSystem {
       });
     } catch (error) {
       this._warmAbort.abort(error);
-      if (!this._disposing) this.ctx.engine.fail('render', 'prewarm', error);
+      this.ctx.engine.fail('render', 'prewarm', error);
       throw error;
     } finally {
       for (const [object, visible, culled, mask] of saved) {
@@ -452,10 +445,7 @@ export class RenderSystem {
     // prewarm() then covers world/view, CSM, MRT and post with one graph warm.
   }
   async dispose(): Promise<void> {
-    this._disposing = true;
     this.renderer.onDeviceLost = (): void => {};
-    this._warmAbort.abort(new Error('Renderer disposed during warmup'));
-    await this._warmTask?.catch((): void => {});
     await this._meterTask?.catch((): void => {});
     this.indirect.dispose();
     this._meterPass?.dispose();

@@ -156,13 +156,13 @@ async function bootSession(map: PlayableMap): Promise<void> {
   // Warm native variants before starting gameplay; see src/core/prewarm.ts.
   window.__STARTUP__.stage('Preparing graphics…');
   const warmup = await prewarm(engine);
-  // Every model has loaded by now, including the weapons' deferred ones.
-  await disposeGLTFLoader(engine.ctx.get('render').renderer);
   // Publish the same report on failure too; readiness remains strictly gated below.
   window.__PREWARM__ = warmup;
   if (!warmup.ok && !engine.error)
     engine.fail('boot', 'prewarm', new Error(`Graphics warmup failed: ${warmup.reason}`));
   if (engine.error) throw new Error(engine.error.message);
+  // Every model has loaded by now, including the weapons' deferred ones.
+  await disposeGLTFLoader(engine.ctx.get('render').renderer);
   console.info('[boot] prewarm', warmup);
   engine.ctx.peek('telemetry')?.start();
 

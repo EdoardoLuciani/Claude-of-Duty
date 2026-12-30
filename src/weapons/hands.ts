@@ -5,10 +5,8 @@ import { createArmControls } from './arm-controls.ts';
 import { HAND_POSE_EASE, HAND_POSES } from './hand-poses.ts';
 
 // Gameplay owns contact/IK; Blender owns the skin and authored contact poses.
-const THUMB = { l0: 0.05, l1: 0.032, r1: 0.0102, r2: 0.0078 };
 // Weapon data names poses by string, so a lookup can miss.
 const POSES: Partial<Record<string, HandPoseData>> = HAND_POSES;
-const CLAMP: HandPoseData = HAND_POSES.clamp;
 const WRAP: HandPoseData = HAND_POSES.wrap;
 const _t = new THREE.Vector3();
 const _dir = new THREE.Vector3();
@@ -34,14 +32,7 @@ const _bx = new THREE.Vector3();
 const _by = new THREE.Vector3();
 const _bz = new THREE.Vector3();
 const _bm = new THREE.Matrix4();
-// Reused cylinder-fit scratch; fitting runs only at build time.
-const _fitInv = new THREE.Matrix4();
-const _fitP = new THREE.Vector3();
-const _fitD = new THREE.Vector3();
-const _fitAxis = new THREE.Vector3();
-const _fitAx0 = new THREE.Vector3();
 
-type Vec3 = [number, number, number];
 export interface HandPoseData {
   fingers: number[][];
   thumb: number[];
@@ -54,17 +45,6 @@ interface ArmOptions {
   shoulderY?: number;
   shoulderZ?: number;
   pose?: string;
-}
-interface FitCylinderOptions {
-  clearance?: number;
-  poseName?: string;
-}
-interface FitGripOptions {
-  thumb?: Vec3;
-  thumbPole?: Vec3;
-  index?: Vec3;
-  fingers?: number[][] | undefined;
-  spread?: number[] | undefined;
 }
 
 /** Aim local -Z along `dir`, with +Y toward `up`, all in rig space.
@@ -148,246 +128,6 @@ export class Arm {
 
   attachAsset(asset: Pick<ArmAsset, 'meshes'>): void {
     bindArmAsset(this, asset);
-  }
-
-  fitToCylinder(
-    handPos: THREE.Vector3,
-    handQuat: THREE.Quaternion,
-    axisPoint: Vec3,
-    axisDir: Vec3,
-    radius: number,
-    opts: FitCylinderOptions
-  ): THREE.Vector3[] {
-    const clearance = opts.clearance ?? 0.001;
-    const poseName = opts.poseName ?? this.pose;
-    const base = this._lookupPose(poseName) ?? CLAMP;
-
-    this.hand.position.copy(handPos);
-    this.hand.quaternion.copy(handQuat);
-    this.root.updateMatrixWorld(true);
-    // Everything is measured in the ARM ROOT's space, so the result is
-    // independent of wherever the rig happens to be this frame.
-    _fitInv.copy(this.root.matrixWorld).invert();
-    _fitAxis.set(axisDir[0], axisDir[1], axisDir[2]).normalize();
-    const ax0 = _fitAx0.set(axisPoint[0], axisPoint[1], axisPoint[2]);
-
-    /** Signed distance from a joint-local point to the cylinder surface. */
-    const gapAt = (
-      joint: THREE.Object3D,
-      lx: number,
-      ly: number,
-      lz: number,
-      out?: THREE.Vector3
-    ): number => {
-      joint.updateWorldMatrix(true, true);
-      _fitP.set(lx, ly, lz).applyMatrix4(joint.matrixWorld).applyMatrix4(_fitInv);
-      if (out) out.copy(_fitP);
-      _fitD.copy(_fitP).sub(ax0);
-      _fitD.addScaledVector(_fitAxis, -_fitD.dot(_fitAxis));
-      return _fitD.length() - radius;
-    };
-
-    // Scan rather than bisect: the gap is not monotonic in curl once the tip
-    // starts coming back out of the tube. Preserve the burial penalty.
-    const fitJoint = (
-      joint: THREE.Object3D,
-      local: Vec3,
-      lo: number,
-      hi: number,
-      standoff: number
-    ): number => {
-      let best = joint.rotation.x;
-      let bestCost = Infinity;
-      for (let i = 0; i <= 48; i++) {
-        const a = lo + ((hi - lo) * i) / 48;
-        joint.rotation.x = a;
-        const g = gapAt(joint, local[0], local[1], local[2]) - standoff;
-        // Target: on the surface, up to `clearance` proud, at most 1.5 mm buried.
-        const cost = Math.abs(g - clearance * 0.5) + (g < -0.0015 ? (-g - 0.0015) * 8 : 0);
-        if (cost < bestCost) {
-          bestCost = cost;
-          best = a;
-        }
-      }
-      joint.rotation.x = best;
-      return best;
-    };
-
-    // Fit proximal-first: place each next joint one radius off the cylinder,
-    // then seat the distal pad. A distal-only solve cannot repair a bad wrap.
-    const fingers = [];
-    const contacts = [];
-    for (let i = 0; i < 4; i++) {
-      const f = this.fingers[i];
-      const curl = base.fingers[i].slice();
-      for (let j = 0; j < 3; j++) f.joints[j].rotation.x = -curl[j];
-      const rr = this._segRadius[i];
-      const ll = this._segLength[i];
-      for (let j = 0; j < 2; j++) {
-        // The next joint's origin sits ON the finger's own axis, so it wants to
-        // be one segment-radius clear of the surface, not on it.
-        const a = fitJoint(f.joints[j], [0, 0, -ll[j]], -1.75, -0.05, rr[j + 1] * 0.92);
-        curl[j] = -a;
-      }
-      // Palmar contact patch, halfway along the distal segment.
-      const local: Vec3 = [0, -rr[3] * 1.05, -ll[2] * 0.5];
-      const a2 = fitJoint(f.joints[2], local, -1.95, -0.1, 0);
-      curl[2] = -a2;
-      fingers.push(curl);
-      const p = new THREE.Vector3();
-      gapAt(f.joints[2], local[0], local[1], local[2], p);
-      contacts.push(p);
-    }
-
-    // Fit thumb abduction and roll before flexion. This cylinder contact still
-    // contributes weapon AO, even though fitGrip later refines the thumb pose.
-    const thumbBase = (base.thumbBase ?? [0, 0, 0]).slice();
-    this.thumb.root.rotation.set(thumbBase[0], thumbBase[1], thumbBase[2]);
-    const tr = THUMB.r2 * this.scale;
-    const tlen = THUMB.l1 * this.scale;
-    const tLocal: Vec3 = [0, -tr * 1.05, -tlen * 0.55];
-    {
-      // Mid-flex the two hinges while the base is searched, so the scan measures
-      // where a naturally curled thumb would land rather than where a straight
-      // one would.
-      this.thumb.joints[0].rotation.x = -0.55;
-      this.thumb.joints[1].rotation.x = -0.45;
-      const y0 = thumbBase[1];
-      const z0 = thumbBase[2];
-      let bestY = y0;
-      let bestZ = z0;
-      let bestCost = Infinity;
-      // Both saddle axes are needed to reach the surface.
-      for (let i = 0; i <= 20; i++) {
-        const yy = y0 - 1.3 + (2.6 * i) / 20;
-        for (let k = 0; k <= 14; k++) {
-          const zz = z0 - 0.9 + (1.8 * k) / 14;
-          this.thumb.root.rotation.y = yy;
-          this.thumb.root.rotation.z = zz;
-          const g = gapAt(this.thumb.joints[1], tLocal[0], tLocal[1], tLocal[2]);
-          // Prefer just-touching; punish burying much harder than standing off, and
-          // add a small pull toward the authored pose so the solve stays plausible.
-          const cost =
-            Math.abs(g - clearance) +
-            (g < -0.002 ? (-g - 0.002) * 10 : 0) +
-            (Math.abs(yy - y0) + Math.abs(zz - z0)) * 0.0009;
-          if (cost < bestCost) {
-            bestCost = cost;
-            bestY = yy;
-            bestZ = zz;
-          }
-        }
-      }
-      this.thumb.root.rotation.y = bestY;
-      this.thumb.root.rotation.z = bestZ;
-      thumbBase[1] = bestY;
-      thumbBase[2] = bestZ;
-    }
-    const a0 = fitJoint(
-      this.thumb.joints[0],
-      [0, 0, -THUMB.l0 * this.scale] as Vec3,
-      -1.45,
-      -0.02,
-      THUMB.r1 * this.scale
-    );
-    const a1 = fitJoint(this.thumb.joints[1], tLocal, -1.6, -0.05, 0);
-    const tp = new THREE.Vector3();
-    gapAt(this.thumb.joints[1], tLocal[0], tLocal[1], tLocal[2], tp);
-    contacts.push(tp);
-
-    this.poses.set(poseName, { fingers, thumb: [-a0, -a1], thumbBase });
-    this.pose = poseName;
-    return contacts;
-  }
-
-  /** Build-time contact refinement on top of a Blender pose. No runtime IK
-   * allocations: the resulting curls are ordinary cached pose data. */
-  fitGrip(
-    name: string,
-    { thumb, thumbPole = [0, 0, 1], index, fingers, spread }: FitGripOptions
-  ): void {
-    const base = this._lookupPose(this.pose);
-    if (!base) throw new Error(`[hands] unknown pose ${this.pose}`);
-    const pose = {
-      ...base,
-      fingers: (fingers ?? base.fingers).map((a): number[] => a.slice()),
-      fingerSpread: (spread ?? base.fingerSpread ?? this.fingerSpread).slice(),
-    };
-    this.poses.set(name, pose);
-    this.setPose(name);
-    this.root.updateWorldMatrix(true, true);
-    const local = new THREE.Matrix4()
-      .copy(this.handInner.matrixWorld)
-      .invert()
-      .multiply(this.root.matrixWorld);
-    if (index) {
-      const target = new THREE.Vector3().fromArray(index).applyMatrix4(local);
-      const point = new THREE.Vector3();
-      const inv = new THREE.Matrix4().copy(this.handInner.matrixWorld).invert();
-      const joints = this.fingers[0].joints;
-      for (let pass = 0; pass < 12; pass++)
-        for (let j = 0; j < 4; j++) {
-          const rotation = j < 3 ? joints[j].rotation : this.fingers[0].root.rotation;
-          const axis = j < 3 ? 'x' : 'y';
-          let best = rotation[axis];
-          let cost = Infinity;
-          const centre = best;
-          const steps = pass < 8 ? 64 : 16;
-          const radius = 0.05 * Math.pow(0.4, pass - 8);
-          for (let step = 0; step <= steps; step++) {
-            const angle =
-              pass < 8
-                ? j < 3
-                  ? 0.2 - (step * 1.95) / steps
-                  : -0.75 + (step * 1.8) / steps
-                : THREE.MathUtils.clamp(
-                    centre + ((2 * step) / steps - 1) * radius,
-                    j < 3 ? -1.75 : -0.75,
-                    j < 3 ? 0.2 : 1.05
-                  );
-            rotation[axis] = angle;
-            joints[2].updateWorldMatrix(true, false);
-            point
-              .set(0, -0.006 * this.scale, -0.013 * this.scale)
-              .applyMatrix4(joints[2].matrixWorld)
-              .applyMatrix4(inv);
-            const c = point.distanceToSquared(target);
-            if (c < cost) {
-              cost = c;
-              best = angle;
-            }
-          }
-          rotation[axis] = best;
-          if (j < 3) pose.fingers[0][j] = -best;
-          else pose.fingerSpread[0] = best;
-        }
-    }
-    if (thumb) {
-      const root = this.thumb.root.position;
-      const target = new THREE.Vector3().fromArray(thumb).applyMatrix4(local);
-      const dir = target.clone().sub(root);
-      const l0 = THUMB.l0 * this.scale;
-      const l1 = 0.026 * this.scale; // centre of the distal contact pad
-      const d = THREE.MathUtils.clamp(dir.length(), Math.abs(l0 - l1) + 0.0001, (l0 + l1) * 0.999);
-      dir.normalize();
-      const pole = new THREE.Vector3().fromArray(thumbPole).transformDirection(local);
-      pole.addScaledVector(dir, -pole.dot(dir));
-      if (pole.lengthSq() < 1e-8) pole.set(0, 1, 0).addScaledVector(dir, -dir.y);
-      pole.normalize();
-      const a = (l0 * l0 + d * d - l1 * l1) / (2 * d);
-      const elbow = root
-        .clone()
-        .addScaledVector(dir, a)
-        .addScaledVector(pole, Math.sqrt(Math.max(0, l0 * l0 - a * a)));
-      const first = elbow.clone().sub(root).normalize();
-      const second = root.clone().addScaledVector(dir, d).sub(elbow).normalize();
-      const dorsal = second.clone().addScaledVector(first, -second.dot(first)).negate().normalize();
-      const q = aimBone(new THREE.Quaternion(), first, dorsal);
-      const euler = new THREE.Euler().setFromQuaternion(q);
-      pose.thumbBase = [euler.x, euler.y, euler.z];
-      pose.thumb = [0, Math.acos(THREE.MathUtils.clamp(first.dot(second), -1, 1))];
-    }
-    this.setPose(name);
   }
 
   _lookupPose(name: string): HandPoseData | undefined {

@@ -426,12 +426,7 @@ export class AiSystem {
         (globalThis as Partial<typeof globalThis>).location?.search ?? ''
       ).has('aiWorkerProfile'),
     });
-    try {
-      await nav.worker.start();
-    } catch (error) {
-      nav.dispose();
-      throw error;
-    }
+    await nav.worker.start();
     this.grid = nav;
     this.cover = new CoverMap(nav, phys);
     console.info(

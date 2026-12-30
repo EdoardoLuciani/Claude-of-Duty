@@ -8,14 +8,11 @@ type FeatureRenderer = Pick<Renderer, 'hasFeature'>;
 interface LoaderSession {
   decoder: KTX2Loader;
   tail: Promise<void>;
-  abort: AbortController;
-  disposal: Promise<void> | null;
 }
 const sessions = new WeakMap<FeatureRenderer, LoaderSession>();
 const prefetched = new Map<string, Promise<ArrayBuffer>>();
-let prefetchAbort = new AbortController();
 
-function download(url: string, init: RequestInit): Promise<ArrayBuffer> {
+function download(url: string, init?: RequestInit): Promise<ArrayBuffer> {
   const bytes = fetch(url, init).then(async (response): Promise<ArrayBuffer> => {
     if (!response.ok) throw new Error(`[assets] failed to load ${url}: HTTP ${response.status}`);
     return response.arrayBuffer();
@@ -28,8 +25,7 @@ function download(url: string, init: RequestInit): Promise<ArrayBuffer> {
 /** Start downloads before their system's turn in boot; each URL's next load claims its
  * bytes. Low priority leaves the bandwidth to the world files the earlier systems await. */
 export function prefetchGLTFs(urls: readonly string[]): void {
-  const init: RequestInit = { priority: 'low', signal: prefetchAbort.signal };
-  for (const url of urls) prefetched.set(url, download(url, init));
+  for (const url of urls) prefetched.set(url, download(url, { priority: 'low' }));
 }
 
 function sessionFor(renderer: FeatureRenderer): LoaderSession {
@@ -71,8 +67,6 @@ function createSession(renderer: FeatureRenderer): LoaderSession {
   return {
     decoder,
     tail: Promise.resolve(),
-    abort: new AbortController(),
-    disposal: null,
   };
 }
 
@@ -81,13 +75,11 @@ function createSession(renderer: FeatureRenderer): LoaderSession {
  */
 export function loadGLTF(renderer: FeatureRenderer, url: string): Promise<GLTF> {
   const session = sessionFor(renderer);
-  const bytes = prefetched.get(url) ?? download(url, { signal: session.abort.signal });
+  const bytes = prefetched.get(url) ?? download(url);
   prefetched.delete(url);
-  const loaded = session.tail.then(async (): Promise<GLTF> => {
-    const data = await bytes;
-    if (session.abort.signal.aborted) throw new Error('Model loader closed');
-    return parseGLTF(session.decoder, data, LoaderUtils.extractUrlBase(url));
-  });
+  const loaded = session.tail.then(async (): Promise<GLTF> =>
+    parseGLTF(session.decoder, await bytes, LoaderUtils.extractUrlBase(url))
+  );
   session.tail = loaded.then(
     (): void => {},
     (): void => {}
@@ -96,25 +88,16 @@ export function loadGLTF(renderer: FeatureRenderer, url: string): Promise<GLTF> 
 }
 
 /** Called once boot has loaded every model. */
-export function disposeGLTFLoader(renderer: FeatureRenderer): Promise<void> {
-  // Boot claims every prefetch; drop and cancel any a failed or closed boot left behind.
-  prefetched.clear();
-  prefetchAbort.abort();
-  prefetchAbort = new AbortController();
+export async function disposeGLTFLoader(renderer: FeatureRenderer): Promise<void> {
   const session = sessions.get(renderer);
-  if (!session) return Promise.resolve();
-  if (session.disposal) return session.disposal;
-  session.abort.abort();
-  session.disposal = (async (): Promise<void> => {
-    await session.tail;
-    // Do not decrement Three's active-loader count for PNG-only diagnostic loads.
-    if (session.decoder.transcoderPending) {
-      await session.decoder.transcoderPending.catch((): void => {});
-      session.decoder.dispose();
-    }
-    sessions.delete(renderer);
-  })();
-  return session.disposal;
+  if (!session) return;
+  sessions.delete(renderer);
+  await session.tail;
+  // Do not decrement Three's active-loader count for PNG-only diagnostic loads.
+  if (session.decoder.transcoderPending) {
+    await session.decoder.transcoderPending.catch((): void => {});
+    session.decoder.dispose();
+  }
 }
 
 async function parseGLTF(decoder: KTX2Loader, data: ArrayBuffer, path: string): Promise<GLTF> {

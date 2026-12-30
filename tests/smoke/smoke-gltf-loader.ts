@@ -50,12 +50,8 @@ let lateScope: KTX2Loader | undefined;
 const buffer = (id: number): ArrayBuffer => new Uint8Array([id]).buffer;
 try {
   globalThis.fetch = Object.assign(
-    (url: Parameters<typeof fetch>[0], options: Parameters<typeof fetch>[1]): Promise<Response> => {
+    (url: Parameters<typeof fetch>[0]): Promise<Response> => {
       const request = Promise.withResolvers<Response>();
-      assert(options?.signal);
-      options.signal.addEventListener('abort', (): void => request.reject(new Error('aborted')), {
-        once: true,
-      });
       assert(typeof url === 'string');
       downloads.set(url, request);
       return request.promise;
@@ -233,13 +229,6 @@ try {
   await png;
   await disposeGLTFLoader(renderer);
   assert.equal(disposals, 2, 'uninitialized diagnostic facade does not decrement active loaders');
-
-  const cancelled = loadGLTF(renderer, '/models/8.glb');
-  const cancelRejected = assert.rejects(cancelled, /aborted/);
-  const closing = disposeGLTFLoader(renderer);
-  await cancelRejected;
-  await closing;
-  assert.equal(disposals, 2);
 } finally {
   await disposeGLTFLoader(renderer);
   globalThis.fetch = saved.fetch;
