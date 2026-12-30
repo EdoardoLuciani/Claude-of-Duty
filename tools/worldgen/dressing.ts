@@ -97,7 +97,7 @@ function rubbleDust(A: Assembler): void {
  */
 export function dressBuildings(A: Assembler, infos: BuildingInfo[]): void {
   for (const { spec, roofSpec, roofY: top } of infos) {
-    const roofY = top + 0.02;
+    const roofY = top;
     const hole = spec.stairHoles?.[spec.floors];
     for (const [x, z, h, yaw] of ROOF_AERIALS[spec.id] ?? []) {
       const px = roofSpec.x + x;

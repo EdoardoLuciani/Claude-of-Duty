@@ -475,21 +475,11 @@ export const BUILDINGS: BuildingSpec[] = [
     exteriorStairs: [
       {
         side: 2,
-        doorX: -0.4,
-        w: 1.2,
-        dir: 1,
-        railing: 'right',
-        postEvery: 2,
-        endRail: false,
-      },
-      {
-        side: 2,
-        fromFloor: 1,
         toFloor: 3,
         doorX: 6.0,
         w: 1.2,
         dir: 1,
-        run: 0.2,
+        run: 0.225,
         railing: 'right',
         postEvery: 2,
       },

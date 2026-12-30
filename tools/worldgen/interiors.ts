@@ -131,7 +131,7 @@ function shopCounter(A: Assembler, r: RoomSpec, [x, z, length]: CounterFootprint
       1,
       1
     );
-  return r.y + 0.93;
+  return r.y + 0.921;
 }
 
 function setProp(
@@ -238,7 +238,7 @@ export function furnishRoom(A: Assembler, id: string, r: RoomSpec): void {
         const [, goods] = f;
         if (inDoorway(r, cx, cz, 1.6)) throw new Error(`[world] ${id} workbench blocks a doorway`);
         A.put('workbench', cx, y, cz, Math.PI / 2);
-        const top = y + 0.865;
+        const top = y + 0.85;
         for (const good of goods) setProp(A, good, cx, top, cz);
         break;
       }
@@ -268,12 +268,12 @@ export function furnishRoom(A: Assembler, id: string, r: RoomSpec): void {
           LL(IDENT, dx, y + height, dz, Math.atan2(-tz * direction, tx * direction)),
           CONDUIT_FINISH
         );
-        A.put('conduit_box', ...at(drop, 0.055, boxHeight), facing(side), 0.75);
+        A.put('conduit_box', ...at(drop, 0.043, boxHeight), facing(side), 0.75);
         if (flex) {
           A.add(
             'metal_dark',
             CONDUIT,
-            LL(IDENT, ...at(drop + 0.06, 0.05, boxHeight - 0.28), 0, 0.4, 0.34, 0.4),
+            LL(IDENT, ...at(drop + 0.06, 0.043, boxHeight - 0.26), 0, 0.4, 0.34, 0.4),
             CONDUIT_FINISH
           );
         }

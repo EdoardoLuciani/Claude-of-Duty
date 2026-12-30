@@ -469,8 +469,9 @@ def railing(m):
         m.tube(k, [(x, 0, 0), (x, 0, .97)], .011, 4, solid=True)
         m.tube(k, [(x + .125, 0, .08), (x + .125, 0, .84)], .009, 3, solid=True)
         for flip in (-1, 1):
-            m.tube(k, scroll(x + .125 + flip * .056, .27, .046, .9, flip), .006, 3)
-        ring = [(x + .125 + math.cos(a) * .046, 0, .905 + math.sin(a) * .046) for a in (math.tau * i / 6 for i in range(7))]
+            m.tube(k, scroll(x + .125 + flip * .047, .27, .046, .9, flip), .006, 3)
+        # Flat edges up and down, touching both rails.
+        ring = [(x + .125 + math.cos(a) * .066, 0, .91 + math.sin(a) * .066) for a in (math.tau * i / 6 for i in range(7))]
         m.tube(k, ring, .006, 3)
 
 

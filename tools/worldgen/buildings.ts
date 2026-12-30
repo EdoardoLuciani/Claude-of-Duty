@@ -153,6 +153,8 @@ export interface BuildingInfo {
     reserved: boolean;
   }>;
   balconies: Array<{ side: number; x: number; w: number }>;
+  /** Windows with shutters, each as wide as they reach folded back. */
+  shutters: Array<{ side: number; x: number; w: number }>;
 }
 
 /**
@@ -173,6 +175,8 @@ export interface BuildingInfo {
 const SIDE_YAW = [0, -Math.PI / 2, Math.PI, Math.PI / 2];
 
 const WALL = 0.34;
+/** How far in from the outer face a floor starts: it runs on into the wall, whose face bows. */
+const FLOOR_SEAT = WALL - 0.04;
 const GROUND_H = 3.45;
 const UPPER_H = 3.05;
 const PLINTH_H = 0.42;
@@ -217,8 +221,11 @@ function floorBounds(spec: BuildingSpec, f: number): FloorBounds {
   return setback && f > 0 ? { x: x - setback / 2, z, w: w - setback, d } : spec;
 }
 
-/** Perimeter base course with every ground-floor opening subtracted. */
-function openPlinth(A: Assembler, spec: BuildingSpec, info: BuildingInfo): void {
+/**
+ * Perimeter base course with every ground-floor opening subtracted: catches the ground grime
+ * band and stops the walls reading as slabs dropped on a plane.
+ */
+function plinth(A: Assembler, spec: BuildingSpec, info: BuildingInfo): void {
   for (let side = 0; side < 4; side++) {
     const len = sideLen(spec, side);
     const holes = info.facadeOpenings
@@ -231,7 +238,7 @@ function openPlinth(A: Assembler, spec: BuildingSpec, info: BuildingInfo): void 
         opening.localX + opening.w / 2 + 0.08,
       ])
       .sort((a, b): number => a[0] - b[0]);
-    const thick = WALL + 0.14;
+    const thick = spec.enterable ? WALL + 0.14 : 0.08;
     let cursor = -len / 2;
     const segments = [];
     for (const hole of holes) {
@@ -255,12 +262,17 @@ function openPlinth(A: Assembler, spec: BuildingSpec, info: BuildingInfo): void 
         }
       );
     }
-    // Threshold stones: the floor stops at the wall's inner face, the pavement at its outer one.
+    // Threshold stones: the floor stops inside the wall, the pavement at its outer face.
     for (const o of info.facadeOpenings) {
       if (o.reserved || o.side !== side || o.f !== 0 || o.y0 > 0.16) continue;
-      A.add('limestone', BOX, LL(pm, o.localX, 0.06, WALL / 2 - 0.02, 0, o.w, 0.2, WALL + 0.04), {
-        masks: [0.3, 0.35, 0.2],
-      });
+      A.add(
+        'limestone',
+        BOX,
+        LL(pm, o.localX, 0.06, FLOOR_SEAT / 2 - 0.01, 0, o.w, 0.2, FLOOR_SEAT + 0.02),
+        {
+          masks: [0.3, 0.35, 0.2],
+        }
+      );
     }
   }
 }
@@ -307,31 +319,11 @@ export function buildBuilding(A: Assembler, spec: BuildingSpec): BuildingInfo {
     floorY,
     roofY: y,
     balconies: [],
+    shutters: [],
     facadeOpenings: [],
     traversable: [],
     ladders: [],
   };
-
-  // ---------------------------------------------------------------- plinth --
-  // A base course everywhere: catches the ground grime band and stops the walls
-  // reading as slabs dropped on a plane.
-  if (!spec.enterable) {
-    A.add(
-      'ashlar',
-      BOX,
-      LL(
-        IDENT,
-        spec.x,
-        (PLINTH_H - BED) / 2,
-        spec.z,
-        0,
-        spec.w + 0.08,
-        PLINTH_H + BED,
-        spec.d + 0.08
-      ),
-      { masks: [0.2, 0.45, 0.25] }
-    );
-  }
 
   for (let f = 0; f < floors; f++) {
     for (let side = 0; side < 4; side++)
@@ -344,7 +336,7 @@ export function buildBuilding(A: Assembler, spec: BuildingSpec): BuildingInfo {
   }
   if (spec.balconies && info.balconies.length !== spec.balconies.length)
     throw new Error(`[world] ${spec.id} has duplicate or out-of-range balcony bays`);
-  if (spec.enterable) openPlinth(A, spec, info);
+  plinth(A, spec, info);
 
   // ------------------------------------------------------------------ roof --
   interiorSlab(A, spec, top, y, floors, true);
@@ -379,7 +371,7 @@ export function buildBuilding(A: Assembler, spec: BuildingSpec): BuildingInfo {
       A.add(
         'floor_concrete',
         BOX,
-        LL(IDENT, fs.x, fy - 0.06, fs.z, 0, fs.w - WALL * 2, 0.16, fs.d - WALL * 2),
+        LL(IDENT, fs.x, fy - 0.06, fs.z, 0, fs.w - FLOOR_SEAT * 2, 0.16, fs.d - FLOOR_SEAT * 2),
         { masks: [0.2, 0.8, 0.6] }
       );
     }
@@ -392,10 +384,10 @@ export function buildBuilding(A: Assembler, spec: BuildingSpec): BuildingInfo {
   const pmD = panelMatrix(spec, streetSide, 0);
   const len = sideLen(spec, streetSide);
   const dpTop = setback ? floorY[1] + 0.55 : y + 0.4;
-  // Step in from the corner stones until the run clears every opening and balcony.
+  // Step in from the corner stones until the run clears every opening, shutter and balcony.
   const across = [
     ...info.facadeOpenings.filter((o): boolean => o.side === streetSide && !o.reserved),
-    ...info.balconies
+    ...[...info.balconies, ...info.shutters]
       .filter(({ side }): boolean => side === streetSide)
       .map(({ x, w }): { localX: number; w: number } => ({ localX: x, w })),
   ];
@@ -602,17 +594,20 @@ function buildFacade(
             addModule(kitA, 'mashrabiya', LL(pm, bx, o.y, 0), { leaf });
             return;
           }
+          const grille = details
+            ? details.includes('grille')
+            : !arched && f === 0 && st !== 'boarded' && rng.float() < 0.55;
+          const shutters = details
+            ? details.includes('shutters')
+            : !arched && f > 0 && (st === 'shuttered' || rng.float() < 0.4);
+          if (shutters) info.shutters.push({ side, x: bx, w: w * 2 });
           windowUnit(kitA, pm, o, windowRng, {
             t: WALL,
             broken,
             state: st,
             back: !walkable,
-            grille: details
-              ? details.includes('grille')
-              : !arched && f === 0 && st !== 'boarded' && rng.float() < 0.55,
-            shutters: details
-              ? details.includes('shutters')
-              : !arched && f > 0 && (st === 'shuttered' || rng.float() < 0.4),
+            grille,
+            shutters,
             shutterKey: windowRng.pick(JOINERY),
             curtain:
               st === 'curtain' ||
@@ -629,7 +624,7 @@ function buildFacade(
         if (walkable && !reserved) {
           // Floor the wall's thickness, running on under the slabs inside and outside. Thin enough
           // to stay above the arch of a window on the floor below.
-          A.add('floor_concrete', BOX, LL(pm, bx, -0.055, WALL * 0.5, 0, o.w, 0.1, WALL * 2), {
+          A.add('floor_concrete', BOX, LL(pm, bx, -0.045, WALL * 0.5, 0, o.w, 0.08, WALL * 2), {
             masks: [0.3, 0.55, 0.35],
           });
         }
@@ -754,9 +749,9 @@ function interiorSlab(
   const layers = roof
     ? [
         [0.02, y, 0.1],
-        [WALL, y - 0.1, thick - 0.1],
+        [FLOOR_SEAT, y - 0.1, thick - 0.1],
       ]
-    : [[WALL, y, thick]];
+    : [[FLOOR_SEAT, y, thick]];
   for (const [inset, top, height] of layers) {
     const x0 = bounds.x - bounds.w / 2 + inset;
     const x1 = bounds.x + bounds.w / 2 - inset;
@@ -930,9 +925,9 @@ function buildInterior(A: Assembler, spec: BuildingSpec, info: BuildingInfo): vo
       (GROUND_FLOOR_Y - BED) / 2,
       spec.z,
       0,
-      spec.w - WALL * 2,
+      spec.w - FLOOR_SEAT * 2,
       GROUND_FLOOR_Y + BED,
-      spec.d - WALL * 2
+      spec.d - FLOOR_SEAT * 2
     ),
     { masks: [0.3, 0.6, 0.4] }
   );
@@ -1002,7 +997,8 @@ function buildInterior(A: Assembler, spec: BuildingSpec, info: BuildingInfo): vo
       if (fl.floor !== f) continue;
       const climb = (info.floorY[f + 1] ?? info.roofY) - fy;
       const steps = Math.max(6, Math.round(climb / 0.19));
-      const pm = trs(new THREE.Matrix4(), x0 + fl.x * iw, fy, z0 + fl.z * id, 0);
+      // A hair low, so the last tread runs on under the floor it reaches.
+      const pm = trs(new THREE.Matrix4(), x0 + fl.x * iw, fy - 0.003, z0 + fl.z * id, 0);
       stairRun(A, pm, 'concrete_dark', fl.w, steps, climb / steps, 0.275, fl);
     }
 

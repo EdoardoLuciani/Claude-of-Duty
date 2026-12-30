@@ -373,6 +373,17 @@ export function windowUnit(
       const angle = shut ? 0 : rng.range(2.2, 3.0);
       const hinge = LL(pm, x + (side * w) / 2, y, -0.075, -side * angle).clone();
       addModule(A, 'shutter', LL(hinge, (-side * sw) / 2, 0, 0), keys, [sw, h - 0.03]);
+      // the pins it hangs on
+      for (const end of [-1, 1])
+        A.add(
+          'metal_dark',
+          box,
+          LL(pm, x + (side * w) / 2, y + end * h * 0.32, -0.03, 0, 0.024, 0.05, 0.12),
+          {
+            masks: [0.8, 0.4, 0.1],
+            visualOnly: true,
+          }
+        );
     }
   }
 
@@ -596,11 +607,14 @@ export function stairRun(
         masks: [0.75, 0.4, 0.15],
       });
     }
-    for (let i = 0; i < steps; i += postEvery) {
+    // From the first tread to the last, each up into the middle of the handrail.
+    const spans = Math.max(1, Math.round((steps - 1) / postEvery));
+    for (let k = 0; k <= spans; k++) {
+      const tread = Math.round((k / spans) * (steps - 1)) + 0.5;
       A.add(
         'metal_rust',
         bar,
-        LL(pm, sx * hx, i * rise + 0.5, (i + 0.5) * run, 0, 0.03, 1.0, 0.03),
+        LL(pm, sx * hx, tread * rise + 0.475, tread * run, 0, 0.03, 0.95, 0.03),
         {
           masks: [0.9, 0.5, 0],
         }
