@@ -60,7 +60,7 @@ export class WorldSystem {
   declare _collisionMaterial: THREE.MeshBasicMaterial;
   declare _outage: { elapsed: number };
   declare _streetlightPower: number;
-  declare _offRestart: (() => void) | null;
+  declare _offRestart: () => void;
   readonly practicals: {
     light: THREE.PointLight | THREE.SpotLight;
     day: number;
@@ -315,7 +315,7 @@ export class WorldSystem {
   }
 
   dispose(): void {
-    this._offRestart?.();
+    this._offRestart();
     this.renderSystem.setStaticShadowCasters([]);
     const geometries = new Set<THREE.BufferGeometry>();
     for (const mesh of this.meshes) geometries.add(mesh.geometry);

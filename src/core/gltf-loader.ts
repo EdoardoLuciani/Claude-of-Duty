@@ -95,7 +95,7 @@ export function loadGLTF(renderer: FeatureRenderer, url: string): Promise<GLTF> 
   return loaded;
 }
 
-/** Called after boot loading, or on initialization failure/teardown. */
+/** Called once boot has loaded every model. */
 export function disposeGLTFLoader(renderer: FeatureRenderer): Promise<void> {
   // Boot claims every prefetch; drop and cancel any a failed or closed boot left behind.
   prefetched.clear();

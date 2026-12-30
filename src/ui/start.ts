@@ -133,10 +133,6 @@ class StartSettings extends SettingsMenu {
     setStyle(this.root, 'display', '');
     this.root.showModal();
   }
-
-  override dispose(): void {
-    this.host.remove();
-  }
 }
 
 /** Message, then stack: only Chrome's `stack` already starts with the message. */

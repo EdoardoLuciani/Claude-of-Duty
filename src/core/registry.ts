@@ -13,7 +13,7 @@ export interface Subsystem {
   render?: unknown;
   /** Stage hidden material variants for the shared boot graph warm; return their cleanup. */
   prewarmMaterials?(ctx: EngineContext): PrewarmCleanup | Promise<PrewarmCleanup>;
-  /** Runs only after every system's init finished; a failed boot needs a page reload. */
+  /** Runs only after boot (init and prewarm) finished; a failed boot needs a page reload. */
   dispose?(): void | Promise<void>;
 }
 type PrewarmCleanup = (() => void) | void;
