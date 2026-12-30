@@ -35,7 +35,7 @@ function flame(
   stretch: number,
   intensity: number
 ): void {
-  const s = resetSpawn(fx.rng);
+  const s = resetSpawn(fx.rng.float());
   setSpawnPosition(s, nozzle.x + aft.x * back, nozzle.y + aft.y * back, nozzle.z + aft.z * back);
   setSpawnVelocity(s, -aft.x * speed, -aft.y * speed, -aft.z * speed);
   s.tile = P.FLASH_CORE;
@@ -65,7 +65,7 @@ export function motorExhaust(
   flame(fx, nozzle, aft, speed, 0.15, 0.75, 0, intensity);
   flame(fx, nozzle, aft, speed, 1.1, 0.5, PLUME_LENGTH / speed, intensity / 2);
   for (let n = Math.floor(length / PUFF_SPACING + rng.float()); n > 0; n--) {
-    const s = resetSpawn(rng);
+    const s = resetSpawn(rng.float());
     const back = 1 + rng.float() * length;
     setSpawnPosition(s, nozzle.x + aft.x * back, nozzle.y + aft.y * back, nozzle.z + aft.z * back);
     setSpawnVelocity(

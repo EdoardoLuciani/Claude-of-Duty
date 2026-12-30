@@ -113,11 +113,10 @@ export const emptyCover = (phys: PhysicsSystem): CoverMap => new CoverMap(emptyN
 
 export function makeAi(grid = emptyNav()): AiSystem {
   const ai = new AiSystem();
-  // The player has no body, so it blocks no path, and stands out of everyone's sight;
+  // The player's body is in its own physics, so it blocks no path, and stands out of sight;
   // tests place it with `playerPosition`.
   const player = initializePlayer(createTestContext());
-  player.position.set(1e4, 0, 1e4);
-  player._syncHitbox();
+  player.teleport({ x: 1e4, y: 0, z: 1e4 }, 0);
   const physics = new PhysicsSystem();
   ai.ctx = createTestContext({ providers: { physics, player } });
   ai.rng = new Rng(1);

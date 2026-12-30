@@ -66,10 +66,7 @@ for (const side of ['right', 'left'] as const) {
   arm.hand.quaternion.copy(basis(g.finger, g.back));
   arm.setPose(side === 'right' ? 'gripRifle' : 'clamp');
   if (side === 'left') {
-    fitToCylinder(arm, arm.hand.position, arm.hand.quaternion, [0, 0.005, 0], [0, 0, 1], 0.025, {
-      clearance: 0.0015,
-      poseName: 'mpx',
-    });
+    fitToCylinder(arm, 'mpx', [0, 0.005, 0], [0, 0, 1], 0.025, 0.0015);
     const thumb: THREE.Vector3Tuple = [-0.024, 0.038, -0.166];
     fitGrip(arm, 'mpx', { thumb, thumbPole: [-0.55, 0.55, -0.63] });
     result.sides.left = {

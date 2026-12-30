@@ -70,7 +70,7 @@ export function explode(fx: ExplosionFx, o: ExplosionOptions): void {
   );
 
   // ---- core flash ---------------------------------------------------------
-  let s = resetSpawn(rng);
+  let s = resetSpawn(rng.float());
   setSpawnPosition(s, px, py, pz);
   s.tile = P.FLASH_CORE;
   s.size0 = R * 0.35;
@@ -90,7 +90,7 @@ export function explode(fx: ExplosionFx, o: ExplosionOptions): void {
   for (let i = 0; i < nFire; i++) {
     cone(V, rng, up.x, up.y, up.z, 1.5, 0.6);
     const sp = rng.range(1.5, 5.5) * (R / 4);
-    s = resetSpawn(rng);
+    s = resetSpawn(rng.float());
     discOn(V2, rng, up.x, up.y, up.z, R * 0.16);
     setSpawnPosition(s, px + V2.x, py + V2.y + R * 0.05, pz + V2.z);
     setSpawnVelocity(s, V.x * sp, V.y * sp + 1.4, V.z * sp);
@@ -125,7 +125,7 @@ export function explode(fx: ExplosionFx, o: ExplosionOptions): void {
   for (let i = 0; i < nBoil; i++) {
     cone(V, rng, up.x, up.y, up.z, 1.4, 0.7);
     const sp = rng.range(1.2, 4) * (R / 4);
-    s = resetSpawn(rng);
+    s = resetSpawn(rng.float());
     setSpawnPosition(s, px + V.x * R * 0.12, py + R * 0.08, pz + V.z * R * 0.12);
     setSpawnVelocity(s, V.x * sp, V.y * sp + 1.0, V.z * sp);
     s.tile = i % 2 ? P.SMOKE_A : P.SMOKE_B;
@@ -149,7 +149,7 @@ export function explode(fx: ExplosionFx, o: ExplosionOptions): void {
 
   // ---- shockwave ----------------------------------------------------------
   fx.hazeRing(px, py, pz, R * 0.25, 9.0, 0.34, 2.2);
-  s = resetSpawn(rng);
+  s = resetSpawn(rng.float());
   setSpawnPosition(s, px, py, pz);
   s.tile = P.RING;
   s.size0 = R * 0.35;
@@ -171,7 +171,7 @@ export function explode(fx: ExplosionFx, o: ExplosionOptions): void {
     const dx = Math.cos(a);
     const dz = Math.sin(a);
     const sp = rng.range(4, 9) * (R / 4);
-    s = resetSpawn(rng);
+    s = resetSpawn(rng.float());
     setSpawnPosition(s, px + dx * R * 0.2, py - R * 0.05, pz + dz * R * 0.2);
     setSpawnVelocity(s, dx * sp, rng.range(0.3, 1.4), dz * sp);
     s.tile = i % 3 === 0 ? P.SMOKE_B : P.DUST;
@@ -197,7 +197,7 @@ export function explode(fx: ExplosionFx, o: ExplosionOptions): void {
   for (let i = 0; i < nDeb; i++) {
     cone(V, rng, up.x, up.y, up.z, 1.35, 0.8);
     const sp = rng.range(6, 20) * (0.6 + R / 8);
-    s = resetSpawn(rng);
+    s = resetSpawn(rng.float());
     setSpawnPosition(s, px, py + 0.05, pz);
     setSpawnVelocity(s, V.x * sp, V.y * sp, V.z * sp);
     s.tile = rng.float() < 0.3 ? P.SPLINTER : P.CHIP;
@@ -217,7 +217,7 @@ export function explode(fx: ExplosionFx, o: ExplosionOptions): void {
   for (let i = 0; i < Math.round(14 * q) + 5; i++) {
     cone(V, rng, up.x, up.y, up.z, 1.4, 0.9);
     const sp = rng.range(4, 14);
-    s = resetSpawn(rng);
+    s = resetSpawn(rng.float());
     setSpawnPosition(s, px, py + 0.05, pz);
     setSpawnVelocity(s, V.x * sp, V.y * sp, V.z * sp);
     s.tile = P.STREAK;

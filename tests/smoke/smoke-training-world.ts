@@ -7,16 +7,14 @@ import { UNITS } from '../../src/core/config.ts';
 import { ModelSystem } from '../../src/core/models.ts';
 import { PLAYABLE_MAPS } from '../../src/core/playable-maps.ts';
 import { PhysicsSystem } from '../../src/physics/index.ts';
-import { PlayerSystem } from '../../src/player/index.ts';
 import { LEDGE_NONE, LEDGE_VAULT, LedgeProbe } from '../../src/player/mantle.ts';
-import type { RenderSystem } from '../../src/render/index-webgpu.ts';
 import { BASE_ATTACHMENTS, buildDef } from '../../src/weapons/attachment-rules.ts';
 import { WorldSystem } from '../../src/world/index.ts';
 import { WorldQueries } from '../../src/world/queries.ts';
 import { RETURN_FLIGHT } from '../../tools/worldgen/level/training-layout.ts';
 import { createTestContext, createTestInput } from '../lib/context.ts';
-import { fixture } from '../lib/fixture.ts';
 import { physicsFor } from '../lib/nav240/fixtures.ts';
+import { initializePlayer } from '../lib/player-fixture.ts';
 
 const root = new URL('../../public/', import.meta.url);
 const requests: string[] = [];
@@ -199,18 +197,15 @@ const world = new WorldSystem();
 world.bounds = new Box3(new Vector3(...meta.bounds.min), new Vector3(...meta.bounds.max));
 world.queries = queries;
 world.spawnPoints = [{ position: new Vector3(x, 0, z), yaw: 0, tag: 'line' }];
-const runner = new PlayerSystem();
 const ctx = createTestContext({
   input: createTestInput(),
   providers: {
     physics,
     world,
-    player: runner,
-    render: fixture<RenderSystem>({ registerPass: (): (() => void) => (): void => {} }),
   },
 });
 ctx.config.mode = 'training';
-runner.init(ctx);
+const runner = initializePlayer(ctx);
 // Catch the authored ladder from its lower platform, then verify the actual top
 // exit (not the mast itself) has standing clearance and a deck underneath.
 const ladder = queries.ladders[0];

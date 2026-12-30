@@ -34,11 +34,7 @@ for (const side of ['right', 'left'] as const) {
   arm.hand.position.fromArray(g.pos);
   arm.hand.quaternion.copy(basis(g.finger, g.back));
   arm.setPose(side === 'right' ? 'gripLmg' : 'clamp');
-  if (side === 'left')
-    fitToCylinder(arm, arm.hand.position, arm.hand.quaternion, [0, 0.046, 0], [0, 0, 1], 0.04, {
-      clearance: 0.0015,
-      poseName: 'evolys',
-    });
+  if (side === 'left') fitToCylinder(arm, 'evolys', [0, 0.046, 0], [0, 0, 1], 0.04, 0.0015);
   fitGrip(
     arm,
     'evolys',

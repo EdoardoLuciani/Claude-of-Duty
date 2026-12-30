@@ -7,6 +7,7 @@ import math
 import bpy
 from mathutils import Vector, Quaternion, Matrix
 from common import ease
+from review_hands import turn
 from weapon_kit.actions import C, Actions, xyz
 
 CI=C.inverted();FPS=Actions.fps
@@ -35,8 +36,7 @@ def author_actions(root,asset,rig,parts,belt,belt_pos):
     indexed=index_pose((.235,.03,.12),.03)
     # Retract past the guard before extending the index alongside the receiver.
     clear_guard=index_pose((.273,.113,.388),.270)
-    def turned(name):
-        q=ref[name]['quaternion'];return Quaternion((q[3],*q[:3]))
+    def turned(name):return turn(ref[name])
     def contact(name,time,pos,q=None,side='left'):
         data=ref[name];pose(side,time,pos,q or turned(name),data['pose'])
     def frames(first,last):return [f/FPS for f in range(math.ceil(first*FPS),math.floor(last*FPS)+1)]

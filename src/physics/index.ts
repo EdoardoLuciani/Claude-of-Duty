@@ -61,15 +61,7 @@ export interface PhysicsHit {
   /** The capsule struck by a collider, body or ragdoll hit; a body's has no length. */
   capsule: HitCapsule;
 }
-interface HitCapsule {
-  ax: number;
-  ay: number;
-  az: number;
-  bx: number;
-  by: number;
-  bz: number;
-  radius: number;
-}
+type HitCapsule = Pick<Collider, 'ax' | 'ay' | 'az' | 'bx' | 'by' | 'bz' | 'radius'>;
 /** Only identity fields participate in excluding a prior ray contact. */
 type RaycastIgnore = Partial<
   Pick<PhysicsHit, 'staticObject' | 'solid' | 'collider' | 'body' | 'ragdoll' | 'ragdollBone'>
@@ -622,7 +614,7 @@ export class PhysicsSystem {
     return best;
   }
 
-  /** Cheap occlusion test — statics only, no ordering, no record. */
+  /** Cheap occlusion test — statics only, stops at the first hit. */
   raycastAny(origin: Vector3Like, direction: Vector3Like, maxDist: number, mask: number): boolean {
     return this.raycastAnyCoords(
       origin.x,
@@ -677,9 +669,7 @@ export class PhysicsSystem {
       oy = from.y + ny * pad,
       oz = from.z + nz * pad;
     const maxDist = d - pad * 2;
-    return out
-      ? this.staticWorld.raycast(ox, oy, oz, nx, ny, nz, maxDist, mask, out)
-      : this.staticWorld.raycastAny(ox, oy, oz, nx, ny, nz, maxDist, mask);
+    return this.staticWorld.raycast(ox, oy, oz, nx, ny, nz, maxDist, mask, out);
   }
 
   /** Standing-target exposure, including short detours around the first hit. */

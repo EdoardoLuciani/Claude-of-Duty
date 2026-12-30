@@ -9,7 +9,7 @@ from mathutils import Matrix, Quaternion, Vector
 from common import fcurves
 from mcx.animations import CHARGE, FPS, MAG_OUT, SPARE_IN
 from review_hands import author_review_hands, eq, turn
-from weapon_kit.actions import hand_controls, hand_rotations, quat
+from weapon_kit.actions import align_quaternions, hand_controls, hand_rotations, quat
 
 # Game -Z forward -> source +X forward. The manifest records RUNTIME_ORIGIN, the
 # game-space position of the source origin, for the runtime rebase.
@@ -69,11 +69,7 @@ def author_hands(root,asset,parts,clips):
             for track in obj.animation_data.nla_tracks: track.mute = True
         for side in hands: pose(side,0); pose(side,clips[name]['duration'])
     def interpolate(action,out):
-        # Each quaternion key takes the hemisphere nearest the previous key in time.
-        rotation = sorted((c for c in fcurves(action) if c.data_path=='rotation_quaternion'),key=lambda c:c.array_index)
-        for k in range(1,len(rotation[0].keyframe_points) if rotation else 0):
-            if sum(c.keyframe_points[k].co.y*c.keyframe_points[k-1].co.y for c in rotation) < 0:
-                for c in rotation: c.keyframe_points[k].co.y *= -1
+        align_quaternions(action)
         # BEZIER poses; `out` frames start a cubic ease-out (fast leave, soft arrival).
         for curve in fcurves(action):
             for point in curve.keyframe_points:

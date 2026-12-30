@@ -30,12 +30,6 @@ export function createArmControls(arm: Arm): void {
     [0.046, 0.029, 0.022],
     [0.038, 0.024, 0.02],
   ].map((a): number[] => a.map((v): number => v * s));
-  arm._segRadius = [
-    [0.0102, 0.0096, 0.0086, 0.0062],
-    [0.0104, 0.0098, 0.0088, 0.0064],
-    [0.01, 0.0094, 0.0084, 0.006],
-    [0.0092, 0.0086, 0.0078, 0.0056],
-  ].map((a): number[] => a.map((v): number => v * s * 0.86));
   const xs = [0.0298, 0.0102, -0.0104, -0.0298];
   arm.fingerSpread = xs.map((x): number => -x * 2.2);
   arm._spreadFrom = new Float32Array(4);

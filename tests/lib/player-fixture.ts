@@ -8,7 +8,7 @@ import { RadioSystem } from '../../src/radio/index.ts';
 import type { RenderSystem } from '../../src/render/index-webgpu.ts';
 import type { UiSystem } from '../../src/ui/index.ts';
 import type { ArmAsset } from '../../src/weapons/arm-asset.ts';
-import { ProjectileSim } from '../../src/weapons/ballistics.ts';
+import type { ProjectileSim } from '../../src/weapons/ballistics.ts';
 import { Clip } from '../../src/weapons/clips.ts';
 import { WEAPON_IDS } from '../../src/weapons/defs.ts';
 import type { WeaponDef } from '../../src/weapons/defs.ts';
@@ -16,7 +16,7 @@ import { WeaponSystem } from '../../src/weapons/index.ts';
 import { ReticleMaterials } from '../../src/weapons/materials-tsl.ts';
 import { Viewmodel } from '../../src/weapons/viewmodel.ts';
 import { WorldSystem } from '../../src/world/index.ts';
-import { createTestContext, type TestProviders } from './context.ts';
+import type { TestProviders } from './context.ts';
 import { fixture } from './fixture.ts';
 import { addTriangles, FLOOR } from './static-world.ts';
 
@@ -93,7 +93,9 @@ export function initializeWeapons(
     radio: new RadioSystem(),
   };
   withDefaults(ctx, defaults, (): void => weapons._connect(ctx));
-  weapons.sim = inertProjectileSim();
+  // Nothing spawns, so its physics is never queried.
+  weapons.sim.spawn = (): ReturnType<ProjectileSim['spawn']> => fixture({});
+  weapons.sim.clear = (): void => {};
   weapons.viewmodel = viewmodel;
   weapons._hasMesh = (): boolean => true;
   for (const id of WEAPON_IDS) {
@@ -104,14 +106,6 @@ export function initializeWeapons(
     weapons.states.set(id, state);
   }
   weapons._listen();
-}
-
-/** A sim that never spawns, so its physics is never queried. */
-function inertProjectileSim(): ProjectileSim {
-  const sim = new ProjectileSim(createTestContext({ providers: { physics: new PhysicsSystem() } }));
-  sim.spawn = (): ReturnType<ProjectileSim['spawn']> => fixture({});
-  sim.clear = (): void => {};
-  return sim;
 }
 
 /** Run `start` with `defaults` standing in for providers `ctx` lacks. Only `start` sees them, so

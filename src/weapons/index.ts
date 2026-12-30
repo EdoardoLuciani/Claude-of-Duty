@@ -194,6 +194,7 @@ export class WeaponSystem {
 
   async init(ctx: EngineContext): Promise<void> {
     this._connect(ctx);
+    this._viewmodel = new Viewmodel(ctx, this.mats);
     const renderer = ctx.get('render').renderer;
     // Arms parse first in the shared queue; weapons mount once their skins are bound.
     const arms = this.viewmodel.loadArms(renderer);
@@ -257,7 +258,7 @@ export class WeaponSystem {
     );
   }
 
-  /** Everything that needs no model: other systems, projectiles and an empty viewmodel. */
+  /** The other systems and the projectiles. Needs no models. */
   _connect(ctx: EngineContext): void {
     this.ctx = ctx;
     this.rng = ctx.rng.fork();
@@ -267,7 +268,6 @@ export class WeaponSystem {
     this.ui = ctx.get('ui');
     this.radioSys = ctx.get('radio');
     this._sim = new ProjectileSim(ctx);
-    this._viewmodel = new Viewmodel(ctx, this.mats);
   }
 
   /** Follow the player and the run. The arms must have loaded. */
@@ -1016,9 +1016,8 @@ export class WeaponSystem {
 
     // Push the ADS curve to the player so camera FOV / move speed follow it.
     player.setAdsProgress(this.disabled ? 0 : this.viewmodel.adsT);
-    const cfg = this.ctx.config;
-    player.rig.adsFovScale = def.adsFovScale ?? cfg.adsFovScale;
-    player.adsSensScale = def.adsSensScale ?? cfg.adsSensScale;
+    player.rig.adsFovScale = def.adsFovScale;
+    player.adsSensScale = def.adsSensScale;
     this.grenade.update(dt, input, live);
     this.radio.update(input, live);
     this._pickups?.update(dt);

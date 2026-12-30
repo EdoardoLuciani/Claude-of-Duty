@@ -7,7 +7,8 @@ import json
 import math
 import bpy
 from mathutils import Vector, Quaternion, Matrix
-from review_hands import eq
+from common import ease
+from review_hands import eq, turn
 from weapon_kit.actions import Actions, xyz
 
 C = Matrix(((0, 0, -1), (-1, 0, 0), (0, 1, 0)))
@@ -24,11 +25,10 @@ def author_actions(root, asset, rig, parts, mag, spare, bolt, trigger, release, 
     indexed = ref['sides']['right']['indexed']
     support = Vector(ref['grips']['left']['pos'])
     def contact(name, time, pos=None):
-        data = ref[name]; pose('left', time, pos if pos is not None else data['pos'], Quaternion((data['quaternion'][3], *data['quaternion'][:3])), data['pose'])
+        data = ref[name]; pose('left', time, pos if pos is not None else data['pos'], turn(data), data['pose'])
     def magazine_pose(k, out):
         p = copy.deepcopy(ref['magazine']['pose'])
-        a = max(0, min(1, (k-(out-.05))/.015)) if k < out else max(0, 1-(k-out)/.035)
-        a = a*a*(3-2*a)
+        a = ease((k-(out-.05))/.015 if k < out else 1-(k-out)/.035)
         other = ref['magazineRelease']['pose']
         p['thumbQuaternion'] = eq(p['thumbBase']).slerp(eq(other['thumbBase']), a)
         p['thumb'] = [(1-a)*x+a*y for x,y in zip(p['thumb'],other['thumb'])]
@@ -38,7 +38,7 @@ def author_actions(root, asset, rig, parts, mag, spare, bolt, trigger, release, 
         for f in range(math.ceil(keys[0][0]*FPS), math.floor(keys[-1][0]*FPS)+1):
             t = f/FPS
             a,b = next((a,b) for a,b in zip(keys,keys[1:]) if a[0] <= t <= b[0]+1e-6)
-            u = (t-a[0])/(b[0]-a[0]); u = u*u*(3-2*u)
+            u = ease((t-a[0])/(b[0]-a[0]))
             scene.frame_set(f)
             gm = CI.to_4x4() @ rig.matrix_local @ C.to_4x4()
             pos = Vector(a[1]).lerp(Vector(b[1]),u)
@@ -80,14 +80,14 @@ def author_actions(root, asset, rig, parts, mag, spare, bolt, trigger, release, 
         removed = Vector(ref['magazine']['pos']) + Vector((-.01, -.29, .06))
         # Tactical: glove carries the partial magazine down into the pouch.
         # Empty: let go of the empty once it is clear, then fetch a fresh one.
-        pose('left', clear*d, removed, p=relaxed('left') if empty else ref['magazine']['pose'], q=Quaternion((ref['magazine']['quaternion'][3], *ref['magazine']['quaternion'][:3])))
+        pose('left', clear*d, removed, p=relaxed('left') if empty else ref['magazine']['pose'], q=turn(ref['magazine']))
         contact('magazine', appear*d, removed); contact('magazine', (insert+.025)*d)
         for first, last, part in [(out-.05, clear-.016, mag), (appear, insert+.025, spare)]:
             for f in range(math.ceil(first*d*FPS), math.floor(last*d*FPS)+1):
                 scene.frame_set(f)
                 pm = Matrix.LocRotScale(part.location, part.rotation_quaternion, Vector((1, 1, 1)))
                 gm = CI.to_4x4() @ pm @ C.to_4x4()
-                pose('left', f/FPS, gm @ Vector(ref['magazine']['pos']), gm.to_quaternion() @ Quaternion((ref['magazine']['quaternion'][3], *ref['magazine']['quaternion'][:3])), magazine_pose(f/(d*FPS),out) if part == mag else ref['magazine']['pose'])
+                pose('left', f/FPS, gm @ Vector(ref['magazine']['pos']), gm.to_quaternion() @ turn(ref['magazine']), magazine_pose(f/(d*FPS),out) if part == mag else ref['magazine']['pose'])
         pose('left', (insert+.06)*d, [-.133, -.15, -.085], p=relaxed('left'))
         if empty:
             for k, z in [(0, .038), (.835, .038), (.865, 0), (1, 0)]: key(bolt, k*d, (0, 0, z))
@@ -147,8 +147,8 @@ def author_actions(root, asset, rig, parts, mag, spare, bolt, trigger, release, 
             key(rig,k*d,(.11*a,-.38*a,.12*a),(-44*a,42*a,36*a))
             pose('right',k*d,p=indexed if a > .02 else None)
         gp = ref['sides']['left']['grip']
-        gq = Quaternion((ref['sides']['left']['quaternion'][3],*ref['sides']['left']['quaternion'][:3]))
-        r = ref['restLeft']; rq = Quaternion((r['quaternion'][3],*r['quaternion'][:3]))
+        gq = turn(ref['sides']['left'])
+        r = ref['restLeft']; rq = turn(r)
         # Approach below/outboard of the PM II objective. Change the curl
         # below the rail, not while the glove is already against it.
         approach = support + Vector((-.13,-.095,.05) if drawing else (-.27,-.18,.05))

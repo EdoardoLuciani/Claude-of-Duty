@@ -115,7 +115,7 @@ def author_actions(root,asset,rig,parts,mag,spare,bolt,head,handle,trigger,cover
 
     # Drop off the rail with the fingers opening, then park the hand in
     # ready space so it doesn't orbit with the receiver during the reveal.
-    loose={**support,'fingers':[[.15,.25,.18],[.20,.30,.20],[.25,.32,.24],[.32,.36,.27]],'thumb':[.12,.20]}
+    loose=kit.relaxed('left')
     pose('left',.10,below,p=free_support)
     pose('left',.18,(-.127,-.010,-.191),p=free_support)
     pose('left',.28,(-.167,-.055,-.185),p=loose)

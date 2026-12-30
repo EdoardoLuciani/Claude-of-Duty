@@ -81,15 +81,7 @@ const magGrip: GripFrame = {
 support.hand.position.fromArray(magGrip.pos);
 support.hand.quaternion.copy(basis(magGrip.finger, magGrip.back));
 support.setPose('wrap');
-fitToCylinder(
-  support,
-  support.hand.position,
-  support.hand.quaternion,
-  [0, -0.04, 0.014],
-  [0, 1, -0.22],
-  0.016,
-  { clearance: 0.0015, poseName: 'magazine' }
-);
+fitToCylinder(support, 'magazine', [0, -0.04, 0.014], [0, 1, -0.22], 0.016, 0.0015);
 fitGrip(support, 'magazine', { thumb: [0.012, -0.065, 0.025], thumbPole: [0, 0, 1] });
 const magazine = {
   pos: magGrip.pos,

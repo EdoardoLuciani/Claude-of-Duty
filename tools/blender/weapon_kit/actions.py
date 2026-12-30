@@ -3,13 +3,11 @@ import copy
 import math
 
 import bpy
-from mathutils import Matrix, Vector
+from mathutils import Vector
 
 from common import fcurves
 from review_hands import author_review_hands, eq, turn
-
-# Game space to Blender space, for a gun modelled muzzle along +Y.
-C = Matrix(((1, 0, 0), (0, 0, -1), (0, 1, 0)))
+from weapon_kit.solids import C
 
 
 def xyz(v, basis=C):
@@ -18,6 +16,19 @@ def xyz(v, basis=C):
 
 def quat(q, basis=C):
     return (basis@q.to_matrix()@basis.inverted()).to_quaternion()
+
+
+def align_quaternions(action):
+    """Keys blend by component, so each takes the sign nearest the key before it: opposite signs
+    would turn the long way round."""
+    curves = [c for c in fcurves(action) if c.data_path == 'rotation_quaternion']
+    keys = list(zip(*(c.keyframe_points for c in curves)))
+    for before, after in zip(keys, keys[1:]):
+        if sum(a.co.y*b.co.y for a, b in zip(before, after)) < 0:
+            for point in after:
+                point.co.y *= -1
+    for c in curves:
+        c.update()
 
 
 def hand_controls(asset, rig):
@@ -93,8 +104,6 @@ class Actions:
         start so, and leaves the wrist alone."""
         data, hand, frame = self.ref['sides'][side], self.hands[side], time*self.fps
         rotations = hand_rotations(p if p is not None else data['grip'], self.basis)
-        if 'thumb_base' in rotations:
-            rotations['thumb_base'].make_compatible(quat(eq(data['grip']['thumbBase']), self.basis))
         if digits is None:
             hand['wrist'].location = xyz(pos if pos is not None else self.ref['grips'][side]['pos'], self.basis)
             hand['wrist'].keyframe_insert('location', frame=frame)
@@ -124,16 +133,8 @@ class Actions:
                 self.pose(side, time)
 
     def finish(self, name, interpolation=lambda o, frame: 'BEZIER'):
-        # Keys blend by component: opposite signs would turn a wrist the long way round.
-        for hand in self.hands.values():
-            turns = [c for c in fcurves(hand['wrist'].animation_data.action) if c.data_path == 'rotation_quaternion']
-            keys = list(zip(*(c.keyframe_points for c in turns)))
-            for before, after in zip(keys, keys[1:]):
-                if sum(a.co.y*b.co.y for a, b in zip(before, after)) < 0:
-                    for point in after:
-                        point.co.y *= -1
-            for c in turns:
-                c.update()
+        for o in self.controls:
+            align_quaternions(o.animation_data.action)
         for o in self.all_parts:
             data = o.animation_data
             for curve in fcurves(data.action):

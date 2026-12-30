@@ -55,7 +55,7 @@ export class CameraRig {
   breathPhase: number = 0;
   fovMove: number = 1;
   fovAds: number = 1;
-  /** The held weapon's ADS zoom, published by `weapons` once a gun is held. */
+  /** The held weapon's own ADS zoom, if it has one. Published by `weapons`. */
   adsFovScale: number | undefined;
   // ---- slide -----------------------------------------------------------
   slideBlend: number = 0;

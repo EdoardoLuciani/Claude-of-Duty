@@ -249,7 +249,7 @@ export class ShellSystem {
     const gain = Math.min(1, speed / 3.5);
     fx.audioPing(px, py, pz, gain);
     // a tick of dust and a metallic glint where it struck
-    const s = resetSpawn(rng);
+    const s = resetSpawn(rng.float());
     setSpawnPosition(s, px, py + 0.005, pz);
     setSpawnVelocity(s, nx * 0.25, ny * 0.3 + 0.15, nz * 0.25);
     s.tile = P.DUST;

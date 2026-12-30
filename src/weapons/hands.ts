@@ -96,7 +96,6 @@ export class Arm {
   thumbRest!: THREE.Quaternion;
   flexJoints!: { bone: THREE.Object3D; source: THREE.Object3D }[];
   fingerSpread!: number[];
-  _segRadius!: number[][];
   _segLength!: number[][];
   _spreadFrom!: Float32Array;
   _spreadTo!: Float32Array;

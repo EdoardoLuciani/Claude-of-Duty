@@ -12,6 +12,7 @@ import { isSkinnedMesh } from '../../../src/core/three-guards.ts';
 import { Arm } from '../../../src/weapons/hands.ts';
 import {
   basis,
+  fingerRadii,
   fitGrip,
   type GripFrame,
   type HandPose,
@@ -421,7 +422,7 @@ function curlFinger(arm: Arm, i: number, knuckle: number, curl: number): void {
 function padGap(arm: Arm, i: number, gap: Gap): number {
   const tip = arm.fingers[i].joints[2];
   tip.updateWorldMatrix(true, false);
-  samplePoint.set(0, -arm._segRadius[i][3] * 1.05, -arm._segLength[i][2] * 0.5);
+  samplePoint.set(0, -fingerRadii(arm, i)[3] * 1.05, -arm._segLength[i][2] * 0.5);
   return Math.abs(gap(samplePoint.applyMatrix4(tip.matrixWorld)));
 }
 function armAt(side: Side, { pos, finger, back }: GripFrame): Arm {

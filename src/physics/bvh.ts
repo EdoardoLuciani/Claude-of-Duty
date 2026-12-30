@@ -87,7 +87,6 @@ export class StaticWorld {
   // scratch
   _stackNode: Int32Array = new Int32Array(128);
   _stackT: Float32Array = new Float32Array(128);
-  _any: ReturnType<typeof makeHitRecord> = makeHitRecord();
   _cl: ReturnType<typeof makeClosest> = makeClosest();
   _cl2: ReturnType<typeof makeClosest> = makeClosest();
   _cand: Int32Array = new Int32Array(4096);
@@ -439,7 +438,7 @@ export class StaticWorld {
    * Closest-hit ray query. `out` is a hit record (see math.makeHitRecord).
    * Returns true on hit. Both faces are tested — bullet penetration needs the
    * backface exit hit. ignoreSolid narrows ignoreObject to one authored solid.
-   * anyHit answers at the first hit found and leaves `out` unfilled.
+   * Without `out` the first triangle found ends the search, whichever is closest.
    */
   raycast(
     ox: number,
@@ -450,14 +449,13 @@ export class StaticWorld {
     dz: number,
     maxDist: number,
     mask: number,
-    out: ReturnType<typeof makeHitRecord>,
+    out: ReturnType<typeof makeHitRecord> | null,
     ignoreObject = -1,
     onlyObject = -1,
     onlySolid = -1,
-    ignoreSolid = -1,
-    anyHit = false
+    ignoreSolid = -1
   ): boolean {
-    out.hit = false;
+    if (out) out.hit = false;
     if (this.nodeCount === 0 || this.triCount === 0) return false;
     const ix = 1 / (dx !== 0 ? dx : 1e-30);
     const iy = 1 / (dy !== 0 ? dy : 1e-30);
@@ -522,7 +520,7 @@ export class StaticWorld {
               out
             );
             if (t >= 0 && t < best) {
-              if (anyHit) return true;
+              if (!out) return true;
               best = t;
               bestTri = tri;
               bestFront = out.frontFace; // written by rayTriangle
@@ -583,7 +581,7 @@ export class StaticWorld {
       }
     }
 
-    if (bestTri < 0) return false;
+    if (!out || bestTri < 0) return false;
     this._fillHit(out, bestTri, best, ox, oy, oz, dx, dy, dz);
     out.frontFace = bestFront;
     // Face the normal against the incoming ray so callers can always use it
@@ -632,7 +630,7 @@ export class StaticWorld {
     maxDist: number,
     mask: number
   ): boolean {
-    return this.raycast(ox, oy, oz, dx, dy, dz, maxDist, mask, this._any, -1, -1, -1, -1, true);
+    return this.raycast(ox, oy, oz, dx, dy, dz, maxDist, mask, null);
   }
 
   /** Gather triangle indices whose AABB overlaps the query box. */

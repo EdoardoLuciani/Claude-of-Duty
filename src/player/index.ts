@@ -48,7 +48,7 @@ export class PlayerSystem {
   declare physics: PlayerPhysics;
   declare rng: Rng;
   declare _unregisterPass: () => void;
-  /** Look sensitivity while aiming, published by `weapons` once a gun is held. */
+  /** The held weapon's own ADS look sensitivity, if it has one. Published by `weapons`. */
   declare adsSensScale: number | undefined;
 
   static readonly id = 'player';
@@ -675,6 +675,7 @@ export class PlayerSystem {
     this.rig.fov = this.ctx.config.fov;
     this._lookFrame = this.ctx.time.frame;
     this._prev.state = null;
+    this._syncHitbox();
   }
 
   respawn(): void {

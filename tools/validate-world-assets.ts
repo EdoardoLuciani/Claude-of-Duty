@@ -8,7 +8,7 @@ import { gunzipSync } from 'node:zlib';
 
 import { init } from '@recast-navigation/core';
 
-import { isRecord } from '../src/core/guards.ts';
+import { errorMessage, isRecord } from '../src/core/guards.ts';
 import type { WorldManifest } from '../src/core/model-metadata.ts';
 import {
   DEFAULT_PLAYABLE_MAP,
@@ -58,9 +58,6 @@ function array(value: unknown): unknown[] | undefined {
 }
 function indexed(value: unknown, index: unknown): JsonObject | undefined {
   return typeof index === 'number' ? object(array(value)?.[index]) : undefined;
-}
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }
 function describe(value: unknown): string {
   return isRecord(value) || Array.isArray(value)

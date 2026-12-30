@@ -6,7 +6,8 @@ import copy
 import json
 import math
 import bpy
-from mathutils import Vector, Quaternion, Matrix
+from mathutils import Vector, Matrix
+from review_hands import turn
 from weapon_kit.actions import C, Actions
 
 CI=C.inverted()
@@ -69,7 +70,7 @@ def author_actions(root,asset,rig,parts,mag,spare,slide,barrel,trigger,catch,rou
         # around its body instead of an open hand following a floating magazine.
         magpose=copy.deepcopy(ref['magazine']['pose'])
         # Wrist rotations are genuine keyframed quaternions, not runtime offsets.
-        mq=Quaternion((ref['magazine']['quaternion'][3],*ref['magazine']['quaternion'][:3]))
+        mq=turn(ref['magazine'])
         # Peel away outboard before opening the fingers beside the compact laser seat.
         sequence=[(4,near_grip(-.030,-.015,0),None,ref['sides']['left']['grip']),
                   (10,near_grip(-.044,-.056,0),None,relaxed('left')),
@@ -131,7 +132,7 @@ def author_actions(root,asset,rig,parts,mag,spare,slide,barrel,trigger,catch,rou
     # Leave the grip outboard before the turn. While detached, key the wrist in
     # ready space so it drops below view instead of orbiting with the slide.
     left=ref['sides']['left']
-    lq=Quaternion((left['quaternion'][3],*left['quaternion'][:3]))
+    lq=turn(left)
     C4,CI4=C.to_4x4(),CI.to_4x4()
     loose=relaxed('left')
     pose('left',5,near_grip(-.023,-.009,.007))

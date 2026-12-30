@@ -39,7 +39,7 @@ export function strikeDebris(fx: StrikeFx, p: Vector3Like, R: number): void {
   for (let i = 0; i < nDirt; i++) {
     cone(V, rng, 0, 1, 0, 0.42, 0.7);
     const sp = R * rng.range(0.7, 2.6);
-    const s = resetSpawn(rng);
+    const s = resetSpawn(rng.float());
     setSpawnPosition(s, p.x + V.x * R * 0.1, p.y, p.z + V.z * R * 0.1);
     setSpawnVelocity(s, V.x * sp, V.y * sp, V.z * sp);
     s.tile = i % 3 ? P.DUST : P.SMOKE_B;
@@ -63,7 +63,7 @@ export function strikeDebris(fx: StrikeFx, p: Vector3Like, R: number): void {
   for (let i = 0; i < nChunk; i++) {
     cone(V, rng, 0, 1, 0, 1.05, 0.75);
     const sp = rng.range(10, 27);
-    const s = resetSpawn(rng);
+    const s = resetSpawn(rng.float());
     setSpawnPosition(s, p.x, p.y + 0.1, p.z);
     setSpawnVelocity(s, V.x * sp, V.y * sp, V.z * sp);
     s.tile = i % 4 ? P.CHIP : P.SPLINTER;
@@ -91,7 +91,7 @@ export function strikeDebris(fx: StrikeFx, p: Vector3Like, R: number): void {
     const open = R * rng.range(0.6, 2);
     const hit = physics.raycast(from, dir, open + size / 2, physics.MASK.WORLD);
     const reach = Math.max(1, hit.hit ? Math.min(open, hit.distance - size * 0.3) : open);
-    const s = resetSpawn(rng);
+    const s = resetSpawn(rng.float());
     s.drag = rng.range(1, 1.5);
     setSpawnPosition(s, p.x, p.y + rng.range(0.4, 1.4), p.z);
     setSpawnVelocity(s, dir.x * reach * s.drag, rng.range(0.4, 1.3), dir.z * reach * s.drag);
@@ -116,7 +116,7 @@ export function strikeDebris(fx: StrikeFx, p: Vector3Like, R: number): void {
   const nHang = Math.round(70 * q) + 16;
   for (let i = 0; i < nHang; i++) {
     discOn(V, rng, 0, 1, 0, R * STRIKE_DUST.radius);
-    const s = resetSpawn(rng);
+    const s = resetSpawn(rng.float());
     setSpawnPosition(s, p.x + V.x, p.y + rng.range(0.5, R * 2 * STRIKE_DUST.height), p.z + V.z);
     setSpawnVelocity(s, rng.signed() * 0.5, rng.range(0.1, 0.5), rng.signed() * 0.5);
     s.tile = i % 2 ? P.SMOKE_A : P.SMOKE_B;

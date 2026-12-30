@@ -9,7 +9,7 @@ from common import active
 from prop_kit.shapes import circle, fillet, rect
 from weapon_kit.shapes import chamfered, skin
 
-C = Matrix(((1, 0, 0), (0, 0, -1), (0, 1, 0)))
+C = Matrix(((1, 0, 0), (0, 0, -1), (0, 1, 0)))    # game space to Blender space, for a muzzle along +Y
 SIGHT_HEIGHT = 26    # the folding irons' aim line above their rail
 
 

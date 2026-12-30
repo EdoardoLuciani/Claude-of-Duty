@@ -10,7 +10,7 @@ import { Input } from '../../src/core/input.ts';
 import { StaticWorld } from '../../src/physics/bvh.ts';
 import { CharacterController } from '../../src/physics/character.ts';
 import { PlayerSystem } from '../../src/player/index.ts';
-import { LEDGE_NONE, LedgeProbe } from '../../src/player/mantle.ts';
+import { LEDGE_NONE } from '../../src/player/mantle.ts';
 import { HEALING, MOVE, STANCE } from '../../src/player/tuning.ts';
 import { WeaponSystem } from '../../src/weapons/index.ts';
 import type { WeaponEntry } from '../../src/weapons/runtime-types.ts';
@@ -67,7 +67,7 @@ function fixture(): PlayerFixture {
   const player = initializePlayer(ctx);
   providers.player = weapons.player = player;
   weapons.ctx = ctx;
-  player.movement.probe ??= new LedgeProbe(null);
+  assert(player.movement.probe);
   player.movement.probe.probe = (): typeof LEDGE_NONE => LEDGE_NONE;
   const character = new CharacterController(new StaticWorld());
   character.grounded = true;

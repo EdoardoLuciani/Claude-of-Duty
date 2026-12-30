@@ -28,10 +28,7 @@ for (const side of ['right', 'left'] as const) {
   arm.hand.quaternion.copy(basis(grip.finger, grip.back));
   arm.setPose(side === 'right' ? 'gripRifle' : 'clamp');
   if (side === 'left') {
-    fitToCylinder(arm, arm.hand.position, arm.hand.quaternion, [0, 0.078, 0], [0, 0, 1], 0.026, {
-      clearance: 0.001,
-      poseName: 'clamp',
-    });
+    fitToCylinder(arm, 'clamp', [0, 0.078, 0], [0, 0, 1], 0.026, 0.001);
   }
   // Thumb centres sit one glove radius off the surface; the trigger contact is the palmar pad.
   const options: GripOptions =

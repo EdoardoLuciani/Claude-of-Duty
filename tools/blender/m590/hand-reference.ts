@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { Arm } from '../../../src/weapons/hands.ts';
 import {
   basis,
+  fingerRadii,
   fitFinger,
   fitGrip,
   fitToCylinder,
@@ -39,7 +40,7 @@ function measure(arm: Arm): {
 } {
   arm.root.updateMatrixWorld(true);
   const pads = arm.fingers.map((f, i): THREE.Vector3Tuple =>
-    new THREE.Vector3(0, -arm._segRadius[i][3] * 1.05, -arm._segLength[i][2] * 0.5)
+    new THREE.Vector3(0, -fingerRadii(arm, i)[3] * 1.05, -arm._segLength[i][2] * 0.5)
       .applyMatrix4(f.joints[2].matrixWorld)
       .toArray()
   );
@@ -88,10 +89,7 @@ for (const side of ['right', 'left'] as const) {
     continue;
   }
   arm.setPose('clamp');
-  fitToCylinder(arm, arm.hand.position, arm.hand.quaternion, [0, 0.0348, 0], [0, 0, 1], 0.0225, {
-    clearance: 0.001,
-    poseName: 'm590',
-  });
+  fitToCylinder(arm, 'm590', [0, 0.0348, 0], [0, 0, 1], 0.0225, 0.001);
   arm.setPose('m590');
   for (const [i, p] of measure(arm).pads.entries()) {
     if (i === 0) {
@@ -141,10 +139,7 @@ const g: GripFrame = { pos: [-0.035, -0.137, -0.05], finger: [0, 1, 0], back: [-
 arm.hand.position.fromArray(g.pos);
 arm.hand.quaternion.copy(basis(g.finger, g.back));
 arm.setPose('clamp');
-fitToCylinder(arm, arm.hand.position, arm.hand.quaternion, [0, -0.0281, 0], [0, 0, 1], 0.00906, {
-  clearance: 0.001,
-  poseName: 'shell',
-});
+fitToCylinder(arm, 'shell', [0, -0.0281, 0], [0, 0, 1], 0.00906, 0.001);
 for (const [i, z] of [-0.025, -0.042, -0.058, -0.073].entries())
   fitFinger(arm, i, [0.0096, -0.0281, z], 'M590');
 Object.assign(handPose(arm, 'shell'), snapshotFingers(arm));
