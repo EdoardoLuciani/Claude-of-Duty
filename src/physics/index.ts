@@ -58,6 +58,17 @@ export interface PhysicsHit {
   part: string | null;
   triangle: number;
   frontFace: boolean;
+  /** The capsule struck by a collider, body or ragdoll hit; a body's has no length. */
+  capsule: HitCapsule;
+}
+interface HitCapsule {
+  ax: number;
+  ay: number;
+  az: number;
+  bx: number;
+  by: number;
+  bz: number;
+  radius: number;
 }
 /** Only identity fields participate in excluding a prior ray contact. */
 type RaycastIgnore = Partial<
@@ -86,7 +97,27 @@ function makePublicHit(): PhysicsHit {
     part: null,
     triangle: -1,
     frontFace: true,
+    capsule: { ax: 0, ay: 0, az: 0, bx: 0, by: 0, bz: 0, radius: 0 },
   };
+}
+
+function setCapsule(
+  c: HitCapsule,
+  ax: number,
+  ay: number,
+  az: number,
+  bx: number,
+  by: number,
+  bz: number,
+  radius: number
+): void {
+  c.ax = ax;
+  c.ay = ay;
+  c.az = az;
+  c.bx = bx;
+  c.by = by;
+  c.bz = bz;
+  c.radius = radius;
 }
 
 let _colliderId = 1;
@@ -411,7 +442,19 @@ export class PhysicsSystem {
     return out;
   }
 
-  _setDynamicHit(out: PhysicsHit, t: number): void {
+  /** Record a hit on the capsule already written to `out.capsule`. */
+  _setDynamicHit(
+    out: PhysicsHit,
+    t: number,
+    ox: number,
+    oy: number,
+    oz: number,
+    dx: number,
+    dy: number,
+    dz: number,
+    surface: number,
+    object: unknown
+  ): void {
     out.hit = true;
     out.distance = t;
     out.staticObject = out.solid = -1;
@@ -421,39 +464,15 @@ export class PhysicsSystem {
     out.ragdoll = null;
     out.triangle = -1;
     out.frontFace = true;
-  }
-
-  _capsuleNormal(
-    point: THREE.Vector3,
-    out: THREE.Vector3,
-    ax: number,
-    ay: number,
-    az: number,
-    bx: number,
-    by: number,
-    bz: number,
-    dx: number,
-    dy: number,
-    dz: number
-  ): void {
-    closestPtSegSeg(
-      point.x,
-      point.y,
-      point.z,
-      point.x,
-      point.y,
-      point.z,
-      ax,
-      ay,
-      az,
-      bx,
-      by,
-      bz,
-      this._cl
-    );
-    out.set(point.x - this._cl.bx, point.y - this._cl.by, point.z - this._cl.bz);
-    if (out.lengthSq() < 1e-12) out.set(-dx, -dy, -dz);
-    else out.normalize();
+    out.surfaceIndex = out.ballisticSurfaceIndex = surface;
+    out.sheetThickness = 0;
+    out.object = object;
+    const { x, y, z } = out.point.set(ox + dx * t, oy + dy * t, oz + dz * t);
+    const c = out.capsule;
+    closestPtSegSeg(x, y, z, x, y, z, c.ax, c.ay, c.az, c.bx, c.by, c.bz, this._cl);
+    out.normal.set(x - this._cl.bx, y - this._cl.by, z - this._cl.bz);
+    if (out.normal.lengthSq() < 1e-12) out.normal.set(-dx, -dy, -dz);
+    else out.normal.normalize();
   }
 
   _raycastColliders(
@@ -492,30 +511,14 @@ export class PhysicsSystem {
       );
       if (t < 0 || t >= best) continue;
       best = t;
-      out.point.set(ox + dx * t, oy + dy * t, oz + dz * t);
-      this._setDynamicHit(out, t);
-      this._colliderNormal(c, out.point, out.normal, dx, dy, dz);
-      out.surfaceIndex = c.surfaceIndex;
-      out.ballisticSurfaceIndex = c.surfaceIndex;
-      out.sheetThickness = 0;
-      out.object = c.owner;
+      setCapsule(out.capsule, c.ax, c.ay, c.az, c.bx, c.by, c.bz, c.radius);
+      this._setDynamicHit(out, t, ox, oy, oz, dx, dy, dz, c.surfaceIndex, c.owner);
+      if (out.normal.x * dx + out.normal.y * dy + out.normal.z * dz > 0) out.normal.negate();
       out.collider = c;
       out.actor = c.owner;
       out.part = c.part;
     }
     return best;
-  }
-
-  _colliderNormal(
-    c: Collider,
-    point: THREE.Vector3,
-    outN: THREE.Vector3,
-    dx: number,
-    dy: number,
-    dz: number
-  ): void {
-    this._capsuleNormal(point, outN, c.ax, c.ay, c.az, c.bx, c.by, c.bz, dx, dy, dz);
-    if (outN.x * dx + outN.y * dy + outN.z * dz > 0) outN.multiplyScalar(-1);
   }
 
   _raycastBodies(
@@ -550,15 +553,9 @@ export class PhysicsSystem {
       );
       if (t < 0 || t >= best) continue;
       best = t;
-      out.point.set(ox + dx * t, oy + dy * t, oz + dz * t);
-      this._setDynamicHit(out, t);
-      out.normal.subVectors(out.point, b.position);
-      if (out.normal.lengthSq() < 1e-12) out.normal.set(-dx, -dy, -dz);
-      else out.normal.normalize();
-      out.surfaceIndex = b.surface;
-      out.ballisticSurfaceIndex = b.surface;
-      out.sheetThickness = 0;
-      out.object = b.object3D;
+      const { x, y, z } = b.position;
+      setCapsule(out.capsule, x, y, z, x, y, z, b.radius);
+      this._setDynamicHit(out, t, ox, oy, oz, dx, dy, dz, b.surface, b.object3D);
       out.body = b;
     }
     return best;
@@ -605,27 +602,19 @@ export class PhysicsSystem {
         );
         if (t < 0 || t >= best) continue;
         best = t;
-        out.point.set(ox + dx * t, oy + dy * t, oz + dz * t);
-        this._setDynamicHit(out, t);
-        this._capsuleNormal(
-          out.point,
-          out.normal,
+        setCapsule(
+          out.capsule,
           rd.px[a],
           rd.py[a],
           rd.pz[a],
           rd.px[c],
           rd.py[c],
           rd.pz[c],
-          dx,
-          dy,
-          dz
+          rd.boneRadius[i]
         );
-        out.surfaceIndex = SURFACE.flesh;
+        // Corpses affect ballistics, not living-actor damage, so `actor` stays null.
+        this._setDynamicHit(out, t, ox, oy, oz, dx, dy, dz, SURFACE.flesh, rd.actor);
         out.ragdoll = rd;
-        out.object = rd.actor;
-        out.actor = null; // Corpses affect ballistics, not living-actor damage.
-        out.ballisticSurfaceIndex = out.surfaceIndex;
-        out.sheetThickness = 0;
         out.ragdollBone = i;
         out.part = rd.boneNames[i];
       }

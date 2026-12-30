@@ -506,9 +506,9 @@ export class Ballistics {
     const out = this._thick;
     out.distance = Infinity;
     const p = entry.point;
-    const c = entry.collider;
+    const c = entry.capsule;
     let distance = -1;
-    if (c) {
+    if (entry.collider || entry.body || entry.ragdoll) {
       distance = rayCapsuleFar(
         p.x,
         p.y,
@@ -523,45 +523,6 @@ export class Ballistics {
         c.by,
         c.bz,
         c.radius,
-        probe
-      );
-    } else if (entry.body) {
-      const b = entry.body;
-      distance = rayCapsuleFar(
-        p.x,
-        p.y,
-        p.z,
-        dx,
-        dy,
-        dz,
-        b.position.x,
-        b.position.y,
-        b.position.z,
-        b.position.x,
-        b.position.y,
-        b.position.z,
-        b.radius,
-        probe
-      );
-    } else if (entry.ragdoll) {
-      const r = entry.ragdoll,
-        i = entry.ragdollBone;
-      const a = r.boneHead[i],
-        b = r.boneTail[i];
-      distance = rayCapsuleFar(
-        p.x,
-        p.y,
-        p.z,
-        dx,
-        dy,
-        dz,
-        r.px[a],
-        r.py[a],
-        r.pz[a],
-        r.px[b],
-        r.py[b],
-        r.pz[b],
-        r.boneRadius[i],
         probe
       );
     } else if (entry.staticObject >= 0 && entry.solid >= 0 && entry.frontFace) {

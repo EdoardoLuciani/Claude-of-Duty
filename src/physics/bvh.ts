@@ -87,6 +87,7 @@ export class StaticWorld {
   // scratch
   _stackNode: Int32Array = new Int32Array(128);
   _stackT: Float32Array = new Float32Array(128);
+  _any: ReturnType<typeof makeHitRecord> = makeHitRecord();
   _cl: ReturnType<typeof makeClosest> = makeClosest();
   _cl2: ReturnType<typeof makeClosest> = makeClosest();
   _cand: Int32Array = new Int32Array(4096);
@@ -438,6 +439,7 @@ export class StaticWorld {
    * Closest-hit ray query. `out` is a hit record (see math.makeHitRecord).
    * Returns true on hit. Both faces are tested — bullet penetration needs the
    * backface exit hit. ignoreSolid narrows ignoreObject to one authored solid.
+   * anyHit answers at the first hit found and leaves `out` unfilled.
    */
   raycast(
     ox: number,
@@ -452,7 +454,8 @@ export class StaticWorld {
     ignoreObject = -1,
     onlyObject = -1,
     onlySolid = -1,
-    ignoreSolid = -1
+    ignoreSolid = -1,
+    anyHit = false
   ): boolean {
     out.hit = false;
     if (this.nodeCount === 0 || this.triCount === 0) return false;
@@ -519,6 +522,7 @@ export class StaticWorld {
               out
             );
             if (t >= 0 && t < best) {
+              if (anyHit) return true;
               best = t;
               bestTri = tri;
               bestFront = out.frontFace; // written by rayTriangle
@@ -617,7 +621,7 @@ export class StaticWorld {
     out.body = null;
   }
 
-  /** Any-hit shadow/visibility ray. Cheaper: no ordering, first hit wins. */
+  /** Any-hit shadow/visibility ray: the first triangle found ends the search. */
   raycastAny(
     ox: number,
     oy: number,
@@ -628,94 +632,7 @@ export class StaticWorld {
     maxDist: number,
     mask: number
   ): boolean {
-    if (this.nodeCount === 0) return false;
-    const ix = 1 / (dx !== 0 ? dx : 1e-30);
-    const iy = 1 / (dy !== 0 ? dy : 1e-30);
-    const iz = 1 / (dz !== 0 ? dz : 1e-30);
-    const nb = this.nodeBounds;
-    const meta = this.nodeMeta;
-    const idx = this.triIndex;
-    const pos = this.pos;
-    const stack = this._stackNode;
-    let sp = 0;
-    if (
-      rayAabb(ox, oy, oz, ix, iy, iz, nb[0], nb[1], nb[2], nb[3], nb[4], nb[5], maxDist) ===
-      Infinity
-    )
-      return false;
-    stack[sp++] = 0;
-    while (sp > 0) {
-      const node = stack[--sp];
-      const count = meta[node * 2 + 1];
-      if (count > 0) {
-        const start = meta[node * 2];
-        for (let i = start; i < start + count; i++) {
-          const tri = idx[i];
-          if ((this.mask[tri] & mask) === 0) continue;
-          const p = tri * 9;
-          const t = rayTriangle(
-            ox,
-            oy,
-            oz,
-            dx,
-            dy,
-            dz,
-            pos[p],
-            pos[p + 1],
-            pos[p + 2],
-            pos[p + 3],
-            pos[p + 4],
-            pos[p + 5],
-            pos[p + 6],
-            pos[p + 7],
-            pos[p + 8]
-          );
-          if (t >= 0 && t < maxDist) return true;
-        }
-        continue;
-      }
-      const l = meta[node * 2];
-      const r = l + 1;
-      const lo = l * 6,
-        ro = r * 6;
-      if (
-        rayAabb(
-          ox,
-          oy,
-          oz,
-          ix,
-          iy,
-          iz,
-          nb[lo],
-          nb[lo + 1],
-          nb[lo + 2],
-          nb[lo + 3],
-          nb[lo + 4],
-          nb[lo + 5],
-          maxDist
-        ) !== Infinity
-      )
-        stack[sp++] = l;
-      if (
-        rayAabb(
-          ox,
-          oy,
-          oz,
-          ix,
-          iy,
-          iz,
-          nb[ro],
-          nb[ro + 1],
-          nb[ro + 2],
-          nb[ro + 3],
-          nb[ro + 4],
-          nb[ro + 5],
-          maxDist
-        ) !== Infinity
-      )
-        stack[sp++] = r;
-    }
-    return false;
+    return this.raycast(ox, oy, oz, dx, dy, dz, maxDist, mask, this._any, -1, -1, -1, -1, true);
   }
 
   /** Gather triangle indices whose AABB overlaps the query box. */
