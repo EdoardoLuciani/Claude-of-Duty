@@ -684,14 +684,11 @@ export class AudioSystem {
 
   _onFire(p: EngineEventMap['weapon:fire']): void {
     if (!this.running) return;
-    const field = this.field!,
-      mixer = this.mixer!;
+    const mixer = this.mixer!;
     const w = p.weapon;
     const name = typeof w === 'string' ? w : (w?.audio ?? w?.id);
     const profile = resolveProfile(name, typeof w === 'object' && w?.muzzleGas === 'trapped');
     if (!profile) return;
-
-    const dist = field.distanceTo(p.origin);
 
     if (isPlayerActor(p.actor)) {
       // The complete recording owns its action and decay; no additional body or reverb.
@@ -699,6 +696,7 @@ export class AudioSystem {
       mixer.duck(0.55, 0.1, 'weapons');
     } else {
       this._playAt('shot', p.origin, { profile }, 'weapons', 0.95);
+      const dist = this.field!.distanceTo(p.origin);
       mixer.duck(clamp(0.5 - dist * 0.004, 0.12, 0.5), 0.08, 'weapons');
     }
   }

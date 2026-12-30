@@ -46,16 +46,16 @@ export function screenAngle(fx: FxSystem, dx: number, dy: number, dz: number): n
   return Math.atan2(vy, vx);
 }
 
-/** Per-class signature; unknown weapons use rifle. */
+/** Per-class signature relative to the rifle; unknown weapons use rifle. */
 const MUZZLE_PROFILES = {
-  rifle: { scale: 1.0, lobes: 3, jet: 1.0, light: 200, smoke: 1.0, temp: 1.0 },
-  carbine: { scale: 0.92, lobes: 3, jet: 0.9, light: 175, smoke: 0.9, temp: 1.02 },
-  smg: { scale: 0.78, lobes: 3, jet: 0.75, light: 135, smoke: 0.7, temp: 1.05 },
-  pistol: { scale: 0.66, lobes: 2, jet: 0.6, light: 100, smoke: 0.55, temp: 1.06 },
-  shotgun: { scale: 1.5, lobes: 4, jet: 1.35, light: 330, smoke: 1.8, temp: 0.92 },
-  sniper: { scale: 1.35, lobes: 3, jet: 1.6, light: 290, smoke: 1.4, temp: 0.95 },
-  lmg: { scale: 1.15, lobes: 4, jet: 1.1, light: 235, smoke: 1.2, temp: 0.98 },
-  suppressed: { scale: 0.34, lobes: 2, jet: 0.4, light: 36, smoke: 1.6, temp: 1.1 },
+  rifle: { scale: 1.0, lobes: 3, jet: 1.0, light: 1, smoke: 1.0, temp: 1.0 },
+  carbine: { scale: 0.92, lobes: 3, jet: 0.9, light: 0.875, smoke: 0.9, temp: 1.02 },
+  smg: { scale: 0.78, lobes: 3, jet: 0.75, light: 0.675, smoke: 0.7, temp: 1.05 },
+  pistol: { scale: 0.66, lobes: 2, jet: 0.6, light: 0.5, smoke: 0.55, temp: 1.06 },
+  shotgun: { scale: 1.5, lobes: 4, jet: 1.35, light: 1.65, smoke: 1.8, temp: 0.92 },
+  sniper: { scale: 1.35, lobes: 3, jet: 1.6, light: 1.45, smoke: 1.4, temp: 0.95 },
+  lmg: { scale: 1.15, lobes: 4, jet: 1.1, light: 1.175, smoke: 1.2, temp: 0.98 },
+  suppressed: { scale: 0.34, lobes: 2, jet: 0.4, light: 0.18, smoke: 1.6, temp: 1.1 },
 } satisfies Record<string, MuzzleProfile>;
 
 // The measured rifle pulse in Pemčák et al. (2024), Fig. 6, is nearly gone by 6 ms.
@@ -77,7 +77,8 @@ const PORTED = { flash: 1.5, jet: 0.55, elevation: 0.19 };
 // Photosensitive safety, not physics: dark-adapted, a real flash floods the whole frame, and
 // automatic fire repeats it far above 3 Hz. Cap the flash intensity times the camera
 // gain (its displayed brightness); open daylight sits far below it, dim interiors only just
-// reach it. The cap is set on the rifle and scales every class alike, so suppressors and pistols stay dimmer.
+// reach it. The cap is set on the rifle and scales every class alike, so suppressors and
+// pistols stay dimmer.
 const FLASH_DISPLAY_LIMIT = 30;
 // Model the narrow spike inside the visible window, not five milliseconds at peak.
 // The decay time and emitting area are VFX approximations, not measured flame properties.
@@ -152,7 +153,7 @@ export function muzzleFlash(fx: FxSystem, shot: EngineEventMap['weapon:fire']): 
   const shutter = fx.ctx.time.dt;
   const ported = typeof shot.weapon !== 'string' && shot.weapon?.muzzleGas === 'ported';
   const device = ported ? PORTED.flash : FLASH_HIDER;
-  const classCd = (prof.light / MUZZLE_PROFILES.rifle.light) * FLASH_PEAK_CD * device;
+  const classCd = prof.light * FLASH_PEAK_CD * device;
   const pulse =
     shutter > 0
       ? (-Math.expm1(-Math.min(shutter, FLASH_TIME) / FLASH_EFOLD) * FLASH_EFOLD) / shutter
@@ -254,9 +255,6 @@ export function muzzleFlash(fx: FxSystem, shot: EngineEventMap['weapon:fire']): 
     const px = p.x + d.x * 0.018 + V.x * 0.008;
     const py = p.y + d.y * 0.018 + V.y * 0.008;
     const pz = p.z + d.z * 0.018 + V.z * 0.008;
-    const vx = V.x * sp;
-    const vy = V.y * sp + 0.12;
-    const vz = V.z * sp;
     const size0 = (0.018 + 0.016 * rng.float()) * sc;
     const size1 = (0.075 + 0.07 * rng.float()) * sc * (0.7 + prof.smoke * 0.5);
     const tile = i % 2 ? P.SMOKE_B : P.WISP;
@@ -271,7 +269,7 @@ export function muzzleFlash(fx: FxSystem, shot: EngineEventMap['weapon:fire']): 
 
     s = resetSpawn(rng.float());
     setSpawnPosition(s, px, py, pz);
-    setSpawnVelocity(s, vx, vy, vz);
+    setSpawnVelocity(s, V.x * sp, V.y * sp + 0.12, V.z * sp);
     s.tile = tile;
     s.size0 = size0;
     s.size1 = size1;

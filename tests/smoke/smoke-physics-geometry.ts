@@ -164,17 +164,23 @@ roller.linearVelocity.set(2, 0, 0);
 for (let i = 0; i < 180; i++) roll.step(dt);
 assert(roller.sleeping && roller.position.x < 2, 'a slow roll comes to rest');
 
-// Every weapon's cases come to rest lying on the floor.
+// Every weapon's cases are heard once, on the surface they land on, and come to rest lying on it.
 const range = new PhysicsSystem();
 addTriangles(
   range.staticWorld,
   FLOOR.map((v): number => v * 20),
-  'concrete'
+  'wood'
 );
 range.staticWorld.build();
 const rng = new Rng(1);
+const landings: string[] = [];
 const shells = new ShellSystem(
-  fixture<FxSystem>({ rng, physics: range, audioPing(): void {}, emitLit: (): number => 0 })
+  fixture<FxSystem>({
+    rng,
+    physics: range,
+    audioPing: (_x, _y, _z, _gain, surface): number => landings.push(surface),
+    emitLit: (): number => 0,
+  })
 );
 for (const [id, { shell }] of [
   ['pistol', P320],
@@ -186,6 +192,7 @@ for (const [id, { shell }] of [
   ['shotgun', M590],
 ] as const) {
   for (let batch = 0; batch < 3; batch++) {
+    landings.length = 0;
     const slots = Array.from({ length: shells.slots.length }, (): RigidBody => {
       const position = new THREE.Vector3(rng.range(-2, 2), 1.4, rng.range(-2, 2));
       const velocity = new THREE.Vector3(rng.range(0.5, 3.5), rng.range(1, 2.5), rng.signed());
@@ -201,6 +208,7 @@ for (const [id, { shell }] of [
     while (first.linearVelocity.y < 0) range.fixedUpdate(dt);
     assert(first.angularVelocity.length() > 1, `${id}: case tumbles off its first bounce`);
     for (let i = 0; i < 600; i++) range.fixedUpdate(dt);
+    assert.deepEqual(landings, Array(slots.length).fill('wood'), `${id}: each case is heard once`);
     for (const { sleeping, position, quaternion, radius } of slots) {
       const axis = new THREE.Vector3(0, 1, 0).applyQuaternion(quaternion);
       assert(sleeping && Math.abs(position.y - radius) < 0.002, `${id}: case rests on the floor`);

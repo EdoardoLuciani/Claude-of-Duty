@@ -3,19 +3,15 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 
 import type { EventWeapon } from '../../src/core/events.ts';
-import { Rng } from '../../src/core/rng.ts';
 import { DecalSystem } from '../../src/fx/decals.ts';
 import type { FxSystem } from '../../src/fx/index.ts';
 import { LightPool } from '../../src/fx/lights.ts';
 import { muzzleFlash } from '../../src/fx/muzzle.ts';
 import { ParticleLayer, resetSpawn } from '../../src/fx/particles.ts';
-import { ShellSystem } from '../../src/fx/shells.ts';
 import { StaticWorld } from '../../src/physics/bvh.ts';
-import { PhysicsSystem } from '../../src/physics/index.ts';
 import type { RenderSystem } from '../../src/render/index-webgpu.ts';
 import { createTestContext } from '../lib/context.ts';
 import { fixture } from '../lib/fixture.ts';
-import { addBox } from '../lib/static-world.ts';
 
 // Evicting one permanent mark must keep the batch visible until the last one goes.
 const atlas = new THREE.Texture();
@@ -120,24 +116,6 @@ assert(ported.spill > nominal.spill, 'a brake spills more light');
 const portedNight = pulse(1 / 60, { id: 'rifle', muzzleGas: 'ported' }, 20_000);
 assert.equal(portedNight.spill, night.spill, 'night cap holds a brake');
 assert(Math.abs(portedNight.spriteFlux / night.spriteFlux - 1) < 0.06);
-
-// Each casing recording holds the whole tumble: play one, for the surface it lands on.
-const physics = new PhysicsSystem();
-addBox(physics, [0, -0.5, 0, 6, 1, 6], 'sand');
-const landings: string[] = [];
-let contacts = 0;
-const shells = new ShellSystem(
-  fixture<FxSystem>({
-    rng: new Rng(1),
-    physics,
-    audioPing: (_x, _y, _z, _gain, surface): number => landings.push(surface),
-    emitLit: (): number => contacts++,
-  })
-);
-shells.spawn(new THREE.Vector3(0, 1.5, 0), new THREE.Vector3(1, 1, 0), {});
-for (let i = 0; i < 240; i++) physics.bodies.step(1 / 120);
-assert(contacts > 1, 'the casing bounces');
-assert.deepEqual(landings, ['sand']);
 
 // A real particle layer verifies bounded slot reuse, exact packing and upload/expiry lifecycle.
 const texture = new THREE.Texture();

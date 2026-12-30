@@ -12,7 +12,7 @@ import { resetSpawn, setSpawnColorRamp, setSpawnPosition, setSpawnVelocity } fro
 
 /** Bounded casing slots use rigid bodies and one brass InstancedMesh; shotgun hulls add one draw.
  * Bodies are spheres of the case's radius that keep their tumble until the last bounce lays
- * them flat; contacts publish audio/dust. Brass uses a hollow
+ * them flat; contacts publish dust, and the first one audio. Brass uses a hollow
  * 5.56-profile lathe with independent calibre length/radius scaling.
  */
 

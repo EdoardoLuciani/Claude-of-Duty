@@ -102,7 +102,7 @@ export function cone<T extends VectorTriple>(
 }
 
 /** Mirror into the axis hemisphere; bias is the minimum forward cosine.
- * Keeps impact ejecta above the surface and muzzle embers down-bore.
+ * Keeps impact ejecta above the surface and muzzle smoke down-bore.
  */
 export function towardHemi<T extends VectorTriple>(
   out: T,
@@ -127,7 +127,7 @@ export function towardHemi<T extends VectorTriple>(
 }
 
 /** Clamp within cosMax of the axis while preserving tangential direction.
- * Unlike towardHemi's 180-degree fan, this bounds impact/muzzle ejecta to a cone.
+ * Unlike towardHemi's 180-degree fan, this bounds impact ejecta to a cone.
  * cosMax is the half-angle cosine, e.g. cos(55 degrees) = 0.574.
  */
 export function clampCone<T extends VectorTriple>(
@@ -156,7 +156,7 @@ export function clampCone<T extends VectorTriple>(
   return out;
 }
 
-/** cos(55 deg) — the ejecta cone half-angle shared by impacts and the muzzle. */
+/** cos(55 deg) — the impact ejecta cone half-angle. */
 export const COS55 = 0.5735764;
 
 /** sRGB -> linear for one 0..1 channel. */
