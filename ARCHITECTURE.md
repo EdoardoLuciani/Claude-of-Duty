@@ -130,8 +130,8 @@ Checked TypeScript in `tools/worldgen/` is the world source; see its
 [README](tools/worldgen/README.md). `bun tools/export-world.ts` builds meshes, collision,
 minimap and (Survival) navigation, then validates the content-hashed products. Survival
 uses `public/models/world/`, Training Grounds `public/models/world/training/`.
-Each map's `level.json` names its hashed products; `public/_headers` serves everything
-else under `models/world/` and the hashed `assets/` as immutable.
+Each map's `level.json` names its hashed products. Don't serve them as immutable: the host
+answers a missing file with the start page, and the browser would keep that copy.
 
 - `tools/worldgen/` lays out the buildings and streets from modules modelled in
   [`world_architecture/`](tools/blender/world_architecture/README.md). Props come from
