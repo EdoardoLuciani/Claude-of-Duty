@@ -10,7 +10,7 @@ import {
   textureStore,
   uniform,
   uvec2,
-  uvec4,
+  uvec3,
   vec4,
   wgslFn,
 } from 'three/tsl';
@@ -34,9 +34,13 @@ import {
   FACE_BYTES,
   FACES,
   LEVELS,
+  LOOKUP_BIAS,
+  PAST_FALLOFF,
+  PAST_LIMIT,
   PEAK_OFFSET,
   PEAK_STEPS,
   REACH_BITS,
+  REACH_LEAST,
   REACH_MAX,
   readTransfer,
   SECTORS,
@@ -67,26 +71,31 @@ function lattice({ size: [w, h, d], sites, reach }: TransferField): Lattice {
   const out = new Uint32Array(w * h * d),
     pairs: number[] = [],
     strides = [1, w, w * h],
-    probes = new Map<number, number>();
-  for (const [i, site] of sites.entries()) {
-    out[site] = PRESENT | reach[i];
-    pairs.push(site, i);
-    probes.set(site, i);
-  }
-  for (const [i, site] of sites.entries()) {
-    // A clear cell has all eight probes, and nothing across any edge between them.
-    let clear = true;
-    for (let k = 0; k < 8 && clear; k++) {
+    // A clear cell has all eight probes, and nothing across any edge between them. Borrowed
+    // sites, added on the way, never pass: their every edge reads as blocked.
+    corners = Array.from({ length: 8 }, (_, k): { offset: number; edges: number } => {
       const x = k & 1,
         y = (k >> 1) & 1,
-        z = k >> 2,
-        word = out[site + x + y * w + z * w * h],
-        edges = [x ^ 1, 2 + (y ^ 1), 4 + (z ^ 1)];
-      clear =
-        probes.has(site + x + y * w + z * w * h) &&
-        edges.every((edge): boolean => !((word >>> (REACH_BITS * edge)) & REACH_MAX));
-    }
-    if (clear) out[site] |= CLEAR;
+        z = k >> 2;
+      return {
+        offset: x + y * w + z * w * h,
+        edges: [x ^ 1, 2 + (y ^ 1), 4 + (z ^ 1)].reduce(
+          (mask, face): number => mask | (REACH_MAX << (REACH_BITS * face)),
+          0
+        ),
+      };
+    });
+  for (let i = 0; i < sites.length; i++) out[sites[i]] = PRESENT | reach[i];
+  for (let i = 0; i < sites.length; i++) {
+    const site = sites[i];
+    pairs.push(site, i);
+    if (
+      corners.every(({ offset, edges }): boolean => {
+        const word = out[site + offset];
+        return word !== 0 && !(word & edges);
+      })
+    )
+      out[site] |= CLEAR;
     for (const stride of strides)
       for (const next of [site - stride, site + stride])
         if (!out[next]) {
@@ -110,8 +119,8 @@ const sectorMean = wgslFn(`fn sectorMean(sector:u32,sky:texture_2d<f32>,s:sample
   return sum/256;
 }`);
 const faceLight =
-  wgslFn(`fn faceLight(peaks:u32,sky:vec4u,sun:vec2u,sectors:texture_2d<f32>,beam:vec3f,hour:f32)->vec4f {
-  let scale=select(vec2f(0),exp2(vec2f(vec2u(peaks,peaks>>8u)&vec2u(255u))/${PEAK_STEPS}-${PEAK_OFFSET}),(vec2u(peaks,peaks>>8u)&vec2u(255u))!=vec2u(0))/${LEVELS ** 2};
+  wgslFn(`fn faceLight(peaks:u32,sky:vec3u,sun:vec2u,sectors:texture_2d<f32>,beam:vec3f,hour:f32)->vec4f {
+  let scale=exp2(vec2f(vec2u(peaks,peaks>>8u)&vec2u(255u))/${PEAK_STEPS}-${PEAK_OFFSET})/${LEVELS ** 2};
   var light=vec3f(0);
   for(var k=0u;k<${SECTORS}u;k++){
     let w=f32((sky[k/8u]>>(4u*(k%8u)))&15u);
@@ -128,17 +137,19 @@ const faceLight =
 const volumeLight =
   wgslFn(`fn volumeLight(light:texture_3d<f32>,s:sampler,reach:texture_3d<u32>,p:vec3f,n:vec3f,ambient:vec3f)->vec4f {
   let size=textureDimensions(reach);
-  let q=p+.2*n-.5;
+  let q=p+${LOOKUP_BIAS}*n-.5;
   let c=clamp(q,vec3f(0),vec3f(size-1u));
   let outside=smoothstep(0,1,length(c-q));
   let cell=vec3u(c);let f=c-vec3f(cell);
   let guard=textureLoad(reach,cell,0).x;
   let faces=vec3u(0,2,4)+vec3u(n>vec3f(0));
+  // Most surfaces face along one axis: skip the faces that would add nothing.
   let lobes=n*n;
   var sum=vec4f(0);
   if((guard&${CLEAR}u)!=0u){
     let dims=vec3f(textureDimensions(light));
     for(var a=0;a<3;a++){
+      if(lobes[a]<.001){continue;}
       let at=c+.5+vec3f(0,f32(faces[a]*size.y),0);
       sum+=lobes[a]*textureSampleLevel(light,s,at/dims,0);
     }
@@ -155,10 +166,13 @@ const volumeLight =
     if((word&${BORROWED}u)==${BORROWED}u){w*=1e-20;}
     else{
       let bits=(vec3u(word)>>(${REACH_BITS}u*(vec3u(1,3,5)-corner)))&vec3u(${REACH_MAX}u);
-      let past=abs(f-vec3f(corner))*${REACH_MAX - 1}/max(vec3f(${REACH_MAX}u-bits),vec3f(.5));
-      w*=exp2(-clamp(30*(max(past.x,max(past.y,past.z))-1),0,60));
+      let past=abs(f-vec3f(corner))*${REACH_MAX - 1}/max(vec3f(${REACH_MAX}u-bits),vec3f(${REACH_LEAST}));
+      w*=exp2(-clamp(${PAST_FALLOFF}*(max(past.x,max(past.y,past.z))-1),0,${PAST_LIMIT}));
     }
-    for(var a=0;a<3;a++){sum+=w*lobes[a]*textureLoad(light,site+vec3u(0,faces[a]*size.y,0),0);}
+    for(var a=0;a<3;a++){
+      if(lobes[a]<.001){continue;}
+      sum+=w*lobes[a]*textureLoad(light,site+vec3u(0,faces[a]*size.y,0),0);
+    }
     mass+=w;
   }
   if(mass<=0){return vec4f(ambient,1);}
@@ -200,7 +214,8 @@ export class SkyTransfer {
     this.light.generateMipmaps = this.sectors.generateMipmaps = false;
 
     const env = texture(sky.envEquirect.texture),
-      id = globalId.x;
+      id = globalId.x,
+      probes = field.sites.length; // The shader must not capture the asset either.
     this.average = Fn((): void => {
       textureStore(
         this.sectors,
@@ -217,14 +232,13 @@ export class SkyTransfer {
     this.resolve = Fn((): void => {
       const pair = pairs.element(id.div(FACES)),
         face = id.mod(FACES),
-        at = face.mul(field.sites.length).add(pair.y).mul(WORDS).toVar(),
+        at = face.mul(probes).add(pair.y).mul(WORDS).toVar(),
         word = (i: Node<'uint'> | number): Node<'uint'> => words.element(at.add(i)),
-        sky = (k: number): Node<'uint'> | number => (k < SECTORS / 8 ? word(SKY_AT / 4 + k) : 0),
         knot = this.knot.toUint(),
         sun = (k: Node<'uint'>): Node<'uint'> => word(k.div(8).add(SUN_AT / 4));
       const light = faceLight({
         peaks: word(0),
-        sky: uvec4(sky(0), sky(1), sky(2), sky(3)),
+        sky: uvec3(word(SKY_AT / 4), word(SKY_AT / 4 + 1), word(SKY_AT / 4 + 2)),
         sun: uvec2(sun(knot), sun(knot.add(1))),
         sectors: texture(this.sectors),
         beam: this.beam,

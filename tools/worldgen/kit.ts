@@ -119,8 +119,7 @@ export const BOX_SOFT = chamferBox(0.03);
  * thousands, and which otherwise dominate the triangle budget.
  */
 export const BOX_THIN = new THREE.BoxGeometry(1, 1, 1);
-/** Depth of ground slabs and plinths below zero. The light bake samples walls at whole metres, so
- * one that stopped at y = 0 would leave a black band along each wall foot. */
+/** Depth of ground slabs and plinths below zero. */
 export const BED = 0.3;
 
 /** Single unit quad for glass panes and painted markings. */

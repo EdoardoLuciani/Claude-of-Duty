@@ -1,4 +1,4 @@
-type Sweep = { start: number; firstStep: number; maxStep: number; settled: number };
+type Sweep = { start: number; maxStep: number; settled: number };
 
 // Continuously move the camera at real strafe (W2 storefront, mark 005) and
 // run (W5 doorway) speeds, reading the rendered viewmodel luminance each
@@ -63,7 +63,6 @@ export async function viewStrafeLighting(
       });
     let start = 0,
       prev = 0,
-      firstStep = 0,
       maxStep = 0;
     for (let i = 0; i < steps; i++) {
       move(i);
@@ -72,14 +71,13 @@ export async function viewStrafeLighting(
       if (i === 0) start = value;
       else {
         const step = Math.abs(Math.log2(Math.max(0.1, value) / Math.max(0.1, prev)));
-        if (i === 1) firstStep = step;
         maxStep = Math.max(maxStep, step);
       }
       prev = value;
     }
     e.step(performance.now()); // Resync the engine clock before pumping in real time.
     await pump(60);
-    return { start, firstStep, maxStep, settled: await viewNits() };
+    return { start, maxStep, settled: await viewNits() };
   };
 
   // Mark 005: continuous 4.2 m/s strafe across W2 storefront at 60 fps.

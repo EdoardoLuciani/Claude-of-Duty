@@ -73,7 +73,7 @@ export function encodeFaces(terms: Float32Array, access: Float32Array): Uint8Arr
   return out;
 }
 function peakValue(code: number): number {
-  return code ? 2 ** (code / PEAK_STEPS - PEAK_OFFSET) : 0;
+  return 2 ** (code / PEAK_STEPS - PEAK_OFFSET);
 }
 /** The decoded responses of one face, as the resolve shader computes them. */
 export function decodeFace(

@@ -15,3 +15,12 @@ export function sharedFloat32(length: number): Float32Array {
 export function sharedFloat64(length: number): Float64Array {
   return new Float64Array(new SharedArrayBuffer(length * Float64Array.BYTES_PER_ELEMENT));
 }
+/** Copy into shared memory. */
+export function share<T extends { length: number; set(from: ArrayLike<number>): void }>(
+  allocate: (length: number) => T,
+  from: ArrayLike<number>
+): T {
+  const to = allocate(from.length);
+  to.set(from);
+  return to;
+}

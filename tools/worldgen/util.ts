@@ -584,7 +584,7 @@ export function wallPanel(
   openings: WallOpening[],
   rng: Rng
 ): THREE.ExtrudeGeometry {
-  // A wider bevel simplifies into tilted collision slivers, which the light bake turns black.
+  // A wider bevel simplifies into tilted collision slivers.
   const bevel = 0.008;
   const curveSegments = 7;
   const shape = new THREE.Shape();

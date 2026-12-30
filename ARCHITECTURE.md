@@ -153,7 +153,7 @@ path traced in Bun against the collision mesh. Each probe holds the light on six
 linear response to sectors of the sky and to the sun through the day, so the runtime relights it
 with a small compute pass when either changes. It does not model specular or transmission.
 
-- Only probes in free space that something visible from the manifest's `playable` bounds would
+- Only probes in free space that something visible from the map's playable bounds would
   read are stored.
 - Probes also store how far they see along each axis. A receiver ignores the probes behind a
   wall, at any strip width, so geometry needs no lightmap charts and no alignment. Light can

@@ -2,13 +2,13 @@ import assert from 'node:assert/strict';
 
 import { Group, Matrix4, Vector3 } from 'three';
 
-import { HOURS } from '../../src/core/sky-transfer.ts';
+import { HOURS, LOOKUP_BIAS } from '../../src/core/sky-transfer.ts';
 import { makeHitRecord } from '../../src/physics/math.ts';
 import { MASK } from '../../src/physics/surfaces.ts';
 import { decodeFace } from '../../tools/lib/transfer-format.ts';
 import { traceTransfer } from '../../tools/worldgen/transfer-bake.ts';
 import { firstHit, makeRayTree } from '../../tools/worldgen/transfer-ray-tree.ts';
-import { probeLookup } from '../../tools/worldgen/transfer-trace.ts';
+import { cellOf, probeLookup } from '../../tools/worldgen/transfer-trace.ts';
 import { physicsFor } from '../lib/nav240/fixtures.ts';
 import { boxMesh } from '../lib/static-world.ts';
 
@@ -26,7 +26,7 @@ scene.add(boxMesh(0, 0.1, 3.22, 6.4, 0.4, 0.05));
 scene.add(boxMesh(0.3, 1.2, 3.25, 1.4, 0.08, 0.1));
 const world = physicsFor(scene).staticWorld;
 
-const nearest = firstHit(makeRayTree(world), 1000),
+const nearest = firstHit(makeRayTree(world)),
   hit = makeHitRecord(),
   result = { back: false, distance: 0, triangle: 0 };
 let hits = 0;
@@ -51,19 +51,20 @@ assert(hits > 1000, 'the ray tree fixture must hit surfaces');
 const turn = new Matrix4().makeRotationY(Math.PI / 2).setPosition(5, 0, -3),
   inverse = turn.clone().invert(),
   field = await traceTransfer(world, turn.elements, [-12, 0, -12, 12, 3, 12]),
-  { origin, size, sites } = field,
+  { size, sites } = field,
   index = new Int32Array(size[0] * size[1] * size[2]).fill(-1);
 for (const [i, site] of sites.entries()) index[site] = i;
 const lookup = probeLookup(size, index, field.reach),
+  cell = cellOf({ transform: turn.elements, origin: field.origin }),
   probes = new Int32Array(8),
   weights = new Float64Array(8),
   p = new Vector3(),
   n = new Vector3();
 /** Irradiance under a uniform unit sky, and from the noon sun's bounces. */
 function light(position: number[], normal: number[]): { sky: number; sun: number } {
-  n.fromArray(normal).transformDirection(inverse);
-  p.fromArray(position).applyMatrix4(inverse).addScaledVector(n, 0.2);
-  p.set(p.x - origin[0] - 0.5, p.y - origin[1] - 0.5, p.z - origin[2] - 0.5);
+  p.fromArray(position).addScaledVector(n.fromArray(normal), LOOKUP_BIAS);
+  cell(p.x, p.y, p.z, p);
+  n.transformDirection(inverse);
   const count = lookup(p, probes, weights);
   let mass = 0,
     sky = 0,

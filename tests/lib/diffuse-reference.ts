@@ -1,9 +1,9 @@
 import { Rng } from '../../src/core/rng.ts';
 import { basis } from '../../src/fx/util.ts';
 import type { StaticWorld } from '../../src/physics/bvh.ts';
-import { REFLECTANCE } from '../../src/physics/diffuse-reflectance.ts';
 import { makeHitRecord } from '../../src/physics/math.ts';
 import { MASK } from '../../src/physics/surfaces.ts';
+import { REFLECTANCE } from '../../tools/worldgen/diffuse-reflectance.ts';
 
 export interface SurfaceProbe {
   position: [number, number, number];

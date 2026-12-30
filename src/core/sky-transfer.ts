@@ -1,5 +1,3 @@
-import { arrayReader } from './packed-planes.ts';
-
 /** Probes sit at the centres of a one-metre lattice in level space. Each stores the irradiance
  * on the six axis directions as a linear response to the sky and to a unit sun beam. */
 export const VERSION = 13;
@@ -23,6 +21,13 @@ export const PEAK_STEPS = 16,
  * for the whole metre to the next probe, larger is closer. */
 export const REACH_BITS = 5,
   REACH_MAX = 31;
+/** How the shader and the tracer both look a surface up. It reads the volume this far off, so that
+ * probes behind it weigh little. A probe loses this many halvings per multiple of its reach that
+ * the point lies beyond it, up to a limit. The shortest reach counts as this many steps. */
+export const LOOKUP_BIAS = 0.2,
+  PAST_FALLOFF = 30,
+  PAST_LIMIT = 60,
+  REACH_LEAST = 0.5;
 
 export interface TransferField {
   /** Lattice corner in level space, and its probe counts. */
@@ -34,6 +39,25 @@ export interface TransferField {
   reach: Uint32Array;
   /** All probes of a face together, FACE_BYTES each. */
   faces: Uint8Array;
+}
+
+type PlaneType<T> = {
+  new (buffer: ArrayBufferLike, offset: number, length: number): T;
+  BYTES_PER_ELEMENT: number;
+};
+/** Read successive typed arrays from an asset. */
+function arrayReader(
+  bytes: Uint8Array,
+  offset: number
+): <T>(Type: PlaneType<T>, count: number) => T {
+  return <T>(Type: PlaneType<T>, count: number): T => {
+    const start = offset;
+    offset += Type.BYTES_PER_ELEMENT * count;
+    const span = bytes.subarray(start, offset);
+    // Metadata and preceding byte planes need not end at the next type's alignment.
+    const view = span.byteOffset % Type.BYTES_PER_ELEMENT ? new Uint8Array(span) : span;
+    return new Type(view.buffer, view.byteOffset, view.byteLength / Type.BYTES_PER_ELEMENT);
+  };
 }
 
 /** Stored planes group equal bytes of successive records for gzip. */

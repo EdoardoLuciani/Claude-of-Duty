@@ -26,8 +26,7 @@ def arch(half, apex, steps, grow=0.):
 
 
 def merlons(m, x0, x1, y, z, broken):
-    """Stepped Islamic merlons on a solid blocking course. The course is tall enough to cross a
-    whole-metre row of the baked light; thinner stones up here would come out black."""
+    """Stepped Islamic merlons on a solid blocking course."""
     m.box('ashlar', ((x0 + x1) / 2, y, z + .275), (x1 - x0 + .02, .42, .55), .03, solid=True, hide='z')
     m.moulding('limestone', [(y - .2, z - .02), (y - .3, z), (y - .33, z + .05), (y - .33, z + .1), (y - .2, z + .15)],
                x0 - .06, x1 + .06)
@@ -136,8 +135,8 @@ def city_gate(m):
     m.tube('metal_dark', moon, [.004 + .026 * math.sin(math.pi * k / 12) for k in range(13)], 5)
     # the span: a wall with a real arch through it
     half = SPAN / 2
-    # Facets coarse enough to survive collision simplification: the baked light is sampled on the
-    # collision mesh, and drawn faces that stray from it go black. The voussoirs hide the silhouette.
+    # Facets coarse enough to survive collision simplification, so the collision follows the drawn
+    # arch. The voussoirs hide the silhouette.
     inner = arch(half, HEIGHT, 10)
     # split at the crown so each half is a simple polygon
     right = [(0, HEIGHT), (0, BODY), (half + .25, BODY), (half + .25, inner[0][1])] + inner[:5]

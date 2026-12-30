@@ -1,9 +1,14 @@
 import { Matrix4, Triangle, Vector3 } from 'three';
 
+import { clamp } from '../../src/core/math.ts';
 import {
   FACES,
   HOURS,
+  LOOKUP_BIAS,
+  PAST_FALLOFF,
+  PAST_LIMIT,
   REACH_BITS,
+  REACH_LEAST,
   REACH_MAX,
   SECTORS,
   SKY_AZ,
@@ -14,7 +19,6 @@ import { firstHit, type RayTree } from './transfer-ray-tree.ts';
 /** Linear response of one probe face: irradiance per unit radiance of each sky sector, then per
  * unit sun beam at each hour. */
 export const TERMS = SECTORS + HOURS;
-const RANGE = 1000;
 const NORMAL_BIAS = 0.025;
 const PATCH = 0.5;
 const CLASSIFY_RAYS = 96;
@@ -24,8 +28,6 @@ const FINE_RAYS = 1024;
 const ROOM_RAYS = 8192;
 const ROOM_SKY = 0.1;
 const VIEW_RAYS = 1500;
-/** Surfaces look up the volume this far off, so that probes behind them weigh little. */
-const LOOKUP_BIAS = 0.2;
 
 export interface Scene {
   tree: RayTree;
@@ -40,16 +42,16 @@ export interface Scene {
   playable: readonly number[];
   /** Unit directions to the sun, one per hour. */
   sun: Float32Array;
-  /** Per triangle: projection axis, min U, min V, width in patches, first patch. */
+  /** Per triangle: projection axis, min U, min V, width and height in patches, first patch. */
   patches: Int32Array;
-  /** Lit fraction of each patch per hour, filled in on first use, and whether it is filled. */
+  /** How many of its four points are lit, for each patch and hour, filled in on first use, and whether it is filled. */
   lit: Uint8Array;
   known: Uint8Array;
 }
 export interface Lattice {
-  /** Sites which something visible or a character would read. */
+  /** Sites which something visible or a character would read, then those in free space. */
   wanted: Uint8Array;
-  /** One plus the reach word of each wanted site in free space, or zero. */
+  /** The reach word of each wanted site. */
   reach: Uint32Array;
 }
 export interface Gather {
@@ -61,7 +63,6 @@ export interface Gather {
   next: Float32Array;
   /** Visible fraction of the sky above each face's plane. */
   access: Float32Array;
-  bounce: number;
   last: boolean;
 }
 
@@ -98,7 +99,10 @@ function sitePosition({
       .applyMatrix4(m);
 }
 
-function cellOf(scene: Scene): (x: number, y: number, z: number, out: Vector3) => Vector3 {
+/** From world space to lattice units, where a probe is a whole number. */
+export function cellOf(
+  scene: Pick<Scene, 'transform' | 'origin'>
+): (x: number, y: number, z: number, out: Vector3) => Vector3 {
   const inverse = new Matrix4().fromArray(scene.transform).invert(),
     [ox, oy, oz] = scene.origin;
   return (x, y, z, out) => {
@@ -112,7 +116,7 @@ function cellOf(scene: Scene): (x: number, y: number, z: number, out: Vector3) =
 export function viewer(scene: Scene, { wanted }: Lattice): (site: number) => void {
   const { normals, size, origin, playable } = scene,
     [w, h] = size,
-    intersect = firstHit(scene.tree, RANGE),
+    intersect = firstHit(scene.tree),
     dirs = sphere(VIEW_RAYS),
     at = sitePosition(scene),
     cell = cellOf(scene),
@@ -156,7 +160,7 @@ export function viewer(scene: Scene, { wanted }: Lattice): (site: number) => voi
 
 /** Keep the wanted sites in free space, and measure their reach. */
 export function classifier(scene: Scene, { wanted, reach }: Lattice): (site: number) => void {
-  const intersect = firstHit(scene.tree, RANGE),
+  const intersect = firstHit(scene.tree),
     dirs = sphere(CLASSIFY_RAYS),
     axes = siteAxes(scene),
     at = sitePosition(scene),
@@ -169,7 +173,10 @@ export function classifier(scene: Scene, { wanted, reach }: Lattice): (site: num
     for (let j = 0; j < dirs.length; j += 3)
       if (intersect(p.x, p.y, p.z, dirs[j], dirs[j + 1], dirs[j + 2], hit) && hit.back) back++;
     // Seeing the backs of surfaces means standing inside something.
-    if (4 * back > CLASSIFY_RAYS) return;
+    if (4 * back > CLASSIFY_RAYS) {
+      wanted[site] = 0;
+      return;
+    }
     let word = 0;
     for (let face = 0; face < FACES; face++) {
       const a = 3 * (face >> 1),
@@ -177,20 +184,24 @@ export function classifier(scene: Scene, { wanted, reach }: Lattice): (site: num
       if (intersect(p.x, p.y, p.z, s * axes[a], s * axes[a + 1], s * axes[a + 2], hit, 1))
         word |= (REACH_MAX - Math.round((REACH_MAX - 1) * hit.distance)) << (REACH_BITS * face);
     }
-    reach[site] = word + 1;
+    reach[site] = word;
   };
 }
 
-/** The lit fraction of half-metre patches, from four shadow rays per hour. */
-function patchLight(scene: Scene): (triangle: number, x: number, y: number, z: number) => number {
+/** Find the hours of a half-metre patch in `lit`, tracing its four points on first use. */
+function patchHours(scene: Scene): (triangle: number, x: number, y: number, z: number) => number {
   const { patches, positions: v, normals, sun, lit, known } = scene,
-    intersect = firstHit(scene.tree, RANGE),
+    intersect = firstHit(scene.tree),
     hit = { triangle: 0, distance: 0, back: false },
     corners = new Triangle(),
     points = Array.from({ length: 4 }, (): Vector3 => new Vector3());
   return (t, x, y, z): number => {
-    const o = 5 * t,
+    const o = 6 * t,
       axis = patches[o],
+      u0 = patches[o + 1],
+      v0 = patches[o + 2],
+      width = patches[o + 3],
+      height = patches[o + 4],
       n = 3 * t,
       nx = normals[n],
       ny = normals[n + 1],
@@ -198,19 +209,16 @@ function patchLight(scene: Scene): (triangle: number, x: number, y: number, z: n
       a = (axis + 1) % 3,
       b = (axis + 2) % 3,
       at = (k: number): number => (k === 0 ? x : k === 1 ? y : z),
-      width = patches[o + 3],
-      pu = Math.min(width - 1, Math.max(0, Math.floor(at(a) / PATCH) - patches[o + 1])),
-      end = t + 1 < known.length && o + 9 < patches.length ? patches[o + 9] : known.length,
-      rows = (end - patches[o + 4]) / width,
-      pv = Math.min(rows - 1, Math.max(0, Math.floor(at(b) / PATCH) - patches[o + 2])),
-      patch = patches[o + 4] + pv * width + pu;
+      pu = clamp(Math.floor(at(a) / PATCH) - u0, 0, width - 1),
+      pv = clamp(Math.floor(at(b) / PATCH) - v0, 0, height - 1),
+      patch = patches[o + 5] + pv * width + pu;
     if (Atomics.load(known, patch)) return patch * HOURS;
     corners.a.fromArray(v, 9 * t);
     corners.b.fromArray(v, 9 * t + 3);
     corners.c.fromArray(v, 9 * t + 6);
     for (const [k, p] of points.entries()) {
-      const u = (patches[o + 1] + pu + 0.25 + 0.5 * (k & 1)) * PATCH,
-        w = (patches[o + 2] + pv + 0.25 + 0.5 * (k >> 1)) * PATCH;
+      const u = (u0 + pu + 0.25 + 0.5 * (k & 1)) * PATCH,
+        w = (v0 + pv + 0.25 + 0.5 * (k >> 1)) * PATCH;
       p.setComponent(a, u).setComponent(b, w);
       p.setComponent(
         axis,
@@ -248,7 +256,7 @@ export function layoutPatches(positions: Float32Array, normals: Float32Array): [
         const c = [0, 3, 6].map((i): number => positions[9 * t + i + k]);
         return [Math.floor(Math.min(...c) / PATCH), Math.floor(Math.max(...c) / PATCH) + 1];
       });
-    layout.push(axis, u0, v0, u1 - u0, count);
+    layout.push(axis, u0, v0, u1 - u0, v1 - v0, count);
     count += (u1 - u0) * (v1 - v0);
   }
   return [layout, count];
@@ -284,10 +292,13 @@ export function probeLookup(
           bits = (reach[probe] >>> (REACH_BITS * (2 * a + 1 - up))) & REACH_MAX,
           distance = Math.abs(at[a] - up);
         weight *= 1 - distance;
-        past = Math.max(past, (distance * (REACH_MAX - 1)) / Math.max(REACH_MAX - bits, 0.5));
+        past = Math.max(
+          past,
+          (distance * (REACH_MAX - 1)) / Math.max(REACH_MAX - bits, REACH_LEAST)
+        );
       }
       probes[count] = probe;
-      weights[count++] = weight * 2 ** -Math.min(60, Math.max(0, 30 * (past - 1)));
+      weights[count++] = weight * 2 ** -clamp(PAST_FALLOFF * (past - 1), 0, PAST_LIMIT);
     }
     return count;
   };
@@ -297,12 +308,12 @@ export function probeLookup(
  * previous pass measured at a probe beside it: each pass adds one bounce. */
 export function gatherer(scene: Scene, job: Gather): (probe: number) => void {
   const { size, normals, reflectance, sun, lit } = scene,
-    { sites, index, reach, previous, next, access, bounce, last } = job,
-    intersect = firstHit(scene.tree, RANGE),
+    { sites, index, reach, previous, next, access, last } = job,
+    intersect = firstHit(scene.tree),
     lookup = probeLookup(size, index, reach),
     probes = new Int32Array(8),
     weights = new Float64Array(8),
-    light = patchLight(scene),
+    patchAt = patchHours(scene),
     at = sitePosition(scene),
     cell = cellOf(scene),
     axes = siteAxes(scene),
@@ -350,7 +361,7 @@ export function gatherer(scene: Scene, job: Gather): (probe: number) => void {
       if (!intersect(p.x, p.y, p.z, dx, dy, dz, hit)) {
         if (dy <= 0) continue;
         const az = Math.floor((Math.atan2(dz, dx) / (2 * Math.PI) + 0.5) * SKY_AZ) % SKY_AZ,
-          row = dy < SKY_ROWS[1] ? 0 : dy < SKY_ROWS[2] ? 1 : 2,
+          row = SKY_ROWS.findIndex((top): boolean => dy <= top) - 1,
           sector = row * SKY_AZ + az;
         for (let face = 0; face < FACES; face++)
           if (cos[face] > 0) {
@@ -369,25 +380,24 @@ export function gatherer(scene: Scene, job: Gather): (probe: number) => void {
         x = p.x + hit.distance * dx,
         y = p.y + hit.distance * dy,
         z = p.z + hit.distance * dz,
-        patch = light(t, x, y, z);
+        patch = patchAt(t, x, y, z);
       radiance.fill(0, 0, SECTORS);
       for (let k = 0; k < HOURS; k++) {
         const c = nx * sun[3 * k] + ny * sun[3 * k + 1] + nz * sun[3 * k + 2];
         radiance[SECTORS + k] = c > 0 ? (albedo * c * lit[patch + k]) / 4 : 0;
       }
-      if (bounce) {
-        cell(x + LOOKUP_BIAS * nx, y + LOOKUP_BIAS * ny, z + LOOKUP_BIAS * nz, q);
-        const random = (Math.imul(j + 1, 0x9e3779b1) ^ Math.imul(probe + 1, 0x27d4eb2d)) >>> 0,
-          next = beside(random / 2 ** 32);
-        if (next >= 0)
-          for (let a = 0; a < 3; a++) {
-            const c = nx * axes[3 * a] + ny * axes[3 * a + 1] + nz * axes[3 * a + 2],
-              weight = albedo * c * c,
-              from = (next * FACES + 2 * a + Number(c > 0)) * TERMS;
-            if (weight > 1e-4 * albedo)
-              for (let k = 0; k < TERMS; k++) radiance[k] += weight * previous[from + k];
-          }
-      }
+      cell(x + LOOKUP_BIAS * nx, y + LOOKUP_BIAS * ny, z + LOOKUP_BIAS * nz, q);
+      // A hash, as `Rng` slows the whole bake by a fifth.
+      const random = (Math.imul(j + 1, 0x9e3779b1) ^ Math.imul(probe + 1, 0x27d4eb2d)) >>> 0,
+        neighbour = beside(random / 2 ** 32);
+      if (neighbour >= 0)
+        for (let a = 0; a < 3; a++) {
+          const c = nx * axes[3 * a] + ny * axes[3 * a + 1] + nz * axes[3 * a + 2],
+            weight = albedo * c * c,
+            from = (neighbour * FACES + 2 * a + Number(c > 0)) * TERMS;
+          if (weight > 1e-4 * albedo)
+            for (let k = 0; k < TERMS; k++) radiance[k] += weight * previous[from + k];
+        }
       for (let face = 0; face < FACES; face++) {
         const c = cos[face];
         if (c > 0) for (let k = 0, o = face * TERMS; k < TERMS; k++) sum[o + k] += c * radiance[k];

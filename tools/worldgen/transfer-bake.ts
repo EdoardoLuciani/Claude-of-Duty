@@ -7,13 +7,13 @@ import { Matrix4, Vector3 } from 'three';
 
 import { FACES, type TransferField } from '../../src/core/sky-transfer.ts';
 import type { StaticWorld } from '../../src/physics/bvh.ts';
-import { REFLECTANCE } from '../../src/physics/diffuse-reflectance.ts';
 import { encodeFaces, type TransferInputs, writeTransfer } from '../lib/transfer-format.ts';
 import { writeAtomic } from '../lib/write-atomic.ts';
+import { REFLECTANCE } from './diffuse-reflectance.ts';
 import { sunClock } from './transfer-clock.ts';
 import { runJobs } from './transfer-jobs.ts';
 import { makeRayTree } from './transfer-ray-tree.ts';
-import { sharedFloat32, sharedInt32, sharedUint8, sharedUint32 } from './transfer-shared.ts';
+import { share, sharedFloat32, sharedInt32, sharedUint8, sharedUint32 } from './transfer-shared.ts';
 import { layoutPatches, type Scene, TERMS } from './transfer-trace.ts';
 
 const ROOT = join(import.meta.dirname, '../..');
@@ -43,40 +43,41 @@ export async function traceTransfer(
   lo.floor().subScalar(1);
   hi.ceil().addScalar(1);
   const { hours, directions } = sunClock(),
-    share = <T extends Float32Array | Int32Array>(to: T, from: ArrayLike<number>): T => {
-      to.set(from);
-      return to;
-    },
-    positions = share(sharedFloat32(9 * w.triCount), w.pos.subarray(0, 9 * w.triCount)),
-    normals = share(sharedFloat32(3 * w.triCount), w.nrm.subarray(0, 3 * w.triCount)),
+    positions = share(sharedFloat32, w.pos.subarray(0, 9 * w.triCount)),
+    normals = share(sharedFloat32, w.nrm.subarray(0, 3 * w.triCount)),
     [layout, patchCount] = layoutPatches(positions, normals),
     scene: Scene = {
       tree: makeRayTree(w),
       positions,
       normals,
-      reflectance: sharedFloat32(w.triCount).map((_, i): number => REFLECTANCE[w.surface[i]]),
+      reflectance: share(
+        sharedFloat32,
+        Array.from(w.surface.subarray(0, w.triCount), (surface): number => REFLECTANCE[surface])
+      ),
       transform,
       origin: Int32Array.from(lo.toArray()),
       size: Int32Array.from(hi.sub(lo).toArray()),
       playable,
       sun: directions,
-      patches: share(sharedInt32(layout.length), layout),
+      patches: share(sharedInt32, layout),
       lit: sharedUint8(patchCount * hours.length),
       known: sharedUint8(patchCount),
     };
   const siteCount = scene.size[0] * scene.size[1] * scene.size[2],
     lattice = { wanted: sharedUint8(siteCount), reach: sharedUint32(siteCount) },
-    { reach } = lattice;
+    { wanted, reach } = lattice;
   for (const kind of ['view', 'classify'] as const)
     await runJobs({ kind, scene, count: siteCount, work: lattice });
   const sites = Uint32Array.from(
-      reach.entries().flatMap(([site, word]): number[] => (word ? [site] : []))
+      wanted.entries().flatMap(([site, kept]): number[] => (kept ? [site] : []))
     ),
     n = sites.length,
     index = sharedInt32(siteCount).fill(-1);
   for (const [i, site] of sites.entries()) index[site] = i;
-  const words = sharedUint32(n);
-  words.set(sites.map((site): number => reach[site] - 1));
+  const words = share(
+    sharedUint32,
+    sites.map((site): number => reach[site])
+  );
   log(`${n} probes of ${siteCount} sites, ${patchCount} patches`);
   const access = sharedFloat32(n * FACES);
   let previous = sharedFloat32(n * FACES * TERMS),
@@ -93,7 +94,6 @@ export async function traceTransfer(
         previous,
         next,
         access,
-        bounce,
         last: bounce === BOUNCES,
       },
     });
