@@ -77,8 +77,7 @@ export const BUILDINGS: BuildingSpec[] = [
     ],
     ladders: [{ floor: 1, wall: 'east', along: 0.18 }],
     stairHoles: {
-      // Meet the last tread (z=30.347); the old 30.50 edge left a 15 cm gap.
-      1: { x0: -18.2, x1: -17.04, z0: 25.59, z1: 30.32, rails: ['east'], railKey: 'metal_rust' },
+      1: { x0: -18.2, x1: -17.04, z0: 25.59, rails: ['east'], railKey: 'metal_rust' },
       2: {
         x0: -9.9,
         x1: -9.04,
@@ -189,8 +188,7 @@ export const BUILDINGS: BuildingSpec[] = [
     ],
     ladders: [{ floor: 1, along: 0.72, key: 'wood_dark' }],
     stairHoles: {
-      // Meet the last tread (z=-1.6584), rather than relying on capsule bridging.
-      1: { x0: -21.16, x1: -19.9, z0: -7.6, z1: -1.69, rails: ['east'] },
+      1: { x0: -21.16, x1: -19.9, z0: -7.6, rails: ['east'] },
       2: { x0: -21.16, x1: -20.3, z0: 0.81, z1: 1.61, rails: ['north', 'south'] },
     },
     rooms: [
@@ -301,22 +299,24 @@ export const BUILDINGS: BuildingSpec[] = [
     ],
     ladders: [{ floor: 1, wall: 'east', along: 0.5, key: 'wood_dark' }],
     stairHoles: {
-      1: { x0: -21.79, x1: -20.53, z0: -38.29, z1: -33.54, rails: ['east'] },
+      1: { x0: -21.79, x1: -20.53, z0: -38.29, rails: ['east'] },
       2: { x0: -10.5, x1: -9.64, z0: -33.65, z1: -32.85, rails: ['north', 'south'] },
     },
-    // Workshop, back store and break-room nook on both floors. Move only the
-    // upper partition back to leave a standing-width turn past the stair rail.
-    rooms: [0.55, 0.6].map((split): NonNullable<BuildingSpec['rooms']>[number] => ({
-      walls: [
-        [0.42, 0.0, 0.42, 1.0, 0.5],
-        [0.0, split, 0.42, split, 0.45],
-      ],
-      furnish: [
-        { id: 'workshop', x0: 0.42, z0: 0.0, x1: 1.0, z1: 1.0 },
-        { id: 'storage', x0: 0.0, z0: 0.0, x1: 0.42, z1: split },
-        { id: 'living', x0: 0.0, z0: split, x1: 0.42, z1: 1.0 },
-      ],
-    })),
+    rooms: [
+      {
+        // Workshop, back store and break-room nook on both floors. The cross wall clears the
+        // doorway in the spine, and leaves a standing-width turn past the stair rail upstairs.
+        walls: [
+          [0.42, 0.0, 0.42, 1.0, 0.5],
+          [0.0, 0.6, 0.42, 0.6, 0.45],
+        ],
+        furnish: [
+          { id: 'workshop', x0: 0.42, z0: 0.0, x1: 1.0, z1: 1.0 },
+          { id: 'storage', x0: 0.0, z0: 0.0, x1: 0.42, z1: 0.6 },
+          { id: 'living', x0: 0.0, z0: 0.6, x1: 0.42, z1: 1.0 },
+        ],
+      },
+    ],
   },
 
   // ------------------------------------------------------------- east row --
@@ -332,8 +332,7 @@ export const BUILDINGS: BuildingSpec[] = [
     damage: 0.2,
     balconies: [
       [3, 1, 0, 1.3481, 'metal'],
-      [3, 1, 3, 1.0929, 'concrete'],
-      [3, 1, 4, 1.1643, 'concrete'],
+      [3, 1, 2, 1.0929, 'concrete'], // bays 3 and 4 are over the stair
     ],
     enterable: true,
     interiorFloors: 1,
@@ -350,7 +349,7 @@ export const BUILDINGS: BuildingSpec[] = [
     ],
     ladders: [{ floor: 1, wall: 'east', along: 0.18 }],
     stairHoles: {
-      1: { x0: 7.2, x1: 8.51, z0: 27.59, z1: 32.35, rails: ['east'] },
+      1: { x0: 7.2, x1: 8.51, z0: 27.59, rails: ['east'] },
       2: {
         x0: 17.3,
         x1: 18.16,
@@ -400,12 +399,11 @@ export const BUILDINGS: BuildingSpec[] = [
       { floor: 2, x: 0.72, z: 0.12, w: 1.2, railing: 'both' },
     ],
     stairHoles: {
-      // Overlap both the next flight's first nosing (10.1544) and last tread.
+      // Overlap the next flight's first nosing (10.1544).
       1: {
         x0: 16.5,
         x1: 17.8,
         z0: 10.18,
-        z1: 14.54,
         rails: ['east', 'west'],
         railKey: 'metal_rust',
       },
@@ -413,7 +411,6 @@ export const BUILDINGS: BuildingSpec[] = [
         x0: 16.5,
         x1: 17.8,
         z0: 10.18,
-        z1: 14.54,
         rails: ['east', 'west'],
         railKey: 'metal_rust',
       },
@@ -421,7 +418,6 @@ export const BUILDINGS: BuildingSpec[] = [
         x0: 16.5,
         x1: 17.8,
         z0: 10.18,
-        z1: 14.54,
         rails: ['east', 'west'],
         railKey: 'metal_rust',
       },
@@ -430,7 +426,8 @@ export const BUILDINGS: BuildingSpec[] = [
       {
         walls: [
           [0.0, 0.42, 0.62, 0.42, 0.3],
-          [0.62, 0.0, 0.62, 0.42, 0.5],
+          // At the foot of the stair, not beside the flight.
+          [0.62, 0.0, 0.62, 0.42, 0.134],
         ],
         furnish: [
           { id: 'shop', x0: 0.0, z0: 0.42, x1: 0.62, z1: 1.0 },
@@ -438,7 +435,8 @@ export const BUILDINGS: BuildingSpec[] = [
         ],
       },
       {
-        walls: [[0.0, 0.45, 0.62, 0.45, 0.72]],
+        // Open to the stair: a wall between the two would end in the middle of the floor.
+        walls: [],
         furnish: [
           { id: 'living', x0: 0.0, z0: 0.45, x1: 0.62, z1: 1.0 },
           { id: 'ruin', x0: 0.0, z0: 0.0, x1: 0.62, z1: 0.45 },
@@ -466,35 +464,17 @@ export const BUILDINGS: BuildingSpec[] = [
       [3, 2, 2, 1.151, 'concrete'],
       [3, 2, 4, 1.1872, 'metal'],
     ],
-    // Retain the side entrances without adding slabs over the exterior stair.
-    terraceDoors: [
-      [2, 1, 0],
-      [2, 1, 2],
-      [2, 1, 4],
-      [2, 2, 1],
-    ],
     enterable: true,
     interiorFloors: 1,
-    // One continuous rise up the facade, broken by the F1 landing (bay 0), so
-    // the wall behind each diagonal can be left solid without burying a door.
+    // One continuous rise up a facade left solid behind it; the upper floors are closed.
     exteriorStairs: [
       {
         side: 2,
-        doorX: -0.4,
-        w: 1.2,
-        dir: 1,
-        railing: 'right',
-        postEvery: 2,
-        endRail: false,
-      },
-      {
-        side: 2,
-        fromFloor: 1,
         toFloor: 3,
         doorX: 6.0,
         w: 1.2,
         dir: 1,
-        run: 0.2,
+        run: 0.225,
         railing: 'right',
         postEvery: 2,
       },
@@ -538,8 +518,28 @@ export const BUILDINGS: BuildingSpec[] = [
       [3, 1, 4, 1.0227, 'metal'],
     ],
     ruin: true,
-    collapseDebris: [14.547, -22.715],
+    collapseDebris: [17.6, -22.715],
     enterable: true,
+    // Behind the storeroom, through the street door and the doorway in the spine wall.
+    stairFlights: [
+      {
+        floor: 0,
+        x: 0.504,
+        z: 0.33,
+        w: 1.2,
+        railing: 'right',
+        postEvery: 2,
+      },
+    ],
+    stairHoles: {
+      1: {
+        x0: 13.41,
+        x1: 14.71,
+        z0: -24.68,
+        rails: ['east', 'west', 'south'],
+        railKey: 'metal_rust',
+      },
+    },
     wallCuts: [{ side: 1, f: 1, x: 3.2, w: 1.8, h: 2.36 }],
     exteriorStairs: [
       {
@@ -583,7 +583,6 @@ export const BUILDINGS: BuildingSpec[] = [
       [3, 2, 0, 1.3222, 'metal'],
       [3, 2, 2, 1.1864, 'concrete'],
     ],
-    terraceDoors: [[3, 2, 4]],
     arches: true,
     enterable: true,
     interiorFloors: 1,
@@ -610,8 +609,8 @@ export const BUILDINGS: BuildingSpec[] = [
     ladders: [{ floor: 2, along: 0.18 }],
     stairHoles: {
       // Meet the next flight's first nosing (-44.352), not the empty gap behind it.
-      1: { x0: 18.36, x1: 19.82, z0: -44.32, z1: -39.7, rails: ['west'] },
-      2: { x0: 18.36, x1: 19.82, z0: -44.32, z1: -39.97, rails: ['west'] },
+      1: { x0: 18.36, x1: 19.82, z0: -44.32, rails: ['west'] },
+      2: { x0: 18.36, x1: 19.82, z0: -44.32, rails: ['west'] },
       3: {
         x0: 6.84,
         x1: 7.7,
@@ -801,7 +800,7 @@ export const SET_PIECES = {
     [-4.2, 0.011088889, -20.5, 2.4],
     [5.0, 0.07, -14.5, 2.8],
     [-1.5, 0.05288889, -40.0, 2.0],
-    [7.6, 0.0445, -30.5, 2.2],
+    [7.6, 0.0445, -31.0, 2.2],
     [-5.0, 0.145, 26.0, 1.6],
   ],
 };

@@ -4,9 +4,8 @@ from random import Random
 
 from mathutils import Quaternion, Vector, noise
 
-from kit import Mesh, Prop, surface_high
+from kit import Prop, surface_high
 import mats as m
-import numpy as np
 
 UP = Vector((0, 0, 1))
 
@@ -250,26 +249,4 @@ def dust_skirt():
     return p
 
 
-def pock():
-    """Impact crater proud of the wall it scars; faces -Y."""
-    r, rng, n, base = .032, Random(9), 7, []
-    for k, (rf, zf) in enumerate(((.8, .075), (1, .004))):
-        for s in range(n):
-            a = tau * s / n
-            j = 1 + rng.uniform(-.21, .21)
-            base.append((cos(a) * rf * r * j, -zf * r * (rng.uniform(.62, 1.38) if k == 0 else 1),
-                         sin(a) * rf * r * j))
-
-    def masks(q, _):
-        t = min(1, hypot(q[0], q[2]) / (r * .8))
-        return .9 - .35 * t, .62 - .3 * t, .9 - .55 * t
-    p = Prop('pock', raw=True, masks=masks)
-    verts = np.array([(0, -.01 * r, 0), *base])
-    faces = [[0, 1 + s, 1 + (s + 1) % n] for s in range(n)]
-    faces += [[1 + s, 1 + n + s, 1 + n + (s + 1) % n, 1 + (s + 1) % n] for s in range(n)]
-    p.add(Mesh(verts, faces, [[(verts[i][0], verts[i][2]) for i in f] for f in faces], [0] * len(faces), 180),
-          None, None)
-    return p
-
-
-ALL = [palm_trunk, palm_frond, shrub, weeds, planter, litter, can, bottle, glass_shards, dust_skirt, pock]
+ALL = [palm_trunk, palm_frond, shrub, weeds, planter, litter, can, bottle, glass_shards, dust_skirt]

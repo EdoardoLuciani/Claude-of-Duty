@@ -122,7 +122,6 @@ def city_gate(m):
     for x, side in ((x0 + inset, -1), (x1 - inset, 1)):
         corner_stones(m, x, ty, top + .1, TOWER - .45, side)
     niche(m, cx, top + .55, 1.35, 1.55, ty, False)
-    m.box('zellige', (cx, ty - .01, TOWER - .62), (x1 - x0 - 1.4, .06, .3), 0, hide='Y')
     corbel_table(m, x0 + inset, x1 - inset, ty, TOWER - .42)
     ty = (ty + BACK) / 2
     m.box('limestone', (cx, ty, TOWER + .07), (x1 - x0 - .2, BACK - y0 - .5, .16), .03, solid=True)

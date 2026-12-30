@@ -108,7 +108,8 @@ function hangingBulb(A: Assembler, x: number, yCeil: number, z: number, drop: nu
   A.putS('bulb_cord', x, yCeil, z, 0, 1, drop, 1);
   A.put('bulb_holder', x, yCeil - drop, z);
   A.put('bulb_glass', x, yCeil - drop - 0.05, z);
-  A.interiorLights.push({ x, y: yCeil - drop - 0.05, z });
+  // Halfway up the slab, clear of both the ceiling it should light and the floor above.
+  A.interiorLights.push({ x, y: yCeil - drop - 0.05, z, ceiling: yCeil - 0.05 });
 }
 
 /** Lay counters end to end over the footprint; returns the height of the top. */
@@ -267,12 +268,12 @@ export function furnishRoom(A: Assembler, id: string, r: RoomSpec): void {
           LL(IDENT, dx, y + height, dz, Math.atan2(-tz * direction, tx * direction)),
           CONDUIT_FINISH
         );
-        A.put('conduit_box', ...at(drop, 0.055, boxHeight), facing(side), 0.75);
+        A.put('conduit_box', ...at(drop, 0.043, boxHeight), facing(side), 0.75);
         if (flex) {
           A.add(
             'metal_dark',
             CONDUIT,
-            LL(IDENT, ...at(drop + 0.06, 0.05, boxHeight - 0.28), 0, 0.4, 0.34, 0.4),
+            LL(IDENT, ...at(drop + 0.06, 0.043, boxHeight - 0.26), 0, 0.4, 0.34, 0.4),
             CONDUIT_FINISH
           );
         }

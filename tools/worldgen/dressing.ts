@@ -2,6 +2,7 @@ import * as THREE from 'three';
 
 import { kitModule } from './blender-meshes.ts';
 import type { Assembler } from './builder.ts';
+import { stairHole } from './buildings.ts';
 import type { BuildingInfo } from './buildings.ts';
 import { addModule, addRun, BED, BOX, IDENT, LL, rubbleMound, stripedCloth } from './kit.ts';
 import { GATE, SET_PIECES, STREET } from './level/layout.ts';
@@ -96,9 +97,9 @@ function rubbleDust(A: Assembler): void {
  * returned while it was being generated.
  */
 export function dressBuildings(A: Assembler, infos: BuildingInfo[]): void {
-  for (const { spec, roofSpec, roofY: top } of infos) {
-    const roofY = top + 0.02;
-    const hole = spec.stairHoles?.[spec.floors];
+  for (const info of infos) {
+    const { spec, roofSpec, roofY } = info;
+    const hole = stairHole(info, spec.floors);
     for (const [x, z, h, yaw] of ROOF_AERIALS[spec.id] ?? []) {
       const px = roofSpec.x + x;
       const pz = roofSpec.z + z;

@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 
 import * as THREE from 'three';
+import { OBB } from 'three/addons/math/OBB.js';
 
 import { buildWorld } from '#worldgen/build';
 import { Assembler } from '#worldgen/builder';
@@ -10,6 +11,9 @@ import { facadeWall } from '#worldgen/kit';
 import { BUILDINGS } from '#worldgen/level/layout';
 import { keyedRng, paintMasks } from '#worldgen/util';
 
+import { StaticWorld } from '../../src/physics/bvh.ts';
+import { makeHitRecord } from '../../src/physics/math.ts';
+import { LAYER } from '../../src/physics/surfaces.ts';
 import { mergeProps } from '../../src/world/prop-merge.ts';
 
 const box = new THREE.Box3();
@@ -23,7 +27,11 @@ const seatProbes = [
 
 /** Every merged piece and surviving instance as `key min max` -> { n, x, z }. */
 type Piece = { n: number; x: number; z: number };
-function emitted(): { pieces: Map<string, Piece>; w2Openings: BuildingInfo['facadeOpenings'] } {
+function emitted(): {
+  pieces: Map<string, Piece>;
+  w2Openings: BuildingInfo['facadeOpenings'];
+  protos: Assembler['_protos'];
+} {
   const out = new Map<string, Piece>();
   const record = (key: string, geo: THREE.BufferGeometry, matrix?: THREE.Matrix4 | null): void => {
     if (!geo.boundingBox) geo.computeBoundingBox();
@@ -79,18 +87,22 @@ function emitted(): { pieces: Map<string, Piece>; w2Openings: BuildingInfo['faca
   for (const [id, proto] of A._protos) {
     for (const m of proto.matrices) record(id, proto.geo, m);
   }
-  return { pieces: out, w2Openings: w2.facadeOpenings.filter((opening): boolean => opening.f < 2) };
+  return {
+    pieces: out,
+    protos: A._protos,
+    w2Openings: w2.facadeOpenings.filter((opening): boolean => opening.f < 2),
+  };
 }
 
 // W2 has facades, an interior stair, furnished rooms, a ladder and roof dressing.
 const spec = BUILDINGS.find((building): boolean => building.id === 'W2');
 assert(spec);
-const { pieces: before, w2Openings: beforeOpenings } = emitted();
-const damage = spec.damage;
-spec.damage = damage + 0.25; // changes the draw count of every W2 facade
+const { pieces: before, w2Openings: beforeOpenings, protos } = emitted();
+const { secondarySide = 0 } = spec;
+spec.secondarySide = 2; // changes the finish and the draw count of W2's side facades
 const { pieces: after, w2Openings: afterOpenings } = emitted();
-spec.damage = damage;
-assert.deepEqual(afterOpenings, beforeOpenings, 'weathering cannot change playable bays');
+spec.secondarySide = secondarySide;
+assert.deepEqual(afterOpenings, beforeOpenings, 'a finish cannot change playable bays');
 
 const near = ({ x, z }: Piece): boolean =>
   Math.abs(x - spec.x) < spec.w / 2 + 3 && Math.abs(z - spec.z) < spec.d / 2 + 3;
@@ -197,4 +209,81 @@ material.dispose();
     assert(ray.intersectObject(visible).length, 'every piece renders');
     assert.equal(ray.intersectObject(physical).length > 0, x === 0, 'only the wall collides');
   }
+}
+
+// Hard props stand beside or on each other, never through each other.
+{
+  const DEPTH = 0.02;
+  // Bags, debris and leaves lie in heaps; aerials, wheels and covers are set into their mounts.
+  const interlocking =
+    /sandbag|shard|rebar|plank|brick|rubble|weeds|shrub|frond|aerial|wheel|blanket|cover|grate/;
+  const world = new StaticWorld();
+  const mesh = new THREE.Mesh();
+  mesh.matrixWorldAutoUpdate = false;
+  const props: {
+    id: string;
+    object: number;
+    matrix: THREE.Matrix4;
+    box: OBB;
+    edges: Float32Array;
+  }[] = [];
+  for (const [id, { geo, visualOnly, matrices }] of protos) {
+    if (visualOnly || interlocking.test(id)) continue;
+    geo.computeBoundingBox();
+    mesh.geometry = geo;
+    const edges = new Float32Array(new THREE.EdgesGeometry(geo, 1).getAttribute('position').array);
+    for (const matrix of matrices) {
+      mesh.matrixWorld.copy(matrix);
+      const obb = new OBB().fromBox3(geo.boundingBox!).applyMatrix4(matrix);
+      obb.halfSize.subScalar(DEPTH / 2);
+      props.push({ id, object: world.addMesh(mesh, 'concrete'), matrix, box: obb, edges });
+    }
+  }
+  world.build();
+
+  const hit = makeHitRecord();
+  const from = new THREE.Vector3();
+  const along = new THREE.Vector3();
+  const crossing = new THREE.Box3();
+  const size = new THREE.Vector3();
+  /** Grow `crossing` by the points where the edges of `a` pass through `b`. */
+  const cross = (a: (typeof props)[number], b: (typeof props)[number]): void => {
+    for (let i = 0; i < a.edges.length; i += 6) {
+      from.fromArray(a.edges, i).applyMatrix4(a.matrix);
+      along
+        .fromArray(a.edges, i + 3)
+        .applyMatrix4(a.matrix)
+        .sub(from);
+      const length = along.length();
+      along.divideScalar(length);
+      if (
+        world.raycast(
+          ...from.toArray(),
+          ...along.toArray(),
+          length,
+          LAYER.STATIC,
+          hit,
+          -1,
+          b.object
+        )
+      )
+        crossing.expandByPoint(from.addScaledVector(along, hit.t));
+    }
+  };
+  const overlaps: string[] = [];
+  for (const [i, a] of props.entries())
+    for (const b of props.slice(i + 1)) {
+      if (!a.box.intersectsOBB(b.box)) continue;
+      crossing.makeEmpty();
+      cross(a, b);
+      cross(b, a);
+      crossing.getSize(size);
+      if (Math.min(size.y, Math.max(size.x, size.z)) <= DEPTH) continue;
+      const at = crossing
+        .getCenter(from)
+        .toArray()
+        .map((v): string => v.toFixed(2));
+      overlaps.push(`${a.id} through ${b.id} at ${at.join(', ')}`);
+    }
+  assert.deepEqual(overlaps, [], 'props pass through each other');
 }

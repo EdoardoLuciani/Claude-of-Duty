@@ -4,7 +4,7 @@ import type { Rng } from '../../src/core/rng.ts';
 import { kitModule } from './blender-meshes.ts';
 import type { Assembler } from './builder.ts';
 import type { MaskPainter, WallOpening } from './util.ts';
-import { chamferBox, clothGeometry, fbm3, trs, wallPanel } from './util.ts';
+import { chamferBox, clothGeometry, fbm3, trs, WALL_BEVEL, wallPanel } from './util.ts';
 
 export interface GeometrySink {
   add(...args: Parameters<Assembler['add']>): void;
@@ -18,6 +18,8 @@ export interface FacadeSpec {
   rng: Rng;
   /** How far the faces bow, in metres. */
   warp: number;
+  /** Both ends turn a corner into a panel like this one, so they are mitred and never seen. */
+  corners?: boolean;
   paint?: MaskPainter;
 }
 export type WindowState = 'boarded' | 'open' | 'shuttered' | 'ajar' | 'curtain' | 'lit' | 'glazed';
@@ -211,7 +213,7 @@ export function addRun(
 export function facadeWall(
   A: GeometrySink,
   pm: THREE.Matrix4,
-  { w, h, t, key, openings, rng, warp, paint }: FacadeSpec
+  { w, h, t, key, openings, rng, warp, corners = false, paint }: FacadeSpec
 ): void {
   const geo = wallPanel(w, h, t, openings, rng);
   // Nothing perfectly flat: bow the face by a few millimetres.
@@ -222,10 +224,14 @@ export function facadeWall(
   // normals. The inner bevel edges stay seated on the straight reveals.
   for (let i = 0; i < pa.count; i++) {
     const z = pa.getZ(i);
-    if (z !== front && z !== back) continue;
     const x = pa.getX(i);
+    const inset = w / 2 - Math.abs(x);
+    if (corners && inset < 1e-4) pa.setX(i, x - Math.sign(x) * Math.max(z, WALL_BEVEL));
+    if (z !== front && z !== back) continue;
     const y = pa.getY(i);
-    const d = (fbm3(x * 0.5 + 3.7, y * 0.42 + 1.3, 0.5, 2) - 0.5) * warp * 2;
+    // Straight at a corner, where the next panel has to meet it.
+    const bow = corners ? Math.max(0, Math.min(1, inset / 0.3)) : 1;
+    const d = (fbm3(x * 0.5 + 3.7, y * 0.42 + 1.3, 0.5, 2) - 0.5) * warp * 2 * bow;
     pa.setZ(i, z + d);
   }
   geo.computeVertexNormals();
@@ -275,7 +281,7 @@ export function windowState(
 export function windowUnit(
   A: GeometrySink,
   pm: THREE.Matrix4,
-  { x, y, w, h }: WallOpening,
+  { x, y, w, h, arch }: WallOpening,
   rng: Rng,
   opts: WindowOptions
 ): void {
@@ -285,6 +291,7 @@ export function windowUnit(
   const open = state === 'open' || state === 'ajar';
   const lit = state === 'lit';
   const box = BOX_THIN;
+  const joinery = arch ? 'arch' : 'casement';
 
   // ---- the dark room behind the opening -----------------------------------
   // Set back from the glass so the reveal shadows onto it and the two planes
@@ -312,7 +319,7 @@ export function windowUnit(
   const frame = LL(pm, x, y, depth).clone();
   const finish = { frame: 'wood_dark', window_glass: broken ? 'window_void' : 'window_glass' };
   if (open) {
-    addModule(A, 'casement_frame', frame, finish, [w, h]);
+    addModule(A, `${joinery}_frame`, frame, finish, [w, h]);
     // A walkable room (`back:false`) gets no swung leaves: they are collision at head height
     // across its routes.
     if (back) {
@@ -326,7 +333,7 @@ export function windowUnit(
       if (state === 'open' || rng.float() < 0.4) swing(1, rng.range(0.75, 1.35));
     }
   } else if (!boarded) {
-    addModule(A, 'casement', frame, finish, [w, h]);
+    addModule(A, `${joinery}_glazed`, frame, finish, [w, h]);
   }
 
   // ---- plywood board nailed over the opening ------------------------------
@@ -352,12 +359,6 @@ export function windowUnit(
         { masks: [0.75, 0.55, 0.25] }
       );
     }
-    // a gap left at the top where a board is missing, showing the dark room
-    if (rng.float() < 0.5) {
-      A.add('metal_rust', box, LL(pm, x, y + h / 2 - 0.1, depth - 0.08, 0, w * 0.5, 0.03, 0.02), {
-        masks: [0.9, 0.6, 0],
-      });
-    }
   }
 
   addModule(A, opts.surround, LL(pm, x, y, 0), {}, [w, h]);
@@ -370,8 +371,19 @@ export function windowUnit(
     for (const side of [-1, 1]) {
       const shut = state === 'shuttered' || rng.float() < 0.35;
       const angle = shut ? 0 : rng.range(2.2, 3.0);
-      const hinge = LL(pm, x + (side * w) / 2, y, -0.075, side * angle).clone();
+      const hinge = LL(pm, x + (side * w) / 2, y, -0.075, -side * angle).clone();
       addModule(A, 'shutter', LL(hinge, (-side * sw) / 2, 0, 0), keys, [sw, h - 0.03]);
+      // the pins it hangs on
+      for (const end of [-1, 1])
+        A.add(
+          'metal_dark',
+          box,
+          LL(pm, x + (side * w) / 2, y + end * h * 0.32, -0.03, 0, 0.024, 0.05, 0.12),
+          {
+            masks: [0.8, 0.4, 0.1],
+            visualOnly: true,
+          }
+        );
     }
   }
 
@@ -595,11 +607,14 @@ export function stairRun(
         masks: [0.75, 0.4, 0.15],
       });
     }
-    for (let i = 0; i < steps; i += postEvery) {
+    // From the first tread to the last, each up into the middle of the handrail.
+    const spans = Math.max(1, Math.round((steps - 1) / postEvery));
+    for (let k = 0; k <= spans; k++) {
+      const tread = Math.round((k / spans) * (steps - 1)) + 0.5;
       A.add(
         'metal_rust',
         bar,
-        LL(pm, sx * hx, i * rise + 0.5, (i + 0.5) * run, 0, 0.03, 1.0, 0.03),
+        LL(pm, sx * hx, tread * rise + 0.475, tread * run, 0, 0.03, 0.95, 0.03),
         {
           masks: [0.9, 0.5, 0],
         }
