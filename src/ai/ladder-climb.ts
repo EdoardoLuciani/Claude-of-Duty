@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { makeHitRecord } from '../physics/math.ts';
 import { MASK } from '../physics/surfaces.ts';
 import type { Agent } from './agent.ts';
-import { LADDER, LadderMotor, ladderPhase, ladderTraversalPoint } from './ladder.ts';
+import { LadderMotor, ladderPhase, ladderSupported, ladderTraversalPoint } from './ladder.ts';
 import type { LadderCursor, LadderDescriptor } from './ladder.ts';
 import type { NavLadderStep, SurfaceNav } from './nav.ts';
 import { PATH_FAIL_WAIT } from './tuning.ts';
@@ -109,23 +109,7 @@ export class LadderClimb {
         z,
         c.radius,
         MASK.CHARACTER
-      ) === 0 &&
-      c.world.sweepCapsule(
-        x,
-        y + c.radius,
-        z,
-        x,
-        y + c.height - c.radius,
-        z,
-        c.radius,
-        0,
-        -1,
-        0,
-        LADDER.supportDistance,
-        MASK.CHARACTER,
-        this.hit
-      ) &&
-      this.hit.ny >= c.cosSlope
+      ) === 0 && ladderSupported(c, x, y, z, this.hit)
     );
   }
 

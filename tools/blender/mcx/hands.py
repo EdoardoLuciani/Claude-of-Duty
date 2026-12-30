@@ -92,7 +92,7 @@ def author_hands(root,asset,parts,clips):
         'Holster': (.4,(.1,),[(0,(0,0,0),(0,0,0)),(.1,(.004,.014,-.01),(.08,-.04,-.05)),(.4,(.05,-.32,.15),(-.9,.55,.6))]),
     }
     for name,(duration,out,keys) in equip.items():
-        clips[name] = {'frames':[0,duration*FPS],'duration':duration,'events':[]}
+        clips[name] = {'frames':[0,duration*FPS],'duration':duration,'events':[{'time':duration-.0001,'event':'end'}]}
         for obj in parts:
             ad = obj.animation_data
             for track in ad.nla_tracks: track.mute = True

@@ -10,11 +10,12 @@ from mathutils import Matrix, Vector, Quaternion
 ROOT=Path(__file__).resolve().parents[3];OUT=ROOT/'.cache/blender/weapons/fn-evolys-762'
 sys.path.insert(0,str(ROOT/'tools/blender'))
 import attachment_source
+import glb
 import picatinny
 from common import select_clip, sweep
-from evolys.geometry import LOWER_RAIL, RAIL_TOP
+from evolys.geometry import CROWN, FACE, LOWER_RAIL, RAIL_TOP
 from weapon_kit.solids import C
-manifest=json.loads((OUT/'manifest.json').read_text());scene=bpy.context.scene
+scene=bpy.context.scene;clips=json.loads(scene['clips'])
 CI=C.inverted()
 asset=bpy.data.collections['EVOLYS | authored components']
 def parts(parent):
@@ -29,10 +30,11 @@ for o in asset.objects:
     assert all(math.isfinite(x) for v in o.data.vertices for x in v.co),o.name
     o.data.calc_loop_triangles();unseen=o.data.attributes.get('unseen')
     triangles+=sum(not(unseen and unseen.data[t.polygon_index].value) for t in o.data.loop_triangles)
-assert triangles==manifest['stats']['triangles'],(triangles,manifest['stats'])
+exported=OUT/'fn-evolys-762.glb';stats=glb.summary(exported,glb.read(exported)[0])
+assert triangles==stats['triangles'],(triangles,stats)
 for name in ('EVOLYS_color','EVOLYS_surface','EVOLYS_normal'):
     im=bpy.data.images[name];assert im.packed_file and tuple(im.size)==(2048,2048)
-# Measure mesh boundaries, not just constants repeated in the manifest.
+# Measure mesh boundaries, not just the recipe's constants.
 def points(objects):return [CI@(o.matrix_world@v.co) for o in objects for v in o.data.vertices]
 def game_tree(objects):return attachment_source.surface(objects,CI.to_4x4())
 all_points=points(o for o in asset.objects if o.type=='MESH' and o.parent.name not in ('pouch_spare','belt_rig'))
@@ -41,10 +43,10 @@ assert abs((zhi-zlo)-.948)<.002,('948 mm retracted envelope',zhi-zlo)
 # The 406 mm barrel must have actual rings at both measurement planes; the
 # separate muzzle device is deliberately excluded from this length convention.
 hg=parts('handguard');ps=points(hg)
-for z in (manifest['dimensions']['barrelFace'],manifest['dimensions']['barrelCrown']):
+for z in (FACE*.001,CROWN*.001):
     near=[p for p in ps if abs(p.z-z)<.00025 and abs(p.y-.075)<.009 and abs(p.x)<.009]
     assert len(near)>=8,('barrel endpoint not in geometry',z,len(near))
-assert abs(manifest['dimensions']['barrelFace']-manifest['dimensions']['barrelCrown']-.406)<1e-8
+assert abs(FACE-CROWN-406)<1e-5
 # Cross-sections expose actual full-depth triangular vents; no dark decals.
 bvh=game_tree(hg)
 for z,y in [(-354,102),(-306,102),(-258,102),(-379,98),(-331,98),(-282,98)]:
@@ -85,7 +87,7 @@ assert Vector(mount.rotation_euler).length<1e-6,'optic mount orientation'
 muzzle_mount=bpy.data.objects['MOUNT_muzzle']
 muzzle=CI@muzzle_mount.matrix_world.translation
 assert muzzle_mount.parent==bpy.data.objects['EVOLYS_RIG']
-assert (muzzle-Vector((0,.075,manifest['dimensions']['barrelCrown']))).length<1e-6
+assert (muzzle-Vector((0,.075,CROWN*.001))).length<1e-6
 assert (CI@muzzle_mount.matrix_world.to_3x3()@Vector((0,1,0))-Vector((0,0,-1))).length<1e-6
 assert (muzzle_mount.matrix_world.to_scale()-Vector((1,1,1))).length<1e-6
 parts('MUZZLE_device');sleeve=parts('MUZZLE_device_removed')
@@ -114,7 +116,7 @@ end=belt.pose.bones['belt_3'].matrix.translation.copy();assert abs((end-start).l
 # Actual deformed belt triangles must not cross the lid, cloth, receiver,
 # fixed feed guides or closed cover at any sampled firing phase.
 for k in range(13):
-    select_clip('Fire',manifest['clips']['Fire']['duration']*k/12)
+    select_clip('Fire',clips['Fire']['duration']*k/12)
     skin_bvh=attachment_source.surface([bpy.data.objects['belt_mesh']])
     for name in ('receiver','feed_cover','pouch'):
         collisions=skin_bvh.overlap(attachment_source.surface(parts(name)))
@@ -124,7 +126,7 @@ for k in range(13):
         p=CI@(belt.matrix_world@belt.pose.bones['belt_'+str(i)].matrix.translation)
         assert -.070<p.x<-.048 and -.02<p.y<.035,('belt misses pouch exit',i,k,tuple(p))
 # Exported mechanisms, wrists and shared preview skins select matching tracks.
-clips=json.loads(scene['clips']);assert set(clips)=={'Idle','Fire','Last_Shot','Reload_Tactical','Reload_Empty','Inspect','Draw','Holster'}
+assert set(clips)=={'Idle','Fire','Last_Shot','Reload_Tactical','Reload_Empty','Inspect','Draw','Holster'}
 for name,info in clips.items():
     for k in range(25):
         select_clip(name,info['duration']*k/24)

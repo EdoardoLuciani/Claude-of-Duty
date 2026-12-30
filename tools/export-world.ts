@@ -16,7 +16,7 @@ import { bakePhysicsNav } from '#worldgen/nav-bake';
 import { PLAYABLE_MAPS, SESSION_MODE_POLICY } from '../src/core/playable-maps.ts';
 import { isMesh } from '../src/core/three-guards.ts';
 import { PhysicsSystem } from '../src/physics/index.ts';
-import { surfaceIndex } from '../src/physics/surfaces.ts';
+import { parseSurfaceName } from '../src/physics/surfaces.ts';
 import { exportGlb } from './lib/export-glb.ts';
 import { readWorldManifest } from './lib/model-metadata-parse.ts';
 import { NAV_VERSION } from './lib/nav-format.ts';
@@ -91,7 +91,7 @@ async function compileWorld(
   collision.scene.updateWorldMatrix(true, true);
   collision.scene.traverse((object): void => {
     const surface: unknown = object.userData.surface;
-    if (isMesh(object) && surface) phys.addStatic(object, surfaceIndex(surface));
+    if (isMesh(object) && surface) phys.addStatic(object, parseSurfaceName(surface));
   });
   phys.rebuildStatic();
   const minimap = bakeMinimap(phys.staticWorld, metadata);
@@ -126,7 +126,6 @@ async function compileWorld(
   const skyFile = assetName('sky', skyGzip, 'bin.gz');
   const manifest = {
     version: 2,
-    coordinateSystem: 'three-y-up-metres',
     sourceHash,
     ...metadata,
     mapId: map.id,
@@ -146,7 +145,7 @@ async function compileWorld(
       coverPoints: nav.coverCount,
     },
     stats,
-  } satisfies BakedManifest & { coordinateSystem: string };
+  } satisfies BakedManifest;
   const manifestData = `${JSON.stringify(manifest, finite, 2)}\n`;
 
   const products = new Map<string, Buffer>([

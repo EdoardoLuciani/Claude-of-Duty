@@ -154,17 +154,8 @@ export const SURFACE_PROPS: SurfaceProps[] = [
 // Asphalt keeps the existing hard-pavement response; its optical albedo differs.
 SURFACE_PROPS[SURFACE.asphalt] = SURFACE_PROPS[SURFACE.concrete];
 
-/** Parse an explicit surface name/index. */
 export function surfaceIndex(value: unknown): number {
-  if (isSurfaceName(value)) return SURFACE[value];
-  if (
-    typeof value === 'number' &&
-    Number.isInteger(value) &&
-    value >= 0 &&
-    value < SURFACE_NAMES.length
-  )
-    return value;
-  throw new Error(`[physics] invalid surface: ${String(value)}`);
+  return SURFACE[parseSurfaceName(value)];
 }
 
 export function surfaceName(i: number): SurfaceName {

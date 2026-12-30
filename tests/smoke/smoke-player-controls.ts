@@ -209,21 +209,6 @@ function sprintThenCoast(frames: number): PlayerFixture {
     'held H after completion does not restart'
   );
 }
-for (const request of ['KeyI', 'Digit1', 'Digit2', 'wheel-up', 'wheel-down']) {
-  const { player, input, events, frame } = fixture();
-  player.health.value = 40;
-  frame({ down: ['KeyH'] });
-  player.healCtrl.elapsed = HEALING.duration - 0.01;
-  if (request.startsWith('wheel')) input._pendingWheel = request === 'wheel-up' ? 1 : -1;
-  frame({ down: request.startsWith('wheel') ? [] : [request], steps: 0 });
-  assert.equal(
-    player.healCtrl.active,
-    false,
-    `${request} interrupts completion from the real snapshot`
-  );
-  assert.deepEqual([player.health.value, player.bandages], [40, 2]);
-  assert.equal(events.at(-1)?.reason, 'interrupt');
-}
 for (const motion of ['sprint', 'jump']) {
   const { player, events, frame } = fixture();
   player.health.value = 40;

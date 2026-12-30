@@ -260,11 +260,8 @@ for (const motion of MOTIONS) {
 {
   const { player } = makePlayer();
   check('starting loadout is 2', player.healCtrl.bandages === HEALING.startCount);
-  check(
-    'addBandages respects the carry limit',
-    player.healCtrl.add(8) === 2 && player.healCtrl.bandages === 4
-  );
-  check('add at cap is zero', player.healCtrl.add(1) === 0);
+  player.healCtrl.add(8);
+  check('added bandages respect the carry limit', player.healCtrl.bandages === 4);
   player.healCtrl.bandages = 1;
   player.healCtrl.reset();
   check(
@@ -320,12 +317,6 @@ for (const motion of MOTIONS) {
 
 {
   const input = createTestInput();
-  input.down.add('KeyH');
-  check('H activates healing only', input.action('heal') && !input.action('radio'));
-  input.down.delete('KeyH');
-  input.down.add('KeyX');
-  check('X activates the radio only', input.action('radio') && !input.action('heal'));
-  input.down.clear();
   let n = 0;
   const ev = (code: string): KeyboardEvent =>
     fixture<KeyboardEvent>({

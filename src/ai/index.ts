@@ -23,6 +23,7 @@ import type { PhysicsSystem } from '../physics/index.ts';
 import { BASE_ATTACHMENTS, buildDef } from '../weapons/attachment-rules.ts';
 import { Agent } from './agent.ts';
 import type { AgentOptions } from './agent.ts';
+import type { FloorHit } from './animator.ts';
 import { AttachmentQueries } from './attachment-queries.ts';
 import { GroundShadows } from './grounding.ts';
 import { pickSquadAnchors } from './intent.ts';
@@ -40,12 +41,6 @@ const BODY_REACH = 1.5;
  * export loads, so rebuilding a gun does not make the world stale. */
 const BULLET_DRAG = buildDef('rifle', BASE_ATTACHMENTS).dragK;
 
-interface GroundProbe {
-  y: number;
-  nx: number;
-  ny: number;
-  nz: number;
-}
 interface GrenadeArc {
   dx: number;
   dz: number;
@@ -391,7 +386,7 @@ export class AiSystem {
   }
 
   /** Floor probe used by foot IK and spawning. */
-  probeGround(x: number, z: number, fromY: number, out: GroundProbe): boolean {
+  probeGround(x: number, z: number, fromY: number, out: FloorHit): boolean {
     const phys = this.phys;
     const h = phys.raycastCoords(x, fromY, z, 0, -1, 0, 3.2, phys.MASK.WORLD);
     if (!h.hit) return false;

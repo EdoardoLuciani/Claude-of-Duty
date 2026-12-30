@@ -176,7 +176,9 @@ export function buildVista(A: Assembler): void {
 
   place('country', LL(IDENT, 0, 0, 0));
   for (const [key, batch] of batches) {
-    A.proto(`vista:${key}`, { geo: batch.build(), key, visualOnly: true, castShadow: false });
+    // Nothing collides out here, so the meshes need no solid ids.
+    const geo = batch.build().deleteAttribute('_solid');
+    A.proto(`vista:${key}`, { geo, key, visualOnly: true, castShadow: false });
     A.place(`vista:${key}`, LL(IDENT, 0, 0, 0));
   }
 }

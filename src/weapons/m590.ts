@@ -1,19 +1,19 @@
-import { sampleAuthoredFire } from './authored-actions.ts';
+import { MAGAZINE_ALIASES, sampleAuthoredFire } from './authored-actions.ts';
 import { createAuthoredRig } from './authored-rig.ts';
 import { type AuthoredWeapon, type AuthoredWeaponSpec } from './authored-weapon.ts';
 import handReference from './authored/m590/hand-reference.json' with { type: 'json' };
 import manifest from './authored/m590/manifest.json' with { type: 'json' };
 import type { WeaponAnimation } from './runtime-types.ts';
 
-const ALIASES: Record<string, string> = manifest.aliases;
+const ALIASES = { ...MAGAZINE_ALIASES, pump: 'Pump' };
 export const M590: AuthoredWeaponSpec = {
   url: 'models/weapons/m590.runtime.glb',
   rig: 'M590_RIG',
   clips: manifest.clips,
   aliases: ALIASES,
   hands: handReference,
-  ejectDir: manifest.ejectionDirection,
-  shell: manifest.shell,
+  ejectDir: [0.84, 0.42, 0.28],
+  shell: { caseLen: 0.07, rimR: 0.01105 },
   createAnimation: createM590Animation,
 };
 

@@ -8,7 +8,6 @@ singleQuote = true
 trailingComma = "es5"
 ignorePatterns = [
   "src/weapons/authored/**",
-  "tools/blender/**/*.json",
   "src/weapons/bandage-path.ts",
   "tools/worldgen/level/placements/**",
 ]

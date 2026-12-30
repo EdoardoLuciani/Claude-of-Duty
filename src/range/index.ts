@@ -106,6 +106,5 @@ export class RangeSystem {
     const { ui } = this;
     ui.clearPrompt(PROMPT_OWNER);
     if (!this.step) ui.banner.show('Circuit complete', 'Vault the start hurdle to run again', 4);
-    ui.sfx('objective', 0.55);
   }
 }

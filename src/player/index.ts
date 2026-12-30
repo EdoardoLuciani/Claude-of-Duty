@@ -531,8 +531,8 @@ export class PlayerSystem {
     if (dealt > 0) this.healCtrl.cancel('damage');
     return dealt;
   }
-  addBandages(n: number): number {
-    return this.healCtrl.add(n);
+  addBandages(n: number): void {
+    this.healCtrl.add(n);
   }
   cancelHeal(reason: string): void {
     this.healCtrl.cancel(reason);

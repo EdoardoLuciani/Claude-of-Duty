@@ -281,8 +281,6 @@ for (const width of [1, 14]) {
       before = nav.stats.queries;
     ai._pathBudget = 2;
     a.ctx.time.elapsed += dt;
-    a.rifle.fireCooldown -= dt;
-    a.rifle.burstCooldown -= dt;
     a.travel.repathTimer -= dt;
     if (a.travel.pathPending) a.travel.goTo(a.travel.pendingDest);
     a.think(dt);
@@ -338,8 +336,6 @@ for (const width of [1, 14]) {
   assert.equal(a.rifle.laneBlockedTime, 0, 'reload is not a blocked-position failure');
   nav.dispose();
 }
-
-// Only adapt browser transport; route eligibility uses the production worker.
 
 // Exact September 27 eye-height clues. Native v2 connects only the first roof;
 // the second remains disconnected and must retain visible observation alternatives.

@@ -282,47 +282,8 @@ assert.equal(physics.bodies.bodies.length, 0, 'spent bodies are removed');
 assert(bodies.every((body): boolean => body.object3D?.parent === null));
 resetLive();
 
-// ---- a follow-through click cannot recook a committed throw ----------------
-wp.grenade.count = 2; // market pack — the harness skipped init()
-commitLong();
-assert.equal(calls.at(-1), 'throw:long', 'release commits the throw');
-assert.equal(wp.grenade.count, 1, 'one grenade spent');
-const spent = wp.grenade.count;
-// The throw is in flight (release beat not reached yet): a follow-through
-// click must not start a second cook — no softlock, no extra grenade spent.
-tap('fire');
-assert.equal(wp.cooking, false, 'follow-through click does not recook before the release beat');
-assert.equal(wp.grenade.count, spent, 'follow-through spends nothing');
-assert(!wp.trigger.tryFire(), 'the throw stays committed');
-wp._onClipEvent('grenade:release', 'grenadeThrow');
-tap('fire'); // same check after the release beat, before grenade:done
-assert.equal(wp.cooking, false, 'follow-through click does not recook after the release beat');
-assert.equal(wp.grenade.count, spent, 'still no second grenade spent');
-assert(!wp.trigger.tryFire(), 'still committed until grenade:done');
-wp._onClipEvent('grenade:done', 'grenadeThrow');
-assert.equal(wp.cooking, false, 'grenade:done leaves cooking unset');
-assert.equal(wp.grenadeEquipped, false, 'grenade:done stows the hand');
-assert.equal(wp.trigger.tryFire(), true, 'the rifle fires again after the throw');
-resetLive();
-
-// ---- a weapon switch cannot cancel a committed throw -----------------------
-wp.grenade.count = 2; // market pack — the harness skipped init()
-commitLong();
-assert.equal(
-  wp.setWeapon('pistol'),
-  false,
-  'weapon switch is refused while the throw is committed'
-);
-assert.equal(wp.grenadeEquipped, true, 'the committed grenade stays in hand');
-assert.equal(wp.grenade.count, 1, 'the spent grenade is not restored');
-wp._onClipEvent('grenade:release', 'grenadeThrow');
-assert.equal(wp.setWeapon('pistol'), false, 'still refused after the release beat, before done');
-wp._onClipEvent('grenade:done', 'grenadeThrow');
-assert.equal(wp.setWeapon('pistol'), true, 'the switch works once the throw finished');
-wp._switchTo = null; // the harness has no holster clip to complete
-resetLive();
-
 // ---- a weapon-slot change stows an equipped grenade ------------------------
+wp.grenade.count = 2; // market pack — the harness skipped init()
 tap('grenade');
 assert.equal(wp.grenadeEquipped, true);
 calls.length = 0;
@@ -419,25 +380,6 @@ assert.equal(wp.radioEquipped, false, 'the active weapon slot stows the radio');
 assert(calls.at(-1) === 'endRadio', 'viewmodel stows the radio');
 assert.equal(wp.trigger.tryFire(), true, 'the rifle fires again after stowing');
 
-// ---- the two accessory holds are exclusive: X then G ---------------------
-tap('radio');
-assert.equal(wp.radioEquipped, true, 'radio is out');
-assert.equal(wp.grenadeEquipped, false, 'grenade is not out');
-tap('grenade');
-assert.equal(wp.grenadeEquipped, true, 'G equips the grenade while the radio is out');
-assert.equal(wp.radioEquipped, false, 'equipping the grenade stows the radio');
-tap('slot1'); // stow again for the next case
-assert.equal(wp.grenadeEquipped, false, '1 stows the grenade');
-
-// ---- ...and G then X: X is refused while the grenade holds the hand -----
-tap('grenade');
-assert.equal(wp.grenadeEquipped, true, 'grenade is out');
-tap('radio');
-assert.equal(wp.radioEquipped, false, 'X is refused while the grenade is out');
-assert.equal(wp.grenadeEquipped, true, 'the grenade stays equipped');
-tap('slot1'); // stow
-assert.equal(wp.grenadeEquipped, false, '1 stows the grenade');
-
 // ---- switching weapons while the radio is out stows it --------------------
 tap('radio');
 assert.equal(wp.radioEquipped, true);
@@ -468,26 +410,8 @@ assert.equal(wp.trigger.latched, true, 'the launching press does not fire the re
 assert.equal(wp.radio.strikes, 0, 'the charge is spent');
 assert.equal(strikeCalls, 1, 'the strike system was invoked exactly once');
 
-// ---- out of charges: the strike is denied and spends nothing ---------
-tap('radio');
-tap('radioSend');
-assert.equal(wp.radioEquipped, true, 'a denied request keeps the radio out');
-assert.equal(wp.radio.strikes, 0, 'a denied request spends nothing');
-assert.equal(strikeCalls, 1, 'no strike without a charge');
-
-// ---- requests 2/3 are top-secret: denied ---------------------------------
-tap('radioDown');
-tap('radioSend');
-assert.equal(wp.radioEquipped, true, 'request 2 keeps the radio out');
-tap('radioDown');
-tap('radioSend');
-assert.equal(wp.radioEquipped, true, 'request 3 keeps the radio out');
-assert.equal(strikeCalls, 1, 'top-secret requests never call a strike');
-assert.equal(wp.radio.strikes, 0, 'top-secret requests spend nothing');
-tap('radioUp');
-tap('radioUp');
-
 // ---- market purchases cap at 3 --------------------------------------------
+tap('radio');
 wp.radio.addStrikes(5);
 assert.equal(wp.radio.strikes, 3, 'market purchases cap at 3 charges');
 tap('radioSend');

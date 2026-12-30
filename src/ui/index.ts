@@ -161,7 +161,6 @@ export class UiSystem {
     ctx.events.on('wave:start', (e): void => {
       if (e.wave > 1) {
         this.banner.show(`Wave ${e.wave}`, `${e.enemies} HOSTILES INBOUND`, 2.1);
-        this.sfx('objective', 0.6);
       }
     });
 
@@ -169,7 +168,6 @@ export class UiSystem {
       const points = e.wave * SCORE.wave;
       // The banner has a moment to itself before the shop countdown takes over.
       this.banner.show(`Wave ${e.wave} Cleared`, `+${points} · WAVE BONUS`, 2.4);
-      this.sfx('objective', 0.7);
     });
 
     ctx.events.on('engine:error', (): void => {
@@ -204,7 +202,6 @@ export class UiSystem {
 
     ctx.events.on('hud:heard', (e): void => {
       this.compass.ping(e.bearing);
-      this.sfx('compass_ping', 0.4);
     });
     ctx.events.on('hud:search', (e): void => {
       this.compass.ping(e.bearing);
@@ -213,7 +210,6 @@ export class UiSystem {
         `${e.remaining} ${e.remaining === 1 ? 'HOSTILE' : 'HOSTILES'}`,
         2.0
       );
-      this.sfx('compass_ping', 0.45);
     });
 
     // Clear the combat chrome while the world camera cranes into the death
@@ -240,7 +236,6 @@ export class UiSystem {
         e.replacedSpare ? 'Lowest spare replaced' : `+1 full ${e.pack}`,
         1.5
       );
-      this.sfx('objective', 0.45);
     });
     ctx.events.on('intel:available', (e): void => {
       const n = e.count;
@@ -254,7 +249,6 @@ export class UiSystem {
     ctx.events.on('intel:secured', (e): void => {
       const credits = e.credits;
       this.banner.show('Intel Secured', `+${credits} CREDITS`, 3);
-      this.sfx('objective', 0.7);
     });
 
     ctx.events.on('game:restart', (): void => {

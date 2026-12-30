@@ -1,15 +1,5 @@
 /** Joint angles per hand pose, in radians. */
 export const HAND_POSES = {
-  grip: {
-    fingers: [
-      [0.55, 0.72, 0.34],
-      [1.15, 1.2, 0.62],
-      [1.2, 1.25, 0.65],
-      [1.22, 1.28, 0.66],
-    ],
-    thumb: [0.5, 0.34],
-    thumbBase: [0.15, -1.02, -0.62],
-  },
   gripRifle: {
     fingers: [
       [0.55, 0.72, 0.34],
@@ -19,16 +9,6 @@ export const HAND_POSES = {
     ],
     thumb: [0.45, 0.05],
     thumbBase: [-0.4, 0.65, 0],
-  },
-  gripShotgun: {
-    fingers: [
-      [0.55, 0.72, 0.34],
-      [0.22, 1.05, 1.08],
-      [0.3, 1.22, 1.12],
-      [0.28, 1.08, 1.02],
-    ],
-    thumb: [0.42, 0.08],
-    thumbBase: [-0.45, 0.18, 0.15],
   },
   gripLmg: {
     fingers: [

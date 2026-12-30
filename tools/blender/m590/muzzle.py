@@ -6,7 +6,7 @@ import attachment_source
 from common import select_clip, sweep
 
 
-def check_muzzle(manifest, rig_transform, meshes, review, tree, point, basis):
+def check_muzzle(clips, rig_transform, meshes, review, tree, point, basis):
     select_clip('Idle')
     mount = bpy.data.objects['MOUNT_muzzle']
     assert mount.parent.name == 'receiver'
@@ -44,7 +44,7 @@ def check_muzzle(manifest, rig_transform, meshes, review, tree, point, basis):
     moving = [o for o in meshes if o.parent.name in ('forend', 'bolt', 'trigger', 'shell_insert')]
     hands = [o for o in review.objects if o.type == 'MESH']
     count = 0
-    for name, clip in manifest['clips'].items():
+    for name, clip in clips.items():
         for time in sweep(name, clip):
             assert (point(exit)-expected).length < 1e-7, (name, time, 'can must follow receiver, not pump')
             visible = [o for o in moving if o.parent.name != 'shell_insert' or o.parent.scale.x > .5]

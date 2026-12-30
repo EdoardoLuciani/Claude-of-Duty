@@ -213,7 +213,7 @@ export class PhysicsSystem {
    */
   addStatic(
     mesh: THREE.Mesh | THREE.InstancedMesh,
-    surfaceType: SurfaceName | number,
+    surfaceType: SurfaceName,
     opts: StaticMeshOptions = {}
   ): number {
     const glass = surfaceIndex(surfaceType) === SURFACE.glass;

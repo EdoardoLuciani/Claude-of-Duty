@@ -21,7 +21,7 @@ from prop_kit.shapes import circle
 from reflectance import STEEL
 from sampled_actions import prepare_export_actions
 from evolys.actions import author_actions
-from evolys.geometry import BORE, CROWN, FACE, FEED, FRONT_SIGHT, HINGE, KNOB, LOWER_RAIL, MUZZLE, RAIL_TOP, REAR_SIGHT, SIGHT_Y, SLOT_ONE, STOCK, build_geometry
+from evolys.geometry import BORE, CROWN, FEED, FRONT_SIGHT, HINGE, KNOB, LOWER_RAIL, MUZZLE, RAIL_TOP, REAR_SIGHT, SIGHT_Y, SLOT_ONE, STOCK, build_geometry
 from weapon_kit.bake import Workshop, join, spares
 from weapon_kit.detail import Detail
 from weapon_kit.export import export_glb
@@ -209,7 +209,7 @@ def build(out):
     export_glb(out/'fn-evolys-762.glb',asset)
     doc,binary=glb.read(out/'fn-evolys-762.glb');glb.check_clips(doc,binary,clips)
     stats=glb.summary(out/'fn-evolys-762.glb',doc)
-    manifest={'asset':'FN EVOLYS 7.62 / revised stock / removable rail irons / 100-round pouch / no optic / no bipod','units':'metres','clips':clips,'stats':stats,'measured':glb.measure(out/'fn-evolys-762.glb'),'textureResolution':shop.size[0],'belt':{'rounds':8,'pitch':.0127,'fireDuration':60/700,'rig':'belt_rig'},'dimensions':{'barrel':.406,'retractedOverall':.948,'barrelFace':FACE*.001,'barrelCrown':CROWN*.001,'muzzle':MUZZLE*.001},'source':'tools/blender/evolys/build.py + tools/blender/evolys/geometry.py + tools/blender/evolys/export.py + tools/blender/evolys/actions.py + tools/blender/evolys/hand-reference.ts'}
+    manifest={'clips':clips,'measured':glb.measure(out/'fn-evolys-762.glb'),'belt':{'rounds':8}}
     (out/'manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')
     assert stats['triangles']<36000 and stats['primitives']==12 and stats['materials']==1 and stats['images']==3,stats
     print('EVOLYS export:',json.dumps(stats))

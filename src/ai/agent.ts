@@ -288,8 +288,6 @@ export class Agent {
     this.stateTime += dt;
     this.suppression = Math.max(0, this.suppression - dt * COMBAT.suppressDecay);
     this._impactCooldown = Math.max(0, this._impactCooldown - dt);
-    this.rifle.fireCooldown -= dt;
-    this.rifle.burstCooldown -= dt;
     this.grenade.cooldown -= dt;
     this.peek.timer -= dt;
     this.travel.repathTimer -= dt;

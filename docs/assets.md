@@ -7,7 +7,7 @@ checks and in-engine review.
 ## Source and products
 
 - **`tools/`**: offline generation and cooking. Each `tools/blender/<asset>/` holds Python
-  source, a README and authored reference JSON.
+  source and a README.
 - **`src/`**: runtime. `src/weapons/authored/<weapon>/` holds committed hand calibration and
   the Blender manifest that weapon code imports.
 - **`.cache/blender/`** (ignored): native Blender products (`.blend`, GLBs, bakes). Regenerated, never a fallback input.

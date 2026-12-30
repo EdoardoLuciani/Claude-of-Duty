@@ -114,6 +114,8 @@ export class Rifle {
 
   update(dt: number): void {
     const { agent } = this;
+    this.fireCooldown -= dt;
+    this.burstCooldown -= dt;
     if (agent.climb.live) {
       agent.wantFire = false;
       this.fireBlock = 'ladder';

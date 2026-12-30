@@ -34,29 +34,22 @@ const grips: Record<Side, GripFrame> = {
   },
 };
 
-function measure(arm: Arm): {
-  pads: THREE.Vector3Tuple[];
-  thumb: THREE.Vector3Tuple;
-  thumbPad: THREE.Vector3Tuple;
-} {
+function measure(arm: Arm): { pads: THREE.Vector3Tuple[]; thumbPad: THREE.Vector3Tuple } {
   arm.root.updateMatrixWorld(true);
   const pads = arm.fingers.map((f, i): THREE.Vector3Tuple =>
     new THREE.Vector3(0, -fingerRadii(arm, i)[3] * 1.05, -arm._segLength[i][2] * 0.5)
       .applyMatrix4(f.joints[2].matrixWorld)
       .toArray()
   );
-  // Common runtime contact test uses this same trigger patch and thumb centre.
+  // The firing index bears on the trigger patch, not its fingertip pad.
   if (arm.side === 1)
     pads[0] = new THREE.Vector3(0, -0.006, -0.013)
       .applyMatrix4(arm.fingers[0].joints[2].matrixWorld)
       .toArray();
-  const thumb = new THREE.Vector3(0, 0, -0.026 * arm.scale)
-    .applyMatrix4(arm.thumb.joints[1].matrixWorld)
-    .toArray();
   const thumbPad = new THREE.Vector3(0, -0.0078 * arm.scale, -0.026 * arm.scale)
     .applyMatrix4(arm.thumb.joints[1].matrixWorld)
     .toArray();
-  return { pads, thumb, thumbPad };
+  return { pads, thumbPad };
 }
 const sides: Partial<Record<Side, HandSideReference & ReturnType<typeof measure>>> = {};
 const result = { grips, sides };
@@ -145,13 +138,10 @@ const shell = {
   pos: g.pos,
   quaternion: arm.hand.quaternion.toArray(),
   pose: structuredClone(handPose(arm, 'shell')),
-  ...measure(arm),
   hullPosition: [0, -0.0281, -0.015],
-  hullQuaternion: [0, 0, 0, 1],
-  length: 0.07,
-  rimRadius: 0.01105,
 };
-for (const p of [...shell.pads, shell.thumbPad]) {
+const { pads, thumbPad } = measure(arm);
+for (const p of [...pads, thumbPad]) {
   assert(p[2] <= -0.015 && p[2] >= -0.085, `shell pad outside 70mm hull: ${p.join(',')}`);
   assert(
     Math.abs(Math.hypot(p[0], p[1] + 0.0281) - 0.00906) < 0.002,
@@ -184,20 +174,15 @@ const insertion = {
   pos: arm.hand.position.toArray(),
   quaternion: arm.hand.quaternion.toArray(),
   pose: structuredClone(handPose(arm, 'insertion')),
-  ...measure(arm),
-  rimPad: rimPad.toArray(),
 };
 const contactWindows = {
-  Pump: { forend: [0, 0.45] },
   Reload_Tactical: {
     shell: [0.34 * 0.55, 0.58 * 0.55],
-    release: [0.58 * 0.55, 0.7 * 0.55],
     thumb: [0.7 * 0.55, 0.82 * 0.55],
     insertionClearance: [0.58 * 0.55, 0.55],
   },
   Reload_Empty: {
     shell: [0.44 * 0.95, 0.5 * 0.95],
-    release: [0.5 * 0.95, 0.58 * 0.95],
     thumb: [0.58 * 0.95, 0.68 * 0.95],
     insertionClearance: [0.5 * 0.95, 0.95],
     forend: [
@@ -206,12 +191,6 @@ const contactWindows = {
     ],
   },
 };
-assert(sides.left, 'left hand calibration');
-const pump = {
-  stroke: [0, 0, 0.089],
-  provenance:
-    'Provisional photo-inferred exterior travel; not a verified factory mechanism dimension',
-  restPads: sides.left.pads,
-  strokePads: sides.left.pads.map((p): THREE.Vector3Tuple => [p[0], p[1], p[2] + 0.089]),
-};
+// Provisional photo-inferred travel, not a verified factory dimension.
+const pump = { stroke: [0, 0, 0.089] };
 writeReference('m590', { ...result, shell, insertion, contactWindows, pump });

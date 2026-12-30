@@ -59,35 +59,10 @@ def build(out):
 
     bake_export_actions(parts, clips)
     restore_rest(parts, rest)
-    stats = export_asset(asset, parts, out)
-    manifest = {
-        'asset': 'MCX VIRTUS .300 BLK',
-        'optic': 'removable iron sights',
-        'units': 'metres',
-        'blender_forward': '+X',
-        'gltf_up': '+Y',
-        'gltf_forward': '+X',
-        'gltf_ejection': '+Z',
-        'runtime_origin': RUNTIME_ORIGIN,
-        'clips': clips,
-        'stats': stats,
-        'measured': glb.measure(out / 'mcx-virtus.glb'),
-        'textures': {
-            'resolution': shop.size[0],
-            'packed_in_blend': True,
-            'embedded_in_glb': True,
-        },
-        'notes': [
-            'Generated from tools/blender/mcx/. Python is the authoring authority.',
-            'Reference-backed visual exterior, not manufacturing geometry or licensed SIG art.',
-            'Named sockets, mechanisms and wrist/finger controls are Blender-authored; shared arm IK, audio and casing physics are runtime-owned.',
-            'Shared review-only arm skins are excluded from the weapon GLB.',
-            'Visibility is authored CONSTANT; mechanism and wrist/finger motion use native LINEAR Actions. No GLB rewriting.',
-            'One opaque material: colour, normal and packed occlusion/roughness/metalness baked per texel. No integrated glass or suppressor.',
-        ],
-    }
+    export_asset(asset, parts, out)
+    manifest = {'runtime_origin': RUNTIME_ORIGIN, 'clips': clips, 'measured': glb.measure(out / 'mcx-virtus.glb')}
     (out / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')
-    print('MCX_EXPORT_COMPLETE', json.dumps(stats))
+    print('MCX_EXPORT_COMPLETE')
 
 
 if __name__ == '__main__':

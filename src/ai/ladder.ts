@@ -61,6 +61,33 @@ function ladderMoveBudget(d: LadderDescriptor): number {
   );
 }
 
+/** Whether the capsule stands on walkable ground with its feet at (x, y, z). */
+export function ladderSupported(
+  c: CharacterController,
+  x: number,
+  y: number,
+  z: number,
+  hit: ReturnType<typeof makeHitRecord>
+): boolean {
+  return (
+    c.world.sweepCapsule(
+      x,
+      y + c.radius,
+      z,
+      x,
+      y + c.height - c.radius,
+      z,
+      c.radius,
+      0,
+      -1,
+      0,
+      LADDER.supportDistance,
+      MASK.CHARACTER,
+      hit
+    ) && hit.ny >= c.cosSlope
+  );
+}
+
 /**
  * Controller must already be at the entry (or exact resumed cursor foot).
  * Only detached fixture initialization may position it; this motor never does.
@@ -128,25 +155,8 @@ export class LadderMotor {
     return c.world.overlapCapsule(p.x, c.p0y, p.z, p.x, c.p1y, p.z, c.radius, MASK.CHARACTER) === 0;
   }
   private supported(): boolean {
-    const c = this.controller,
-      p = c.position;
-    return (
-      c.world.sweepCapsule(
-        p.x,
-        c.p0y,
-        p.z,
-        p.x,
-        c.p1y,
-        p.z,
-        c.radius,
-        0,
-        -1,
-        0,
-        LADDER.supportDistance,
-        MASK.CHARACTER,
-        this.hit
-      ) && this.hit.ny >= c.cosSlope
-    );
+    const { x, y, z } = this.controller.position;
+    return ladderSupported(this.controller, x, y, z, this.hit);
   }
   private pathError(): number {
     const a = this.start,

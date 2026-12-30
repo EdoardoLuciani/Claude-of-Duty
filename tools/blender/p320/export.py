@@ -1,7 +1,7 @@
 """Unmodified stock Actions export of the atlas-backed mechanical skin."""
 import bpy
 import glb
-from common import fcurves
+from common import fcurves, select_clip
 from review_hands import without_review_hands
 from weapon_kit.export import export_glb
 
@@ -26,10 +26,7 @@ def sample_controls(asset):
     samples = {}
     for name in tracks[objects[0]]:
         end = int(tracks[objects[0]][name].strips[0].action_frame_end)
-        for obj in objects:
-            obj.animation_data.action = None
-            for track in obj.animation_data.nla_tracks:
-                track.mute = track.name != name
+        select_clip(name)
         samples[name] = []
         for frame in range(end + 1):
             scene.frame_set(frame)
@@ -55,11 +52,7 @@ def sample_controls(asset):
             strip.action_slot = action.slots[0]
             obj.animation_data.action = None
             obj.animation_data.use_nla = True
-            tracks[obj][name].mute = True
-    for obj in objects:
-        tracks[obj]['Idle'].mute = False
-    scene.frame_set(0)
-    bpy.context.view_layer.update()
+    select_clip('Idle')
 
 
 def export_asset(asset, clips, output):

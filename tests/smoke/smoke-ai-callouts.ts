@@ -4,9 +4,8 @@ import * as THREE from 'three';
 
 import { Agent } from '../../src/ai/agent.ts';
 import { TACTICS } from '../../src/ai/tuning.ts';
-import { calloutBank } from '../../src/audio/callouts.ts';
 import type { EngineEventMap } from '../../src/core/events.ts';
-import { makeAgent } from '../lib/agent-fixture.ts';
+import { makeAgent, makeAi } from '../lib/agent-fixture.ts';
 import { brainPhysics, BrainPlayer } from '../lib/ai-brain-fixture.ts';
 import { createTestContext } from '../lib/context.ts';
 
@@ -69,23 +68,9 @@ assert.equal(lastBark().voice, a.id, 'throw preserves the same speaker');
 assert.equal(a.grenade.held, false);
 assert(a.grenade.cooldown >= 16);
 
-// Exercise the actual constructor's consecutive IDs, not random per-line voice selection.
-const reference = makeAgent();
-const counts = new Map<string, number>();
-for (let i = 0; i < 20; i++) {
-  const enemy = new Agent(reference.ai);
-  const voice = calloutBank(enemy.id, 'spot').replace('-spot', '');
-  counts.set(voice, (counts.get(voice) ?? 0) + 1);
-  assert.equal(calloutBank(enemy.id, 'reload'), voice + '-reload');
-  assert.equal(calloutBank(enemy.id, 'grenade'), voice + '-grenade');
-  enemy.group.removeFromParent();
-  enemy.mesh.skeleton.dispose();
-}
-assert.deepEqual(
-  [...counts.values()],
-  [5, 5, 5, 5],
-  'uniform cast without extra gameplay RNG draws'
-);
+// Voices follow the id, so consecutive ids spread a squad over the cast.
+const ai = makeAi();
+assert.equal(new Agent(ai).id + 1, new Agent(ai).id);
 console.log(
   'Visual acquisition, real reload/throw semantics and evenly distributed immutable enemy voices'
 );

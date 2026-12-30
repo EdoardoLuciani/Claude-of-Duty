@@ -132,8 +132,6 @@ function dumpShots(a: Agent, n: number): void {
 function tickSenseThink(a: Agent, dt: number): void {
   a.ctx.time.elapsed += dt;
   a.ctx.time.frame++;
-  a.rifle.fireCooldown -= dt;
-  a.rifle.burstCooldown -= dt;
   if (a.lastKnownAge < 1e6) a.lastKnownAge += dt;
   a.sense(dt);
   a.think(dt);

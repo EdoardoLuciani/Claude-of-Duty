@@ -44,7 +44,7 @@ interface BakedMesh {
   count: number;
 }
 export interface StaticMeshOptions {
-  ballisticSurface?: number | SurfaceName;
+  ballisticSurface?: SurfaceName;
   sheetThickness?: number;
 }
 export interface WorldAabb {
@@ -56,14 +56,10 @@ export interface WorldAabb {
   maxz: number;
 }
 interface ContactBuffer {
-  count: number;
   capacity: number;
   nx: Float32Array;
   ny: Float32Array;
   nz: Float32Array;
-  px: Float32Array;
-  py: Float32Array;
-  pz: Float32Array;
   depth: Float32Array;
   s: Float32Array;
   tri: Int32Array;
@@ -91,14 +87,10 @@ export class StaticWorld {
   _cand: Int32Array = new Int32Array(4096);
   // shared contact buffer for overlap queries
   contacts: ContactBuffer = {
-    count: 0,
     capacity: 256,
     nx: new Float32Array(256),
     ny: new Float32Array(256),
     nz: new Float32Array(256),
-    px: new Float32Array(256),
-    py: new Float32Array(256),
-    pz: new Float32Array(256),
     depth: new Float32Array(256),
     /** Parameter along the query segment where the contact sits, 0..1. */
     s: new Float32Array(256),
@@ -112,7 +104,7 @@ export class StaticWorld {
    */
   addMesh(
     mesh: THREE.Mesh | THREE.InstancedMesh,
-    surface: number | SurfaceName,
+    surface: SurfaceName,
     mask = LAYER.STATIC,
     opts: StaticMeshOptions = {}
   ): number {
@@ -870,7 +862,6 @@ export class StaticWorld {
     mask: number
   ): number {
     const cts = this.contacts;
-    cts.count = 0;
     if (this.nodeCount === 0) return 0;
     const n = this.queryAabb(
       Math.min(p0x, p1x) - radius,
@@ -932,15 +923,11 @@ export class StaticWorld {
       cts.nx[k] = nx;
       cts.ny[k] = ny;
       cts.nz[k] = nz;
-      cts.px[k] = cl.bx;
-      cts.py[k] = cl.by;
-      cts.pz[k] = cl.bz;
       cts.depth[k] = radius - d;
       cts.s[k] = cl.s;
       cts.tri[k] = tri;
       k++;
     }
-    cts.count = k;
     return k;
   }
 }

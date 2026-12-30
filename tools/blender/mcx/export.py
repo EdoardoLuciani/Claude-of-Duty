@@ -104,13 +104,3 @@ def export_asset(asset, parts, output):
     consolidate_mechanics(asset, parts)
 
     export_glb(output / 'mcx-virtus.glb', asset)
-
-    stats = {'triangles': 0, 'vertices': 0, 'meshes': 0, 'material_slots': 0}
-    for obj in asset.objects:
-        if obj.type == 'MESH':
-            obj.data.calc_loop_triangles()
-            stats['triangles'] += len(obj.data.loop_triangles)
-            stats['vertices'] += len(obj.data.vertices)
-            stats['meshes'] += 1
-            stats['material_slots'] += len(obj.data.materials)
-    return stats

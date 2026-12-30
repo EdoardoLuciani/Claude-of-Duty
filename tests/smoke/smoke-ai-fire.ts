@@ -85,8 +85,6 @@ function attachShots(a: Agent): { origin: THREE.Vector3; dir: THREE.Vector3 }[] 
 }
 
 function tickAgent(a: Agent, dt = DT): void {
-  a.rifle.fireCooldown -= dt;
-  a.rifle.burstCooldown -= dt;
   a.peek.timer -= dt;
   a.travel.repathTimer -= dt;
   if (a.lastKnownAge < 1e6) a.lastKnownAge += dt;
@@ -579,8 +577,6 @@ for (const reason of [
     const step = (dt: number): number => {
       t += dt;
       const before = times.length;
-      a.rifle.fireCooldown -= dt;
-      a.rifle.burstCooldown -= dt;
       a.wantFire = true;
       aimMuzzle(a);
       a.rifle.update(dt);

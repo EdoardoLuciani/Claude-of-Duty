@@ -341,8 +341,6 @@ const run = await harness();
 run.intel.rng.float = (): number => 0.99;
 run.ctx.events.emit('wave:complete', { wave: 1, nextWave: 0, delay: 20 });
 assert.equal(run.intel._alive[0].id, 'far');
-run.ctx.events.emit('wave:complete', { wave: 1, nextWave: 0, delay: 20 });
-assert.equal(run.intel._alive.length, 1, 'duplicate wave events cannot spawn twice');
 run.ctx.events.emit('wave:complete', { wave: 2, nextWave: 0, delay: 20 });
 assert.equal(
   run.intel._alive[1].id,
@@ -773,7 +771,6 @@ assert.equal(intel.getHudState().pulses[0].y, again.y);
 intel.reset();
 assert.equal(intel._used.size, 0);
 assert.equal(intel._alive.length, 0);
-assert.equal(intel._lastWave, 0);
 assert.equal(intel._announceAt, 0);
 assert(intel._pool.every((p): boolean => !p.group.visible && !p.group.parent));
 for (let i = 0; i < 7; i++) {

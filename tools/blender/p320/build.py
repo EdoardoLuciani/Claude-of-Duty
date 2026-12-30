@@ -32,14 +32,13 @@ def build(out):
 
     shop = Workshop('P320', out / 'textures', density=TEXELS, glow={'SIGLITE | tritium': TRITIUM}, apart=(
         'slide', 'barrel', 'magazine', 'magazine_spare', 'magazine_round', 'magazine_spare_round', 'MUZZLE_device', 'MUZZLE_device_removed'))
-    pivots = build_geometry(asset, shop, finishes(grip_panels()))
-    rig, body, slide, barrel, trigger, catch, mag, spare, round_live, round_spare = pivots
+    parts = build_geometry(asset, shop, finishes(grip_panels()))
+    rig, slide, barrel, trigger, catch, mag, spare, round_live, round_spare = parts
     detail(Detail(shop, asset, lambda v: v, (-1, 0, 0), (0, 1, 0), (0, 0, 1)))
     shop.run(asset)
     spares(asset, {mag: spare, round_live: round_spare})
 
-    parts = [rig, slide, barrel, trigger, catch, mag, spare, round_live, round_spare]
-    clips, controls, _ = author_actions(ROOT, asset, rig, parts, mag, spare,
+    clips, controls = author_actions(ROOT, asset, rig, parts, mag, spare,
         slide, barrel, trigger, catch, round_live)
     parts += controls
     armature = build_skin(asset, parts, clips)
@@ -54,15 +53,7 @@ def build(out):
     bpy.context.view_layer.objects.active=rig
     bpy.ops.wm.save_as_mainfile(filepath=str(out/'p320-full-size.blend'))
     stats = export_asset(asset, clips, out)
-    manifest={'asset':'SIG P320 Nitron Full-Size | visual reconstruction','units':'metres','blender_forward':'+Y','gltf_forward':'-Z','clips':clips,'stats':stats,'measured':glb.measure(out/'p320-full-size.glb'),
-     'textureResolution':shop.size[0],'geometry':'One rigidly weighted mechanical skin; lettering, grip texture and small edges exist only in the bake','handAnimation':'Blender wrist and finger controls; shared runtime skins and shoulder IK',
-     'source':'tools/blender/p320/build.py + tools/blender/p320/ + tools/blender/p320/actions.py + tools/blender/p320/hand-reference.ts',
-     'attachments':{
-      'muzzle':{'mount':'MOUNT_muzzle','parent':'barrel','position':[0,.037,-.152],
-                'status':'Compact 9mm booster fit; suppressor9mm; stock crown/threaded extension switch'},
-      'rail':{'mount':'MOUNT_rail','parent':'frame','position':[0,.002,-.097],
-              'status':'TOR Mini on the integral frame rail behind the dust-cover nose'}},
-     'notes':['Original non-functional game art, not a dimensionally exact replica.','No downloaded models or textures.','No endorsement by SIG SAUER.']}
+    manifest={'clips':clips,'measured':glb.measure(out/'p320-full-size.glb')}
     (out/'manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')
     print('P320_EXPORT_COMPLETE',json.dumps(stats))
 

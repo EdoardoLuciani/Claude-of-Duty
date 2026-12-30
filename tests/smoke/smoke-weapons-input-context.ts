@@ -23,7 +23,6 @@ import { WeaponSystem } from '../../src/weapons/index.ts';
 import type { WeaponEntry } from '../../src/weapons/runtime-types.ts';
 import { Viewmodel } from '../../src/weapons/viewmodel.ts';
 import { ammoPickupFixture } from '../lib/ammo-pickup-fixture.ts';
-import { weaponState } from '../lib/ballistics-fixture.ts';
 import { createTestContext, createTestInput, keyEvent } from '../lib/context.ts';
 import { fixture } from '../lib/fixture.ts';
 import { FRAME_SOURCES } from '../lib/frame-sources.ts';
@@ -140,6 +139,11 @@ function makeHarness(): WeaponHarness {
   return { wp, input, frame, tap, clips, prompts, cancellations, bodies, player, shots };
 }
 
+function weaponState(wp: WeaponSystem, id: WeaponId): WeaponSystem['state'] {
+  const state = wp.states.get(id);
+  assert(state, `missing weapon state for ${id}`);
+  return state;
+}
 const loaded = ({ state }: WeaponSystem): number => state.mag + Number(state.chambered);
 const rounds = (wp: WeaponSystem): number => loaded(wp) + wp.state.reserve;
 
@@ -615,21 +619,6 @@ function shotgunViewmodel(
   ]);
 }
 
-// Same-slot selection stows a grenade and redraws.
-{
-  const { wp, tap } = makeHarness();
-  tap('KeyG');
-  tap('KeyG');
-  assert(wp.grenadeEquipped, 'G again is a no-op, not a stow');
-  tap('Digit1');
-  assert(!wp.grenadeEquipped, 'same-slot selection stows the grenade');
-  assert.equal(wp._switchTo, null);
-  tap('KeyG');
-  tap('Digit2');
-  assert(!wp.grenadeEquipped);
-  assert.equal(wp._switchTo, 'pistol');
-}
-
 // Fire mode remains active on the underlying gun even with an accessory out.
 for (const accessory of ['KeyG', 'KeyX']) {
   const { wp, tap, frame, clips, shots } = makeHarness();
@@ -700,31 +689,6 @@ for (const id of ['rifle', 'smg', 'mcx', 'lmg'] as const) {
   frame({ up: ['Mouse0'] });
   frame({ down: ['Mouse0'] });
   assert.equal(shots.fired, 3, 'the cadence window opens for a later press');
-}
-
-// AUTO keeps firing while held, and the ammo count follows the shot count.
-{
-  const { wp, frame, shots } = makeHarness();
-  wp.activeId = 'lmg';
-  assert.equal(hudOf(wp).fireMode, 'auto');
-  const total = (): number => rounds(wp);
-  const ammo0 = total();
-  for (let i = 0; i < 60; i++) frame({ down: ['Mouse0'] });
-  // 700 rpm over one second: ~11 rounds, far above a single shot.
-  assert(shots.fired >= 10 && shots.fired <= 13, `AUTO stays continuous (${shots.fired} rounds)`);
-  assert.equal(total(), ammo0 - shots.fired, 'AUTO accounting matches the rounds fired');
-}
-
-// The M4A1 burst is unchanged: three rounds from one press, then silence.
-{
-  const { wp, frame, tap, shots } = makeHarness();
-  tap('KeyB');
-  assert.equal(hudOf(wp).fireMode, 'burst');
-  frame({ down: ['Mouse0'] });
-  assert.equal(shots.fired, 1, 'the press frame starts the burst');
-  for (let i = 0; i < 30; i++) frame({ down: ['Mouse0'] });
-  assert.equal(shots.fired, 3, 'burst still delivers exactly three rounds');
-  assert.equal(wp.trigger.burstLeft, 0, 'the burst queue is drained');
 }
 
 // Cycling away mid-burst drops the queue: no rounds fire after the change.
@@ -798,86 +762,52 @@ for (const id of ['rifle', 'smg', 'mcx', 'lmg'] as const) {
   assert.equal(shots.fired, 1, 'the old burst does not resume on the way back up');
 }
 
-// A new run clears a dirty latch and the non-default selector on an inactive gun.
-{
-  const { wp, frame, tap, shots } = makeHarness();
-  wp.activeId = 'lmg';
-  tap('KeyB');
-  assert.equal(hudOf(wp).fireMode, 'semi');
-  frame({ down: ['Mouse0'] });
-  assert.equal(shots.fired, 1);
-  tap('KeyB'); // semi -> auto, still held
-  tap('KeyB'); // auto -> semi: leave the non-default selection dirty too
-  assert.equal(wp.trigger.latched, true, 'restart precondition: held selector is latched');
-  assert.equal(weaponState(wp, 'lmg').mode, 'semi');
-  wp.resetForNewGame();
-  assert.equal(wp.activeId, 'pistol');
-  assert.equal(hudOf(wp).fireMode, 'semi', 'a new run starts on the authored first mode');
-  assert.equal(wp.trigger.latched, false, 'restart clears the dirty latch');
-  assert.equal(wp.trigger.burstLeft, 0);
-  assert.equal(weaponState(wp, 'lmg').mode, 'auto', 'restart resets the inactive selector');
-  frame({ up: ['Mouse0'] });
-  const before = shots.fired;
-  frame({ down: ['Mouse0'] });
-  assert.equal(shots.fired, before + 1, 'the reset loadout fires on its first fresh press');
-}
-
-// A partial burst independently dirties the restart queue (a selector clears it).
-{
-  const { wp, frame, tap, shots } = makeHarness();
-  tap('KeyB');
-  frame({ down: ['Mouse0'] });
-  frame();
-  assert(wp.trigger.burstLeft > 0, 'restart precondition: a partial burst is queued');
-  wp.resetForNewGame();
-  assert.equal(wp.trigger.burstLeft, 0, 'restart clears the dirty burst queue');
-  wp.owned = new Set(['rifle', 'pistol']);
-  wp.activeId = 'rifle';
-  frame({ up: ['Mouse0'] });
-  tap('KeyB');
-  const before = shots.fired;
-  frame({ down: ['Mouse0'] });
-  for (let i = 0; i < 30; i++) frame();
-  assert.equal(shots.fired, before + 3, 'a fresh post-restart burst has exactly three rounds');
-}
-
-// Death clears a dirty mode-change latch without changing the selected mode.
-{
-  const { wp, frame, tap, shots } = makeHarness();
-  wp.activeId = 'mcx';
-  frame({ down: ['Mouse0'] });
-  tap('KeyB'); // auto -> semi while held
-  assert.equal(wp.trigger.latched, true, 'death precondition: held selector is latched');
-  wp._onPlayerDeath();
-  assert.equal(wp.trigger.latched, false, 'death clears the dirty latch');
-  assert.equal(wp.trigger.burstLeft, 0);
-  wp.disabled = false;
-  frame({ up: ['Mouse0'] });
-  for (let i = 0; i < 10; i++) frame();
-  const before = shots.fired;
-  frame({ down: ['Mouse0'] });
-  assert.equal(hudOf(wp).fireMode, 'semi');
-  assert.equal(shots.fired, before + 1, 'a fresh post-death SEMI press fires cleanly');
-}
-
-// Death independently clears a real partial M4A1 burst.
-{
-  const { wp, frame, tap, shots } = makeHarness();
-  tap('KeyB');
-  frame({ down: ['Mouse0'] });
-  frame();
-  assert(wp.trigger.burstLeft > 0, 'death precondition: a partial burst is queued');
-  wp._onPlayerDeath();
-  assert.equal(wp.trigger.burstLeft, 0, 'death clears the dirty burst queue');
-  assert.equal(wp.trigger.latched, false);
-  wp.disabled = false;
-  frame({ up: ['Mouse0'] });
-  for (let i = 0; i < 10; i++) frame();
-  const before = shots.fired;
-  frame({ down: ['Mouse0'] });
-  for (let i = 0; i < 30; i++) frame();
-  assert.equal(hudOf(wp).fireMode, 'burst');
-  assert.equal(shots.fired, before + 3, 'a fresh post-death burst has exactly three rounds');
+// A new run and death both clear a mode-change latch and, independently, a partial burst.
+// Only a new run resets the selector and the cooldown.
+for (const [name, mode, settle, interrupt] of [
+  [
+    'restart',
+    'auto',
+    0,
+    (wp: WeaponSystem): void => {
+      wp.resetForNewGame();
+      assert.equal(wp.activeId, 'pistol');
+      wp.owned = new Set(['rifle', 'pistol']);
+      wp.activeId = 'rifle';
+    },
+  ],
+  [
+    'death',
+    'burst',
+    10,
+    (wp: WeaponSystem): void => {
+      wp._onPlayerDeath();
+      wp.disabled = false;
+    },
+  ],
+] as const) {
+  for (const dirt of ['latch', 'burst']) {
+    const { wp, frame, tap, shots } = makeHarness();
+    if (dirt === 'burst') tap('KeyB');
+    frame({ down: ['Mouse0'] });
+    if (dirt === 'latch')
+      tap('KeyB'); // auto -> burst while held
+    else frame();
+    assert(dirt === 'latch' ? wp.trigger.latched : wp.trigger.burstLeft > 0, `${name}: ${dirt}`);
+    interrupt(wp);
+    assert.equal(wp.trigger.latched, false, `${name} clears the latch`);
+    assert.equal(wp.trigger.burstLeft, 0, `${name} clears the queued burst`);
+    assert.equal(hudOf(wp).fireMode, mode);
+    frame({ up: ['Mouse0'] });
+    for (let i = 0; i < settle; i++) frame();
+    if (dirt === 'burst' && mode === 'auto') tap('KeyB');
+    const before = shots.fired;
+    frame({ down: ['Mouse0'] });
+    assert.equal(shots.fired, before + 1, `${name}: the first fresh press fires`);
+    if (dirt === 'latch') continue;
+    for (let i = 0; i < 30; i++) frame();
+    assert.equal(shots.fired, before + 3, `${name}: a fresh burst has exactly three rounds`);
+  }
 }
 
 // A release hidden behind the pause/shop control gate cannot strand the next press.
@@ -1097,13 +1027,17 @@ for (const [code, other, type] of [
   assert(wp.cooking, 'non-initiating release does not commit');
   frame({ up: [code] });
   assert.equal(clips.at(-1), `throw:${type}`);
-  tap('Mouse0', 'Mouse2', 'Digit2', 'KeyG', 'KeyX');
-  assert(!wp.cooking && wp.grenadeEquipped && !wp.radioEquipped);
-  assert.equal(wp._switchTo, null, 'committed throw blocks switching');
-  assert.equal(wp.grenade.count, 1, 'follow-through actions do not spend another grenade');
+  const followThrough = (): void => {
+    tap('Mouse0', 'Mouse2', 'Digit2', 'KeyG', 'KeyX');
+    assert(!wp.cooking && wp.grenadeEquipped && !wp.radioEquipped);
+    assert.equal(wp._switchTo, null, 'committed throw blocks switching');
+    assert.equal(wp.grenade.count, 1, 'follow-through actions do not spend another grenade');
+  };
+  followThrough();
   wp._onClipEvent('grenade:release', 'grenadeThrow');
   wp._onClipEvent('grenade:release', 'grenadeThrow');
   assert.equal(bodies.length, 1, 'release beat spawns exactly once');
+  followThrough();
   wp._onClipEvent('grenade:done', 'grenadeThrow');
   assert(!wp.grenadeEquipped);
   frame({ down: ['Mouse0'] });

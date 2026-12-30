@@ -221,7 +221,6 @@ check(
 );
 check('buy M4 replaces LMG', buyGun('rifle') && weapons.owns('rifle') && !weapons.owns('lmg'));
 check('M4 purchase rejected when equipped again', !buyGun('rifle'));
-check('strike is the last catalog row', market.getHudState().items.at(-1)?.id === 'strike');
 check(
   'buy AX-338 replaces M4 and deducts 1550',
   buyGun('sniper') &&

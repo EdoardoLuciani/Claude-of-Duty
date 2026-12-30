@@ -52,44 +52,37 @@ export function worldMetadata(A: Assembler, buildings: BuildingInfo[]): BuildMet
   const matrix = A.xform;
   const bounds = COURTYARD_LOCAL_BOUNDS.clone().applyMatrix4(matrix);
 
-  const spawns: (BuildMetadata['spawns'][number] & { team: string })[] = SPAWNS.map(
-    ([x, z, yaw, tag]): (typeof spawns)[number] => {
-      const worldYaw = yaw + LEVEL_YAW;
-      return {
-        id: tag.replaceAll(' ', '_'),
-        position: worldOf(matrix, x, 0, z),
-        forward: [-Math.sin(worldYaw), 0, -Math.cos(worldYaw)],
-        yaw: worldYaw,
-        tag,
-        team: 'any',
-      };
-    }
-  );
+  const spawns = SPAWNS.map(([x, z, yaw, tag]): BuildMetadata['spawns'][number] => {
+    const worldYaw = yaw + LEVEL_YAW;
+    return {
+      id: tag.replaceAll(' ', '_'),
+      position: worldOf(matrix, x, 0, z),
+      forward: [-Math.sin(worldYaw), 0, -Math.cos(worldYaw)],
+      yaw: worldYaw,
+      tag,
+    };
+  });
 
   const warm: ModelVec3 = [1, 0.5271151065826416, 0.1946178376674652];
   const amber: ModelVec3 = [1, 0.47353148460388184, 0.13013647496700287];
-  const lights: (WorldManifest['lights'][number] & { id: string })[] = A.interiorLights.map(
-    ({ x, y, z }, index): (typeof lights)[number] => ({
-      id: `interior_${String(index + 1).padStart(2, '0')}`,
+  const lights: WorldManifest['lights'] = [
+    ...A.interiorLights.map(({ x, y, z }): WorldManifest['lights'][number] => ({
       kind: 'interior',
       position: worldOf(matrix, x, y, z),
       color: warm,
       range: 13,
       dayCd: 64,
       nightCd: 64,
-    })
-  );
-  lights.push(
-    ...placed('lamp_glass').map(({ elements: e }, index): (typeof lights)[number] => ({
-      id: `street_${String(index + 1).padStart(2, '0')}`,
+    })),
+    ...placed('lamp_glass').map(({ elements: e }): WorldManifest['lights'][number] => ({
       kind: 'street',
       position: worldOf(matrix, e[12], e[13] - 0.12, e[14]),
       color: amber,
       range: 22,
       dayCd: 0,
       nightCd: 255,
-    }))
-  );
+    })),
+  ];
 
   return {
     transform: matrix.toArray(),

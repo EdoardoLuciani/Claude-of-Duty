@@ -128,10 +128,6 @@ export class RigidBodyWorld {
     if (i >= 0) this.bodies.splice(i, 1);
   }
 
-  clear(): void {
-    this.bodies.length = 0;
-  }
-
   /** Wake and shove everything inside a blast radius. */
   applyRadialImpulse(x: number, y: number, z: number, radius: number, strength: number): void {
     const r2 = radius * radius;

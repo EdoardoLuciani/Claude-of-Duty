@@ -9,6 +9,12 @@ import bpy
 from mathutils import Vector, Matrix
 from mathutils.bvhtree import BVHTree
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import attachment_source
+from attachment_source import surface
+from common import select_clip, sweep
+from rail_modules import check_rail_modules
+
 scene = bpy.context.scene
 assert scene.unit_settings.system == 'METRIC'
 assert bpy.data.objects.get('MPX_RIG')
@@ -148,8 +154,6 @@ for o in scene.objects:
 print('MPX saved source: maps/datums/slots/seams/port, mounted trigger, reference-mag silhouette, open crown/removable deployed irons, eight native control/shared-review-arm clips and retained/empty reload events verified; human animation/gameplay approval pending')
 
 # Actual shared rail attachment, independent of the optic catalog.
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from rail_modules import check_rail_modules
 check_rail_modules('mpx')
 
 # Mount every actual shared asset; do not substitute proxy attachment bounds.
@@ -157,21 +161,7 @@ rig = bpy.data.objects['MPX_RIG']
 weapon = [o for o in bpy.data.collections['MPX | editable exterior components'].objects if o.type == 'MESH']
 hands = [o for o in scene.objects if o.type == 'MESH' and any('authored hands' in c.name for c in o.users_collection)]
 assert hands, 'missing deformed review skins'
-import attachment_source
-from attachment_source import surface
-
-
-def select(name, time=0):
-    for obj in scene.objects:
-        if obj.animation_data:
-            obj.animation_data.action = None
-            for track in obj.animation_data.nla_tracks:
-                track.mute = track.name != name
-    frame = time*scene.render.fps
-    scene.frame_set(math.floor(frame),subframe=frame%1)
-    bpy.context.view_layer.update()
-
-select('Idle')
+select_clip('Idle')
 # Hidden replacement geometry is evaluated for checks, but not shown in source review.
 for name in ('IRON_sights_removed','MUZZLE_device_removed'):
     bpy.data.objects[name].hide_viewport = False
@@ -226,8 +216,7 @@ for name in ('IRON_sights','IRON_sights_removed'):
 poses=0
 moving = [o for o in weapon if o.parent and o.parent.name in ('bolt','charging_handle','magazine','magazine_spare','magazine_rounds','magazine_spare_rounds','trigger','bolt_release','magazine_catch')]
 for name,info in clips.items():
-    for sample in range(math.ceil(info['duration']*120)+1):
-        select(name,min(sample/120,info['duration']))
+    for time in sweep(name,info):
         inverse = rig.matrix_world.inverted()
         for obj in moving+hands:
             moving_surface=None
@@ -241,9 +230,9 @@ for name,info in clips.items():
                 elif id!='laser' and (max(p.z for p in bounds)<.041 or max(p.x for p in bounds)<-.16): continue
                 elif id=='laser': continue  # separate 120Hz TOR sweep includes precise mating/emitter checks
                 if moving_surface is None: moving_surface=surface([obj],inverse)
-                assert not target.overlap(moving_surface), (name,sample,id,obj.name,'mechanism/hand hits attachment')
+                assert not target.overlap(moving_surface), (name,time,id,obj.name,'mechanism/hand hits attachment')
         poses+=1
-select('Idle')
+select_clip('Idle')
 # No fold or charging clip exists. Independently sweep the actual stock hinge
 # and non-reciprocating handle through 180 degrees / 38mm respectively.
 stock=[o for o in weapon if o.parent and o.parent.name=='stock_hinge']

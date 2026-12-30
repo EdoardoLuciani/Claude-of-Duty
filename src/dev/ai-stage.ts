@@ -28,8 +28,6 @@ interface StagePose {
 function updateStagedAgent(ai: AiSystem, a: Agent, s: StagePose, dt: number): void {
   const p = ai.playerPosition(_player);
   a.stateTime += dt;
-  a.rifle.fireCooldown -= dt;
-  a.rifle.burstCooldown -= dt;
   a.state = STATE.COMBAT;
   a.hasTarget = true;
   a.targetVisible = true;

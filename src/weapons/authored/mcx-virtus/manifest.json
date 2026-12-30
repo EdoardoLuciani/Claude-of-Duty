@@ -1,11 +1,4 @@
 {
-  "asset": "MCX VIRTUS .300 BLK",
-  "optic": "removable iron sights",
-  "units": "metres",
-  "blender_forward": "+X",
-  "gltf_up": "+Y",
-  "gltf_forward": "+X",
-  "gltf_ejection": "+Z",
   "runtime_origin": [
     0,
     0.07,
@@ -45,12 +38,20 @@
       "duration": 2.6,
       "events": [
         {
+          "time": 0,
+          "event": "start"
+        },
+        {
           "time": 0.48333333333333334,
-          "event": "magazine_out"
+          "event": "magout"
         },
         {
           "time": 1.85,
-          "event": "magazine_in"
+          "event": "magin"
+        },
+        {
+          "time": 2.5999,
+          "event": "end"
         }
       ]
     },
@@ -62,16 +63,24 @@
       "duration": 3.3,
       "events": [
         {
+          "time": 0,
+          "event": "start"
+        },
+        {
           "time": 0.48333333333333334,
-          "event": "magazine_out"
+          "event": "magout"
         },
         {
           "time": 1.85,
-          "event": "magazine_in"
+          "event": "magin"
         },
         {
           "time": 2.683333333333333,
-          "event": "bolt_forward"
+          "event": "boltrelease"
+        },
+        {
+          "time": 3.2998999999999996,
+          "event": "end"
         }
       ]
     },
@@ -81,7 +90,12 @@
         270
       ],
       "duration": 4.5,
-      "events": []
+      "events": [
+        {
+          "time": 4.4999,
+          "event": "end"
+        }
+      ]
     },
     "Draw": {
       "frames": [
@@ -89,7 +103,12 @@
         37.2
       ],
       "duration": 0.62,
-      "events": []
+      "events": [
+        {
+          "time": 0.6199,
+          "event": "end"
+        }
+      ]
     },
     "Holster": {
       "frames": [
@@ -97,14 +116,13 @@
         24.0
       ],
       "duration": 0.4,
-      "events": []
+      "events": [
+        {
+          "time": 0.39990000000000003,
+          "event": "end"
+        }
+      ]
     }
-  },
-  "stats": {
-    "triangles": 16208,
-    "vertices": 9422,
-    "meshes": 17,
-    "material_slots": 17
   },
   "measured": {
     "boreHeight": 0.0402,
@@ -115,18 +133,5 @@
       "rail": 0.096,
       "foregrip": 0.105
     }
-  },
-  "textures": {
-    "resolution": 2048,
-    "packed_in_blend": true,
-    "embedded_in_glb": true
-  },
-  "notes": [
-    "Generated from tools/blender/mcx/. Python is the authoring authority.",
-    "Reference-backed visual exterior, not manufacturing geometry or licensed SIG art.",
-    "Named sockets, mechanisms and wrist/finger controls are Blender-authored; shared arm IK, audio and casing physics are runtime-owned.",
-    "Shared review-only arm skins are excluded from the weapon GLB.",
-    "Visibility is authored CONSTANT; mechanism and wrist/finger motion use native LINEAR Actions. No GLB rewriting.",
-    "One opaque material: colour, normal and packed occlusion/roughness/metalness baked per texel. No integrated glass or suppressor."
-  ]
+  }
 }

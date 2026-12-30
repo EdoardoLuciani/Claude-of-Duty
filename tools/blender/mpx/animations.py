@@ -3,6 +3,8 @@ import math
 import bpy
 import numpy as np
 
+from common import select_clip
+
 FPS = 120
 # The stock sampled exporter uses this reduction threshold, not a validation tolerance.
 CONSTANT_CHANNEL_RANGE = .0001
@@ -22,10 +24,7 @@ def prepare_export_actions(objects, clips):
     rest = {obj: (obj.location.copy(), obj.rotation_quaternion.copy(), obj.scale.copy()) for obj in controls}
     samples = {}
     for name, clip in clips.items():
-        for obj in controls:
-            obj.animation_data.action = None
-            for track in obj.animation_data.nla_tracks:
-                track.mute = track.name != name
+        select_clip(name)
         values = {obj: [] for obj in controls}
         for frame in range(math.ceil(clip['frames'][1]) + 1):
             scene.frame_set(frame)

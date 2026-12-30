@@ -3,7 +3,6 @@ import { createAuthoredRig } from './authored-rig.ts';
 import { type AuthoredWeapon, type AuthoredWeaponSpec } from './authored-weapon.ts';
 import handReference from './authored/mcx-virtus/hand-reference.json' with { type: 'json' };
 import manifest from './authored/mcx-virtus/manifest.json' with { type: 'json' };
-import { buildMagazineClips } from './clips.ts';
 import type { WeaponAnimation } from './runtime-types.ts';
 
 const SHOT_START = 2 / 60;
@@ -14,7 +13,6 @@ export const MCX: AuthoredWeaponSpec = {
   url: 'models/weapons/mcx-virtus.runtime.glb',
   rig: 'MCX_RIG',
   clips: manifest.clips,
-  build: buildMagazineClips,
   hands: handReference,
   ejectDir: [1, 0.35, 0.35],
   shell: { caseLen: 0.0348, rimR: 0.0048 },

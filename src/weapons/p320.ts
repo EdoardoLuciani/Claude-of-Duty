@@ -7,7 +7,6 @@ import { createAuthoredRig } from './authored-rig.ts';
 import { type AuthoredWeapon, type AuthoredWeaponSpec } from './authored-weapon.ts';
 import handReference from './authored/p320-full-size/hand-reference.json' with { type: 'json' };
 import manifest from './authored/p320-full-size/manifest.json' with { type: 'json' };
-import { buildMagazineClips } from './clips.ts';
 import type { WeaponAnimation } from './runtime-types.ts';
 
 const EJECT_DELAY = 2 / 60;
@@ -15,7 +14,6 @@ export const P320: AuthoredWeaponSpec = {
   url: 'models/weapons/p320-full-size.runtime.glb',
   rig: 'P320_RIG',
   clips: manifest.clips,
-  build: buildMagazineClips,
   hands: handReference,
   ejectDir: [0.82, 0.52, 0.24],
   shell: { caseLen: 0.0192, rimR: 0.00478 },

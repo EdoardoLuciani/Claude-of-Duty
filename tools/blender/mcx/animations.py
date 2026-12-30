@@ -94,8 +94,9 @@ def build_animations(parts):
         if empty_reload:
             for f,x in [(0,-.068),(CHARGE[0],-.068),(145,-.075),(155,-.075),(161,0)]:key(bolt,f,(x,0,0))
             for f,x in [(CHARGE[0],0),(145,-.075),(151,-.075),(CHARGE[1],0)]:key(handle,f,(x,0,0))
-        clips[name]['events']=[{'time':29/60,'event':'magazine_out'},{'time':111/60,'event':'magazine_in'}]
-        if empty_reload:clips[name]['events'].append({'time':161/60,'event':'bolt_forward'})
+        clips[name]['events']=[{'time':0,'event':'start'},{'time':29/60,'event':'magout'},{'time':111/60,'event':'magin'}]
+        if empty_reload:clips[name]['events'].append({'time':161/60,'event':'boltrelease'})
+        clips[name]['events'].append({'time':end/60-.0001,'event':'end'})
         end_clip(name,end)
     start_clip('Inspect',270)
     # Lead with the flat receiver, then roll over to the ejection-port side.
@@ -113,6 +114,7 @@ def build_animations(parts):
         (243,(-.004,.022,.022),(-5.2,-6.9,10.1)),
         (261,(0,0,0),(0,0,0)),
     ]:key(rig,f,loc,rot)
+    clips['Inspect']['events']=[{'time':270/60-.0001,'event':'end'}]
     end_clip('Inspect',270)
 
     return rest, clips

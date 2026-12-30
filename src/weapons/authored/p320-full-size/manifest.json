@@ -1,8 +1,4 @@
 {
-  "asset": "SIG P320 Nitron Full-Size | visual reconstruction",
-  "units": "metres",
-  "blender_forward": "+Y",
-  "gltf_forward": "-Z",
   "clips": {
     "Idle": {
       "frames": [
@@ -54,12 +50,20 @@
       "duration": 2.4,
       "events": [
         {
+          "time": 0,
+          "event": "start"
+        },
+        {
           "time": 0.4666666666666667,
-          "event": "magazine_out"
+          "event": "magout"
         },
         {
           "time": 1.7166666666666666,
-          "event": "magazine_in"
+          "event": "magin"
+        },
+        {
+          "time": 2.3998999999999997,
+          "event": "end"
         }
       ]
     },
@@ -71,16 +75,24 @@
       "duration": 2.7,
       "events": [
         {
+          "time": 0,
+          "event": "start"
+        },
+        {
           "time": 0.4666666666666667,
-          "event": "magazine_out"
+          "event": "magout"
         },
         {
           "time": 1.7166666666666666,
-          "event": "magazine_in"
+          "event": "magin"
         },
         {
           "time": 2.15,
-          "event": "bolt_forward"
+          "event": "boltrelease"
+        },
+        {
+          "time": 2.6999,
+          "event": "end"
         }
       ]
     },
@@ -90,7 +102,12 @@
         372
       ],
       "duration": 6.2,
-      "events": []
+      "events": [
+        {
+          "time": 6.1999,
+          "event": "end"
+        }
+      ]
     },
     "Draw": {
       "frames": [
@@ -98,7 +115,12 @@
         30
       ],
       "duration": 0.5,
-      "events": []
+      "events": [
+        {
+          "time": 0.4999,
+          "event": "end"
+        }
+      ]
     },
     "Holster": {
       "frames": [
@@ -106,15 +128,13 @@
         24
       ],
       "duration": 0.4,
-      "events": []
+      "events": [
+        {
+          "time": 0.39990000000000003,
+          "event": "end"
+        }
+      ]
     }
-  },
-  "stats": {
-    "triangles": 13349,
-    "primitives": 3,
-    "materials": 1,
-    "images": 4,
-    "bytes": 12164020
   },
   "measured": {
     "boreHeight": 0.0556,
@@ -123,36 +143,5 @@
       "handL": 0.2178,
       "rail": 0.053
     }
-  },
-  "textureResolution": 2048,
-  "geometry": "One rigidly weighted mechanical skin; lettering, grip texture and small edges exist only in the bake",
-  "handAnimation": "Blender wrist and finger controls; shared runtime skins and shoulder IK",
-  "source": "tools/blender/p320/build.py + tools/blender/p320/ + tools/blender/p320/actions.py + tools/blender/p320/hand-reference.ts",
-  "attachments": {
-    "muzzle": {
-      "mount": "MOUNT_muzzle",
-      "parent": "barrel",
-      "position": [
-        0,
-        0.037,
-        -0.152
-      ],
-      "status": "Compact 9mm booster fit; suppressor9mm; stock crown/threaded extension switch"
-    },
-    "rail": {
-      "mount": "MOUNT_rail",
-      "parent": "frame",
-      "position": [
-        0,
-        0.002,
-        -0.097
-      ],
-      "status": "TOR Mini on the integral frame rail behind the dust-cover nose"
-    }
-  },
-  "notes": [
-    "Original non-functional game art, not a dimensionally exact replica.",
-    "No downloaded models or textures.",
-    "No endorsement by SIG SAUER."
-  ]
+  }
 }

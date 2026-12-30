@@ -57,7 +57,7 @@ class Poser {
   }
 }
 
-interface FloorHit {
+export interface FloorHit {
   y: number;
   nx: number;
   ny: number;

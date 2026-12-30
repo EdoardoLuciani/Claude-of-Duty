@@ -82,7 +82,6 @@ export class IntelSystem {
   declare _beepAt: number;
   declare _announceAt: number;
   declare _hitFrame: number;
-  declare _lastWave: number;
   declare _awaitRelease: boolean;
   declare budget: number;
 
@@ -132,7 +131,7 @@ export class IntelSystem {
       open: 0,
       radius: INTEL.pulseRadius,
     }));
-    ctx.events.on('wave:complete', (e): void => this._onWaveComplete(e));
+    ctx.events.on('wave:complete', (): void => this._onWaveComplete());
     ctx.events.on('damage:taken', (): void => {
       this._hitFrame = ctx.time.frame;
       this._interrupt();
@@ -281,9 +280,8 @@ export class IntelSystem {
     return best;
   }
 
-  _onWaveComplete(e: EngineEventMap['wave:complete']): void {
-    if (this.ctx.config.deterministic || this.player.dead || e.wave <= this._lastWave) return;
-    this._lastWave = e.wave;
+  _onWaveComplete(): void {
+    if (this.ctx.config.deterministic || this.player.dead) return;
     if (this._alive.length >= INTEL.aliveMax || this._used.size >= this.budget) return;
     const marker = randomMarker(
       this.markers,
@@ -395,7 +393,7 @@ export class IntelSystem {
     this.ctx.get('ui').clearPrompt('intel');
     for (const cache of this._alive.slice()) this._despawn(cache);
     this._used.clear();
-    this._beepAt = this._announceAt = this._lastWave = 0;
+    this._beepAt = this._announceAt = 0;
     this._hitFrame = -1;
     this._awaitRelease = false;
     this.budget = rollBudget(this.rng);

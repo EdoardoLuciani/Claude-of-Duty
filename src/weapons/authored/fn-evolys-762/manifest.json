@@ -1,6 +1,4 @@
 {
-  "asset": "FN EVOLYS 7.62 / revised stock / removable rail irons / 100-round pouch / no optic / no bipod",
-  "units": "metres",
   "clips": {
     "Idle": {
       "frames": [
@@ -181,13 +179,6 @@
       ]
     }
   },
-  "stats": {
-    "triangles": 26448,
-    "primitives": 12,
-    "materials": 1,
-    "images": 3,
-    "bytes": 15745252
-  },
   "measured": {
     "boreHeight": 0.0424,
     "behindMuzzle": {
@@ -198,19 +189,7 @@
       "foregrip": 0.2109
     }
   },
-  "textureResolution": 2048,
   "belt": {
-    "rounds": 8,
-    "pitch": 0.0127,
-    "fireDuration": 0.08571428571428572,
-    "rig": "belt_rig"
-  },
-  "dimensions": {
-    "barrel": 0.406,
-    "retractedOverall": 0.948,
-    "barrelFace": -0.1067,
-    "barrelCrown": -0.5127,
-    "muzzle": -0.5746
-  },
-  "source": "tools/blender/evolys/build.py + tools/blender/evolys/geometry.py + tools/blender/evolys/export.py + tools/blender/evolys/actions.py + tools/blender/evolys/hand-reference.ts"
+    "rounds": 8
+  }
 }

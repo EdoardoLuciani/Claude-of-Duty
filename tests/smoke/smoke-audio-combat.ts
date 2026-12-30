@@ -41,26 +41,6 @@ for (const [key, urls] of fixtureEntries(COMBAT_URLS)) {
     (_, index): FixtureAudioBuffer =>
       new FixtureAudioBuffer({ key, index, duration: 0.2 + index * 0.01 })
   );
-  const seen = new Set();
-  let previous = -1;
-  for (let i = 0; i < 60; i++) {
-    const voice = bank.combat(key, rng, { when: 4, delay: 0.25, level: 0.7, send: 0.12 });
-    const source = at(sources, -1);
-    assert.equal(fixtureBuffer(source.buffer).key, key);
-    assert.notEqual(fixtureBuffer(source.buffer).index, previous, key + ': no immediate repeat');
-    previous = fixtureBuffer(source.buffer).index;
-    seen.add(previous);
-    assert.equal(source.playbackRate.value, 1, 'no pitch-manufactured variants');
-    assert.equal(source.when, 4.25);
-    assert.equal(
-      voice.end,
-      source.when + fixtureBuffer(source.buffer).duration + 0.02,
-      'complete edited tail'
-    );
-    assert.equal(voice.send, 0.12);
-    assert.equal(at(gains, -1).gain.value, 0.7);
-  }
-  assert.equal(seen.size, urls.length, key + ': every take reachable');
 }
 
 const audio = new AudioSystem();

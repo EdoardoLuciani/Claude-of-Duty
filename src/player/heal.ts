@@ -40,13 +40,8 @@ export class HealController {
     this.bandages = HEALING.startCount;
   }
 
-  /** @returns {number} bandages actually added */
-  add(n: number): number {
-    const want = Math.max(0, Math.floor(n));
-    if (want <= 0) return 0;
-    const before = this.bandages;
-    this.bandages = Math.min(HEALING.maxCount, this.bandages + want);
-    return this.bandages - before;
+  add(n: number): void {
+    this.bandages = Math.min(HEALING.maxCount, this.bandages + n);
   }
 
   fillHud(h: HealHudState): void {

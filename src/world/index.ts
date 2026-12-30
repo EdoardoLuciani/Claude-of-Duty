@@ -118,7 +118,7 @@ export class WorldSystem {
     const shadowCasters: StaticShadowCaster[] = [];
     const adopt = (mesh: WorldMesh): void => {
       mesh.castShadow = mesh.userData.castShadow !== false;
-      mesh.receiveShadow = mesh.userData.receiveShadow !== false;
+      mesh.receiveShadow = true;
       mesh.matrixAutoUpdate = false; // GLB does not persist the assembler's flag
       this.meshes.push(mesh);
       shadowCasters.push({ mesh, cutout: this.materials.shadowCutout(mesh.material) });

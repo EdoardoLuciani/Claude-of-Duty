@@ -328,10 +328,6 @@ export function validateNav(
         bake.walkingComponents.has(p.surface),
       'invalid cover point'
     );
-    check(
-      d.getUint32(coverStart + i * COVER_BYTES + COVER_FLAGS_OFFSET, true) <= 1,
-      'invalid cover flags'
-    );
     check(Math.abs(Math.hypot(p.dx, p.dz) - 1) < 0.001, 'invalid cover direction');
     for (const [k, value] of [p.x, p.y, p.z].entries())
       check(

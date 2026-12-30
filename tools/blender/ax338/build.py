@@ -143,7 +143,7 @@ def build(out):
     export_glb(out/'ax338.glb',asset)
     doc,binary=glb.read(out/'ax338.glb');glb.check_clips(doc,binary,clips)
     stats=glb.summary(out/'ax338.glb',doc)
-    manifest={'asset':'Early AX338 / Dark Earth furniture / factory brake / removable rail irons / no optional attachments','units':'metres','clips':clips,'stats':stats,'measured':glb.measure(out/'ax338.glb'),'textureResolution':shop.size[0],'contactGeometry':{'magazine':contact_boxes,'pistolGripSections':[[round(v*.001,6) for v in (y,(back+front)/2,half,(back-front)/2)] for y,back,front,half in GRIP_ROWS]},'source':'tools/blender/ax338/build.py + tools/blender/ax338/geometry.py + tools/blender/ax338/actions.py; calibration stage: tools/blender/ax338/hand-reference.ts'}
+    manifest={'clips':clips,'measured':glb.measure(out/'ax338.glb'),'contactGeometry':{'magazine':contact_boxes,'pistolGripSections':[[round(v*.001,6) for v in (y,(back+front)/2,half,(back-front)/2)] for y,back,front,half in GRIP_ROWS]}}
     (out/'manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')
     assert stats['triangles']<40000 and stats['primitives']==12 and stats['materials']==1 and stats['images']==3,stats
     print('AX338 export:',json.dumps(stats))

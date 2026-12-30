@@ -31,6 +31,7 @@ import { type AuthoredWeapon, makeAuthoredWeapon } from '../../src/weapons/autho
 import ax338Manifest from '../../src/weapons/authored/ax338/manifest.json' with { type: 'json' };
 import evolysManifest from '../../src/weapons/authored/fn-evolys-762/manifest.json' with { type: 'json' };
 import m4Manifest from '../../src/weapons/authored/m4a1-block-ii/manifest.json' with { type: 'json' };
+import m590Hands from '../../src/weapons/authored/m590/hand-reference.json' with { type: 'json' };
 import m590Manifest from '../../src/weapons/authored/m590/manifest.json' with { type: 'json' };
 import mcxManifest from '../../src/weapons/authored/mcx-virtus/manifest.json' with { type: 'json' };
 import railSlots from '../../src/weapons/authored/rail-slots.json' with { type: 'json' };
@@ -309,7 +310,7 @@ assert.throws(
   const shellIn = m590Manifest.clips.Reload_Empty.events.find(
     ({ event }): boolean => event === 'shellin'
   );
-  const [forendReturn] = m590Manifest.contactWindows.Reload_Empty.forend[1] ?? [];
+  const [forendReturn] = m590Hands.contactWindows.Reload_Empty.forend[1] ?? [];
   assert(shellIn && forendReturn !== undefined);
   solved.copy(stockWrist);
   angledShotgunMotion.target(

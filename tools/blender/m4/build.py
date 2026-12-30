@@ -57,18 +57,7 @@ def build(out):
     bpy.ops.wm.save_as_mainfile(filepath=str(out / 'm4a1-block-ii.blend'))
     prepare_export_actions([*parts, *controls], clips)
     stats = export_asset(out, asset, parents, clips)
-    manifest = {
-        'asset': 'M4A1 Block II | RIS II FSP / MaTech / FH556RC / LMT SOPMOD',
-        'units': 'metres', 'clips': clips, 'stats': stats, 'measured': glb.measure(out / 'm4a1-block-ii.glb'), 'textureResolution': 2048,
-        'source': 'tools/blender/m4/build.py + tools/blender/m4/ + hand-reference.json',
-        'notes': [
-            'Generated from Python; blend, GLB, maps and manifest are products.',
-            'Visual reconstruction, not manufacturing geometry or a scan.',
-            'See README.md for unknown datums and the FH556RC unit conflict.',
-            'Weapon/wrist/finger trajectories are Blender-authored; shared runtime skins/IK and existing reactive recoil remain.',
-            'Native Actions export: 120 Hz LINEAR motion, STEP visibility, exact clip endpoints; no GLB rewriting.',
-        ],
-    }
+    manifest = {'clips': clips, 'measured': glb.measure(out / 'm4a1-block-ii.glb')}
     (out / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')
     print('M4_EXPORT_COMPLETE', json.dumps(stats))
 

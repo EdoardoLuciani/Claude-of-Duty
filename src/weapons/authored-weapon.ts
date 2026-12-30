@@ -21,8 +21,6 @@ export interface AuthoredWeaponSpec {
   clips: Parameters<typeof buildManifestClips>[1] & { Fire?: { duration: number } };
   /** Gameplay gesture names for authored clips (default: the magazine reload set). */
   aliases?: Record<string, string>;
-  /** Clip event builder (default keeps every authored beat). */
-  build?: typeof buildManifestClips;
   hands: { sides: { left: Grip; right: Grip } };
   ejectDir: number[];
   shell: { caseLen: number; rimR: number };
@@ -66,7 +64,7 @@ export function makeAuthoredWeapon(
     spec.finishes?.(material);
     for (const value of Object.values(material)) if (isTexture(value)) value.anisotropy = 8;
   });
-  const { aliases = MAGAZINE_ALIASES, build = buildManifestClips } = spec;
+  const { aliases = MAGAZINE_ALIASES } = spec;
   return {
     id,
     scene: gltf.scene,
@@ -74,7 +72,7 @@ export function makeAuthoredWeapon(
     opticMountRest,
     animations,
     aliases,
-    clips: (): Record<string, Clip> => build(aliases, spec.clips),
+    clips: (): Record<string, Clip> => buildManifestClips(aliases, spec.clips),
     nodes: { sight: point('SOCKET_sight'), ejectDir: spec.ejectDir },
     shell: spec.shell,
     handPoses: { left: spec.hands.sides.left.grip, right: spec.hands.sides.right.grip },

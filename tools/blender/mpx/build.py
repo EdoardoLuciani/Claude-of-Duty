@@ -275,7 +275,7 @@ def build(out):
                                  for t in np.linspace(0,math.tau,24,endpoint=False)] for x, k in stations], None, None, 0))
         screw((-.086,side*.024,.003), .0032)
 
-    lower = traced('Lower receiver shoulder', [(585,255),(749,255),(770,261),(775,285),
+    traced('Lower receiver shoulder', [(585,255),(749,255),(770,261),(775,285),
         (759,294),(701,294),(689,298),(682,309),(681,325),(691,332),(674,332),
         (659,336),(649,335),(621,327),(627,313),(629,300),(624,285),(612,274),(593,268)],
         .043,bevel=.003)
@@ -537,20 +537,7 @@ def build(out):
     glb.check_clips(doc,binary,clips)
     stats=glb.summary(out/'mpx.glb',doc)
     assert stats['triangles']<36000 and stats['primitives']==16 and stats['materials']==1 and stats['images']==3,stats
-    # Stage 7: separate manifest metadata (the GLB remains read-only).
-    manifest={'status':'Base conversion candidate — human visual/animation/gameplay review pending',
-        'asset':'SIG MPX 8 inch / open 9mm crown and thread protector / 30-round magazine / removable deployed irons',
-        'units':'metres','blenderForward':'+X','blenderUp':'+Z','stats':stats,'measured':glb.measure(out/'mpx.glb'),'clips':clips,
-        'source':'tools/blender/mpx/build.py + tools/blender/mpx/animations.py + tools/blender/mpx/actions.py',
-        'runtimeBasis':'GLB +X forward / +Y up / +Z right; adapter rotates basis +90 degrees around Y once',
-        'textures':{'resolution':shop.size[0],'packed':True,'embedded':True,'method':'colour, normal and packed occlusion/roughness/metalness baked per texel; no photographic inputs'},
-        'dimensions':{'nominalBarrel':.2032,'barrelBreech':breech,'barrelCrown':barrel_end,
-                      'muzzle':barrel_end+.006,'ironAxis':.074,'rearAperture':.0036,
-                      'opticMount':[.025,0,.044],'muzzleMount':[barrel_end+.004,0,0]},
-        'notes':['Reference-supported assembly, not proof that the hero photograph depicts this barrel.',
-                 'Depths, relief, magazine translucency and typography remain inferred.',
-                 'No functional internals, certified pixel parity, or AAA visual sign-off.',
-                 'Shared wrist/finger curves, reactive game recoil, pooled casings; no exported duplicate arms.']}
+    manifest={'measured':glb.measure(out/'mpx.glb'),'clips':clips}
     (out/'manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')
     print('MPX_GATE_3_STATS',json.dumps(stats))
 

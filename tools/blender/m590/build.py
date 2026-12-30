@@ -263,13 +263,8 @@ def build(out):
         cyl('Saddle rim',(SADDLE_X,.0819,z),.01105,.002,brass,axis='Y',sides=24)
         cyl('Saddle primer',(SADDLE_X,.0830,z),.0026,.0004,wear,axis='Y',sides=12)
     laser_z=-.575  # Full fixture clears the cap fluting, ahead of pump travel.
-    mounts={
-        'optic':{'pos':[0,rail_top,-.168],'rot':[0,0,0],'parent':'receiver'},
-        'muzzle':{'pos':[0,.068,muzzle_z-.012],'rot':[0,0,0],'parent':'receiver'},
-        'rail':{'pos':[0,.009,laser_z],'rot':[0,0,0],'parent':'receiver'},
-    }
-    for name,data in mounts.items():
-        empty('MOUNT_'+name,data['pos'],body)
+    for name,pos in (('optic',(0,rail_top,-.168)),('muzzle',(0,.068,muzzle_z-.012)),('rail',(0,.009,laser_z))):
+        empty('MOUNT_'+name,pos,body)
     # Fixed magazine-tube clamps, ahead of the pump and behind the clean-out
     # cap. The short underside rail never follows the moving forend.
     # Keep the rear clamp just forward of the barrel lug as well.
@@ -379,8 +374,6 @@ def build(out):
     clips=author_actions(ROOT,asset,rig,[rig,body,forend,bolt,trigger,shell],forend,bolt,trigger,shell)
     scene['clips']=json.dumps(clips);scene['basis']='game (x,y,z) -> Blender (x,-z,y); export_yup=True'
     select_clip('Idle')
-    vertices=[C.inverted().to_4x4()@rig.matrix_world.inverted()@o.matrix_world@v.co for o in asset.objects if o.type=='MESH' and o.parent!=shell for v in o.data.vertices]
-    bounds=[[min(v[i] for v in vertices) for i in range(3)],[max(v[i] for v in vertices) for i in range(3)]]
     notes=bpy.data.texts.new('M590_README');notes.write('GENERATED PREVIEW: edit tools/blender/m590/; rebuild from Python, not this blend.\nFactory590A1 SKU50774 exterior reconstruction, metres. Manufacturer nominal OAL1003.3mm / barrel469.9mm / LOP352.425mm; local profiles remain photo estimates. Native seven NLA actions.\nSelect matching NLA tracks on all objects; review skins excluded from GLB.89mm stroke is provisional, not certified factory travel.\nRuntime owns reactive recoil and live casing pools; this asset has no Fire action or spent case.\n')
     bpy.context.preferences.filepaths.save_version=0
     bpy.ops.wm.save_as_mainfile(filepath=str(out/'m590.blend'),compress=True)
@@ -399,28 +392,7 @@ def build(out):
     glb.check_clips(doc,binary,clips);check_shell_beats(doc,binary,clips)
     stats=glb.summary(out/'m590.glb',doc)
     assert stats['triangles']<36000 and stats['primitives']==2 and stats['materials']==1 and stats['images']==3,stats
-    ref=json.loads((ROOT/'src/weapons/authored/m590/hand-reference.json').read_text())
-    manifest={'asset':'Mossberg 590A1 Tactical SKU50774 base / 18.5-inch / 6+1 / AIMPRO-style integrated sight rail / fixed synthetic stock / tri-rail',
-        'status':'Provisional runtime review prototype; strict 1:1 and final human visual/gameplay approval pending',
-        'units':'metres','blenderForward':'+Y','blenderUp':'+Z','runtimeBasis':'-Z forward / +Y up / +X right; no adapter basis transform',
-        'source':'tools/blender/m590/build.py + tools/blender/m590/ + tools/blender/m590/actions.py + tools/blender/m590/hand-reference.ts','stats':stats,'measured':glb.measure(out/'m590.glb'),'clips':clips,
-        'aliases':{'pump':'Pump','reloadTac':'Reload_Tactical','reloadEmpty':'Reload_Empty','inspect':'Inspect','draw':'Draw','holster':'Holster'},
-        'textures':{'resolution':shop.size[0],'packed':True,'embedded':True,'method':'one baked atlas: base colour, packed occlusion/roughness/metalness and tangent normals; no photographic inputs'},
-        'dimensions':{'sourceBounds':bounds,'caseLength':.07,'rimRadius':.01105,'barrelLength':BARREL,'exposedBarrelLength':-.194-muzzle_z,'overallLength':OAL,'lengthOfPull':LOP,'nominalBarrelInches':18.5,
-                      'triggerFace':list(trigger_patch),'buttCenter':[0,butt_y,butt_z],'closedBreech':[0,.068,breech_z],'barrelCrown':[0,.068,muzzle_z]},
-        'reference':{'manufacturer':'O.F. Mossberg & Sons','model':'590A1 Tactical','sku':'50774','year':2016,'stock':'fixed black synthetic, no positions',
-                     'specification':'https://resources.mossberg.com/hubfs/press_releases/Mossberg-Introduces-7-Shot-Versions-of-590A1-and-590-PR-1-4-2016-FINAL.pdf',
-                     'photoCatalog':'https://resources.mossberg.com/hubfs/eBook_PDF/Mossberg-2016-NewProducts.pdf','photoPage':2,'photoSide':'right/ejection'},
-        'sockets':sockets,'mounts':mounts,
-        'ejectionDirection':[.84,.42,.28],'mechanism':{'stroke':ref['pump']['stroke'],'boltRest':[0,.068,breech_z+.024],'triggerPivot':[0,.022,-.002],'triggerPull':-.28},
-        'shell':{'caseLen':.07,'rimR':.01105},'fxClass':'shotgun','opticGlass':None,'contactWindows':ref['contactWindows'],
-        'notes':['Manufacturer nominal barrel/OAL/LOP anchors; local exterior profile estimates from catalog photograph, not manufacturing CAD.',
-                 'No exported arms, spent case, optic, baked shot recoil, or gameplay balance changes.',
-                 'shell_insert is not a detachable magazine; adapter owns visibility from authored scale.',
-                 'Low receiver rail with integrated rear ghost ring; no removable irons.',
-                 'Five-round side saddle is fixed dressing; its rounds are never consumed.',
-                 '12g adapter remains permanent under the suppressor fit (suppressor12g can); TOR Mini uses a fixed forward magazine-tube clamp rail.',
-                 'SOCKET_muzzle emits at the adapter exit/MOUNT_muzzle; DATUM_barrel_crown preserves the original factory barrel measurement.']}
+    manifest={'clips':clips,'measured':glb.measure(out/'m590.glb')}
     (out/'manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')
     print('M590_EXPORT_STATS',json.dumps(stats))
 

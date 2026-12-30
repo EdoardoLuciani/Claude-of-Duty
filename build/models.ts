@@ -68,13 +68,13 @@ const soldier = (
 });
 const gun = (
   directory: string,
-  name = directory
+  { name = directory, extraFlags = [] }: { name?: string; extraFlags?: string[] } = {}
 ): { directory: string; authored: string; source: string; output: string; flags: string[] } => ({
   directory: `.cache/blender/weapons/${directory}`,
   authored: `src/weapons/authored/${directory}`,
   source: `${name}.glb`,
   output: `public/models/weapons/${name}.runtime.glb`,
-  flags: BAKED_GUN,
+  flags: [...BAKED_GUN, ...extraFlags],
 });
 export const MODEL_COOKS = {
   // tools/build-assets.ts cooks this in its arms step, before the weapon builds.
@@ -147,15 +147,12 @@ export const MODEL_COOKS = {
     flags: [...BAKED_PROP, '-ts', 'attrib', '0.5'],
   },
   m590: gun('m590'),
-  m4: {
-    ...gun('m4a1-block-ii'),
-    // The front sight's paint stands 10 µm off its post, which 14 bits round away.
-    flags: [...BAKED_GUN, '-vp', '16'],
-  },
+  // The front sight's paint stands 10 µm off its post, which 14 bits round away.
+  m4: gun('m4a1-block-ii', { extraFlags: ['-vp', '16'] }),
   mcx: gun('mcx-virtus'),
   evolys: gun('fn-evolys-762'),
   ax338: gun('ax338'),
-  mpx: gun('sig-mpx', 'mpx'),
+  mpx: gun('sig-mpx', { name: 'mpx' }),
   p320: gun('p320-full-size'),
 };
 

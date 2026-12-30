@@ -9,6 +9,7 @@ import type { EngineContext, SystemId } from '../core/context.ts';
 import { SESSION_MODE_POLICY } from '../core/playable-maps.ts';
 import type { Health } from '../player/health.ts';
 import type { PlayerSystem } from '../player/index.ts';
+import { HEALING, HEALTH } from '../player/tuning.ts';
 import {
   type AttachmentConfig,
   BASE_ATTACHMENTS,
@@ -16,7 +17,9 @@ import {
   SLOTS,
 } from '../weapons/attachment-rules.ts';
 import { WEAPON_DEFS, type WeaponId } from '../weapons/defs.ts';
+import { GRENADES_MAX } from '../weapons/grenade-hand.ts';
 import type { WeaponSystem } from '../weapons/index.ts';
+import { STRIKES_MAX } from '../weapons/strike-radio.ts';
 import { ATTACHMENT_CATALOG, ATTACHMENT_OFFERS } from './attachments.ts';
 
 export type MarketItemId = WeaponId | 'ammo' | 'grenade' | 'armour' | 'bandage' | 'strike';
@@ -76,7 +79,7 @@ const CATALOG = [
     label: 'Grenade Pack',
     cost: 200,
     step: 1,
-    max: 6,
+    max: GRENADES_MAX,
     slot: 'kit',
     blurb: 'Frag · +1',
   },
@@ -84,8 +87,8 @@ const CATALOG = [
     id: 'armour',
     label: 'Armour Plate',
     cost: 250,
-    step: 50,
-    max: 150,
+    step: HEALTH.plateSize,
+    max: HEALTH.maxArmour,
     slot: 'kit',
     blurb: 'Ceramic · 25% then buffer',
   },
@@ -94,7 +97,7 @@ const CATALOG = [
     label: 'Bandage',
     cost: 100,
     step: 1,
-    max: 4,
+    max: HEALING.maxCount,
     slot: 'kit',
     blurb: 'Dressing · hold H · +50 HP',
   },
@@ -152,7 +155,7 @@ const CATALOG = [
     label: 'Missile Strike',
     cost: 600,
     step: 1,
-    max: 3,
+    max: STRIKES_MAX,
     slot: 'strike',
     blurb: 'AGM-114R · radio laser',
   },
@@ -272,9 +275,8 @@ export class MarketSystem {
     if (!item || this._level(itemId) >= item.max || this.credits < item.cost) return false;
     if (itemId === 'grenade') this.weapons.grenade.add(item.step);
     else if (itemId === 'armour') this.health.addArmour(item.step);
-    else if (itemId === 'bandage') {
-      if (!this.player.addBandages(item.step)) return false;
-    } else if (itemId === 'ammo') this.weapons.refillAmmo();
+    else if (itemId === 'bandage') this.player.addBandages(item.step);
+    else if (itemId === 'ammo') this.weapons.refillAmmo();
     else this.weapons.radio.addStrikes(item.step);
     this.credits -= item.cost;
     return true;
@@ -368,9 +370,8 @@ export class MarketSystem {
   }
 
   /** Cache payout. Separate from score:change so the record and the shop can diverge. */
-  addCredits(n: number): number {
+  addCredits(n: number): void {
     this.credits += n;
-    return this.credits;
   }
 
   reset(): void {

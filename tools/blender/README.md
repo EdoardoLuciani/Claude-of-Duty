@@ -86,7 +86,7 @@ blender -b -t 2 .cache/blender/weapons/ax338/ax338.blend --python-exit-code 1 \
   compensation or saved-file fallback. Never disable color management.
 - Compare fresh builds structurally (geometry, UVs, materials, nodes, animation); asset
   builds are not byte-deterministic.
-- Check exports with `glb.py`: `check_clips` for weapon clips, `summary` for manifest counts,
+- Check exports with `glb.py`: `check_clips` for weapon clips, `summary` for draw and size counts,
   `measure` for the gun dimensions `src/weapons/defs.ts` reads from the manifest.
 - Export success is not visual acceptance. Commit the recipe with its regenerated weapon
   manifest.

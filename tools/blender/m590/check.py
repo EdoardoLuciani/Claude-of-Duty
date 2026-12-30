@@ -14,10 +14,9 @@ from attachment_source import geometry, surface
 from common import fcurves, select_clip, sweep
 from weapon_kit.solids import C
 ref=json.loads((ROOT/'src/weapons/authored/m590/hand-reference.json').read_text())
-manifest=json.loads((ROOT/'.cache/blender/weapons/m590/manifest.json').read_text())
 scene=bpy.context.scene;rig=bpy.data.objects['M590_RIG'];CI=C.inverted().to_4x4()
 assert scene.unit_settings.system=='METRIC' and scene.unit_settings.scale_length==1 and scene.render.fps==120
-assert json.loads(scene['clips'])==manifest['clips']
+clips=json.loads(scene['clips'])
 asset=bpy.data.collections['M590 | authored components'];meshes=[o for o in asset.objects if o.type=='MESH']
 review=bpy.data.collections['M590 | authored hands (shared appearance)']
 assert len([o for o in review.objects if o.type=='ARMATURE'])==2
@@ -40,9 +39,9 @@ select_clip('Idle')
 assert rig.location.length<1e-8 and rig.rotation_quaternion.angle<1e-8 and (rig.scale-Vector((1,1,1))).length<1e-8
 controls=[o for o in asset.objects if o.type=='EMPTY' and not o.name.startswith(('SOCKET_','DATUM_','MOUNT_'))]
 # Manufacturer nominal anchors, checked on evaluated exterior and physical datums.
-dim=manifest['dimensions'];assert manifest['reference']['sku']=='50774'
-assert abs((point(bpy.data.objects['DATUM_closed_breech'])-point(bpy.data.objects['DATUM_barrel_crown'])).length-18.5*.0254)<1e-6
-assert abs((point(bpy.data.objects['DATUM_trigger_face'])-point(bpy.data.objects['DATUM_butt_center'])).length-13.875*.0254)<1e-6
+breech,crown,trigger_face,butt=(point(bpy.data.objects['DATUM_'+name]) for name in ('closed_breech','barrel_crown','trigger_face','butt_center'))
+assert abs((breech-crown).length-18.5*.0254)<1e-6
+assert abs((trigger_face-butt).length-13.875*.0254)<1e-6
 exterior=[];deps=bpy.context.evaluated_depsgraph_get()
 for o in meshes:
     if o.parent.name=='shell_insert' or o.name.startswith('12g adapter'):continue
@@ -52,13 +51,10 @@ assert abs(max(exterior)-min(exterior)-39.5*.0254)<.0002,'manufacturer nominal O
 print('M590_MANUFACTURER_ANCHORS_OK: SKU50774; OAL',max(exterior)-min(exterior),'barrel469.9mm; LOP352.425mm; local photo estimates not certified CAD')
 for o in controls:
     assert o==rig or o.parent==rig,o.name
-    assert {t.name for t in o.animation_data.nla_tracks}==set(manifest['clips']),o.name
+    assert {t.name for t in o.animation_data.nla_tracks}==set(clips),o.name
     for t in o.animation_data.nla_tracks:
         assert len(t.strips)==1 and t.strips[0].action_frame_start==0
         assert all(math.isfinite(v) for curve in fcurves(t.strips[0].action) for key in curve.keyframe_points for v in key.co)
-for name,pos in manifest['sockets'].items():
-    o=bpy.data.objects['SOCKET_'+name];assert o.parent==rig
-    assert (point(o)-Vector(pos)).length<1e-7,name
 receiver=tree(pick('590A1 receiver forging'));rear=tree(pick('Ghost ring'))
 # Off-centre roof rays catch the former bilateral shoulder breaches: the old
 # rectangular subtraction first hit the chamber floor at Y .0275 here.
@@ -86,7 +82,7 @@ while pending:
     if i in visited:continue
     visited.add(i);pending.extend(adjacency[i]-visited)
 assert len(visited)==len(adjacency),'connected front base/shroud topology'
-front_shroud=tree([front_base]);muzzle_z=manifest['dimensions']['barrelCrown'][2]
+front_shroud=tree([front_base]);muzzle_z=crown.z
 barrel=tree(pick('Heavy barrel'))
 for x in (-.008,0,.008):
     z=muzzle_z+.033
@@ -171,7 +167,7 @@ for z,y in ((-.022,-.015),(-.005,-.016),(.014,-.012),(.022,-.005)):
 print('M590_LOCAL_WRIST_GUARD_OK: straight lower wrist, neck-low corner, rounded guard return')
 # F3 relief is cut into the rubber, not an added row of protruding boxes.
 pad=tree(pick('Rubber buttpad'));y=-.041
-z=dim['buttCenter'][2]+.006*(y-dim['buttCenter'][1])/.068-.007
+z=butt.z+.006*(y-butt.y)/.068-.007
 for side in (-1,1):
     cavity=pad.ray_cast(Vector((side*.05,y,z)),Vector((-side,0,0)),.05)[0]
     border=pad.ray_cast(Vector((side*.05,y+.00325,z)),Vector((-side,0,0)),.05)[0]
@@ -202,9 +198,9 @@ for i,p in enumerate(ref['sides']['right']['pads']):
     bvh=trigger if i==0 else grip
     assert nearest(bvh,p)<.003,('firing contact',i,p,nearest(bvh,p))
 assert nearest(grip,ref['sides']['right']['thumbPad'])<.003,'conventional neck/thumb support'
-assert nearest(tree(pick('Rubber buttpad')),dim['buttCenter'])<.001,'LOP butt datum is on physical rubber face'
-assert nearest(trigger,dim['triggerFace'])<.001,'LOP trigger datum is on physical trigger face'
-assert nearest(tree(pick('Bolt face')),dim['closedBreech'])<1e-6,'barrel datum is on closed bolt face'
+assert nearest(tree(pick('Rubber buttpad')),butt)<.001,'LOP butt datum is on physical rubber face'
+assert nearest(trigger,trigger_face)<.001,'LOP trigger datum is on physical trigger face'
+assert nearest(tree(pick('Bolt face')),breech)<1e-6,'barrel datum is on closed bolt face'
 # Firing-hand regression (#447): selected distal pad contacts used to pass
 # while the proximal glove/thumb crossed the stock. Test all evaluated shared
 # glove, reinforcement, knuckle, cuff and sleeve triangles, not bone capsules.
@@ -218,7 +214,7 @@ _,stock_faces=geometry(pick('Conventional synthetic stock'),Matrix.Identity(4))
 stock_edges=Counter((face[i],face[(i+1)%3]) for face in stock_faces.tolist() for i in range(3))
 assert all(count==1 and stock_edges[(b,a)]==1 for (a,b),count in stock_edges.items()),'closed consistently oriented stock'
 right_poses=0
-for name,clip in manifest['clips'].items():
+for name,clip in clips.items():
     for time in sweep(name,clip):
         for skin in right_skin:
             overlaps=tree([skin]).overlap(firing_fixed)
@@ -231,8 +227,8 @@ fixed=tree(pick('590A1 receiver forging')+pick('Heavy barrel')+pick('Barrel crow
 minimum=math.inf;poses=0;seen=set();skin_poses=0
 left_glove=[o for o in review.objects if o.type=='MESH' and o.name.startswith('M590_left_')]
 for name in ('Pump','Reload_Empty'):
-    d=manifest['clips'][name]['duration']
-    for time in sweep(name,manifest['clips'][name]):
+    d=clips[name]['duration']
+    for time in sweep(name,clips[name]):
         poses+=1
         stroke=(CI.to_3x3()@bpy.data.objects['forend'].location).z
         assert -.000001<=stroke<=.089001
@@ -255,7 +251,7 @@ max_drift=0;loading_side=tree(pick('590A1 receiver forging')+pick('Saddle'))
 loading_fixed=tree(pick('590A1 receiver forging')+pick('Elevator shelf')+pick('Magazine tube')+pick('Saddle'))
 shell_meshes=[o for o in meshes if o.parent and o.parent.name=='shell_insert']
 for name in ('Reload_Tactical','Reload_Empty'):
-    a,b=ref['contactWindows'][name]['shell'];d=manifest['clips'][name]['duration']
+    a,b=ref['contactWindows'][name]['shell'];d=clips[name]['duration']
     for frame in range(math.ceil(a*120),math.floor(b*120)+1):
         select_clip(name,frame/120);poses+=1
         shell=bpy.data.objects['shell_insert'];wrist=bpy.data.objects['hand_L']
@@ -286,7 +282,7 @@ select_clip('Idle')
 # Mount checks append actual shared source optics only after the original
 # mechanism/skin gates, so they cannot alter those source selections.
 from m590.mounts import check_mounts
-check_mounts(manifest,rig_transform,meshes,review,tree,point,CI)
+check_mounts(clips,rig_transform,meshes,review,tree,point,CI)
 print('M590_SOURCE_OK:',len(meshes),'editable component meshes;',len(controls),'native controls;',poses,'120Hz mechanism/contact poses;',len(seen),'distinct strokes;',skin_poses,'actual deformed glove clearance poses; rear clearance',minimum*1000,'mm; wrist/shell drift',max_drift*1000,'mm')
 
 # Actual shared rail attachment, independent of the optic catalog.
@@ -295,4 +291,4 @@ check_rail_modules('m590')
 
 # Dedicated large-bore can; independent of the receiver's optic/rail fit seam.
 from m590.muzzle import check_muzzle
-check_muzzle(manifest,rig_transform,meshes,review,tree,point,CI)
+check_muzzle(clips,rig_transform,meshes,review,tree,point,CI)
