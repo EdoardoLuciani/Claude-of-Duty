@@ -89,6 +89,8 @@ export class Movement {
   _slideCooldown: number = 0;
   _slideSide: number = 1;
   _mantleCooldown: number = 0;
+  /** Crouched on a ledge under a lintel. */
+  _perched: boolean = false;
   _climbCooldown: number = 0;
   _ledgeProbeTimer: number = 0;
   _stepDistance: number = 0;
@@ -344,6 +346,10 @@ export class Movement {
   }
 
   _updateStance(cmd: MovementInput, rawInput: number): void {
+    if (this._perched && !this.character.grounded) {
+      this._perched = false;
+      this.stanceWant = 'stand';
+    }
     if (this.sliding) {
       this.stanceWant = 'crouch';
     } else {
@@ -737,13 +743,15 @@ export class Movement {
     // still possible — the window closes the instant the step offset starts
     // lifting the capsule.
     this._ledgeProbeTimer = clamp(0.1 / Math.max(1.5, sp), 0.008, 0.05);
+    // Low obstacles are cleared automatically at speed; anything taller is an explicit action, so
+    // you never get yanked up a wall by accident. An unasked probe only finds the low ones.
+    if (!pressing && sp < MOVE.mantle.autoSpeed) return false;
 
     const probe = this.probe;
-    const kind = probe.probe(c, wish.x, wish.z, STANCE.stand.height);
+    const kind = probe.probe(c, wish.x, wish.z, pressing);
     if (kind === LEDGE_NONE) return false;
 
     const r = probe.result;
-    const auto = r.fast && sp >= MOVE.mantle.autoSpeed;
 
     // A proactive vault (nothing blocked us, no jump pressed) has to be certain,
     // or a staircase turns into a series of animations. Two conditions do it:
@@ -758,12 +766,16 @@ export class Movement {
       if (r.obstacleHeight < c.stepHeight + 0.07) return false;
     }
 
-    // Low obstacles are cleared automatically at speed; anything taller is an
-    // explicit action so you never get yanked up a wall by accident.
-    if (!auto && !pressing) return false;
-
     const side = cmd.x >= 0 ? 1 : -1;
-    this.mantleMotion.begin(r, c, wish.x, wish.z, side, sp);
+    this.mantleMotion.begin(r, c, side, sp);
+    if (r.low) {
+      const want = this.stanceWant;
+      this._setStance('crouch');
+      // A vault stands up where it lands. On a sill the player stays down until off it: there can
+      // be room to stand in the middle of a window and none to leave it.
+      if (kind === LEDGE_VAULT) this.stanceWant = want;
+      else this._perched = true;
+    }
     this.velocity.set(0, 0, 0);
     c.velocity.x = c.velocity.y = c.velocity.z = 0;
     this._jumpBuffer = 0;
@@ -939,6 +951,7 @@ export class Movement {
     this.climbMotion.active = false;
     this.sliding = false;
     this.sprinting = false;
+    this._perched = false;
     this._setStance('stand');
     this.character.teleport(x, y, z);
     this.velocity.set(0, 0, 0);

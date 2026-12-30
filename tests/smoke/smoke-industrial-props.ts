@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 
 import { LEDGE_VAULT, LedgeProbe } from '../../src/player/mantle.ts';
-import { STANCE } from '../../src/player/tuning.ts';
 import { Assembler } from '../../tools/worldgen/builder.ts';
 import { buildCollision } from '../../tools/worldgen/pack.ts';
 import { registerProps } from '../../tools/worldgen/props.ts';
@@ -79,7 +78,7 @@ const player = physics.createCharacter();
 const ledge = new LedgeProbe(physics);
 for (const side of [-1, 1]) {
   player.setPosition(0, 0, side * 0.57);
-  assert.equal(ledge.probe(player, 0, -side, STANCE.stand.height), LEDGE_VAULT);
+  assert.equal(ledge.probe(player, 0, -side, true), LEDGE_VAULT);
   close(ledge.result.topY, 0.78, 'barrier vault lip');
 }
 console.log('industrial props: dimensions, canonical collision and vault');
