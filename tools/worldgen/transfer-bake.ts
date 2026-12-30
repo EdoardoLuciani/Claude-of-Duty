@@ -17,7 +17,6 @@ import { share, sharedFloat32, sharedInt32, sharedUint8, sharedUint32 } from './
 import { layoutPatches, type Scene, TERMS } from './transfer-trace.ts';
 
 const ROOT = join(import.meta.dirname, '../..');
-const BOUNCES = 3;
 
 /** Trace a probe volume over the whole of a world. */
 export async function traceTransfer(
@@ -79,34 +78,23 @@ export async function traceTransfer(
     sites.map((site): number => reach[site])
   );
   log(`${n} probes of ${siteCount} sites, ${patchCount} patches`);
-  const access = sharedFloat32(n * FACES);
-  let previous = sharedFloat32(n * FACES * TERMS),
-    next = sharedFloat32(previous.length);
-  for (let bounce = 0; bounce <= BOUNCES; bounce++) {
-    await runJobs({
-      kind: 'gather',
-      scene,
-      count: n,
-      work: {
-        sites,
-        index,
-        reach: words,
-        previous,
-        next,
-        access,
-        last: bounce === BOUNCES,
-      },
-    });
-    [previous, next] = [next, previous];
-    log(`bounce ${bounce}`);
-  }
+  const access = sharedFloat32(n * FACES),
+    pass = (): Float32Array => sharedFloat32(n * FACES * TERMS),
+    passes: [Float32Array, Float32Array] = [pass(), pass()];
+  await runJobs({
+    kind: 'gather',
+    scene,
+    count: n,
+    work: { sites, index, reach: words, direct: pass(), passes, access },
+  });
+  log('gathered light');
   return {
     origin: scene.origin,
     size: scene.size,
     hours,
     sites,
     reach: words.slice(),
-    faces: encodeFaces(previous, access),
+    faces: encodeFaces(passes[0], access),
   };
 }
 

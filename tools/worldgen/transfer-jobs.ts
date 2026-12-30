@@ -9,15 +9,17 @@ export type Job = { scene: Scene; count: number } & (
 /** Share the items of a job out between one worker per core. */
 export async function runJobs(job: Job): Promise<void> {
   const workers: Worker[] = [],
-    counter = sharedInt32(1);
+    // Two item counters, then how many times a worker has finished a pass.
+    counters = sharedInt32(3),
+    count = navigator.hardwareConcurrency;
   try {
     await Promise.all(
       Array.from(
-        { length: navigator.hardwareConcurrency },
+        { length: count },
         (): Promise<void> =>
           new Promise<void>((ok, fail): void => {
             const worker = new Worker(new URL('./transfer-worker.ts', import.meta.url));
-            worker.postMessage({ ...job, counter });
+            worker.postMessage({ ...job, counters, workers: count });
             workers.push(worker);
             worker.once('error', fail);
             worker.once('exit', (code: number): void =>

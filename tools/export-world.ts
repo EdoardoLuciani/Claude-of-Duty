@@ -88,7 +88,7 @@ async function compileWorld(
     if (isMesh(object) && surface) phys.addStatic(object, parseSurfaceName(surface));
   });
   phys.rebuildStatic();
-  // Its workers build tiles while this thread exports the visuals and minimap.
+  // Workers bake navigation and light while this thread exports the visuals and minimap.
   const navBake = SESSION_MODE_POLICY[map.mode].survivalSystems
     ? bakePhysicsNav(
         phys,
@@ -100,6 +100,13 @@ async function compileWorld(
         metadata.volumes
       )
     : undefined;
+  const skyBake = bakeTransfer(
+    map.id,
+    phys.staticWorld,
+    transferInputs(ROOT, collisionFile, metadata.transform),
+    playable,
+    !args.force && !args.check
+  );
   const visualScene = new THREE.Scene();
   visualScene.add(visualRoot);
   const visualBuffer = await exportGlb(visualScene);
@@ -110,13 +117,7 @@ async function compileWorld(
   const nav = await navBake;
   const navGzip = nav && gzipSync(Buffer.from(nav.buffer), { level: 9 });
   const navFile = navGzip && assetName('nav', navGzip, 'bin.gz');
-  const skyGzip = await bakeTransfer(
-    map.id,
-    phys.staticWorld,
-    transferInputs(ROOT, collisionFile, metadata.transform),
-    playable,
-    !args.force && !args.check
-  );
+  const skyGzip = await skyBake;
   const skyFile = assetName('sky', skyGzip, 'bin.gz');
   const manifest = {
     version: 2,
