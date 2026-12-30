@@ -161,7 +161,7 @@ async function bootSession(map: PlayableMap): Promise<void> {
   // Publish the same report on failure too; readiness remains strictly gated below.
   window.__PREWARM__ = warmup;
   if (!warmup.ok && !engine.error)
-    engine.fail('boot', 'prewarm', new Error('Native material warmup failed; reload required'));
+    engine.fail('boot', 'prewarm', new Error(`Graphics warmup failed: ${warmup.reason}`));
   if (engine.error) throw new Error(engine.error.message);
   console.info('[boot] prewarm', warmup);
   engine.ctx.peek('telemetry')?.start();
