@@ -1,3 +1,4 @@
+import { test } from 'bun:test';
 import assert from 'node:assert/strict';
 
 import * as THREE from 'three';
@@ -39,7 +40,7 @@ function fighter(state: AiState = 'combat'): Agent {
 }
 
 // Hearing can keep evidence fresh, but must not prolong visual acquisition.
-{
+test('hearing keeps evidence fresh without prolonging visual acquisition', (): void => {
   const a = fighter();
   a.ai.playerPosition = (out): THREE.Vector3 => out.set(0, 1.2, 8);
   a.phys.lineOfSight = (): boolean => false;
@@ -57,41 +58,43 @@ function fighter(state: AiState = 'combat'): Agent {
   for (let i = 0; i < 30; i++) a.sense(0.05);
   assert.equal(a.hasTarget, true, 'real reacquisition restores combat');
   assert.equal(a.visualAge, 0);
-}
+});
 
-for (const state of ['combat', 'flank', 'retreat'] as const) {
-  const a = fighter(state);
-  a.travel.hasMoveTarget = true;
-  a.travel.pathLen = 1;
-  a.travel.moveTarget.set(20, 0, 0);
-  a.think(0.05);
-  assert.equal(a.state, state, 'interrupt does not discard the underlying state');
-  assert.equal(a.combatAction, 'close-engage');
-  assert.equal(a.wantFire, true);
-  assert.equal(a.desiredSpeed, 0);
-  if (state !== 'combat') assert.equal(a.travel.hasMoveTarget, true, 'route is paused, not lost');
-  for (let i = 0; i < 40; i++) a.think(0.05);
-  assert.equal(a.wantFire, true, 'visible close threat sustains the fight, including retreat');
-  a.targetVisible = false;
-  a.visualAge = 2;
-  assert.equal(a.combat.engageClose(0.1), false);
-  assert.equal(a.combat.engaging, false);
-  assert.ok(a.combat.engageCooldown > 0);
-}
+for (const state of ['combat', 'flank', 'retreat'] as const)
+  test(`a close threat interrupts ${state} without losing its route`, (): void => {
+    const a = fighter(state);
+    a.travel.hasMoveTarget = true;
+    a.travel.pathLen = 1;
+    a.travel.moveTarget.set(20, 0, 0);
+    a.think(0.05);
+    assert.equal(a.state, state, 'interrupt does not discard the underlying state');
+    assert.equal(a.combatAction, 'close-engage');
+    assert.equal(a.wantFire, true);
+    assert.equal(a.desiredSpeed, 0);
+    if (state !== 'combat') assert.equal(a.travel.hasMoveTarget, true, 'route is paused, not lost');
+    for (let i = 0; i < 40; i++) a.think(0.05);
+    assert.equal(a.wantFire, true, 'visible close threat sustains the fight, including retreat');
+    a.targetVisible = false;
+    a.visualAge = 2;
+    assert.equal(a.combat.engageClose(0.1), false);
+    assert.equal(a.combat.engaging, false);
+    assert.ok(a.combat.engageCooldown > 0);
+  });
 
-for (const reason of ['reload', 'vault', 'suppression', 'muzzle', 'unacquired', 'unseen']) {
-  const a = fighter('flank');
-  if (reason === 'reload') a.animator.reloadT = 0;
-  if (reason === 'vault') a.vault.t = 0.3;
-  if (reason === 'suppression') a.suppression = 1.3;
-  if (reason === 'muzzle') a.phys.lineOfSight = (): boolean => false;
-  if (reason === 'unacquired') a.hasTarget = false;
-  if (reason === 'unseen') a.targetVisible = false;
-  assert.equal(a.combat.engageClose(0.05), false, reason);
-}
+for (const reason of ['reload', 'vault', 'suppression', 'muzzle', 'unacquired', 'unseen'])
+  test(`${reason} prevents the close-threat interrupt`, (): void => {
+    const a = fighter('flank');
+    if (reason === 'reload') a.animator.reloadT = 0;
+    if (reason === 'vault') a.vault.t = 0.3;
+    if (reason === 'suppression') a.suppression = 1.3;
+    if (reason === 'muzzle') a.phys.lineOfSight = (): boolean => false;
+    if (reason === 'unacquired') a.hasTarget = false;
+    if (reason === 'unseen') a.targetVisible = false;
+    assert.equal(a.combat.engageClose(0.05), false, reason);
+  });
 
 // No late/random suppression extension beyond the common visual-memory gate.
-{
+test('suppressive fire ends with the visual-memory gate', (): void => {
   const a = fighter();
   a.targetVisible = false;
   a.lastKnownAge = TACTICS.suppressFireAge + 0.01;
@@ -100,9 +103,9 @@ for (const reason of ['reload', 'vault', 'suppression', 'muzzle', 'unacquired', 
   assert.equal(a.canFireAtLastKnown(), true);
   a.lastKnownKind = 'report';
   assert.equal(a.canFireAtLastKnown(), false);
-}
+});
 // A walkable peek with no firing lane is a failure, not a fallback exposure.
-{
+test('a peek without a firing lane is a failed position', (): void => {
   const p = coverPoint({ x: 0, y: 0, z: 0, dx: 0, dz: 1, high: true, claimed: -1 });
   const grid = fixture<SurfaceNav>({
     coverPoints: [p],
@@ -161,10 +164,10 @@ for (const reason of ['reload', 'vault', 'suppression', 'muzzle', 'unacquired', 
     p,
     'a materially different threat invalidates the old failure'
   );
-}
+});
 
 // Travel must not consume the firing window; blocked execution still times out.
-{
+test('peek travel does not consume the firing window but still times out', (): void => {
   const a = fighter();
   a.cover = coverPoint({ x: 0, y: 0, z: 0, high: true });
   a.peek.firePos.set(1.9, 0, 0);
@@ -179,9 +182,9 @@ for (const reason of ['reload', 'vault', 'suppression', 'muzzle', 'unacquired', 
   for (let i = 0; i < 10 && a.cover; i++) a.peek.update(null, a.lastKnown, 8, 0.1);
   assert.equal(a.cover, null);
   assert.equal(a.combat.coverFailure, 'peek-execution');
-}
+});
 // A combat label (or suppression) isn't covering fire for someone else's move.
-{
+test('only a designated holder counts as covering fire', (): void => {
   const holder = fighter(),
     mover = fighter();
   mover.id = 2;
@@ -205,11 +208,11 @@ for (const reason of ['reload', 'vault', 'suppression', 'muzzle', 'unacquired', 
   holder.suppression = 0;
   sq.holder = holder;
   assert.equal(sq.canFlank(holder), false, 'the designated holder cannot abandon support');
-}
+});
 
 // An aligned ally behind impenetrable cover must not prevent a safe shot.
 // Check both a visible player in front of the wall and the blind-fire margin.
-{
+test('an ally behind impenetrable cover does not prevent a safe shot', (): void => {
   const phys = new PhysicsSystem();
   addBox(phys, [7, 1, 0, 1, 4, 4]);
   phys.ctx = createTestContext();
@@ -255,12 +258,12 @@ for (const reason of ['reload', 'vault', 'suppression', 'muzzle', 'unacquired', 
   assert(!shot.impacts.some((i): boolean => i.actor === friend), 'the ally cannot be reached');
   friend.position.set(3, 0, 0.3);
   assert.equal(a.rifle.blockedByFriend(origin, dir), true, 'keep the near-teammate safety margin');
-}
+});
 
 // Negative control for the browser safety oracle: bypass AI authorization via
 // physics and penetrate wood into an ally. Normal AI publication must refuse it;
 // the damage observer must still reject an intentionally unsafe physics shot.
-{
+test('the firing guard refuses a shot that would penetrate into an ally', (): void => {
   const phys = new PhysicsSystem();
   addBox(phys, [0, 1.5, 2, 2, 3, 0.05], 'wood');
   const events = new EventBus();
@@ -336,10 +339,10 @@ for (const reason of ['reload', 'vault', 'suppression', 'muzzle', 'unacquired', 
   );
   assert.equal(damage.length, 1, 'control shot registers friendly damage');
   assert.ok(damage[0] > 0 && damage[0] < a.rifle.damage);
-}
+});
 
 // A fresh squad report can start one climb, never grant a personal target.
-{
+test('a squad report starts one climb and grants no personal target', (): void => {
   const holder = fighter(),
     climber = fighter();
   climber.id = 2;
@@ -393,10 +396,10 @@ for (const reason of ['reload', 'vault', 'suppression', 'muzzle', 'unacquired', 
   assert.equal(climber.combat.tryElevation(0.1), false);
   assert.equal(climber.combat.coverFailure, 'elevated-route-cost');
   assert.equal(climber.cover, null, 'complete but tactically excessive paths are rejected');
-}
+});
 // Async local samples belong to one frozen intent, but live sight and the
 // complete current-foot route are still mandatory before movement.
-{
+test('cover samples belong to one intent and still need live sight and route', (): void => {
   const a = fighter(),
     center = new THREE.Vector3(),
     walks: THREE.Vector3[] = [];
@@ -433,62 +436,71 @@ for (const reason of ['reload', 'vault', 'suppression', 'muzzle', 'unacquired', 
   a.phys.lineOfSight = (): boolean => false;
   a.positions.pick(a.lastKnown, center);
   assert.equal(a.positions.count, 0, 'static eligibility cannot replace current firing clearance');
-}
+});
 // Reposition route admission is not arrival at the previous move target.
-for (const admitted of [true, false]) {
-  const a = fighter(),
-    destination = new THREE.Vector3(2, 0, 0);
-  a.ai.grid = fixture<SurfaceNav>({
-    worker: null,
-    project: (): number => 0,
-    sampleGround: (): number => 0,
-  });
-  a.travel.moveTarget.copy(a.position);
-  a.reposition.plan = { center: a.position.clone(), state: a.state, investigate: false };
-  a.positions.pick = (): void => {
-    a.positions.count = 1;
-    a.positions.candidates[0].copy(destination);
-  };
-  a.ai.requestPath = (): PathResult => PATH_DEFERRED.pending;
-  a.reposition.finishPlan();
-  assert(a.reposition.active && a.travel.pathPending);
-  a.combat.clock += TACTICS.firingStepTime * 2;
-  assert.equal(a.reposition.update(), true, 'pending route is not arrival at the old destination');
-  assert(a.reposition.active && a.travel.pathPending, 'deferral cannot cancel the new request');
-  assert.equal(a.desiredSpeed, 0, 'do not execute the old route as the new reposition');
-  assert(
-    !a.positions.failed.some((p): boolean => p.until > a.combat.clock),
-    'waiting is not a physical failure'
-  );
-  a.ai.requestPath = ({ travel: { path: out } }, _dest, completion): PathResult => {
-    if (admitted) {
-      (out[0] ??= new THREE.Vector3()).copy(a.position);
-      (out[1] ??= new THREE.Vector3()).copy(destination);
-    }
-    completion.outcome = admitted ? 'success' : 'invalid';
-    completion.count = admitted ? 2 : 0;
-    return completion;
-  };
-  a.travel.goTo(a.travel.pendingDest);
-  assert.equal(a.reposition.update(), admitted);
-  if (admitted) {
+for (const admitted of [true, false])
+  test(`a pending reposition route is not arrival (admitted: ${admitted})`, (): void => {
+    const a = fighter(),
+      destination = new THREE.Vector3(2, 0, 0);
+    a.ai.grid = fixture<SurfaceNav>({
+      worker: null,
+      project: (): number => 0,
+      sampleGround: (): number => 0,
+    });
+    a.travel.moveTarget.copy(a.position);
+    a.reposition.plan = { center: a.position.clone(), state: a.state, investigate: false };
+    a.positions.pick = (): void => {
+      a.positions.count = 1;
+      a.positions.candidates[0].copy(destination);
+    };
+    a.ai.requestPath = (): PathResult => PATH_DEFERRED.pending;
+    a.reposition.finishPlan();
+    assert(a.reposition.active && a.travel.pathPending);
+    a.combat.clock += TACTICS.firingStepTime * 2;
     assert.equal(
-      a.reposition.until,
-      a.combat.clock + TACTICS.firingStepTime,
-      'execution timeout starts on admission'
+      a.reposition.update(),
+      true,
+      'pending route is not arrival at the old destination'
     );
-    a.position.copy(destination);
-    assert.equal(a.reposition.update(), false, 'only the accepted destination can report arrival');
-  } else {
+    assert(a.reposition.active && a.travel.pathPending, 'deferral cannot cancel the new request');
+    assert.equal(a.desiredSpeed, 0, 'do not execute the old route as the new reposition');
     assert(
-      a.positions.failed.some((p): boolean => p.x === destination.x && p.until > a.combat.clock),
-      'reject the requested destination, not the old target'
+      !a.positions.failed.some((p): boolean => p.until > a.combat.clock),
+      'waiting is not a physical failure'
     );
-  }
-}
+    a.ai.requestPath = ({ travel: { path: out } }, _dest, completion): PathResult => {
+      if (admitted) {
+        (out[0] ??= new THREE.Vector3()).copy(a.position);
+        (out[1] ??= new THREE.Vector3()).copy(destination);
+      }
+      completion.outcome = admitted ? 'success' : 'invalid';
+      completion.count = admitted ? 2 : 0;
+      return completion;
+    };
+    a.travel.goTo(a.travel.pendingDest);
+    assert.equal(a.reposition.update(), admitted);
+    if (admitted) {
+      assert.equal(
+        a.reposition.until,
+        a.combat.clock + TACTICS.firingStepTime,
+        'execution timeout starts on admission'
+      );
+      a.position.copy(destination);
+      assert.equal(
+        a.reposition.update(),
+        false,
+        'only the accepted destination can report arrival'
+      );
+    } else {
+      assert(
+        a.positions.failed.some((p): boolean => p.x === destination.x && p.until > a.combat.clock),
+        'reject the requested destination, not the old target'
+      );
+    }
+  });
 // A pending search keeps its stored cue geometry; small new sounds must not
 // replace every physical query before its response arrives.
-{
+test('a pending search keeps its original cue', (): void => {
   const a = fighter('alert'),
     sampled: number[][] = [];
   a.search.origin.set(0, 1.2, 8);
@@ -509,5 +521,4 @@ for (const admitted of [true, false]) {
     a.search.origin.toArray(),
     'pending search probes the original intent, not the changing cue'
   );
-}
-console.log('ok smoke-ai-pressure');
+});

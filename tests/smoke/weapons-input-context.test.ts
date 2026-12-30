@@ -1,4 +1,5 @@
 // Weapon-owned canonical input contexts; real Input snapshots, no DOM/GPU.
+import { test } from 'bun:test';
 import assert from 'node:assert/strict';
 
 import * as THREE from 'three';
@@ -151,34 +152,35 @@ const rounds = (wp: WeaponSystem): number => loaded(wp) + wp.state.reserve;
 for (const [primary, first, second] of [
   [true, 'lmg', 'sniper'],
   [false, 'smg', 'shotgun'],
-] as const) {
-  const { wp } = makeHarness();
-  assert.deepEqual([...wp.owned].toSorted(), ['rifle', 'pistol'].toSorted());
-  assert(wp.applyBuild(first, BASE_ATTACHMENTS), 'a new gun replaces its own slot');
-  assert.deepEqual(
-    [...wp.owned].toSorted(),
-    (primary ? [first, 'pistol'] : ['rifle', first]).toSorted()
-  );
-  wp.state.mag = 1;
-  assert(wp.reloader.start());
-  assert(wp.applyBuild(second, BASE_ATTACHMENTS) && !wp.owns(first));
-  assert.deepEqual(
-    [...wp.owned].toSorted(),
-    (primary ? [second, 'pistol'] : ['rifle', second]).toSorted()
-  );
-  assert(!wp.reloading && wp.trigger.tryFire(), 'mid-reload purchase is immediately usable');
-  weaponState(wp, first).spares.length = 0;
-  wp.state.spares.splice(0, wp.state.spares.length, 1);
-  wp.refillAmmo();
-  assert.equal(wp.state.spares.length, 4);
-  assert.equal(weaponState(wp, first).reserve, 0, 'refill ignores unowned weapons');
-  assert.equal(wp.ammoFraction(), 1);
-  wp.resetForNewGame();
-  assert.deepEqual([...wp.owned].toSorted(), ['pistol'].toSorted());
-  assert.equal(wp.activeId, 'pistol');
-}
+] as const)
+  test(`buying ${primary} respects the loadout slots`, (): void => {
+    const { wp } = makeHarness();
+    assert.deepEqual([...wp.owned].toSorted(), ['rifle', 'pistol'].toSorted());
+    assert(wp.applyBuild(first, BASE_ATTACHMENTS), 'a new gun replaces its own slot');
+    assert.deepEqual(
+      [...wp.owned].toSorted(),
+      (primary ? [first, 'pistol'] : ['rifle', first]).toSorted()
+    );
+    wp.state.mag = 1;
+    assert(wp.reloader.start());
+    assert(wp.applyBuild(second, BASE_ATTACHMENTS) && !wp.owns(first));
+    assert.deepEqual(
+      [...wp.owned].toSorted(),
+      (primary ? [second, 'pistol'] : ['rifle', second]).toSorted()
+    );
+    assert(!wp.reloading && wp.trigger.tryFire(), 'mid-reload purchase is immediately usable');
+    weaponState(wp, first).spares.length = 0;
+    wp.state.spares.splice(0, wp.state.spares.length, 1);
+    wp.refillAmmo();
+    assert.equal(wp.state.spares.length, 4);
+    assert.equal(weaponState(wp, first).reserve, 0, 'refill ignores unowned weapons');
+    assert.equal(wp.ammoFraction(), 1);
+    wp.resetForNewGame();
+    assert.deepEqual([...wp.owned].toSorted(), ['pistol'].toSorted());
+    assert.equal(wp.activeId, 'pistol');
+  });
 // Persistent magazines transfer once at the seating beat and stay with their weapon.
-{
+test('magazines transfer once when seated and stay with their weapon', (): void => {
   const { wp } = makeHarness();
   const capacity = wp.current.magSize;
   assert.deepEqual(hudOf(wp).spares, [capacity, capacity], 'the rifle starts with two full spares');
@@ -218,9 +220,9 @@ for (const [primary, first, second] of [
   assert.deepEqual(hudOf(wp).spares, [7], 'the retained partial can be used again');
   wp.fillSpares(wp.state, 4);
   assert.equal(wp.collectAmmoBox(), 0, 'no box is used if all four spares are full');
-}
+});
 // Mounted laser switches belong to the gun, not the flashlight or active slot.
-{
+test('the laser switch belongs to its gun', (): void => {
   const { wp, input, tap, frame, player } = makeHarness();
   Object.assign(wp, {
     _attachments: {
@@ -383,14 +385,14 @@ for (const [primary, first, second] of [
     !wp.state.flashlightEnabled && wp.flashlightEmitter === null,
     'new run discards the combo and switch'
   );
-}
-{
+});
+test('one shell spawns eight pellets and one shot event', (): void => {
   const { wp, shots } = makeHarness();
   assert(wp.applyBuild('shotgun', BASE_ATTACHMENTS) && wp.trigger.tryFire());
   assert.equal(shots.fired, 8, 'one shotgun shell spawns eight pellets');
   assert.equal(wp.trigger.pendingShots, 1, 'pellets still produce one accepted-shot event');
-}
-{
+});
+test('the bolt cycle blocks fire and switching', (): void => {
   const { wp, tap } = makeHarness();
   assert(wp.applyBuild('sniper', BASE_ATTACHMENTS) && wp.trigger.tryFire());
   assert(
@@ -410,17 +412,17 @@ for (const [primary, first, second] of [
   assert.equal(wp.viewmodel.clipName, 'reloadEmpty');
   wp.reloader.complete(true);
   assert(wp.state.chambered && wp.state.mag === wp.current.magSize - 1);
-}
-{
+});
+test('a market swap finishes the bolt cycle', (): void => {
   const { wp } = makeHarness();
   assert(wp.applyBuild('sniper', BASE_ATTACHMENTS) && wp.trigger.tryFire() && wp.cycling);
   assert(wp.applyBuild('pistol', BASE_ATTACHMENTS));
   wp.setWeaponImmediate('sniper');
   assert(wp.state.chambered, 'a market swap finishes the interrupted bolt cycle');
-}
+});
 
 // A market swap selects the new gun without drawing it over a cooking grenade.
-{
+test('a market swap does not draw over a cooking grenade', (): void => {
   const { wp, tap, frame } = makeHarness();
   const vm = (wp.viewmodel = new Viewmodel(wp.ctx));
   for (const id of ['rifle', 'smg'] as const)
@@ -456,7 +458,7 @@ for (const [primary, first, second] of [
     pin.parent === vm.heldGrenade.group && pin.position.length() === 0,
     'the next grenade is pinned'
   );
-}
+});
 
 /** A real Viewmodel playing M590 clips for the shotgun; `entry` overrides fixture members. */
 function shotgunViewmodel(
@@ -483,7 +485,7 @@ function shotgunViewmodel(
 }
 
 // A tube reload restarts the same authored Clip from its end callback.
-{
+test('a tube reload repeats its clip', (): void => {
   const { wp, vm } = shotgunViewmodel({ reloadTac: 'Reload_Tactical' });
   wp.state.mag = 0;
   wp.state.spares.splice(0, 2, 2);
@@ -497,10 +499,10 @@ function shotgunViewmodel(
   assert.deepEqual(phases, ['start', 'shellin', 'end', 'start', 'shellin', 'end']);
   assert.equal(loaded(wp), 3, 'both shells transfer alongside the chambered round');
   assert.equal(wp.state.reserve, 0);
-}
+});
 
 // Firing mid-reload eases the released foregrip hand back through the pump.
-{
+test('firing mid-reload regrips the foregrip', (): void => {
   const regrips: string[] = [];
   const { wp, vm } = shotgunViewmodel(
     { reloadTac: 'Reload_Tactical', pump: 'Pump' },
@@ -528,11 +530,11 @@ function shotgunViewmodel(
   regrips.length = 0;
   assert(wp.reloading && wp.trigger.tryFire() && vm.clipName === 'pump');
   assert.deepEqual(regrips, ['begin'], 'the pump does not cancel the regrip');
-}
+});
 
 // The incoming adapter samples Draw in the frame that finishes Holster, using
 // the loaded rifle's ammo and framing rather than the empty pistol's snapshot.
-{
+test('the incoming weapon samples its own state on draw', (): void => {
   const { wp } = makeHarness();
   const vm = new Viewmodel(wp.ctx);
   vm._solveHands = (): void => {};
@@ -576,10 +578,10 @@ function shotgunViewmodel(
   vm.update(1 / 60, wp._state);
   assert.deepEqual(sampled, [['rifle', 'draw', false, true, rifle.mag + 1]]);
   assert(vm.rig.position.distanceTo(new THREE.Vector3().fromArray(rifle.def.hipPos)) < 0.02);
-}
+});
 
 // Same-frame operations retain their order, independent of physical event order.
-{
+test('same-frame operations keep their order', (): void => {
   const { wp, frame } = makeHarness();
   const order: string[] = [];
   const note =
@@ -617,28 +619,29 @@ function shotgunViewmodel(
     'grenade',
     'radio',
   ]);
-}
+});
 
 // Fire mode remains active on the underlying gun even with an accessory out.
-for (const accessory of ['KeyG', 'KeyX']) {
-  const { wp, tap, frame, clips, shots } = makeHarness();
-  tap(accessory);
-  const before = hudOf(wp).fireMode;
-  tap('KeyB');
-  assert.notEqual(hudOf(wp).fireMode, before);
-  tap('KeyI', 'KeyR');
-  assert(
-    !clips.includes('inspect') && !clips.includes('reloadTac'),
-    'busy hands block inspect/reload'
-  );
-  frame({ down: ['Mouse0'] });
-  assert.equal(shots.fired, 0, 'accessory input does not fire the underlying weapon');
-}
-{
+for (const accessory of ['KeyG', 'KeyX'])
+  test(`fire mode stays usable with ${accessory} out`, (): void => {
+    const { wp, tap, frame, clips, shots } = makeHarness();
+    tap(accessory);
+    const before = hudOf(wp).fireMode;
+    tap('KeyB');
+    assert.notEqual(hudOf(wp).fireMode, before);
+    tap('KeyI', 'KeyR');
+    assert(
+      !clips.includes('inspect') && !clips.includes('reloadTac'),
+      'busy hands block inspect/reload'
+    );
+    frame({ down: ['Mouse0'] });
+    assert.equal(shots.fired, 0, 'accessory input does not fire the underlying weapon');
+  });
+test('inspect starts the weapon clip', (): void => {
   const { wp, tap, clips } = makeHarness();
   tap('KeyI');
   assert(wp.inspecting && clips.includes('inspect'), 'inspect action starts the weapon clip');
-}
+});
 
 /* ======================================================================== */
 /*  selectable fire modes (issue 471)                                       */
@@ -646,26 +649,27 @@ for (const accessory of ['KeyG', 'KeyX']) {
 
 // Every automatic weapon offers SEMI next to AUTO, and the real B binding
 // cycles the authored order without skipping or repeating a mode.
-for (const id of ['rifle', 'smg', 'mcx', 'lmg'] as const) {
-  const { wp, tap } = makeHarness();
-  wp.activeId = id;
-  const modes = wp.state.def.modes;
-  assert.deepEqual(
-    [...modes].sort(),
-    id === 'rifle' ? ['auto', 'burst', 'semi'] : ['auto', 'semi'],
-    `${id} exposes the selectable fire modes`
-  );
-  const seen = [];
-  for (let i = 0; i < modes.length; i++) {
-    tap('KeyB');
-    seen.push(hudOf(wp).fireMode);
-  }
-  assert.deepEqual(seen, [...modes.slice(1), modes[0]], `${id} cycles through every mode`);
-}
+for (const id of ['rifle', 'smg', 'mcx', 'lmg'] as const)
+  test(`${id} cycles its fire modes`, (): void => {
+    const { wp, tap } = makeHarness();
+    wp.activeId = id;
+    const modes = wp.state.def.modes;
+    assert.deepEqual(
+      [...modes].sort(),
+      id === 'rifle' ? ['auto', 'burst', 'semi'] : ['auto', 'semi'],
+      `${id} exposes the selectable fire modes`
+    );
+    const seen = [];
+    for (let i = 0; i < modes.length; i++) {
+      tap('KeyB');
+      seen.push(hudOf(wp).fireMode);
+    }
+    assert.deepEqual(seen, [...modes.slice(1), modes[0]], `${id} cycles through every mode`);
+  });
 
 // SEMI: one shot per distinct press, holding repeats nothing, and the weapon
 // cadence still gates a press that lands too early.
-{
+test('semi fires once per press', (): void => {
   const { wp, frame, tap, shots } = makeHarness();
   wp.activeId = 'lmg';
   tap('KeyB');
@@ -689,10 +693,10 @@ for (const id of ['rifle', 'smg', 'mcx', 'lmg'] as const) {
   frame({ up: ['Mouse0'] });
   frame({ down: ['Mouse0'] });
   assert.equal(shots.fired, 3, 'the cadence window opens for a later press');
-}
+});
 
 // Cycling away mid-burst drops the queue: no rounds fire after the change.
-{
+test('changing mode drops a queued burst', (): void => {
   const { wp, frame, tap, shots } = makeHarness();
   tap('KeyB'); // rifle: auto -> burst
   frame({ down: ['Mouse0'] });
@@ -703,11 +707,11 @@ for (const id of ['rifle', 'smg', 'mcx', 'lmg'] as const) {
   assert.equal(wp.trigger.burstLeft, 0, 'the queued burst dies with the old mode');
   for (let i = 0; i < 60; i++) frame({ down: ['Mouse0'] });
   assert.equal(shots.fired, 1, 'no stale edge and no queued round fires in SEMI');
-}
+});
 
 // AUTO -> SEMI while the trigger is down: the held pull cannot fire the new
 // mode; release and press again for the deliberate single shot.
-{
+test('switching auto to semi ignores the held trigger', (): void => {
   const { wp, frame, shots } = makeHarness();
   wp.activeId = 'mcx'; // auto -> semi in one cycle
   frame({ down: ['Mouse0'] });
@@ -721,11 +725,11 @@ for (const id of ['rifle', 'smg', 'mcx', 'lmg'] as const) {
   frame({ up: ['Mouse0'] });
   frame({ down: ['Mouse0'] });
   assert.equal(shots.fired, auto + 1, 'a fresh press fires the SEMI shot');
-}
+});
 
 // SEMI -> AUTO while the trigger is down: the fresh AUTO mode waits for its
 // own press instead of running away mid-pull.
-{
+test('switching semi to auto waits for a new press', (): void => {
   const { wp, frame, shots } = makeHarness();
   wp.activeId = 'lmg';
   frame({ down: ['KeyB'], up: ['KeyB'] }); // auto -> semi
@@ -739,11 +743,11 @@ for (const id of ['rifle', 'smg', 'mcx', 'lmg'] as const) {
   frame({ up: ['Mouse0'] });
   for (let i = 0; i < 60; i++) frame({ down: ['Mouse0'] });
   assert(shots.fired > 5, 'release + press restores continuous AUTO fire');
-}
+});
 
 // A queued burst dies at the holster: coming back to the same gun must not
 // resume it. The per-weapon selection survives the swap.
-{
+test('a holster drops the burst but keeps the mode', (): void => {
   const { wp, frame, tap, shots } = makeHarness();
   tap('KeyB'); // rifle: auto -> burst
   frame({ down: ['Mouse0'] });
@@ -760,7 +764,7 @@ for (const id of ['rifle', 'smg', 'mcx', 'lmg'] as const) {
   assert.equal(hudOf(wp).fireMode, 'burst', 'the selection stays with the weapon');
   for (let i = 0; i < 40; i++) frame({ down: ['Mouse0'] });
   assert.equal(shots.fired, 1, 'the old burst does not resume on the way back up');
-}
+});
 
 // A new run and death both clear a mode-change latch and, independently, a partial burst.
 // Only a new run resets the selector and the cooldown.
@@ -785,33 +789,34 @@ for (const [name, mode, settle, interrupt] of [
       wp.disabled = false;
     },
   ],
-] as const) {
-  for (const dirt of ['latch', 'burst']) {
-    const { wp, frame, tap, shots } = makeHarness();
-    if (dirt === 'burst') tap('KeyB');
-    frame({ down: ['Mouse0'] });
-    if (dirt === 'latch')
-      tap('KeyB'); // auto -> burst while held
-    else frame();
-    assert(dirt === 'latch' ? wp.trigger.latched : wp.trigger.burstLeft > 0, `${name}: ${dirt}`);
-    interrupt(wp);
-    assert.equal(wp.trigger.latched, false, `${name} clears the latch`);
-    assert.equal(wp.trigger.burstLeft, 0, `${name} clears the queued burst`);
-    assert.equal(hudOf(wp).fireMode, mode);
-    frame({ up: ['Mouse0'] });
-    for (let i = 0; i < settle; i++) frame();
-    if (dirt === 'burst' && mode === 'auto') tap('KeyB');
-    const before = shots.fired;
-    frame({ down: ['Mouse0'] });
-    assert.equal(shots.fired, before + 1, `${name}: the first fresh press fires`);
-    if (dirt === 'latch') continue;
-    for (let i = 0; i < 30; i++) frame();
-    assert.equal(shots.fired, before + 3, `${name}: a fresh burst has exactly three rounds`);
-  }
-}
+] as const)
+  test(`${name} clears trigger state`, (): void => {
+    for (const dirt of ['latch', 'burst']) {
+      const { wp, frame, tap, shots } = makeHarness();
+      if (dirt === 'burst') tap('KeyB');
+      frame({ down: ['Mouse0'] });
+      if (dirt === 'latch')
+        tap('KeyB'); // auto -> burst while held
+      else frame();
+      assert(dirt === 'latch' ? wp.trigger.latched : wp.trigger.burstLeft > 0, `${name}: ${dirt}`);
+      interrupt(wp);
+      assert.equal(wp.trigger.latched, false, `${name} clears the latch`);
+      assert.equal(wp.trigger.burstLeft, 0, `${name} clears the queued burst`);
+      assert.equal(hudOf(wp).fireMode, mode);
+      frame({ up: ['Mouse0'] });
+      for (let i = 0; i < settle; i++) frame();
+      if (dirt === 'burst' && mode === 'auto') tap('KeyB');
+      const before = shots.fired;
+      frame({ down: ['Mouse0'] });
+      assert.equal(shots.fired, before + 1, `${name}: the first fresh press fires`);
+      if (dirt === 'latch') continue;
+      for (let i = 0; i < 30; i++) frame();
+      assert.equal(shots.fired, before + 3, `${name}: a fresh burst has exactly three rounds`);
+    }
+  });
 
 // A release hidden behind the pause/shop control gate cannot strand the next press.
-{
+test('a release hidden by pause does not block the next press', (): void => {
   const { wp, player, frame, tap, shots } = makeHarness();
   wp.activeId = 'lmg';
   tap('KeyB');
@@ -835,10 +840,10 @@ for (const [name, mode, settle, interrupt] of [
   const before = shots.fired;
   frame({ down: ['Mouse0'] });
   assert.equal(shots.fired, before + 1, 'a trigger-up mode change does not block the next press');
-}
+});
 
 // A fresh press clears the latch even when reload refuses its shot.
-{
+test('a press refused by reload still clears the latch', (): void => {
   const { wp, player, frame, tap, shots } = makeHarness();
   wp.activeId = 'lmg';
   frame({ down: ['Mouse0'] });
@@ -860,33 +865,34 @@ for (const [name, mode, settle, interrupt] of [
   wp.viewmodel.stopClip(); // The stub has no mixer to finish the reload clip.
   frame();
   assert.equal(shots.fired, before + 1, 'held AUTO fires after reload without another press');
-}
+});
 
 // Frozen/disabled handlers drop releases; the selector must survive the stuck hold.
-for (const gate of ['frozen', 'disabled']) {
-  const { wp, input, frame, tap, shots } = makeHarness();
-  wp.activeId = 'mcx';
-  tap('KeyB');
-  frame({ down: ['Mouse0'] });
-  assert.equal(shots.fired, 1);
-  tap('KeyB'); // semi -> auto while held
-  assert.equal(hudOf(wp).fireMode, 'auto');
-  assert.equal(wp.trigger.latched, true);
-  if (gate === 'frozen') input.frozen = true;
-  else input.enabled = false;
-  input._onMouseUp(fixture<MouseEvent>({ button: 0 }));
-  assert.equal(input.fire, true, `${gate} handler drops the physical release`);
-  for (let i = 0; i < 30; i++) frame();
-  assert.equal(wp.trigger.latched, false, `${gate} frames break the pull`);
-  input.frozen = false;
-  input.enabled = true;
-  const before = shots.fired;
-  for (let i = 0; i < 10; i++) frame({ down: ['Mouse0'] });
-  assert(shots.fired > before, `${gate} resume continues AUTO despite the stuck hold`);
-}
+for (const gate of ['frozen', 'disabled'])
+  test(`${gate} input does not strand the trigger`, (): void => {
+    const { wp, input, frame, tap, shots } = makeHarness();
+    wp.activeId = 'mcx';
+    tap('KeyB');
+    frame({ down: ['Mouse0'] });
+    assert.equal(shots.fired, 1);
+    tap('KeyB'); // semi -> auto while held
+    assert.equal(hudOf(wp).fireMode, 'auto');
+    assert.equal(wp.trigger.latched, true);
+    if (gate === 'frozen') input.frozen = true;
+    else input.enabled = false;
+    input._onMouseUp(fixture<MouseEvent>({ button: 0 }));
+    assert.equal(input.fire, true, `${gate} handler drops the physical release`);
+    for (let i = 0; i < 30; i++) frame();
+    assert.equal(wp.trigger.latched, false, `${gate} frames break the pull`);
+    input.frozen = false;
+    input.enabled = true;
+    const before = shots.fired;
+    for (let i = 0; i < 10; i++) frame({ down: ['Mouse0'] });
+    assert(shots.fired > before, `${gate} resume continues AUTO despite the stuck hold`);
+  });
 
 // A same-frame selector and fresh fire press uses the newly selected mode.
-{
+test('a same-frame mode change applies to the press', (): void => {
   const { wp, frame, tap, shots } = makeHarness();
   wp.activeId = 'lmg';
   tap('KeyB');
@@ -894,10 +900,10 @@ for (const gate of ['frozen', 'disabled']) {
   frame({ down: ['Mouse0', 'KeyB'], up: ['KeyB'] });
   assert.equal(hudOf(wp).fireMode, 'auto', 'same-frame B advances to the next mode');
   assert.equal(shots.fired, 1, 'same-frame B and fresh fire press fires exactly one round');
-}
+});
 
 // A completed burst's authored delay survives a full selector round trip.
-{
+test('the burst delay survives a mode round trip', (): void => {
   const { wp, frame, tap, shots } = makeHarness();
   tap('KeyB');
   frame({ down: ['Mouse0'] });
@@ -917,10 +923,10 @@ for (const gate of ['frozen', 'disabled']) {
   frame({ down: ['Mouse0'] });
   assert.equal(shots.fired, 4, 'a fresh press after the delay starts a new burst');
   assert.equal(wp.trigger.burstLeft, 2);
-}
+});
 
 // Radio: arrows move the LCD cursor and Enter sends; weapon keys keep selecting weapons.
-{
+test('radio keys move the cursor and send', (): void => {
   const { wp, tap, prompts } = makeHarness();
   let strikes = 0;
   wp.radioSys = fixture<RadioSystem>({
@@ -967,16 +973,16 @@ for (const gate of ['frozen', 'disabled']) {
   tap('KeyX');
   tap('Digit2');
   assert(!wp.radioEquipped && wp._switchTo === 'pistol', 'the other slot stows and switches');
-}
-{
+});
+test('slot selection precedes opening the radio', (): void => {
   const { wp, tap } = makeHarness();
   tap('KeyX', 'Digit2');
   assert.equal(wp._switchTo, 'pistol', 'normal slot selection precedes radio opening');
   assert(!wp.radioEquipped, 'a same-frame switch blocks opening the radio');
-}
+});
 
 // G replaces radio; X cannot replace grenade; simultaneous G/X favors grenade.
-{
+test('the grenade replaces the radio and wins ties', (): void => {
   const { wp, tap } = makeHarness();
   tap('KeyX');
   tap('KeyG');
@@ -986,10 +992,10 @@ for (const gate of ['frozen', 'disabled']) {
   tap('KeyG');
   tap('KeyG', 'KeyX');
   assert(wp.grenadeEquipped && !wp.radioEquipped);
-}
+});
 
 // The cook/throw rules do not need a viewmodel or a world.
-{
+test('grenade cook and throw rules', (): void => {
   const hands = new HandEquipment();
   assert(hands.hold('grenade'));
   assert(!hands.hold('radio'), 'a held grenade cannot share the hand');
@@ -1005,53 +1011,54 @@ for (const gate of ['frozen', 'disabled']) {
   assert.equal(hands.releaseThrow(), null, 'release can only be consumed once');
   assert(!hands.hold('radio'), 'follow-through still owns the hand');
   assert(hands.finishThrow() && hands.hold('radio'));
-}
+});
 
 // Cooking retains its initiating action. Releasing the other action is inert.
 for (const [code, other, type] of [
   ['Mouse0', 'Mouse2', 'long'],
   ['Mouse2', 'Mouse0', 'short'],
-]) {
-  const { wp, frame, tap, bodies, prompts, clips, shots } = makeHarness();
-  tap('KeyG');
-  assert.equal(prompts[prompts.length - 1].key, bindingLabel('fire'));
-  assert.equal(
-    prompts[prompts.length - 1].sub,
-    `${bindingLabel('ads')} SHORT THROW · ${bindingLabel('slot1')}/${bindingLabel('slot2')} STOWS`
-  );
-  frame({ down: [code] });
-  assert(wp.cooking);
-  assert.equal(clips.at(-1), `cook:${type}`);
-  frame({ down: [other] });
-  frame({ up: [other] });
-  assert(wp.cooking, 'non-initiating release does not commit');
-  frame({ up: [code] });
-  assert.equal(clips.at(-1), `throw:${type}`);
-  const followThrough = (): void => {
-    tap('Mouse0', 'Mouse2', 'Digit2', 'KeyG', 'KeyX');
-    assert(!wp.cooking && wp.grenadeEquipped && !wp.radioEquipped);
-    assert.equal(wp._switchTo, null, 'committed throw blocks switching');
-    assert.equal(wp.grenade.count, 1, 'follow-through actions do not spend another grenade');
-  };
-  followThrough();
-  wp._onClipEvent('grenade:release', 'grenadeThrow');
-  wp._onClipEvent('grenade:release', 'grenadeThrow');
-  assert.equal(bodies.length, 1, 'release beat spawns exactly once');
-  followThrough();
-  wp._onClipEvent('grenade:done', 'grenadeThrow');
-  assert(!wp.grenadeEquipped);
-  frame({ down: ['Mouse0'] });
-  assert.equal(shots.fired, 1, 'the weapon fires after grenade:done');
-}
-{
+])
+  test(`cooking with ${code} is released by the same action`, (): void => {
+    const { wp, frame, tap, bodies, prompts, clips, shots } = makeHarness();
+    tap('KeyG');
+    assert.equal(prompts[prompts.length - 1].key, bindingLabel('fire'));
+    assert.equal(
+      prompts[prompts.length - 1].sub,
+      `${bindingLabel('ads')} SHORT THROW · ${bindingLabel('slot1')}/${bindingLabel('slot2')} STOWS`
+    );
+    frame({ down: [code] });
+    assert(wp.cooking);
+    assert.equal(clips.at(-1), `cook:${type}`);
+    frame({ down: [other] });
+    frame({ up: [other] });
+    assert(wp.cooking, 'non-initiating release does not commit');
+    frame({ up: [code] });
+    assert.equal(clips.at(-1), `throw:${type}`);
+    const followThrough = (): void => {
+      tap('Mouse0', 'Mouse2', 'Digit2', 'KeyG', 'KeyX');
+      assert(!wp.cooking && wp.grenadeEquipped && !wp.radioEquipped);
+      assert.equal(wp._switchTo, null, 'committed throw blocks switching');
+      assert.equal(wp.grenade.count, 1, 'follow-through actions do not spend another grenade');
+    };
+    followThrough();
+    wp._onClipEvent('grenade:release', 'grenadeThrow');
+    wp._onClipEvent('grenade:release', 'grenadeThrow');
+    assert.equal(bodies.length, 1, 'release beat spawns exactly once');
+    followThrough();
+    wp._onClipEvent('grenade:done', 'grenadeThrow');
+    assert(!wp.grenadeEquipped);
+    frame({ down: ['Mouse0'] });
+    assert.equal(shots.fired, 1, 'the weapon fires after grenade:done');
+  });
+test('fire wins simultaneous cook presses and taps commit', (): void => {
   const { tap, frame, clips } = makeHarness();
   tap('KeyG');
   tap('KeyG', 'Mouse0', 'Mouse2');
   assert.equal(clips.at(-1), 'cook:long', 'fire wins simultaneous cook edges');
   frame();
   assert.equal(clips.at(-1), 'throw:long', 'same-frame tap commits on the next update');
-}
-{
+});
+test('an action release commits while its key is still held', (): void => {
   const { wp, tap, frame, clips } = makeHarness();
   tap('KeyG');
   frame({ down: ['Mouse2'] });
@@ -1062,11 +1069,11 @@ for (const [code, other, type] of [
   frame();
   assert(wp.ctx.input.action('ads') && !wp.cooking);
   assert.equal(clips.at(-1), 'throw:short');
-}
+});
 
 // A release queued before a frozen frame cannot advance the fuse/throw; resume still
 // observes the initiating action no longer held after the release edge expires.
-{
+test('frozen time does not advance the fuse', (): void => {
   const { wp, input, tap, frame } = makeHarness();
   tap('KeyG');
   frame({ down: ['Mouse0'] });
@@ -1082,7 +1089,7 @@ for (const [code, other, type] of [
     GRENADE_FUSE - 1 / 60,
     'frozen time does not burn the fuse'
   );
-}
+});
 
 // Weapon-side healing interruptions remain synchronous and retain their reasons.
 for (const [code, reason] of [
@@ -1093,40 +1100,46 @@ for (const [code, reason] of [
   ['KeyX', 'radio'],
   ['Mouse0', 'fire'],
   ['Mouse2', 'ads'],
-]) {
-  const { wp, frame, cancellations } = makeHarness();
-  assert(wp.beginHeal());
-  frame({ down: [code] });
-  assert.deepEqual(cancellations, [reason]);
-  assert(!wp.healing, `${reason} unwinds the bandage hand`);
-}
-{
+])
+  test(`${code} interrupts healing with its reason`, (): void => {
+    const { wp, frame, cancellations } = makeHarness();
+    assert(wp.beginHeal());
+    frame({ down: [code] });
+    assert.deepEqual(cancellations, [reason]);
+    assert(!wp.healing, `${reason} unwinds the bandage hand`);
+  });
+test('the wheel interrupts healing', (): void => {
   const { wp, frame, cancellations } = makeHarness();
   assert(wp.beginHeal());
   frame({ wheel: 1 });
   assert.deepEqual(cancellations, ['switch'], 'wheel remains a heal interruption');
-}
-for (const code of ['Digit1', 'KeyB']) {
-  const { wp, tap, cancellations } = makeHarness();
-  assert(wp.beginHeal());
-  tap(code);
-  assert(wp.healing && cancellations.length === 0, 'same-slot/fire-mode do not interrupt healing');
-}
-for (const blocked of ['disabled', 'frozen', 'dead', 'controls', 'input']) {
-  const { wp, input, player, tap } = makeHarness();
-  if (blocked === 'disabled') wp.disabled = true;
-  if (blocked === 'frozen') input.frozen = true;
-  if (blocked === 'dead') player.health.dead = true;
-  if (blocked === 'controls') player.controlEnabled = false;
-  if (blocked === 'input') input.enabled = false;
-  const mode = hudOf(wp).fireMode;
-  tap('KeyB', 'KeyI', 'Digit2', 'KeyG', 'KeyX');
-  assert.equal(hudOf(wp).fireMode, mode);
-  assert(!wp.inspecting && !wp.switching && !wp.grenadeEquipped && !wp.radioEquipped);
-}
+});
+for (const code of ['Digit1', 'KeyB'])
+  test(`${code} does not interrupt healing`, (): void => {
+    const { wp, tap, cancellations } = makeHarness();
+    assert(wp.beginHeal());
+    tap(code);
+    assert(
+      wp.healing && cancellations.length === 0,
+      'same-slot/fire-mode do not interrupt healing'
+    );
+  });
+for (const blocked of ['disabled', 'frozen', 'dead', 'controls', 'input'])
+  test(`${blocked} blocks weapon input`, (): void => {
+    const { wp, input, player, tap } = makeHarness();
+    if (blocked === 'disabled') wp.disabled = true;
+    if (blocked === 'frozen') input.frozen = true;
+    if (blocked === 'dead') player.health.dead = true;
+    if (blocked === 'controls') player.controlEnabled = false;
+    if (blocked === 'input') input.enabled = false;
+    const mode = hudOf(wp).fireMode;
+    tap('KeyB', 'KeyI', 'Digit2', 'KeyG', 'KeyX');
+    assert.equal(hudOf(wp).fireMode, mode);
+    assert(!wp.inspecting && !wp.switching && !wp.grenadeEquipped && !wp.radioEquipped);
+  });
 
 // Ammo prompt and hold use the same canonical T binding; F does not resupply.
-{
+test('the ammo prompt and hold share one binding', (): void => {
   const { wp, frame, prompts } = makeHarness();
   wp.state.spares.length = 0;
   const pickups = ammoPickupFixture(wp);
@@ -1138,14 +1151,14 @@ for (const blocked of ['disabled', 'frozen', 'dead', 'controls', 'input']) {
   assert.equal(prompts[prompts.length - 1].owner, 'ammo');
   frame({ up: ['KeyF'], down: ['KeyT'], dt: 0.5 });
   assert(wp.state.reserve > 0 && pickups.items.length === 0);
-}
+});
 
 /* ======================================================================== */
 /*  frame-rate independent cadence (issue 605)                              */
 /* ======================================================================== */
 
 // World brass must leave the live animated port, even with separate ADS FOVs.
-{
+test('ejected brass leaves the animated port at any field of view', (): void => {
   const camera = new THREE.PerspectiveCamera(24, 1.7);
   camera.position.set(4, 2, -3);
   camera.rotation.y = 1.8;
@@ -1194,7 +1207,7 @@ for (const blocked of ['disabled', 'frozen', 'dead', 'controls', 'input']) {
   Viewmodel.prototype.ejectCase.call(fixture<Viewmodel>({ active, ctx }), position, direction);
   assert(position.distanceTo(port.getWorldPosition(new THREE.Vector3())) < 1e-9);
   assert(direction.distanceTo(ejectDir.clone().transformDirection(root.matrixWorld)) < 1e-9);
-}
+});
 
 // Real update() + lateUpdate(): record accepted rounds and fire events.
 interface CadenceHarness extends WeaponHarness {
@@ -1242,68 +1255,71 @@ function cadenceHarness(id: WeaponId): CadenceHarness {
 }
 
 // Held AUTO delivers the authored rpm at any frame rate, one round's accounting each.
-for (const id of ['rifle', 'smg', 'mcx', 'lmg'] as const) {
-  const counts: number[] = [];
-  for (const [label, nextDt] of FRAME_SOURCES) {
-    const { wp, step, times, events } = cadenceHarness(id);
-    const interval = 60 / wp.state.def.rpm;
-    const total = (): number => rounds(wp);
-    const ammo0 = total();
-    step({ down: ['Mouse0'], dt: nextDt() });
-    while (times.length < 2 || times[times.length - 1] - times[0] < 10) step({ dt: nextDt() });
-    const expected = 1 + (times[times.length - 1] - times[0]) / interval;
-    assert(
-      Math.abs(times.length - expected) <= 1,
-      `${id} @ ${label} FPS: ${times.length} rounds, expected ~${expected.toFixed(1)}`
-    );
-    // Carried frame remainders never let a round outrun the authored cadence.
-    for (let i = 1; i < times.length; i++) {
-      assert(times[i] - times[0] >= i * interval - 1e-9, `${id} @ ${label}: round ${i} early`);
+for (const id of ['rifle', 'smg', 'mcx', 'lmg'] as const)
+  test(`${id} auto cadence is independent of frame rate`, (): void => {
+    const counts: number[] = [];
+    for (const [label, nextDt] of FRAME_SOURCES) {
+      const { wp, step, times, events } = cadenceHarness(id);
+      const interval = 60 / wp.state.def.rpm;
+      const total = (): number => rounds(wp);
+      const ammo0 = total();
+      step({ down: ['Mouse0'], dt: nextDt() });
+      while (times.length < 2 || times[times.length - 1] - times[0] < 10) step({ dt: nextDt() });
+      const expected = 1 + (times[times.length - 1] - times[0]) / interval;
+      assert(
+        Math.abs(times.length - expected) <= 1,
+        `${id} @ ${label} FPS: ${times.length} rounds, expected ~${expected.toFixed(1)}`
+      );
+      // Carried frame remainders never let a round outrun the authored cadence.
+      for (let i = 1; i < times.length; i++) {
+        assert(times[i] - times[0] >= i * interval - 1e-9, `${id} @ ${label}: round ${i} early`);
+      }
+      assert.equal(ammo0 - total(), times.length, `${id} @ ${label}: one cartridge per round`);
+      assert.equal(events.fire, times.length, `${id} @ ${label}: one fire event per round`);
+      counts.push(times.length);
     }
-    assert.equal(ammo0 - total(), times.length, `${id} @ ${label}: one cartridge per round`);
-    assert.equal(events.fire, times.length, `${id} @ ${label}: one fire event per round`);
-    counts.push(times.length);
-  }
-  assert(Math.max(...counts) - Math.min(...counts) <= 1, `${id} cadence varies with FPS`);
-}
+    assert(Math.max(...counts) - Math.min(...counts) <= 1, `${id} cadence varies with FPS`);
+  });
 
 // BURST keeps the burst rpm inside a burst at any frame rate; one burst per press.
-for (const [label, nextDt] of FRAME_SOURCES) {
-  const { wp, step, times, tap } = cadenceHarness('rifle');
-  tap('KeyB');
-  assert.equal(hudOf(wp).fireMode, 'burst');
-  const { burst: tuning } = wp.state.def;
-  assert(tuning);
-  const { count } = tuning;
-  const interval = 60 / tuning.rpm;
-  for (let burst = 0; burst < 20; burst++) {
-    const start = times.length;
-    step({ down: ['Mouse0'], dt: nextDt() });
-    let maxDt = 0;
-    while (times.length < start + count) step({ dt: (maxDt = Math.max(maxDt, nextDt())) });
-    const span = times[times.length - 1] - times[start];
-    assert(span >= (count - 1) * interval - 1e-9, `burst @ ${label}: rounds came early`);
-    assert(span < (count - 1) * interval + maxDt + 1e-9, `burst @ ${label}: rounds came late`);
-    step({ up: ['Mouse0'], dt: nextDt() });
-    for (let i = 0; i < 30; i++) step();
-    assert.equal(times.length, start + count, `burst @ ${label}: exactly one burst per press`);
-  }
-}
+for (const [label, nextDt] of FRAME_SOURCES)
+  test(`burst cadence holds at ${label} FPS`, (): void => {
+    const { wp, step, times, tap } = cadenceHarness('rifle');
+    tap('KeyB');
+    assert.equal(hudOf(wp).fireMode, 'burst');
+    const { burst: tuning } = wp.state.def;
+    assert(tuning);
+    const { count } = tuning;
+    const interval = 60 / tuning.rpm;
+    for (let burst = 0; burst < 20; burst++) {
+      const start = times.length;
+      step({ down: ['Mouse0'], dt: nextDt() });
+      let maxDt = 0;
+      while (times.length < start + count) step({ dt: (maxDt = Math.max(maxDt, nextDt())) });
+      const span = times[times.length - 1] - times[start];
+      assert(span >= (count - 1) * interval - 1e-9, `burst @ ${label}: rounds came early`);
+      assert(span < (count - 1) * interval + maxDt + 1e-9, `burst @ ${label}: rounds came late`);
+      step({ up: ['Mouse0'], dt: nextDt() });
+      for (let i = 0; i < 30; i++) step();
+      assert.equal(times.length, start + count, `burst @ ${label}: exactly one burst per press`);
+    }
+  });
 
 // SEMI fires one round per press and never inside the authored interval, even
 // with a press every other frame at high or jittered frame rates.
-for (const [label, nextDt] of FRAME_SOURCES) {
-  const { wp, step, times } = cadenceHarness('pistol');
-  const interval = 60 / wp.state.def.rpm;
-  for (let i = 0; i < 400; i++) {
-    assert(step({ down: ['Mouse0'], dt: nextDt() }) <= 1, `semi @ ${label}: one round per press`);
-    assert.equal(step({ up: ['Mouse0'], dt: nextDt() }), 0, `semi @ ${label}: release fires`);
-  }
-  assert(times.length > 1, `semi @ ${label}: presses fire`);
-  for (let i = 1; i < times.length; i++) {
-    assert(times[i] - times[i - 1] >= interval - 1e-9, `semi @ ${label}: early round`);
-  }
-}
+for (const [label, nextDt] of FRAME_SOURCES)
+  test(`semi fires once per press at ${label} FPS`, (): void => {
+    const { wp, step, times } = cadenceHarness('pistol');
+    const interval = 60 / wp.state.def.rpm;
+    for (let i = 0; i < 400; i++) {
+      assert(step({ down: ['Mouse0'], dt: nextDt() }) <= 1, `semi @ ${label}: one round per press`);
+      assert.equal(step({ up: ['Mouse0'], dt: nextDt() }), 0, `semi @ ${label}: release fires`);
+    }
+    assert(times.length > 1, `semi @ ${label}: presses fire`);
+    for (let i = 1; i < times.length; i++) {
+      assert(times[i] - times[i - 1] >= interval - 1e-9, `semi @ ${label}: early round`);
+    }
+  });
 
 // An interrupted AUTO pull never releases rounds owed for the blocked time:
 // the resumed frame fires at most once, then the authored interval follows.
@@ -1368,32 +1384,33 @@ const INTERRUPTIONS: Array<
     },
   ],
 ];
-for (const [name, gate] of INTERRUPTIONS) {
-  const h = cadenceHarness('rifle');
-  const { wp, step, times } = h;
-  const interval = 60 / wp.state.def.rpm;
-  step({ down: ['Mouse0'] });
-  for (let i = 0; i < 20; i++) step();
-  const before = times.length;
-  gate.on?.(h);
-  for (let i = 0; i < 60; i++) step({ dt: gate.dt ?? 1 / 60 });
-  assert.equal(times.length, before, `${name}: no rounds while interrupted`);
-  gate.off?.(h);
-  assert.equal(wp.activeId, 'rifle', `${name}: resumes on the rifle`);
-  for (let i = 0; i < 30 && times.length === before; i++) step();
-  assert(times.length - before <= 1, `${name}: the resumed frame fires at most one round`);
-  const resumed = times.length;
-  assert(resumed > before, `${name}: the held pull resumes`);
-  while (times.length === resumed) step();
-  assert(
-    times[resumed] - times[resumed - 1] >= interval - 1e-9,
-    `${name}: no banked round follows the resume`
-  );
-}
+for (const [name, gate] of INTERRUPTIONS)
+  test(`${name} releases no owed rounds`, (): void => {
+    const h = cadenceHarness('rifle');
+    const { wp, step, times } = h;
+    const interval = 60 / wp.state.def.rpm;
+    step({ down: ['Mouse0'] });
+    for (let i = 0; i < 20; i++) step();
+    const before = times.length;
+    gate.on?.(h);
+    for (let i = 0; i < 60; i++) step({ dt: gate.dt ?? 1 / 60 });
+    assert.equal(times.length, before, `${name}: no rounds while interrupted`);
+    gate.off?.(h);
+    assert.equal(wp.activeId, 'rifle', `${name}: resumes on the rifle`);
+    for (let i = 0; i < 30 && times.length === before; i++) step();
+    assert(times.length - before <= 1, `${name}: the resumed frame fires at most one round`);
+    const resumed = times.length;
+    assert(resumed > before, `${name}: the held pull resumes`);
+    while (times.length === resumed) step();
+    assert(
+      times[resumed] - times[resumed - 1] >= interval - 1e-9,
+      `${name}: no banked round follows the resume`
+    );
+  });
 
 // Overload: one 1 s hitch catches up only a bounded number of rounds, with full
 // accounting and a seed each; the remainder is dropped, not banked.
-{
+test('a long hitch catches up a bounded number of rounds', (): void => {
   const { wp, step, times, events } = cadenceHarness('rifle');
   const total = (): number => rounds(wp);
   const ammo0 = total();
@@ -1407,11 +1424,11 @@ for (const [name, gate] of INTERRUPTIONS) {
   assert.equal(events.fire, times.length);
   for (let i = 0; i < 10; i++) step();
   assert.equal(events.shell, times.length, 'one ejected case per round');
-}
+});
 
 // Lifecycle resets must clear viewmodel recoil even when already holding the default rifle,
 // and immediate swaps must keep each weapon's mechanical dispersion before update() runs.
-{
+test('lifecycle resets clear recoil and keep dispersion', (): void => {
   const h = makeHarness();
   let recoilResets = 0;
   h.wp.viewmodel.recoil.reset = (): void => {
@@ -1443,8 +1460,4 @@ for (const [name, gate] of INTERRUPTIONS) {
     dirs.some((d): boolean => d.angleTo(dirs[0]) > 1e-3),
     'immediate shotgun shot uses def.spreadAds before update() runs'
   );
-}
-
-console.log(
-  'Weapon input contexts passed: canonical dispatch, ordering, accessories, cooking, committed throw, heal interruptions and ammo labels'
-);
+});

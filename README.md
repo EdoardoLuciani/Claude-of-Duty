@@ -82,6 +82,7 @@ and can take several minutes.
 bun ci
 bun run dev    # http://127.0.0.1:5173/
 bun run verify # contributor checks; Blender runs only for changed world recipes
+bun run smoke  # tests only, each file isolated; for one: bun test tests/smoke/ai-fire.test.ts -t 'clear shot'
 bun tools/profile.ts # combat frame times on your GPU; report in /tmp/combat-profile.json
 ```
 

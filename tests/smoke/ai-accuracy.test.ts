@@ -1,3 +1,4 @@
+import { test } from 'bun:test';
 import assert from 'node:assert/strict';
 
 import * as THREE from 'three';
@@ -148,26 +149,8 @@ function hitRate(shots: boolean[]): number {
   return shots.length ? shots.filter(Boolean).length / shots.length : 0;
 }
 
-/* 1. acquisition */
-let acquire10 = 0;
-for (const dist of [10, 25, 50] as const) {
-  const player = new BrainPlayer(phys);
-  const ai = makeAi(player);
-  const a = makeShooter(ai, dist, new Rng(1), { alertness: 1 });
-  let t = 0;
-  while (t < 2.5 && !a.hasTarget) {
-    tickSenseThink(a, DT);
-    t += DT;
-  }
-  phys.removeCollider(player.hitbox);
-  assert.ok(a.hasTarget, `acquire ${dist}m never locked`);
-  assert.ok(Math.abs(t - acquireSeconds(dist, 1)) <= 4 * DT, `acquire ${dist}m t=${t.toFixed(3)}`);
-  inRange(`acquire ${dist}m`, t, BASELINE.acquire[dist]);
-  if (dist === 10) acquire10 = t;
-}
-
 // Automatic-fire hearing must not reset stronger visual acquisition progress.
-{
+test('automatic-fire hearing does not reset visual acquisition', (): void => {
   const player = new BrainPlayer(phys);
   const ai = makeAi(player);
   const a = makeShooter(ai, 70, new Rng(1));
@@ -183,140 +166,162 @@ for (const dist of [10, 25, 50] as const) {
   }
   assert.equal(a.hasTarget, true, 'interleaved sight and automatic fire still acquire');
   phys.removeCollider(player.hitbox);
-}
+});
 
-/* 2. dispersion */
-function spreadRate(
-  dist: number,
-  stance: PlayerStance,
-  seed: number,
-  { n = 220, ...over }: AgentPatch & { n?: number } = {}
-): number {
-  const player = new BrainPlayer(phys, stance);
-  const ai = makeAi(player);
-  const a = makeShooter(
-    ai,
-    dist,
-    new Rng(seed),
-    {
-      state: STATE.COMBAT,
-      hasTarget: true,
-      wantFire: true,
-      rifle: { burstLeft: n + 2, ammo: n + 10 },
-    },
-    over
-  );
-  const shots = recordShots(ai);
-  dumpShots(a, n);
-  phys.removeCollider(player.hitbox);
-  assert.equal(shots.length, n, `spread ${dist}m ${stance} fired ${shots.length}/${n}`);
-  return hitRate(shots);
-}
-
-const stand10 = mean(SEEDS.map((s): number => spreadRate(10, 'stand', s)));
-inRange('spread stand 10m', stand10, BASELINE.spread.stand[10]);
-inRange(
-  'spread stand 25m',
-  mean(SEEDS.map((s): number => spreadRate(25, 'stand', s))),
-  BASELINE.spread.stand[25]
-);
-inRange(
-  'spread stand 50m',
-  mean(SEEDS.map((s): number => spreadRate(50, 'stand', s))),
-  BASELINE.spread.stand[50]
-);
-const crouch10 = mean(SEEDS.map((s): number => spreadRate(10, 'crouch', s)));
-const prone10 = mean(SEEDS.map((s): number => spreadRate(10, 'prone', s)));
-inRange('spread crouch 10m', crouch10, BASELINE.spread.crouch[10]);
-inRange('spread prone 10m', prone10, BASELINE.spread.prone[10]);
-assert.ok(prone10 < stand10, `prone ${prone10.toFixed(3)} !< stand ${stand10.toFixed(3)}`);
-assert.ok(
-  spreadRate(10, 'stand', SEEDS[0], { suppression: 1 }) < stand10 - 0.04,
-  'suppression must widen dispersion'
-);
-
-/* 3. aimed fire (lerp + wobble + spread) */
-function runEncounter(
-  dist: number,
-  stance: PlayerStance,
-  move: boolean,
-  seed: number,
-  over: AgentPatch = {}
-): { ttfs: number | null; shots: number; rate: number } {
-  const player = new BrainPlayer(phys, stance);
-  const ai = makeAi(player);
-  const rng = new Rng(seed);
-  const a = makeShooter(ai, dist, rng, over);
-  const shots = recordShots(ai);
-  alignMuzzle(a);
-  let t = 0,
-    first = null;
-  const vx = move ? 4.57 : 0;
-  while (t < 2.4) {
-    if (vx) {
-      player.position.x += vx * DT;
-      player._syncHitbox();
+/* 1. acquisition */
+test('acquisition, spread and hit rates stay inside the tuned windows', (): void => {
+  let acquire10 = 0;
+  for (const dist of [10, 25, 50] as const) {
+    const player = new BrainPlayer(phys);
+    const ai = makeAi(player);
+    const a = makeShooter(ai, dist, new Rng(1), { alertness: 1 });
+    let t = 0;
+    while (t < 2.5 && !a.hasTarget) {
+      tickSenseThink(a, DT);
+      t += DT;
     }
-    tickSenseThink(a, DT);
-    tickFire(a, DT);
-    t += DT;
-    if (first == null && shots.length) first = t;
+    phys.removeCollider(player.hitbox);
+    assert.ok(a.hasTarget, `acquire ${dist}m never locked`);
+    assert.ok(
+      Math.abs(t - acquireSeconds(dist, 1)) <= 4 * DT,
+      `acquire ${dist}m t=${t.toFixed(3)}`
+    );
+    inRange(`acquire ${dist}m`, t, BASELINE.acquire[dist]);
+    if (dist === 10) acquire10 = t;
   }
-  phys.removeCollider(player.hitbox);
-  return { ttfs: first, shots: shots.length, rate: hitRate(shots) };
-}
 
-let aimedStand10 = 0;
-let ttfs10 = 0;
-for (const dist of [10, 25] as const) {
-  const runs = SEEDS.map((s): { ttfs: number | null; shots: number; rate: number } =>
-    runEncounter(dist, 'stand', false, s)
-  );
-  for (const r of runs) {
-    assert.ok(r.ttfs != null, `no shot at ${dist}m`);
-    assert.ok(r.shots >= 8, `${dist}m only ${r.shots} shots`);
+  /* 2. dispersion */
+  function spreadRate(
+    dist: number,
+    stance: PlayerStance,
+    seed: number,
+    { n = 220, ...over }: AgentPatch & { n?: number } = {}
+  ): number {
+    const player = new BrainPlayer(phys, stance);
+    const ai = makeAi(player);
+    const a = makeShooter(
+      ai,
+      dist,
+      new Rng(seed),
+      {
+        state: STATE.COMBAT,
+        hasTarget: true,
+        wantFire: true,
+        rifle: { burstLeft: n + 2, ammo: n + 10 },
+      },
+      over
+    );
+    const shots = recordShots(ai);
+    dumpShots(a, n);
+    phys.removeCollider(player.hitbox);
+    assert.equal(shots.length, n, `spread ${dist}m ${stance} fired ${shots.length}/${n}`);
+    return hitRate(shots);
   }
-  const ttfs = mean(
-    runs.map((r): number => {
-      assert.ok(r.ttfs != null);
+
+  const stand10 = mean(SEEDS.map((s): number => spreadRate(10, 'stand', s)));
+  inRange('spread stand 10m', stand10, BASELINE.spread.stand[10]);
+  inRange(
+    'spread stand 25m',
+    mean(SEEDS.map((s): number => spreadRate(25, 'stand', s))),
+    BASELINE.spread.stand[25]
+  );
+  inRange(
+    'spread stand 50m',
+    mean(SEEDS.map((s): number => spreadRate(50, 'stand', s))),
+    BASELINE.spread.stand[50]
+  );
+  const crouch10 = mean(SEEDS.map((s): number => spreadRate(10, 'crouch', s)));
+  const prone10 = mean(SEEDS.map((s): number => spreadRate(10, 'prone', s)));
+  inRange('spread crouch 10m', crouch10, BASELINE.spread.crouch[10]);
+  inRange('spread prone 10m', prone10, BASELINE.spread.prone[10]);
+  assert.ok(prone10 < stand10, `prone ${prone10.toFixed(3)} !< stand ${stand10.toFixed(3)}`);
+  assert.ok(
+    spreadRate(10, 'stand', SEEDS[0], { suppression: 1 }) < stand10 - 0.04,
+    'suppression must widen dispersion'
+  );
+
+  /* 3. aimed fire (lerp + wobble + spread) */
+  function runEncounter(
+    dist: number,
+    stance: PlayerStance,
+    move: boolean,
+    seed: number,
+    over: AgentPatch = {}
+  ): { ttfs: number | null; shots: number; rate: number } {
+    const player = new BrainPlayer(phys, stance);
+    const ai = makeAi(player);
+    const rng = new Rng(seed);
+    const a = makeShooter(ai, dist, rng, over);
+    const shots = recordShots(ai);
+    alignMuzzle(a);
+    let t = 0,
+      first = null;
+    const vx = move ? 4.57 : 0;
+    while (t < 2.4) {
+      if (vx) {
+        player.position.x += vx * DT;
+        player._syncHitbox();
+      }
+      tickSenseThink(a, DT);
+      tickFire(a, DT);
+      t += DT;
+      if (first == null && shots.length) first = t;
+    }
+    phys.removeCollider(player.hitbox);
+    return { ttfs: first, shots: shots.length, rate: hitRate(shots) };
+  }
+
+  let aimedStand10 = 0;
+  let ttfs10 = 0;
+  for (const dist of [10, 25] as const) {
+    const runs = SEEDS.map((s): { ttfs: number | null; shots: number; rate: number } =>
+      runEncounter(dist, 'stand', false, s)
+    );
+    for (const r of runs) {
+      assert.ok(r.ttfs != null, `no shot at ${dist}m`);
+      assert.ok(r.shots >= 8, `${dist}m only ${r.shots} shots`);
+    }
+    const ttfs = mean(
+      runs.map((r): number => {
+        assert.ok(r.ttfs != null);
+        return r.ttfs;
+      })
+    );
+    const rate = mean(runs.map((r): number => r.rate));
+    inRange(`ttfs ${dist}m`, ttfs, BASELINE.ttfs[dist]);
+    inRange(`aimed stand still ${dist}m`, rate, BASELINE.aimed.standStill[dist]);
+    if (dist === 10) {
+      aimedStand10 = rate;
+      ttfs10 = ttfs;
+    }
+  }
+  inRange(
+    'aimed crouch 10m',
+    mean(SEEDS.map((s): number => runEncounter(10, 'crouch', false, s).rate)),
+    BASELINE.aimed.crouchStill[10]
+  );
+  inRange(
+    'aimed prone 10m',
+    mean(SEEDS.map((s): number => runEncounter(10, 'prone', false, s).rate)),
+    BASELINE.aimed.proneStill[10]
+  );
+  const moving = mean(SEEDS.map((s): number => runEncounter(10, 'stand', true, s).rate));
+  inRange('aimed stand move 10m', moving, BASELINE.aimed.standMove[10]);
+  assert.ok(moving < aimedStand10 - 0.08, 'relocation must cut the hit rate');
+  assert.ok(ttfs10 - acquire10 <= 0.12, 'ready-weapon decision-to-fire is a beat, not a stall');
+
+  const spawnTtfs = mean(
+    SEEDS.map((s): number => {
+      const gap = new Rng(s).range(COMBAT.firstBurstMin, COMBAT.firstBurstMax);
+      const r = runEncounter(10, 'stand', false, s, { rifle: { burstCooldown: gap } });
+      assert.ok(r.ttfs != null, 'spawn burst never fired');
       return r.ttfs;
     })
   );
-  const rate = mean(runs.map((r): number => r.rate));
-  inRange(`ttfs ${dist}m`, ttfs, BASELINE.ttfs[dist]);
-  inRange(`aimed stand still ${dist}m`, rate, BASELINE.aimed.standStill[dist]);
-  if (dist === 10) {
-    aimedStand10 = rate;
-    ttfs10 = ttfs;
-  }
-}
-inRange(
-  'aimed crouch 10m',
-  mean(SEEDS.map((s): number => runEncounter(10, 'crouch', false, s).rate)),
-  BASELINE.aimed.crouchStill[10]
-);
-inRange(
-  'aimed prone 10m',
-  mean(SEEDS.map((s): number => runEncounter(10, 'prone', false, s).rate)),
-  BASELINE.aimed.proneStill[10]
-);
-const moving = mean(SEEDS.map((s): number => runEncounter(10, 'stand', true, s).rate));
-inRange('aimed stand move 10m', moving, BASELINE.aimed.standMove[10]);
-assert.ok(moving < aimedStand10 - 0.08, 'relocation must cut the hit rate');
-assert.ok(ttfs10 - acquire10 <= 0.12, 'ready-weapon decision-to-fire is a beat, not a stall');
+  inRange('ttfs 10m with firstBurst', spawnTtfs, BASELINE.ttfsSpawn[10]);
+});
 
-const spawnTtfs = mean(
-  SEEDS.map((s): number => {
-    const gap = new Rng(s).range(COMBAT.firstBurstMin, COMBAT.firstBurstMax);
-    const r = runEncounter(10, 'stand', false, s, { rifle: { burstCooldown: gap } });
-    assert.ok(r.ttfs != null, 'spawn burst never fired');
-    return r.ttfs;
-  })
-);
-inRange('ttfs 10m with firstBurst', spawnTtfs, BASELINE.ttfsSpawn[10]);
-
-/* 4. animated bore residual */
-{
+test('aim IK leaves only a small bore residual', (): void => {
   const { bones, root } = RIG.createSkeleton();
   const group = new THREE.Group();
   group.add(root);
@@ -335,10 +340,9 @@ inRange('ttfs 10m with firstBurst', spawnTtfs, BASELINE.ttfsSpawn[10]);
   to.normalize();
   const deg = (Math.acos(Math.max(-1, Math.min(1, an.muzzleDir.dot(to)))) * 180) / Math.PI;
   assert.ok(deg < 1, `aim IK 10m is ${deg.toFixed(2)} deg off`);
-}
+});
 
-/* 5. world occlusion */
-{
+test('walls block acquisition and rounds', (): void => {
   const world = new PhysicsSystem();
   addTriangles(
     world.staticWorld,
@@ -362,10 +366,4 @@ inRange('ttfs 10m with firstBurst', spawnTtfs, BASELINE.ttfsSpawn[10]);
   const shots = recordShots(ai, world);
   dumpShots(a, 30);
   assert.equal(shots.filter(Boolean).length, 0, 'rounds must not pass the wall');
-}
-
-console.log(
-  `ok  smoke-ai-accuracy  acquire10=${acquire10.toFixed(3)} ttfs=${ttfs10.toFixed(3)} ` +
-    `spawnTtfs=${spawnTtfs.toFixed(3)} spread10=${stand10.toFixed(3)} ` +
-    `aimed10=${aimedStand10.toFixed(3)} move10=${moving.toFixed(3)}`
-);
+});

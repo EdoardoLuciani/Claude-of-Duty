@@ -1,3 +1,4 @@
+import { test } from 'bun:test';
 import assert from 'node:assert/strict';
 
 import * as THREE from 'three';
@@ -84,54 +85,61 @@ function check(
 }
 
 // Idle is a single pose: the cook's one key at t=0 is exactly its authored 0 s.
-check(collapsed('Idle'));
+test('clip durations must match their authored lengths', (): void => {
+  check(collapsed('Idle'));
 
-// Cooked key times are float32, so authored lengths round by ~1e-7.
-const fire = clip('Fire', track([0, Math.fround(authored.Fire.duration)]));
-check(fire);
-assert.equal(fire.duration, Math.fround(authored.Fire.duration));
-// Float32 rounding grows with length: 40.1 s stores as 40.0999985 s, 1.5e-6 off.
-const long = clip('Inspect', track([0, Math.fround(authored.Inspect.duration)]));
-check(long);
-assert.equal(long.duration, Math.fround(authored.Inspect.duration));
+  // Cooked key times are float32, so authored lengths round by ~1e-7.
+  const fire = clip('Fire', track([0, Math.fround(authored.Fire.duration)]));
+  check(fire);
+  assert.equal(fire.duration, Math.fround(authored.Fire.duration));
+  // Float32 rounding grows with length: 40.1 s stores as 40.0999985 s, 1.5e-6 off.
+  const long = clip('Inspect', track([0, Math.fround(authored.Inspect.duration)]));
+  check(long);
+  assert.equal(long.duration, Math.fround(authored.Inspect.duration));
 
-for (const [bad, message] of [
-  [clip('Fire', track([0, 0.07])), /Fire lasts 0\.07\d* s, authored 0\.0631/],
-  [collapsed('Fire'), /Fire lasts 0 s/],
-  [clip('Idle', track([0]), track([0, 2])), /Idle lasts 2 s, authored 0 s/],
-  [clip('Idle'), /Idle has no tracks/],
-  [clip('Inspect', track([0, 40.11])), /Inspect lasts 40\.11\d* s, authored 40\.1 s/],
-  [clip('Reload', track([0, 1])), /no authored duration for Reload/],
-] as const)
-  assert.throws((): void => check(bad), message);
+  for (const [bad, message] of [
+    [clip('Fire', track([0, 0.07])), /Fire lasts 0\.07\d* s, authored 0\.0631/],
+    [collapsed('Fire'), /Fire lasts 0 s/],
+    [clip('Idle', track([0]), track([0, 2])), /Idle lasts 2 s, authored 0 s/],
+    [clip('Idle'), /Idle has no tracks/],
+    [clip('Inspect', track([0, 40.11])), /Inspect lasts 40\.11\d* s, authored 40\.1 s/],
+    [clip('Reload', track([0, 1])), /no authored duration for Reload/],
+  ] as const)
+    assert.throws((): void => check(bad), message);
 
-assert.throws(
-  (): void => check(collapsed('Fire'), { Fire: { duration: 0 } }),
-  /no authored duration for Fire/,
-  'only Idle may be a 0 s pose'
-);
+  assert.throws(
+    (): void => check(collapsed('Fire'), { Fire: { duration: 0 } }),
+    /no authored duration for Fire/,
+    'only Idle may be a 0 s pose'
+  );
 
-// authoredModel normalizes every required clip before an adapter sees it.
-const gltf = fixture<GLTF>({
-  scene,
-  animations: [collapsed('Idle'), clip('Fire', track([0, Math.fround(authored.Fire.duration)]))],
+  // authoredModel normalizes every required clip before an adapter sees it.
+  const gltf = fixture<GLTF>({
+    scene,
+    animations: [collapsed('Idle'), clip('Fire', track([0, Math.fround(authored.Fire.duration)]))],
+  });
+  const { animations, opticMountRest } = authoredModel(
+    gltf,
+    'TEST_RIG',
+    ['Idle', 'Fire'],
+    authored
+  );
+  assert.equal(opticMountRest, null, 'no MOUNT_optic, no optic datum');
+  assert.deepEqual(
+    animations.map((c): [string, number] => [c.name, c.duration]),
+    [
+      ['Idle', 0],
+      ['Fire', Math.fround(authored.Fire.duration)],
+    ]
+  );
+  assert.throws(
+    (): unknown => authoredModel(gltf, 'TEST_RIG', ['Idle', 'Fire', 'Inspect'], authored),
+    /missing Inspect clip/
+  );
 });
-const { animations, opticMountRest } = authoredModel(gltf, 'TEST_RIG', ['Idle', 'Fire'], authored);
-assert.equal(opticMountRest, null, 'no MOUNT_optic, no optic datum');
-assert.deepEqual(
-  animations.map((c): [string, number] => [c.name, c.duration]),
-  [
-    ['Idle', 0],
-    ['Fire', Math.fround(authored.Fire.duration)],
-  ]
-);
-assert.throws(
-  (): unknown => authoredModel(gltf, 'TEST_RIG', ['Idle', 'Fire', 'Inspect'], authored),
-  /missing Inspect clip/
-);
 // Repeated mount/remove borrows one asset, restores base datums/tuning and
 // leaves no orphan glass/socket.
-{
+test('attachments mount and unmount without leaking or drifting', (): void => {
   const weaponScene = new THREE.Group();
   const root = new THREE.Object3D();
   weaponScene.add(root);
@@ -792,10 +800,10 @@ assert.throws(
     ) < 1e-9,
     'the inspect wrist remains seated in rig space'
   );
-}
+});
 // Laser uses the bullet mask/query without publishing damage; AI wins over the
 // wall behind it, moving/disabling that collider immediately moves the spot.
-{
+test('the laser spot follows the nearest surface without dealing damage', (): void => {
   const physics = new PhysicsSystem();
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(70, 1, 0.01, 500);
@@ -913,9 +921,9 @@ assert.throws(
     }
   }
   assert.equal(laser.geometry.drawRange.count, 6, 'a miss draws only the beam, no floating dot');
-}
+});
 // The TLR beam maps its drawn view-space emitter into the world camera and never lights past a wall.
-{
+test('the flashlight beam never passes a wall', (): void => {
   const physics = new PhysicsSystem();
   const camera = new THREE.PerspectiveCamera(90);
   camera.position.set(3, 2, 1);
@@ -961,18 +969,19 @@ assert.throws(
   assert(light.intensity > 0);
   flashlight.suppress();
   assert(light.intensity === 0 && !light.shadow.needsUpdate);
-}
+});
 // Every rail slot places an attachment the weapon actually fits; a stray or misspelled
 // key would otherwise seat at the mount datum without complaint.
-for (const [model, entries] of Object.entries(railSlots)) {
-  const id = WEAPON_IDS.find((weapon): boolean => FIT_MODELS[weapon] === model);
-  assert(id, `${model} rail slots need a weapon`);
-  const fits = new Set(Object.values(WEAPON_DEFS[id].fits ?? {}).flatMap(Object.keys));
-  for (const attachment of Object.keys(entries))
-    assert(fits.has(attachment), `${id} has a rail slot for unfitted ${attachment}`);
-}
+for (const [model, entries] of Object.entries(railSlots))
+  test(`every ${model} rail slot holds an attachment that fits`, (): void => {
+    const id = WEAPON_IDS.find((weapon): boolean => FIT_MODELS[weapon] === model);
+    assert(id, `${model} rail slots need a weapon`);
+    const fits = new Set(Object.values(WEAPON_DEFS[id].fits ?? {}).flatMap(Object.keys));
+    for (const attachment of Object.keys(entries))
+      assert(fits.has(attachment), `${id} has a rail slot for unfitted ${attachment}`);
+  });
 // Foregrip release windows end inside the authored clips the Blender review keyed them on.
-{
+test('foregrip releases end inside the authored clips', (): void => {
   const manifests = {
     rifle: m4Manifest,
     shotgun: m590Manifest,
@@ -994,7 +1003,4 @@ for (const [model, entries] of Object.entries(railSlots)) {
       }
     }
   }
-}
-console.log(
-  'authored models: clip durations, attachment lifetime, laser and flashlight queries OK'
-);
+});

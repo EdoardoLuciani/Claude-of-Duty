@@ -1,3 +1,4 @@
+import { afterAll, test } from 'bun:test';
 import assert from 'node:assert/strict';
 
 import * as THREE from 'three';
@@ -36,8 +37,7 @@ const origin = new THREE.Vector3(1, 0, 1);
 const seen = new THREE.Vector3(1, 0, 8);
 const hidden = new THREE.Vector3(10, 0, 1);
 
-/* ---- evidence ordering --------------------------------------------------- */
-{
+test('evidence is ordered by kind and age', (): void => {
   const a = makeSearchAgent();
   assert.equal(a.noteEvidence(seen, 'visual', 0), true);
   assert.equal(a.lastKnownKind, 'visual');
@@ -56,10 +56,9 @@ const hidden = new THREE.Vector3(10, 0, 1);
   b.lastKnownAge = 0.3;
   assert.equal(b.noteEvidence(hidden, 'fire', 0.4), false, 'older fire cannot replace visual');
   assert.equal(b.lastKnownKind, 'visual');
-}
+});
 
-/* ---- sound is uncertain, never a visual target --------------------------- */
-{
+test('a sound is uncertain and never a visual target', (): void => {
   const a = makeSearchAgent({ position: origin.clone() });
   a.hear(new THREE.Vector3(10, 0, 0), 20);
   assert.equal(a.hasTarget, false);
@@ -73,10 +72,9 @@ const hidden = new THREE.Vector3(10, 0, 1);
   a.think(0.05);
   assert.equal(a.wantFire, false);
   assert.equal(a.hasTarget, false);
-}
+});
 
-/* ---- reports preserve age and cannot renew ------------------------------- */
-{
+test('reports keep their age and cannot renew', (): void => {
   const rng = makeRng(0.4);
   const sq = new Squad(makeAi(), rng);
   const seer = makeSearchAgent({
@@ -117,10 +115,9 @@ const hidden = new THREE.Vector3(10, 0, 1);
   assert.equal(mate.state, STATE.IDLE, 'unexpired leftover report must not re-alert');
   assert.equal(mate.search.until, 0);
   assert.ok(mate.lastKnownAge >= idleAge);
-}
+});
 
-/* ---- candidate / deadline limits ----------------------------------------- */
-{
+test('candidates and deadline bound a search', (): void => {
   // Begin with a valid route, then explicitly fail the next candidate below.
   const a = makeSearchAgent({ position: origin.clone() });
   a.noteEvidence(seen, 'visual', 0);
@@ -140,10 +137,9 @@ const hidden = new THREE.Vector3(10, 0, 1);
   a.search.update(0.05);
   assert.ok(a.search.index >= idx);
   assert.equal(a.search.until, until);
-}
+});
 
-/* ---- cancellation -------------------------------------------------------- */
-{
+test('combat and dispose cancel a search', (): void => {
   const a = makeSearchAgent({ position: origin.clone() });
   a.noteEvidence(seen, 'visual', 0);
   a.setState(STATE.ALERT);
@@ -156,10 +152,9 @@ const hidden = new THREE.Vector3(10, 0, 1);
   assert.ok(a.search.until > 0);
   a.dispose();
   assert.equal(a.search.until, 0, 'dispose cancels search');
-}
+});
 
-/* ---- no stale firing from sound or search -------------------------------- */
-{
+test('sound and search never authorize stale fire', (): void => {
   const a = makeSearchAgent({
     state: STATE.COMBAT,
     stateTime: 2,
@@ -190,10 +185,9 @@ const hidden = new THREE.Vector3(10, 0, 1);
   s.think(0.05);
   assert.equal(s.wantFire, false);
   assert.equal(s.state, STATE.ALERT);
-}
+});
 
-/* ---- in-world: relocate unseen, destinations stay on old evidence -------- */
-{
+test('an in-world search stays on old evidence', (): void => {
   const ai = makeAi(connected);
   const a = makeSearchAgent({
     ai,
@@ -247,10 +241,9 @@ const hidden = new THREE.Vector3(10, 0, 1);
       `search dest ${d.x.toFixed(1)},${d.z.toFixed(1)} left the evidence area`
     );
   }
-}
+});
 
-/* ---- genuine reacquisition returns to combat ----------------------------- */
-{
+test('genuine reacquisition returns to combat', (): void => {
   const ai = makeAi(connected);
   const a = makeSearchAgent({ ai, position: origin.clone() });
   a.noteEvidence(seen, 'visual', 0);
@@ -264,10 +257,9 @@ const hidden = new THREE.Vector3(10, 0, 1);
   a.think(0.05);
   assert.equal(a.state, STATE.COMBAT);
   assert.equal(a.search.until, 0);
-}
+});
 
-/* ---- unreachable candidates skip without flooding or looping ------------- */
-{
+test('unreachable candidates are skipped without flooding', (): void => {
   const ai = makeAi(disconnected);
   let paths = 0;
   const origPath = ai.requestPath.bind(ai);
@@ -289,10 +281,9 @@ const hidden = new THREE.Vector3(10, 0, 1);
   assert.equal(a.search.until, 0);
   assert.ok(paths < 16, `unreachable flooded paths (${paths})`);
   assert.ok(ai.stats.pathsDeferred < 12, `deferred ${ai.stats.pathsDeferred}`);
-}
+});
 
-/* ---- new sound may redirect; reports do not extend ----------------------- */
-{
+test('a new sound may redirect a search but reports do not extend it', (): void => {
   const a = makeSearchAgent({ position: origin.clone() });
   a.noteEvidence(seen, 'visual', 0);
   a.setState(STATE.ALERT);
@@ -305,10 +296,9 @@ const hidden = new THREE.Vector3(10, 0, 1);
   const afterSound = a.search.until;
   assert.equal(a.noteEvidence(hidden, 'report', 0), false);
   assert.equal(a.search.until, afterSound, 'report must not extend search');
-}
+});
 
-/* ---- expired evidence does not start a search ---------------------------- */
-{
+test('expired evidence does not start a search', (): void => {
   const a = makeSearchAgent({ lastKnownAge: 10, lastKnownKind: 'visual' });
   a.lastKnown.copy(seen);
   a.setState(STATE.ALERT);
@@ -317,10 +307,9 @@ const hidden = new THREE.Vector3(10, 0, 1);
   a.stateTime = 13;
   a.think(0.05);
   assert.equal(a.state, STATE.IDLE);
-}
+});
 
-/* ---- shared-budget unreachable skip; pending dies with the search -------- */
-{
+test('a failed solve skips its candidate and expiry cancels the pending one', (): void => {
   const ai = makeAi(disconnected);
   let req = 0;
   const origPath = ai.requestPath.bind(ai);
@@ -351,60 +340,63 @@ const hidden = new THREE.Vector3(10, 0, 1);
   ai.pathsPerFrame = 0;
   for (let i = 0; i < 60; i++) pump(a);
   assert.equal(req, atIdle, 'idle must not keep asking');
-}
+});
 
-/* ---- pending candidate construction still obeys the intent deadline ------ */
-for (const answer of [NAV_PENDING, NAV_CANCELLED] as const) {
-  const a = makeSearchAgent({ state: STATE.ALERT, lastKnown: seen.clone(), lastKnownAge: 1 });
-  const cancelled: string[] = [];
-  let attempts = 0,
-    moves = 0,
-    failures = 0;
-  a.ai.grid = fixture<SurfaceNav>({
-    worker: fixture<AttachmentQueries>({
-      run: (): typeof answer => {
-        attempts++;
-        return answer;
-      },
-      cancel: (key): void => {
-        cancelled.push(key);
-      },
-    }),
+for (const answer of [NAV_PENDING, NAV_CANCELLED] as const)
+  test(`${answer === NAV_PENDING ? 'pending' : 'cancelled'} candidate planning obeys the intent deadline`, (): void => {
+    const a = makeSearchAgent({ state: STATE.ALERT, lastKnown: seen.clone(), lastKnownAge: 1 });
+    const cancelled: string[] = [];
+    let attempts = 0,
+      moves = 0,
+      failures = 0;
+    a.ai.grid = fixture<SurfaceNav>({
+      worker: fixture<AttachmentQueries>({
+        run: (): typeof answer => {
+          attempts++;
+          return answer;
+        },
+        cancel: (key): void => {
+          cancelled.push(key);
+        },
+      }),
+    });
+    a.travel.goTo = (): boolean => {
+      moves++;
+      return true;
+    };
+    a.positions.rememberFailed = (): void => {
+      failures++;
+    };
+    a.search.origin.copy(seen);
+    a.search.pending = true;
+    a.search.until = 8;
+    a.search.outcome = 'active';
+    a.stateTime = 7;
+    a.search.update(0.05);
+    assert.equal(a.search.pending, true, 'pending empty candidate list is not exhausted');
+    assert.equal(attempts, 1);
+    assert.equal(a.desiredSpeed, 0);
+    a.stateTime = 8;
+    a.search.update(0.05);
+    assert.equal(a.search.until, 0, 'candidate planning must expire at the intent deadline');
+    assert.equal(a.search.pending, false);
+    assert.equal(a.search.outcome, 'failed');
+    assert.deepEqual(
+      cancelled,
+      [`${a.id}:observation`],
+      'abandoned observation scope is cancelled'
+    );
+    assert.equal(attempts, 1, 'expired intent does not launch another attempt');
+    assert.equal(moves, 0);
+    assert.equal(failures, 0, 'expiry is not physical unreachability');
+    assert.equal(a.travel.pathPending, false);
+    assert.equal(a.travel.hasMoveTarget, false);
+    a.search.update(0.05);
+    assert.equal(attempts, 1);
+    assert.equal(cancelled.length, 1, 'clearing is idempotent');
   });
-  a.travel.goTo = (): boolean => {
-    moves++;
-    return true;
-  };
-  a.positions.rememberFailed = (): void => {
-    failures++;
-  };
-  a.search.origin.copy(seen);
-  a.search.pending = true;
-  a.search.until = 8;
-  a.search.outcome = 'active';
-  a.stateTime = 7;
-  a.search.update(0.05);
-  assert.equal(a.search.pending, true, 'pending empty candidate list is not exhausted');
-  assert.equal(attempts, 1);
-  assert.equal(a.desiredSpeed, 0);
-  a.stateTime = 8;
-  a.search.update(0.05);
-  assert.equal(a.search.until, 0, 'candidate planning must expire at the intent deadline');
-  assert.equal(a.search.pending, false);
-  assert.equal(a.search.outcome, 'failed');
-  assert.deepEqual(cancelled, [`${a.id}:observation`], 'abandoned observation scope is cancelled');
-  assert.equal(attempts, 1, 'expired intent does not launch another attempt');
-  assert.equal(moves, 0);
-  assert.equal(failures, 0, 'expiry is not physical unreachability');
-  assert.equal(a.travel.pathPending, false);
-  assert.equal(a.travel.hasMoveTarget, false);
-  a.search.update(0.05);
-  assert.equal(attempts, 1);
-  assert.equal(cancelled.length, 1, 'clearing is idempotent');
-}
 
-/* ---- fresh sound in inactive ALERT starts a search ----------------------- */
-{
+test('a fresh sound in inactive alert starts a search', (): void => {
   const ai = makeAi(connected);
   const a = makeSearchAgent({
     ai,
@@ -421,13 +413,15 @@ for (const answer of [NAV_PENDING, NAV_CANCELLED] as const) {
   assert.ok(a.positions.count >= 1 && a.positions.count <= a.positions.candidates.length);
   assert.ok(a.search.until > a.stateTime, 'deadline is relative to the new cue');
   assert.equal(a.state, STATE.ALERT);
-}
+});
 
-connected.dispose();
-disconnected.dispose();
+afterAll((): void => {
+  connected.dispose();
+  disconnected.dispose();
+});
 // An inaccessible roof cue gets a reachable ground-floor investigation point,
 // without inventing visual contact or silently claiming upstairs arrival.
-{
+test('an inaccessible roof cue gets a reachable ground-floor search', async (): Promise<void> => {
   const stacked = await testNav([
     [5.5, 0, 5.5, 16, 16],
     [5.5, 3.45, 5.5, 6, 6],
@@ -442,6 +436,4 @@ disconnected.dispose();
   assert.equal(a.wantFire, false);
   assert.equal(a.lastKnown.y, 3.45, 'preserve the actual evidence height');
   stacked.dispose();
-}
-
-console.log('ok  smoke-ai-search');
+});

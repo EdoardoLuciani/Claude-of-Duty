@@ -1,5 +1,6 @@
 #!/usr/bin/env bun
 /** Resolved rounds suppress and crack once per agent even when flight segments interleave. */
+import { test } from 'bun:test';
 import assert from 'node:assert/strict';
 
 import * as THREE from 'three';
@@ -29,19 +30,20 @@ function range(agents: Agent[]): { events: EventBus; sim: ProjectileSim } {
     sim: new ProjectileSim(createTestContext({ events, providers: { physics: phys } })),
   };
 }
-for (const pellets of [1, 8, 96]) {
-  let calls = 0;
-  const a = makeAgent({ position: v(5, 1, 1), eyeHeight: 0, suppress: (): number => calls++ });
-  const shooter = {},
-    { sim } = range([a]);
-  const def = buildDef('shotgun', BASE_ATTACHMENTS);
-  for (let i = 0; i < pellets; i++) sim.spawn(v(), v(1, 0), def, 0, shooter);
-  for (let i = 0; i < 5; i++) sim.fixedUpdate(1 / 120);
-  assert.equal(calls, pellets, `${pellets} interleaved rounds each suppress exactly once`);
-  sim.clear();
-}
+for (const pellets of [1, 8, 96])
+  test(`${pellets} interleaved rounds each suppress once`, (): void => {
+    let calls = 0;
+    const a = makeAgent({ position: v(5, 1, 1), eyeHeight: 0, suppress: (): number => calls++ });
+    const shooter = {},
+      { sim } = range([a]);
+    const def = buildDef('shotgun', BASE_ATTACHMENTS);
+    for (let i = 0; i < pellets; i++) sim.spawn(v(), v(1, 0), def, 0, shooter);
+    for (let i = 0; i < 5; i++) sim.fixedUpdate(1 / 120);
+    assert.equal(calls, pellets, `${pellets} interleaved rounds each suppress exactly once`);
+    sim.clear();
+  });
 
-{
+test('suppression deduplicates per round and receiver', (): void => {
   const counts = [0, 0];
   const agents = counts.map((_, i): Agent =>
     makeAgent({ position: v(5, 1, 1), eyeHeight: 0, suppress: (): number => counts[i]++ })
@@ -69,9 +71,9 @@ for (const pellets of [1, 8, 96]) {
   agents[1].alive = true;
   emit(104);
   assert.deepEqual(counts, [4, 4]);
-}
+});
 // A supersonic round cracks from its flight path; it never gives the shooter away.
-{
+test('a supersonic round cracks from its path without revealing the shooter', (): void => {
   const listen = (
     id: WeaponId,
     position: THREE.Vector3,
@@ -123,5 +125,4 @@ for (const pellets of [1, 8, 96]) {
     true,
     'a squad report replaces a crack'
   );
-}
-console.log('smoke-ai-suppression: ok');
+});

@@ -1,3 +1,4 @@
+import { afterAll, test } from 'bun:test';
 import assert from 'node:assert/strict';
 
 import * as THREE from 'three';
@@ -58,24 +59,24 @@ function countPaths(
   return { total, maxFrame, deferred: ai.stats.pathsDeferred };
 }
 
-/* ---- proximity cannot bypass physical/floor-aware path arrival -------- */
-for (const goal of [new THREE.Vector3(0.8, 0, 0), new THREE.Vector3(0, 0.2, 0)]) {
-  const a = trackingAgent({
-    state: STATE.PATROL,
-    travel: { hasMoveTarget: true, moveTarget: goal },
-  });
-  let advances = 0;
-  a.patrol.next = (): boolean => {
-    advances++;
-    return false;
-  };
-  a.think(1 / 60);
-  assert.equal(advances, 0, 'a nearby waypoint or adjacent tread is not patrol arrival');
-  assert.equal(a.travel.hasMoveTarget, true);
-}
+test('proximity to a waypoint is not arrival', (): void => {
+  for (const goal of [new THREE.Vector3(0.8, 0, 0), new THREE.Vector3(0, 0.2, 0)]) {
+    const a = trackingAgent({
+      state: STATE.PATROL,
+      travel: { hasMoveTarget: true, moveTarget: goal },
+    });
+    let advances = 0;
+    a.patrol.next = (): boolean => {
+      advances++;
+      return false;
+    };
+    a.think(1 / 60);
+    assert.equal(advances, 0, 'a nearby waypoint or adjacent tread is not patrol arrival');
+    assert.equal(a.travel.hasMoveTarget, true);
+  }
+});
 
-/* ---- executable queries are not proof of physical patrol progress ------ */
-{
+test('an executable path is not proof of patrol progress', (): void => {
   const physics = connected.physics;
   assert.ok(physics instanceof PhysicsSystem);
   const start = new THREE.Vector3(1, 0.008, 1),
@@ -155,10 +156,9 @@ for (const goal of [new THREE.Vector3(0.8, 0, 0), new THREE.Vector3(0, 0.2, 0)])
   assert.ok(holdFrames >= 60, 'repeated execution failure must reach the patrol hold');
   assert.ok(blocked.position.equals(start), 'fault-injected movement must stay blocked');
   assert.equal(blocked.recoveries.length, 0, 'no relocation credited as progress');
-}
+});
 
-/* ---- invalid / disconnected goals: skip, back off, hold ---------------- */
-{
+test('disconnected goals are skipped, then hold', (): void => {
   const ai = makeAi(disconnected);
   ai.pathsPerFrame = 2;
   const a = trackingAgent({
@@ -186,10 +186,9 @@ for (const goal of [new THREE.Vector3(0.8, 0, 0), new THREE.Vector3(0, 0.2, 0)])
   assert.ok(a.position.length() < 0.5, 'hold must not teleport');
   assert.equal(a.alive, true);
   assert.equal(a.state, STATE.PATROL);
-}
+});
 
-/* ---- valid patrol actually moves --------------------------------------- */
-{
+test('a valid patrol moves', (): void => {
   const ai = makeAi(connected);
   const a = trackingAgent({
     ai,
@@ -223,10 +222,9 @@ for (const goal of [new THREE.Vector3(0.8, 0, 0), new THREE.Vector3(0, 0.2, 0)])
     late.position.distanceTo(lateStart) > 1,
     `late agent starved (${late.position.distanceTo(lateStart).toFixed(2)} m, solves=${after.total})`
   );
-}
+});
 
-/* ---- deferred requests do not count as failure; budget is shared ------- */
-{
+test('deferred requests share the budget and are not failures', (): void => {
   const ai = makeAi(connected);
   ai.pathsPerFrame = 2;
   const agents = [0, 1, 2].map((id): Agent =>
@@ -258,10 +256,9 @@ for (const goal of [new THREE.Vector3(0.8, 0, 0), new THREE.Vector3(0, 0.2, 0)])
       `agent ${a.id} neither moved nor kept a live path`
     );
   }
-}
+});
 
-/* ---- exhausted search then failing patrol does not loop-flood ---------- */
-{
+test('an exhausted search and failing patrol do not flood paths', (): void => {
   const ai = makeAi(disconnected);
   const a = trackingAgent({
     ai,
@@ -284,10 +281,9 @@ for (const goal of [new THREE.Vector3(0.8, 0, 0), new THREE.Vector3(0, 0.2, 0)])
   if (a.state === STATE.PATROL) assert.equal(held, true);
   assert.equal(a.wantFire, false);
   assert.ok(a.stateTime < 16);
-}
+});
 
-/* ---- spawn-to-patrol validation: capsule is not enough ----------------- */
-{
+test('spawning needs a usable patrol route, not only capsule room', (): void => {
   const ai = makeAi(disconnected);
   const island = { position: new THREE.Vector3(0, 0, 0), yaw: 0 };
   const far = { position: new THREE.Vector3(10, 0, 10), yaw: 0 };
@@ -323,10 +319,9 @@ for (const goal of [new THREE.Vector3(0.8, 0, 0), new THREE.Vector3(0, 0.2, 0)])
       'usable route must keep at least one end'
     );
   }
-}
+});
 
-/* ---- missing same-floor start is invalid, not a roof path -------------- */
-{
+test('a missing start floor is invalid, not a roof path', async (): Promise<void> => {
   const grid = await testNav([
     [5, 3, 5, 16, 16],
     [19, 0, 19, 4, 4],
@@ -358,10 +353,9 @@ for (const goal of [new THREE.Vector3(0.8, 0, 0), new THREE.Vector3(0, 0.2, 0)])
   assert.equal(solverPops, 0, 'an invalid start must never enter the path search');
   assert.equal(a.travel.hasMoveTarget, false);
   grid.dispose();
-}
+});
 
-/* ---- recorded survivor locations: move or a bounded failure ------------ */
-{
+test('recorded survivor locations move or fail within bounds', async (): Promise<void> => {
   const { meta, surfaceRaw, physics } = await loadMap();
   const grid = await SurfaceNav.load(surfaceRaw, physics);
 
@@ -405,8 +399,9 @@ for (const goal of [new THREE.Vector3(0.8, 0, 0), new THREE.Vector3(0, 0.2, 0)])
     assert.equal(a.alive, true, `survivor ${a.id} must not be killed to recover`);
   }
   grid.dispose();
-}
+});
 
-connected.dispose();
-disconnected.dispose();
-console.log('ok  smoke-ai-patrol');
+afterAll((): void => {
+  connected.dispose();
+  disconnected.dispose();
+});

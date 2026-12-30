@@ -1,3 +1,4 @@
+import { test } from 'bun:test';
 import assert from 'node:assert/strict';
 
 /**
@@ -93,7 +94,7 @@ function soldier(lod = false): {
 /* the animator's plant signal                                        */
 /* ------------------------------------------------------------------ */
 
-{
+test('the animator pulses once per foot plant', (): void => {
   const { animator } = soldier();
   const dt = 1 / 60;
 
@@ -120,13 +121,13 @@ function soldier(lod = false): {
     if (animator.footfall) idlePulses++;
   }
   assert.equal(idlePulses, 0, 'standing still plants nothing');
-}
+});
 
 /* ------------------------------------------------------------------ */
 /* gait, surface and cadence reach the event                           */
 /* ------------------------------------------------------------------ */
 
-{
+test('walking reports gait, surface and cadence', (): void => {
   const s = soldier();
   const walked = s.run(4, 1.42);
   assert.ok(walked.length >= 7 && walked.length <= 9, `walk: ~2 plants/s, got ${walked.length}`);
@@ -137,9 +138,9 @@ function soldier(lod = false): {
     assert.equal(e.y, s.agent.position.y);
     assert.equal(e.z, s.agent.position.z);
   }
-}
+});
 
-{
+test('running reports gait and cadence', (): void => {
   const s = soldier();
   const ran = s.run(2, 4.2);
   // run cadence is speed / 2.05 cycles per second, two plants per cycle
@@ -147,39 +148,39 @@ function soldier(lod = false): {
   for (const e of ran) assert.equal(e.gait, 'run', 'a 4.2 m/s clip is a run');
   const runGap = meanGap(ran);
   assert.ok(Math.abs(runGap - 0.244) < 0.03, `run plants every ~0.24 s, got ${runGap.toFixed(3)}`);
-}
+});
 
-{
+test('crouch-walking reports a quieter gait', (): void => {
   const s = soldier();
   s.agent.crouch = true;
   // crouch cadence is speed / 0.95, and a crouched man is a quieter foot
   const crept = s.run(3, 0.7);
   assert.ok(crept.length >= 4 && crept.length <= 6, `crouch: ~1.5 plants/s, got ${crept.length}`);
   for (const e of crept) assert.equal(e.gait, 'crouch', 'crouch-walking reports the crouch gait');
-}
+});
 
 /* ------------------------------------------------------------------ */
 /* silence: no ground, no sound                                        */
 /* ------------------------------------------------------------------ */
 
-{
+test('an airborne actor makes no footsteps', (): void => {
   const s = soldier();
   s.agent.grounded = false;
   assert.equal(s.run(2, 1.42).length, 0, 'a walking clip in mid-air makes no sound');
-}
+});
 
-{
+test('a vault is silent', (): void => {
   const s = soldier();
   s.agent.animator.vault(0.85);
   assert.equal(s.run(0.6, 1.42).length, 0, 'a vault is silent');
-}
+});
 
-{
+test('standing still is silent', (): void => {
   const s = soldier();
   assert.equal(s.run(2, 0).length, 0, 'standing still is silent');
-}
+});
 
-{
+test('skipped off-screen animation updates keep every footstep', (): void => {
   // Off-screen actors animate one frame in three (Agent.drive), so a single
   // evaluation can hold a whole foot plant and more. At 10 FPS it holds 0.673 of
   // a stride cycle, so every evaluation past the first contains one. Comparing
@@ -194,6 +195,4 @@ function soldier(lod = false): {
     offScreen >= evaluations - 1,
     `a skipped update still boots: got ${offScreen} of ${evaluations} evaluations`
   );
-}
-
-console.log('  ok  enemy footsteps reach the audio contract');
+});

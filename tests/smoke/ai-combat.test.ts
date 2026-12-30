@@ -1,3 +1,4 @@
+import { test } from 'bun:test';
 import assert from 'node:assert/strict';
 
 import * as THREE from 'three';
@@ -95,30 +96,29 @@ function deadAgent(id: number, cover: CoverMap): Agent {
   return a;
 }
 
-/* 1. stance-aware player hits */
 for (const s of [
   { stance: 'stand', through: 1.35, above: 2.2 },
   { stance: 'crouch', through: 0.6, above: 1.35 },
   { stance: 'prone', through: 0.35, above: 1.35 },
-] as const) {
-  const player = new BrainPlayer(phys, s.stance);
-  const ai = makeAi(player);
-  const body = ai.playerPosition(new THREE.Vector3());
-  assert.ok(body.y < player.height, `${s.stance} body y=${body.y}`);
+] as const)
+  test(`${s.stance} player takes hits on the exposed body`, (): void => {
+    const player = new BrainPlayer(phys, s.stance);
+    const ai = makeAi(player);
+    const body = ai.playerPosition(new THREE.Vector3());
+    assert.ok(body.y < player.height, `${s.stance} body y=${body.y}`);
 
-  const hit = fireAt(ai, s.through);
-  assert.ok(Number.isFinite(hit.t), `${s.stance} ${s.through} m hits`);
-  assert.equal(hit.n, 1, `${s.stance} exactly one damage event`);
+    const hit = fireAt(ai, s.through);
+    assert.ok(Number.isFinite(hit.t), `${s.stance} ${s.through} m hits`);
+    assert.equal(hit.n, 1, `${s.stance} exactly one damage event`);
 
-  const miss = fireAt(ai, s.above);
-  assert.equal(miss.t, null, `${s.stance} ${s.above} m misses`);
-  assert.equal(miss.n, 0);
+    const miss = fireAt(ai, s.above);
+    assert.equal(miss.t, null, `${s.stance} ${s.above} m misses`);
+    assert.equal(miss.n, 0);
 
-  phys.removeCollider(player.hitbox);
-}
+    phys.removeCollider(player.hitbox);
+  });
 
-/* 2. cover peek is a real exposure */
-{
+test('cover peek is a real exposure', (): void => {
   const low = stubAgent();
   low.combat.update(0.05);
   assert.equal(low.peek.active, true, 'recent contact exposes without hide-LOS');
@@ -173,10 +173,9 @@ for (const s of [
   const open = stubAgent({ cover: null, targetVisible: true });
   open.combat.update(0.05);
   assert.equal(open.wantFire, true, 'no cover still fires at a visible target');
-}
+});
 
-/* 3. stale firing intent */
-{
+test('leaving combat clears a stale firing intent', (): void => {
   const a = stubAgent({ wantFire: true, hasTarget: false, lastKnownAge: 10 });
   a.think(0.05);
   assert.equal(a.state, STATE.ALERT);
@@ -190,10 +189,9 @@ for (const s of [
   const idle = stubAgent({ wantFire: true, state: STATE.IDLE, hasTarget: false });
   idle.think(0.05);
   assert.equal(idle.wantFire, false);
-}
+});
 
-/* 4. peek tokens bound to actual exposure */
-{
+test('peek tokens are bound to actual exposure', (): void => {
   const sq = new Squad(fixtureAi(), rng);
   sq.peekTokens = 1;
   const a1 = stubAgent({ id: 1 });
@@ -244,10 +242,9 @@ for (const s of [
   A.combat.update(0.05);
   assert.equal(A.peek.returning, false);
   assert.equal(sq3.peekHolders.has(A.id), false);
-}
+});
 
-/* 5. string-pull keeps the corner-cut detour */
-{
+test('string-pull keeps the corner-cut detour', async (): Promise<void> => {
   const fixture = synthetic(),
     bake = await bakePhysicsNav(fixture.physics, fixture.bounds);
   const g = await SurfaceNav.load(bake.buffer, fixture.physics);
@@ -327,10 +324,9 @@ for (const s of [
   } finally {
     g.dispose();
   }
-}
+});
 
-/* 6. cover reservations on dispose / reset */
-{
+test('dispose and reset release cover reservations', (): void => {
   const cover = emptyCover(phys);
   cover.points = [
     coverPoint({ x: 0, y: 0, z: 0, dx: 0, dz: 1, high: true, claimed: 7 }),
@@ -347,10 +343,9 @@ for (const s of [
   assert.ok(cover.points.every((p): boolean => p.claimed === -1));
   ai.resetForNewGame();
   assert.ok(cover.points.every((p): boolean => p.claimed === -1));
-}
+});
 
-/* 7. flush fallback when the throw cannot execute */
-{
+test('flush falls back when the throw cannot execute', (): void => {
   const sq = new Squad(fixtureAi(), rng);
   const a = stubAgent({
     lastKnown: new THREE.Vector3(0, 0, 15),
@@ -395,6 +390,4 @@ for (const s of [
   sq2.add(g);
   g.combat.update(0.05);
   assert.equal(didThrow, 1, 'a clear throw still executes');
-}
-
-console.log('ok  smoke-ai-combat');
+});

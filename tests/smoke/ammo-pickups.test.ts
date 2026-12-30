@@ -1,3 +1,4 @@
+import { test } from 'bun:test';
 import assert from 'node:assert/strict';
 
 import * as THREE from 'three';
@@ -114,7 +115,7 @@ function matricesMatch(pickups: AmmoPickups): void {
 }
 
 // Boot warms the same shared case and ring batches gameplay later reuses.
-{
+test('boot warms the batches gameplay reuses', (): void => {
   const { pickups, owner } = harness();
   const rngBefore = rngState(owner.rng);
   const visual = pickups._makeVisual();
@@ -136,12 +137,12 @@ function matricesMatch(pickups: AmmoPickups): void {
     assert.equal(mesh.receiveShadow, !ring);
     assert.equal(mesh.geometry.hasAttribute('ammoHistoryValid'), !ring);
   }
-}
+});
 
 // Stable IDs, unchanged two-draw RNG order, cap evicts oldest; array order
 // remains creation order even when first, middle and last items are removed.
 // Surviving native slots never move; reuse changes identity, not capacity.
-{
+test('the cap evicts the oldest pickup and keeps ids and slots stable', (): void => {
   const { pickups, ctx } = harness();
   const expected = new Rng(123);
   for (let i = 0; i < 33; i++) {
@@ -199,11 +200,11 @@ function matricesMatch(pickups: AmmoPickups): void {
   pickups.update(0.01);
   assert.equal(pickups.items.length, 0);
   matricesMatch(pickups);
-}
+});
 
 // Nearest item, hold reset/decay, expiry and owner-scoped cleanup; intel and
 // busy/dead/paused hands still have priority over ammunition.
-{
+test('the nearest pickup is held, with intel and busy hands first', (): void => {
   const h = harness(),
     { pickups, ctx, input, owner, intel, prompts, cleared, events } = h;
   const first = pickups.spawn({ x: 1, y: 0, z: 0 });
@@ -264,10 +265,10 @@ function matricesMatch(pickups: AmmoPickups): void {
   ctx.time.elapsed = 180;
   pickups.update(0.1);
   assert.equal(pickups._nearest, null);
-}
+});
 
 // The pickup prompt distinguishes a replacement from adding a spare.
-{
+test('the prompt distinguishes a replacement from a spare', (): void => {
   const { pickups, input, owner, prompts, events } = harness();
   const capacity = owner.current.magSize;
   owner.state.spares.push(capacity, capacity, capacity, 2);
@@ -279,11 +280,11 @@ function matricesMatch(pickups: AmmoPickups): void {
   assert.equal(events[0].amount, capacity - 2);
   assert.equal(events[0].replacedSpare, true);
   assert.equal(pickups.items.length, 0);
-}
+});
 
 // History becomes valid only after the actual world prepass has rendered the
 // opaque case batch. Removal cannot move survivors; reused/restarted identities start fresh.
-{
+test('motion history is valid only after the world prepass', (): void => {
   const { pickups, ctx } = harness();
   const a = pickups.spawn({ x: 2, y: 0, z: 0 });
   const b = pickups.spawn({ x: 3, y: 0, z: 0 });
@@ -329,10 +330,10 @@ function matricesMatch(pickups: AmmoPickups): void {
   assert.equal(restarted.slot, 0);
   assert.equal(flag(restarted.slot), 0);
   matricesMatch(pickups);
-}
+});
 
 // Drop eligibility and RNG sequencing stay part of the economy, not batching.
-{
+test('drop eligibility and random draws stay unchanged', (): void => {
   const { pickups, owner } = harness();
   const actor = { position: new THREE.Vector3(1, 2, 3) };
   const die = (dead: unknown): void =>
@@ -352,7 +353,4 @@ function matricesMatch(pickups: AmmoPickups): void {
     expected.range(0, Math.PI * 2);
   }
   assert.deepEqual(rngState(owner.rng), rngState(expected));
-}
-console.log(
-  'Ammo pickup instancing: geometry/transforms, stable sparse slots/history/reuse, lifecycle, interaction and RNG passed'
-);
+});

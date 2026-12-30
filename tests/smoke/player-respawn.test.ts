@@ -1,3 +1,4 @@
+import { test } from 'bun:test';
 import assert from 'node:assert/strict';
 
 import * as THREE from 'three';
@@ -82,34 +83,39 @@ function assertReset(player: PlayerSystem): void {
   assert.deepEqual([c.bx, c.by, c.bz], [12, 2.03 + STANCE.stand.height - 0.3, 20]);
 }
 
-for (const dead of [true, false]) {
-  for (const stance of ['crouch', 'prone'] as const) {
-    const { player, events, ai, placementOrigins, populate } = fixture(dead, stance);
-    let respawns = 0;
-    events.on('player:respawn', ({ position }): void => {
-      respawns++;
+for (const dead of [true, false])
+  test(`respawning a ${dead ? 'dead' : 'living'} player syncs the capsule`, (): void => {
+    for (const stance of ['crouch', 'prone'] as const) {
+      const { player, events, ai, placementOrigins, populate } = fixture(dead, stance);
+      let respawns = 0;
+      events.on('player:respawn', ({ position }): void => {
+        respawns++;
+        assertReset(player);
+        assert.equal(player._death.active, false);
+        assert.equal(player.controlEnabled, true);
+        assert.deepEqual(position.toArray(), player.position.toArray());
+        populate(); // A synchronous nested observer must already see the new capsule.
+      });
+      events.emit('game:restart', { source: 'test' });
       assertReset(player);
-      assert.equal(player._death.active, false);
-      assert.equal(player.controlEnabled, true);
-      assert.deepEqual(position.toArray(), player.position.toArray());
-      populate(); // A synchronous nested observer must already see the new capsule.
-    });
-    events.emit('game:restart', { source: 'test' });
-    assertReset(player);
-    assert.equal(respawns, dead ? 1 : 0, 'living respawn retains its no-death-event behavior');
-    assert.equal(placementOrigins.length, dead ? 2 : 1);
-    const expectedY = 2.03 + STANCE.stand.height * 0.62;
-    for (const origin of placementOrigins) {
-      assert.deepEqual(origin.toArray(), [12, expectedY, 20], 'actual populate uses reset origin');
+      assert.equal(respawns, dead ? 1 : 0, 'living respawn retains its no-death-event behavior');
+      assert.equal(placementOrigins.length, dead ? 2 : 1);
+      const expectedY = 2.03 + STANCE.stand.height * 0.62;
+      for (const origin of placementOrigins) {
+        assert.deepEqual(
+          origin.toArray(),
+          [12, expectedY, 20],
+          'actual populate uses reset origin'
+        );
+      }
+      for (const sample of [0, 1, 2]) {
+        const origin = ai.playerPosition(new THREE.Vector3(), sample);
+        assert.equal(origin.x, 12);
+        assert.equal(origin.z, 20);
+      }
     }
-    for (const sample of [0, 1, 2]) {
-      const origin = ai.playerPosition(new THREE.Vector3(), sample);
-      assert.equal(origin.x, 12);
-      assert.equal(origin.z, 20);
-    }
-  }
-}
-{
+  });
+test('a restart rearms the opening wave', (): void => {
   const ai = new AiSystem();
   const ctx = createTestContext();
   ai.ctx = ctx;
@@ -153,6 +159,4 @@ for (const dead of [true, false]) {
   } finally {
     Reflect.deleteProperty(globalThis, 'location');
   }
-}
-
-console.log('Respawn synchronizes the capsule and restart rearms the opening wave');
+});

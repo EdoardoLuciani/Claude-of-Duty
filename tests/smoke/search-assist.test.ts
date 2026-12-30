@@ -1,3 +1,4 @@
+import { test } from 'bun:test';
 import assert from 'node:assert/strict';
 
 /**
@@ -43,8 +44,7 @@ function tick(
   return tickSearchAssist(state, now, agents, origin);
 }
 
-/* ---- sector snap --------------------------------------------------------- */
-{
+test('the cue snaps to a compass sector', (): void => {
   const cases: Array<[number, number, number, string]> = [
     [0, -10, 0, 'N'],
     [10, 0, 90, 'E'],
@@ -64,10 +64,9 @@ function tick(
     tick(s, 0, enemies);
     assert.deepEqual(tick(s, Q, enemies), { bearing: deg, sector: name, remaining: 1 });
   }
-}
+});
 
-/* ---- trigger / contact / pause ------------------------------------------- */
-{
+test('the assist triggers for a quiet survivor, not in contact or pause', (): void => {
   const north = [agent({ position: { x: 0, z: -12 } })];
   const s = fresh();
   assert.equal(tick(s, 0, north), null);
@@ -113,10 +112,9 @@ function tick(
   const drop = fresh();
   tick(drop, 0, [agent(), agent({ position: { x: 2, z: -8 } })]);
   assert.ok(tick(drop, Q, north), '2→1 without contact keeps the quiet timer');
-}
+});
 
-/* ---- GameSystem wiring --------------------------------------------------- */
-{
+test('GameSystem wires kills, score and cues', async (): Promise<void> => {
   type RecordedEvent =
     | { type: 'score:change'; payload: EngineEventMap['score:change'] }
     | { type: 'hud:search'; payload: EngineEventMap['hud:search'] };
@@ -253,6 +251,4 @@ function tick(
   pump(0);
   pump(Q);
   assert.equal(count(), 0, 'deterministic captures skip the cue');
-}
-
-console.log('  ok  last-enemy search assist');
+});

@@ -1,3 +1,4 @@
+import { test } from 'bun:test';
 import assert from 'node:assert/strict';
 
 import * as THREE from 'three';
@@ -78,38 +79,40 @@ function fixture(): PlayerFixture {
   return { input, player, ctx, events, frame };
 }
 
-for (const steps of [1, 3]) {
-  const { player, input, frame } = fixture();
-  frame({ steps, down: ['ControlLeft'] });
-  assert.equal(player.stance, 'crouch', 'one rendered press toggles once across fixed substeps');
-  frame({ steps, down: ['KeyC', 'ControlRight'] });
-  assert.equal(input.actionPressed('crouch'), true, 'physical alias edges remain visible');
-  assert.equal(player.stance, 'crouch', 'alias press cannot retoggle a held stance union');
-  frame({ steps, up: ['ControlLeft', 'KeyC'] });
-  assert.equal(input.actionReleased('crouch'), true);
-  assert.equal(player.stance, 'crouch', 'partial alias release retains the union latch');
-  frame({ steps, up: ['ControlRight'] });
-  frame({ steps, down: ['KeyC'] });
-  assert.equal(player.stance, 'stand', 'fresh union press toggles again');
-  frame({ steps, down: ['KeyZ'], up: ['KeyC'] });
-  assert.equal(player.stance, 'prone', 'Z prone toggles once');
-  frame({ steps });
-  assert.equal(player.stance, 'prone', 'held prone does not retoggle');
-}
+for (const steps of [1, 3])
+  test(`one press toggles once across ${steps} fixed steps`, (): void => {
+    const { player, input, frame } = fixture();
+    frame({ steps, down: ['ControlLeft'] });
+    assert.equal(player.stance, 'crouch', 'one rendered press toggles once across fixed substeps');
+    frame({ steps, down: ['KeyC', 'ControlRight'] });
+    assert.equal(input.actionPressed('crouch'), true, 'physical alias edges remain visible');
+    assert.equal(player.stance, 'crouch', 'alias press cannot retoggle a held stance union');
+    frame({ steps, up: ['ControlLeft', 'KeyC'] });
+    assert.equal(input.actionReleased('crouch'), true);
+    assert.equal(player.stance, 'crouch', 'partial alias release retains the union latch');
+    frame({ steps, up: ['ControlRight'] });
+    frame({ steps, down: ['KeyC'] });
+    assert.equal(player.stance, 'stand', 'fresh union press toggles again');
+    frame({ steps, down: ['KeyZ'], up: ['KeyC'] });
+    assert.equal(player.stance, 'prone', 'Z prone toggles once');
+    frame({ steps });
+    assert.equal(player.stance, 'prone', 'held prone does not retoggle');
+  });
 for (const [code, stance] of [
   ['KeyC', 'crouch'],
   ['KeyZ', 'prone'],
-] as const) {
-  const { player, frame } = fixture();
-  frame({ steps: 0, down: [code], up: [code] });
-  frame({ steps: 0 });
-  assert.equal(player.stance, 'stand', 'stance waits for physics');
-  frame({ steps: 3 });
-  assert.equal(player.stance, stance, 'zero-step tap survives until physics');
-  frame({ steps: 3 });
-  assert.equal(player.stance, stance, 'request is consumed exactly once');
-}
-{
+] as const)
+  test(`a ${stance} tap survives until physics runs`, (): void => {
+    const { player, frame } = fixture();
+    frame({ steps: 0, down: [code], up: [code] });
+    frame({ steps: 0 });
+    assert.equal(player.stance, 'stand', 'stance waits for physics');
+    frame({ steps: 3 });
+    assert.equal(player.stance, stance, 'zero-step tap survives until physics');
+    frame({ steps: 3 });
+    assert.equal(player.stance, stance, 'request is consumed exactly once');
+  });
+test('a buffered jump leaves the ladder once', (): void => {
   const { player, frame } = fixture();
   Object.assign(player.movement.climbMotion, { active: true, y: 2, y0: 0, y1: 10 });
   frame({ steps: 0, down: ['Space'], up: ['Space'] });
@@ -119,8 +122,8 @@ for (const [code, stance] of [
   assert.equal(player.movement.cmd.jump, false, 'ladder early return consumes the request');
   frame({ steps: 2 });
   assert(player.movement.velocity.y > 0, 'jump-off rise survives subsequent substeps');
-}
-{
+});
+test('a control handoff discards pending commands', (): void => {
   const { player, input, frame } = fixture();
   frame({ down: ['KeyC'] });
   input._onKeyUp(keyEvent('KeyC'));
@@ -133,9 +136,9 @@ for (const [code, stance] of [
   frame();
   assert.equal(player.stance, 'stand', 'handoff discards pending stance commands');
   assert.equal(player.airborne, false, 'handoff discards pending jump buffer');
-}
+});
 
-{
+test('sprint follows its binding and delay', (): void => {
   const { player, frame } = fixture();
   frame({ down: ['KeyW', 'ShiftRight'] });
   for (let i = 0; i < 12; i++) frame();
@@ -145,17 +148,17 @@ for (const [code, stance] of [
   assert.equal(player.sprinting, true, 'Left Shift plus forward retains sprint delay');
   frame({ up: ['ShiftLeft'] });
   assert.equal(player.sprinting, false, 'release ends sprint');
-}
+});
 
 // Momentum, not the sprint key, decides whether crouch slides.
-{
+test('crouching from a walk never slides', (): void => {
   const { player, frame } = fixture();
   frame({ down: ['KeyW'] });
   for (let i = 0; i < 30; i++) frame();
   frame({ down: ['KeyC'] });
   assert.equal(player.sliding, false, 'crouching from a walk never slides');
   assert.equal(player.stance, 'crouch');
-}
+});
 function sprintThenCoast(frames: number): PlayerFixture {
   const f = fixture();
   f.frame({ down: ['KeyW', 'ShiftLeft'] });
@@ -164,22 +167,22 @@ function sprintThenCoast(frames: number): PlayerFixture {
   for (let i = 0; i < frames; i++) f.frame();
   return f;
 }
-{
+test('crouching just after a sprint still slides', (): void => {
   const { player, frame } = sprintThenCoast(6);
   const carried = player.horizontalSpeed;
   frame({ down: ['KeyC'] });
   assert.equal(player.sprinting, false);
   assert.equal(player.sliding, true, 'crouch just after releasing sprint still slides');
   assert(player.horizontalSpeed < carried, 'a slide adds no speed');
-}
-{
+});
+test('spent momentum only crouches', (): void => {
   const { player, frame } = sprintThenCoast(30);
   assert.equal(player.horizontalSpeed, STANCE.stand.speed, 'coasting settles at walking speed');
   frame({ down: ['KeyC'] });
   assert.equal(player.sliding, false, 'spent momentum only crouches');
-}
+});
 
-{
+test('walking permits healing', (): void => {
   const { player, input, events, frame } = fixture();
   player.health.value = 40;
   frame({ down: ['KeyW', 'KeyH'] });
@@ -208,28 +211,29 @@ function sprintThenCoast(frames: number): PlayerFixture {
     [90, 1],
     'held H after completion does not restart'
   );
-}
-for (const motion of ['sprint', 'jump']) {
-  const { player, events, frame } = fixture();
-  player.health.value = 40;
-  frame({ down: ['KeyW', 'KeyH'] });
-  player.healCtrl.elapsed = motion === 'jump' ? HEALING.duration - 0.01 : 1;
-  frame({ down: [motion === 'sprint' ? 'ShiftLeft' : 'Space'] });
-  if (motion === 'sprint') for (let i = 0; i < 12 && player.healCtrl.active; i++) frame();
-  assert.equal(
-    player.healCtrl.active,
-    false,
-    `${motion} interrupts after fixed movement, before completion`
-  );
-  assert.deepEqual([player.health.value, player.bandages], [40, 2]);
-  assert.equal(events.at(-1)?.reason, 'move');
-  if (motion === 'jump') {
-    assert.equal(player.movement.jumped, false, 'update drains the jump event before heal');
-    assert.equal(player.airborne, true, 'airborne guard still prevents final-frame healing');
-  }
-}
+});
+for (const motion of ['sprint', 'jump'])
+  test(`${motion} interrupts a heal before it completes`, (): void => {
+    const { player, events, frame } = fixture();
+    player.health.value = 40;
+    frame({ down: ['KeyW', 'KeyH'] });
+    player.healCtrl.elapsed = motion === 'jump' ? HEALING.duration - 0.01 : 1;
+    frame({ down: [motion === 'sprint' ? 'ShiftLeft' : 'Space'] });
+    if (motion === 'sprint') for (let i = 0; i < 12 && player.healCtrl.active; i++) frame();
+    assert.equal(
+      player.healCtrl.active,
+      false,
+      `${motion} interrupts after fixed movement, before completion`
+    );
+    assert.deepEqual([player.health.value, player.bandages], [40, 2]);
+    assert.equal(events.at(-1)?.reason, 'move');
+    if (motion === 'jump') {
+      assert.equal(player.movement.jumped, false, 'update drains the jump event before heal');
+      assert.equal(player.airborne, true, 'airborne guard still prevents final-frame healing');
+    }
+  });
 // A missile shakes the view far outside its damage radius, with its sound, and gives the aim back.
-{
+test('a missile shakes the view and gives the aim back', (): void => {
   const { player, ctx, frame } = fixture();
   frame();
   const { rig, movement } = player;
@@ -247,7 +251,4 @@ for (const motion of ['sprint', 'jump']) {
   assert.equal(rig.blast, 0);
   assert.deepEqual([movement.yaw, movement.pitch], aim, 'never moves the aim itself');
   assert.equal(player.health.value, player.health.max, 'shock alone is harmless');
-}
-console.log(
-  'ALL PASS: player F/T isolation and guards, input phases, stance union latch, sprint and slide momentum, and walking/sprint/jump healing'
-);
+});

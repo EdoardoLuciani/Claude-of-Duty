@@ -7,6 +7,7 @@
  *
  *   bun test ./tests/smoke/heal.test.ts
  */
+import { test } from 'bun:test';
 import assert from 'node:assert/strict';
 
 import { AudioSystem } from '../../src/audio/index.ts';
@@ -39,7 +40,7 @@ function makeHealth(): Health {
   return new Health(createTestContext(), null);
 }
 
-{
+test('waiting never restores health and a heal clamps at max', (): void => {
   const hp = makeHealth();
   hp.damage(45, null);
   check('damage lands on health', Math.abs(hp.value - 55) < 1e-6);
@@ -52,16 +53,16 @@ function makeHealth(): Health {
   hp.dead = true;
   hp.value = 0;
   check('heal refuses a dead player', hp.heal(50) === 0 && hp.value === 0);
-}
+});
 
-{
+test('armour absorbs damage before health', (): void => {
   const hp = makeHealth();
   hp.addArmour(50);
   hp.damage(20, null);
   check('armour-only hit leaves health full', hp.value === 100 && hp.armour === 35);
   const dealt = hp.damage(80, null);
   check('overflow reaches health', dealt === 25 && hp.value === 75);
-}
+});
 
 class HealingWeapons extends WeaponSystem {
   begun = 0;
@@ -109,7 +110,7 @@ function setMotion(
   else movement[motion] = active;
 }
 
-{
+test('holding heals, and releasing early grants nothing', (): void => {
   const { player, input, weapons, events } = makePlayer();
   check('starts while injured with a bandage', player.healCtrl.active && weapons.begun === 1);
   player.healCtrl.update(1.5);
@@ -151,7 +152,7 @@ function setMotion(
     'holding after complete does not spend another',
     player.healCtrl.bandages === 1 && !player.healCtrl.active
   );
-}
+});
 
 // These requests are checked before weapons/UI run on the completion frame.
 for (const request of [
@@ -165,72 +166,76 @@ for (const request of [
   'slot2',
   'wheel-up',
   'wheel-down',
-] as const) {
-  const { player, input, events } = makePlayer();
-  player.healCtrl.elapsed = HEALING.duration - 0.01;
-  if (request === 'wheel-up') input.wheel = 1;
-  else if (request === 'wheel-down') input.wheel = -1;
-  else input._pressed.add(DEFAULT_BINDINGS[request][0]);
-  player.healCtrl.update(1 / 60);
-  check(
-    `final-frame ${request} cancels without healing or spending`,
-    !player.healCtrl.active &&
-      player.health.value === 40 &&
-      player.healCtrl.bandages === 2 &&
-      events.at(-1)?.phase === 'cancel' &&
-      events.at(-1)?.reason === 'interrupt'
-  );
-}
+] as const)
+  test(`${request} interrupts a completing heal`, (): void => {
+    const { player, input, events } = makePlayer();
+    player.healCtrl.elapsed = HEALING.duration - 0.01;
+    if (request === 'wheel-up') input.wheel = 1;
+    else if (request === 'wheel-down') input.wheel = -1;
+    else input._pressed.add(DEFAULT_BINDINGS[request][0]);
+    player.healCtrl.update(1 / 60);
+    check(
+      `final-frame ${request} cancels without healing or spending`,
+      !player.healCtrl.active &&
+        player.health.value === 40 &&
+        player.healCtrl.bandages === 2 &&
+        events.at(-1)?.phase === 'cancel' &&
+        events.at(-1)?.reason === 'interrupt'
+    );
+  });
 
-for (const guard of ['release', 'frozen', 'disabled', 'dead']) {
-  const { player, input, events } = makePlayer();
-  if (guard === 'release') input.down.clear();
-  if (guard === 'frozen') input.frozen = true;
-  if (guard === 'disabled') input.enabled = false;
-  if (guard === 'dead') player.health.dead = true;
-  player.healCtrl.update(HEALING.duration);
-  check(
-    `final-frame ${guard} wins over completion`,
-    !player.healCtrl.active &&
-      player.health.value === 40 &&
-      player.healCtrl.bandages === 2 &&
-      events.at(-1)?.phase === 'cancel' &&
-      events.at(-1)?.reason === (guard === 'release' ? 'release' : 'interrupt')
-  );
-}
+for (const guard of ['release', 'frozen', 'disabled', 'dead'])
+  test(`${guard} prevents a heal from completing`, (): void => {
+    const { player, input, events } = makePlayer();
+    if (guard === 'release') input.down.clear();
+    if (guard === 'frozen') input.frozen = true;
+    if (guard === 'disabled') input.enabled = false;
+    if (guard === 'dead') player.health.dead = true;
+    player.healCtrl.update(HEALING.duration);
+    check(
+      `final-frame ${guard} wins over completion`,
+      !player.healCtrl.active &&
+        player.health.value === 40 &&
+        player.healCtrl.bandages === 2 &&
+        events.at(-1)?.phase === 'cancel' &&
+        events.at(-1)?.reason === (guard === 'release' ? 'release' : 'interrupt')
+    );
+  });
 
-for (const request of ['flashlight', 'use', 'radioSend'] as const) {
-  const { player, input, events } = makePlayer();
-  input._pressed.add(DEFAULT_BINDINGS[request][0]);
-  player.healCtrl.update(HEALING.duration);
-  check(
-    `${request} does not interrupt completion`,
-    player.health.value === 90 &&
-      player.healCtrl.bandages === 1 &&
-      events.at(-1)?.phase === 'complete'
-  );
-}
+for (const request of ['flashlight', 'use', 'radioSend'] as const)
+  test(`${request} does not interrupt a heal`, (): void => {
+    const { player, input, events } = makePlayer();
+    input._pressed.add(DEFAULT_BINDINGS[request][0]);
+    player.healCtrl.update(HEALING.duration);
+    check(
+      `${request} does not interrupt completion`,
+      player.health.value === 90 &&
+        player.healCtrl.bandages === 1 &&
+        events.at(-1)?.phase === 'complete'
+    );
+  });
 
-for (const motion of MOTIONS) {
-  const { player, input, events } = makePlayer(false);
-  setMotion(player, motion, true);
-  pressHeal(player, input);
-  check(`${motion} prevents starting`, !player.healCtrl.active);
-  setMotion(player, motion, false);
-  pressHeal(player, input);
-  setMotion(player, motion, true);
-  player.healCtrl.update(HEALING.duration);
-  check(
-    `${motion} wins over completion and preserves health/item`,
-    !player.healCtrl.active &&
-      player.health.value === 40 &&
-      player.healCtrl.bandages === 2 &&
-      events.at(-1)?.phase === 'cancel' &&
-      events.at(-1)?.reason === 'move'
-  );
-}
+for (const motion of MOTIONS)
+  test(`${motion} prevents and interrupts healing`, (): void => {
+    const { player, input, events } = makePlayer(false);
+    setMotion(player, motion, true);
+    pressHeal(player, input);
+    check(`${motion} prevents starting`, !player.healCtrl.active);
+    setMotion(player, motion, false);
+    pressHeal(player, input);
+    setMotion(player, motion, true);
+    player.healCtrl.update(HEALING.duration);
+    check(
+      `${motion} wins over completion and preserves health/item`,
+      !player.healCtrl.active &&
+        player.health.value === 40 &&
+        player.healCtrl.bandages === 2 &&
+        events.at(-1)?.phase === 'cancel' &&
+        events.at(-1)?.reason === 'move'
+    );
+  });
 
-{
+test('full health cannot start a heal', (): void => {
   const { player, input } = makePlayer(false);
   player.health.value = 100;
   pressHeal(player, input);
@@ -244,9 +249,9 @@ for (const motion of MOTIONS) {
   player.health.value = 0;
   pressHeal(player, input);
   check('dead player cannot start', !player.healCtrl.active);
-}
+});
 
-{
+test('a pause or shop interrupt cannot complete a heal', (): void => {
   const { player, weapons } = makePlayer();
   player.controlEnabled = false;
   player.healCtrl.update(0);
@@ -255,9 +260,9 @@ for (const motion of MOTIONS) {
     !player.healCtrl.active && player.healCtrl.bandages === 2
   );
   check('weapon restored on interrupt', weapons.ended >= 1);
-}
+});
 
-{
+test('bandages start at two and respect the carry limit', (): void => {
   const { player } = makePlayer();
   check('starting loadout is 2', player.healCtrl.bandages === HEALING.startCount);
   player.healCtrl.add(8);
@@ -268,9 +273,9 @@ for (const motion of MOTIONS) {
     'reset restores the starting loadout',
     player.healCtrl.bandages === 2 && !player.healCtrl.active
   );
-}
+});
 
-{
+test('healing stows the gun and weapon actions cancel it', (): void => {
   const wp = new WeaponSystem();
   const input = createTestInput();
   const ctx = createTestContext({ input });
@@ -313,9 +318,9 @@ for (const motion of MOTIONS) {
   check('cannot start during radio', wp.canBeginHeal() === false);
   assert(wp.setWeapon(wp.activeId));
   wp.endHeal();
-}
+});
 
-{
+test('Space is swallowed only during gameplay', (): void => {
   const input = createTestInput();
   let n = 0;
   const ev = (code: string): KeyboardEvent =>
@@ -334,10 +339,10 @@ for (const motion of MOTIONS) {
   input._preventBrowserShortcut(ev('Space'));
   check('gameplay Space is swallowed', n === 1);
   restoreDocument();
-}
+});
 
 // Prompt ownership across heal release, completion, and grenade handoff.
-{
+test('the heal prompt keeps its owner across handoffs', (): void => {
   const noop = (): void => {};
   class RecordingPrompt extends Prompt {
     value: Parameters<Prompt['set']>[0] | null = null;
@@ -403,6 +408,4 @@ for (const motion of MOTIONS) {
     } else assert.equal(prompt.value, null);
     assert.equal(bandageKey, bindingLabel('heal'));
   }
-}
-
-console.log('bandage healing: hold, cancel, interrupt, weapon handoff and prompt ownership passed');
+});
