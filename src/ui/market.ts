@@ -466,7 +466,7 @@ export class MarketOverlay {
     const s = this.market.getHudState();
     this._updateBuild(s);
     this._pulse = Math.max(0, this._pulse - rawDt * 3);
-    setText(this.creditsLabel, creditsText(s.credits));
+    setText(this.creditsLabel, creditsText(this.market.credits));
     setStyle(this.creditsLabel, 'filter', this._pulse > 0 ? 'brightness(1.55)' : '');
     setText(this.waveLabel, this.wave > 0 ? `Wave ${this.wave} cleared` : '');
 
@@ -496,7 +496,7 @@ export class MarketOverlay {
       btn.disabled = !it.affordable;
     }
     // The header previews the balance the pending spend leaves, or the shortfall.
-    const left = s.credits - cost;
+    const left = this.market.credits - cost;
     setText(
       this.creditsAfter,
       !cost || !Number.isFinite(left)
@@ -510,12 +510,7 @@ export class MarketOverlay {
 
   dispose(): void {
     this.capture.dispose();
-    this.market.closeShop();
-    try {
-      this.inspection.dispose();
-    } finally {
-      this.root.remove();
-    }
+    this.inspection.dispose();
   }
 }
 

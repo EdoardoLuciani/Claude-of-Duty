@@ -114,7 +114,7 @@ export class RenderSystem {
     this.indirect = new IndirectLighting(ctx, this.renderer);
     this.viewSun.name = 'ow-view-world-key';
     this.viewSun.castShadow = true;
-    this.viewSun.shadow.shadowNode = this._cascadeReceiver.visibility(positionWorld);
+    this.viewSun.shadow.shadowNode = this._cascadeReceiver(positionWorld);
     this.viewPracticals = Array.from(
       { length: VIEW_PRACTICALS },
       (): { light: PointLight; score: number } => {
@@ -168,7 +168,7 @@ export class RenderSystem {
             invProj: uniform(this.ctx.camera.projectionMatrixInverse),
             camWorld: uniform(this.ctx.camera.matrixWorld),
             camPos: uniform(this.ctx.camera.position),
-            visibility: this.q.effects ? this._cascadeReceiver.visibility : undefined,
+            visibility: this.q.effects ? this._cascadeReceiver : undefined,
           }),
         warp: (node): ReturnType<typeof haze.warpNode> => haze.warpNode(node),
         afterDepth: (): void => {
@@ -294,8 +294,6 @@ export class RenderSystem {
 
   /** World casters whose sun-shadow depth bypasses Three; see StaticShadowPass. */
   setStaticShadowCasters(casters: readonly StaticShadowCaster[]): void {
-    this._staticShadows?.dispose();
-    this._staticShadows = null;
     this._staticCasters = casters;
   }
   setSkyTransfer(bytes: ArrayBuffer, inverse: Matrix4): void {
@@ -402,27 +400,12 @@ export class RenderSystem {
     // Direct scene compiles use a different context from the production passes.
     // prewarm() then covers world/view, CSM, MRT and post with one graph warm.
   }
+  /** Destroys the GPU device, and with it every GPU resource of the session. */
   async dispose(): Promise<void> {
     this.renderer.onDeviceLost = (): void => {};
     await this._meterTask?.catch((): void => {});
-    this.indirect.dispose();
-    this._meterPass?.dispose();
+    this.indirect.transfer?.local.dispose(); // Stops its worker.
     this._graph?.dispose();
-    this.viewSun.shadow.shadowNode?.dispose();
-    this._cascadeReceiver.dispose();
-    this.grade.dispose();
-    this.viewSun.removeFromParent();
-    this.viewSun.target.removeFromParent();
-    this.viewSun.dispose();
-    for (const slot of this.viewPracticals) {
-      slot.light.removeFromParent();
-      slot.light.dispose();
-    }
-    this._staticShadows?.dispose();
-    this._staticShadows = null;
-    this._csm.dispose();
-    this._key.shadow.dispose();
-    this.ctx.scene.remove(this._key, this._key.target);
     await this.renderer.dispose();
   }
 }

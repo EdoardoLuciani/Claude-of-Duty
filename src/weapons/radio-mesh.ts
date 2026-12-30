@@ -3,9 +3,8 @@ import { materialEmissive } from 'three/tsl';
 import { MeshStandardNodeMaterial } from 'three/webgpu';
 
 import { bindingLabel } from '../core/bindings.ts';
-import { disposeMaterials } from '../core/dispose-materials.ts';
 import { loadGLTF } from '../core/gltf-loader.ts';
-import { isMesh, isSingleMaterialMesh } from '../core/three-guards.ts';
+import { isSingleMaterialMesh } from '../core/three-guards.ts';
 import { autoDimmer } from '../render/pre-gain.ts';
 import { SCENE_LUX } from '../sky/atmosphere.ts';
 import { convertWeaponScene } from './asset-material.ts';
@@ -85,14 +84,9 @@ function drawScreen(
 export async function loadRadio(renderer: Parameters<typeof loadGLTF>[0]): Promise<{
   scene: THREE.Group;
   setScreen(count: number, cursor: number, marking: boolean): void;
-  dispose(): void;
 }> {
   const { scene } = await loadGLTF(renderer, RADIO_URL);
-  const geometries = new Set<THREE.BufferGeometry>();
-  scene.traverse((object): void => {
-    if (isMesh(object)) geometries.add(object.geometry);
-  });
-  const finishes = convertWeaponScene(scene);
+  convertWeaponScene(scene);
   const grip = scene.getObjectByName('GRIP_radio');
   const housing = scene.getObjectByName('Radio_housing');
   const screen = scene.getObjectByName('SCREEN_radio');
@@ -122,7 +116,6 @@ export async function loadRadio(renderer: Parameters<typeof loadGLTF>[0]): Promi
   live.colorSpace = THREE.SRGBColorSpace;
   live.flipY = false; // glTF UVs run from the top, as does the canvas upload.
   live.anisotropy = 4;
-  finishes.textures.add(live);
   // Lit opaque cover glass over a sunlight-readable backlit LCD that auto-dims in the dark.
   material.emissive.set(0xffffff);
   material.emissiveIntensity = LCD_WHITE;
@@ -138,13 +131,5 @@ export async function loadRadio(renderer: Parameters<typeof loadGLTF>[0]): Promi
     displayed = key;
   };
   setScreen(1, 0, false);
-  return {
-    scene,
-    setScreen,
-    dispose(): void {
-      scene.removeFromParent();
-      for (const geometry of geometries) geometry.dispose();
-      disposeMaterials(finishes);
-    },
-  };
+  return { scene, setScreen };
 }

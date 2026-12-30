@@ -66,7 +66,6 @@ const reconstruct = Fn<[RTTNode], Node<'vec3'>>(([source]): Node<'vec3'> => {
 export function createGlare(color: Node<'vec4'>): {
   node: Node<'vec4'>;
   setSize(width: number, height: number, projectionY: number): void;
-  dispose(): void;
 } {
   const options = { depthBuffer: false };
   const hdr = rtt(color, 1, 1, options);
@@ -126,11 +125,6 @@ export function createGlare(color: Node<'vec4'>): {
         h = Math.max(1, Math.floor(h / 2));
       }
       core.value = 1 - scattered;
-    },
-    dispose(): void {
-      glow.dispose();
-      for (const level of levels) level.dispose();
-      hdr.dispose();
     },
   };
 }

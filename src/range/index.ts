@@ -19,7 +19,6 @@ export class RangeSystem {
   static readonly deps: SystemId[] = ['world', 'player', 'weapons', 'market', 'ui'];
   private step = 0;
   private hints: { key: string; text: string; sub: string }[] = [];
-  private off: (() => void)[] = [];
   private queries!: EngineSystems['world']['queries'];
   private player!: EngineSystems['player'];
   private ui!: EngineSystems['ui'];
@@ -42,17 +41,15 @@ export class RangeSystem {
       });
     }
     const player = this.player;
-    this.off.push(
-      ctx.events.on('player:mantle', ({ kind }): void => this.advance(kind)),
-      ctx.events.on('bullet:impact', (e): void => {
-        if (!this.step || e.exit || e.shooter !== player) return;
-        const label = this.queries.rangeTargetAt(e.point, e.normal)?.label;
-        if (label) this.advance(label);
-      }),
-      ctx.events.on('game:restart', (): void => {
-        this.step = 0;
-      })
-    );
+    ctx.events.on('player:mantle', ({ kind }): void => this.advance(kind));
+    ctx.events.on('bullet:impact', (e): void => {
+      if (!this.step || e.exit || e.shooter !== player) return;
+      const label = this.queries.rangeTargetAt(e.point, e.normal)?.label;
+      if (label) this.advance(label);
+    });
+    ctx.events.on('game:restart', (): void => {
+      this.step = 0;
+    });
   }
 
   update(_dt: number, ctx: EngineContext): void {
@@ -110,9 +107,5 @@ export class RangeSystem {
     ui.clearPrompt(PROMPT_OWNER);
     if (!this.step) ui.banner.show('Circuit complete', 'Vault the start hurdle to run again', 4);
     ui.sfx('objective', 0.55);
-  }
-
-  dispose(): void {
-    for (const off of this.off) off();
   }
 }

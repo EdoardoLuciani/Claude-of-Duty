@@ -90,8 +90,4 @@ export class GameOverScreen {
     const y = (1 - ease.outCubic(this.shown)) * 18;
     setStyle(this.root, 'transform', `translateY(${y.toFixed(2)}px)`);
   }
-
-  dispose(): void {
-    this.root.remove();
-  }
 }

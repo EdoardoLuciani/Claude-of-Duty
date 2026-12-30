@@ -55,11 +55,6 @@ const contactShadowMaterial = (tex: THREE.DataTexture, opacity: number): THREE.M
   });
 
 export class GroundShadows {
-  private readonly texture = buildTexture(3.4);
-  private readonly footTexture = buildTexture(4.6);
-  private readonly _src = new THREE.PlaneGeometry(1, 1, 1, 1);
-  private readonly bodyMat = contactShadowMaterial(this.texture, 0.62);
-  private readonly footMat = contactShadowMaterial(this.footTexture, 0.85);
   readonly body: THREE.InstancedMesh;
   readonly feet: THREE.InstancedMesh;
   /* scratch */
@@ -80,8 +75,11 @@ export class GroundShadows {
    * @param {number} actors          expected actor count (hard cap)
    */
   constructor(parent: THREE.Object3D, actors: number) {
-    this.body = this._mesh(this._src, this.bodyMat, actors, 'ai-ground-ao-body');
-    this.feet = this._mesh(this._src, this.footMat, actors * 2, 'ai-ground-ao-feet');
+    const quad = new THREE.PlaneGeometry(1, 1);
+    const body = contactShadowMaterial(buildTexture(3.4), 0.62);
+    const foot = contactShadowMaterial(buildTexture(4.6), 0.85);
+    this.body = this._mesh(quad, body, actors, 'ai-ground-ao-body');
+    this.feet = this._mesh(quad, foot, actors * 2, 'ai-ground-ao-feet');
     parent.add(this.body, this.feet);
   }
 
@@ -172,18 +170,6 @@ export class GroundShadows {
         agent.yaw
       );
     }
-  }
-
-  dispose(): void {
-    for (const m of [this.body, this.feet]) {
-      m.parent?.remove(m);
-      m.dispose();
-    }
-    this._src.dispose();
-    this.bodyMat.dispose();
-    this.footMat.dispose();
-    this.texture.dispose();
-    this.footTexture.dispose();
   }
 }
 

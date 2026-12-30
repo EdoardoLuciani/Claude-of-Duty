@@ -630,8 +630,6 @@ assert.equal(blasts.length, 1, 'a cleared missile never detonates');
 blocked = (): boolean => true;
 assert.equal(radio.callStrike(aimed, caller), false, 'no approach under solid cover');
 assert(!radio.airborne);
-radio.dispose();
-assert.equal(radio.missile.parent, null);
 
 // ---- up against a wall the hand reaches through it; the grenade must not ---
 const wallZ = -0.33;

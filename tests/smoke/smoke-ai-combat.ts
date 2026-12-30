@@ -46,9 +46,10 @@ const rng = midpointRng();
 
 const makeAi = (player: BrainPlayer | null): AiSystem => brainAi(phys, player, events);
 
+const dealt: unknown[] = [];
+events.on('damage:dealt', (e): number => dealt.push(e));
 function fireAt(ai: AiSystem, y: number): { t: number | null; n: number } {
-  const dealt = [];
-  const off = events.on('damage:dealt', (e): number => dealt.push(e));
+  dealt.length = 0;
   const shot = phys.fireBullet({
     origin: new THREE.Vector3(0, y, 8),
     dir: new THREE.Vector3(0, 0, -1),
@@ -60,7 +61,6 @@ function fireAt(ai: AiSystem, y: number): { t: number | null; n: number } {
   });
   phys.publishBullet(shot);
   const hit = shot.impacts.find((i): boolean => !i.exit && i.actor === ai.ctx.get('player'));
-  off();
   return { t: hit ? 8 - hit.point.z : null, n: dealt.length };
 }
 

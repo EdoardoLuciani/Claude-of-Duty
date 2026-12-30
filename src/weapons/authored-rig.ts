@@ -1,10 +1,7 @@
 import * as THREE from 'three';
 
-import { disposeMaterials } from '../core/dispose-materials.ts';
-import { isSkinnedMesh } from '../core/three-guards.ts';
 import {
   createAuthoredActions,
-  disposeAuthoredMixer,
   MAGAZINE_ALIASES,
   sampleAuthoredAction,
 } from './authored-actions.ts';
@@ -19,7 +16,7 @@ import {
 import { requiredNode } from './authored-model.ts';
 import type { WeaponModelRecord } from './runtime-types.ts';
 
-type RigModel = Pick<WeaponModelRecord, 'root' | 'animations' | 'materials' | 'textures'> &
+type RigModel = Pick<WeaponModelRecord, 'root' | 'animations'> &
   Partial<Pick<WeaponModelRecord, 'aliases'>>;
 export interface AuthoredRig {
   root: THREE.Object3D;
@@ -37,7 +34,6 @@ export interface AuthoredRig {
   _sample(name: string, time: number): void;
   fire(): void;
   reset(): void;
-  dispose(): void;
   handTarget(side: HandSide, position: THREE.Vector3, quaternion: THREE.Quaternion): void;
   applyHands(left: HandRig, right: HandRig): void;
 }
@@ -47,7 +43,7 @@ interface RigOptions {
   scaled?: readonly string[];
 }
 
-/** Shared native mixer, hands, scale-driven part visibility and disposal; weapon
+/** Shared native mixer, hands and scale-driven part visibility; weapon
  * modules own their mechanisms. Spread into the final adapter before use: its receiver
  * owns the mutable clocks.
  * Keep receiver methods (not arrows); reset must dispatch the adapter's _sample override,
@@ -85,14 +81,5 @@ export function createAuthoredRig(model: RigModel, { scaled = [] }: RigOptions =
     },
     handTarget: authoredHandTarget,
     applyHands: applyAuthoredHands,
-    dispose(): void {
-      disposeAuthoredMixer(this);
-      const skeletons = new Set<THREE.Skeleton>();
-      root.traverse((object): void => {
-        if (isSkinnedMesh(object)) skeletons.add(object.skeleton);
-      });
-      for (const skeleton of skeletons) skeleton.dispose();
-      disposeMaterials(model);
-    },
   };
 }

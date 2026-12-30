@@ -363,14 +363,12 @@ run.ctx.events.emit('wave:complete', { wave: 1, nextWave: 0, delay: 20 });
 run.intel._secure(run.intel._alive[0]);
 run.ctx.events.emit('wave:complete', { wave: 2, nextWave: 0, delay: 20 });
 assert.equal(run.intel._used.size, 1, 'run budget caps spawns');
-run.intel.dispose();
 
 const det = await harness(true);
 for (let wave = 1; wave <= 20; wave++)
   det.ctx.events.emit('wave:complete', { wave, nextWave: wave + 1, delay: 20 });
 assert.equal(det.intel._alive.length, 0);
 assert.equal(det.emitted.length, 0);
-det.intel.dispose();
 
 // Physical defaults through the real Input action resolver, including ammo priority.
 const controls = await harness();
@@ -429,8 +427,6 @@ input.down.add('KeyT');
 controls.ctx.camera.rotateY(Math.PI);
 controlledPickups.update(1);
 assert(controlledOwner.state?.reserve > 0, 'a fresh T hold collects ammo even looking away');
-controlledPickups.dispose();
-controls.intel.dispose();
 
 const h = await harness();
 const { intel, ctx, player, step, aimAt, sounds, emitted } = h;
@@ -452,13 +448,6 @@ assert(
   isSingleMaterialMesh(lid) && lid.material === body.material,
   'one room-lit finish for both shells'
 );
-let released = 0;
-for (const resource of [beacon.geometry, beacon.material, body.material, body.material.map]) {
-  assert(resource);
-  resource.addEventListener('dispose', (): void => {
-    released++;
-  });
-}
 const oldTime = ctx.time.elapsed;
 for (const [time, red] of [
   [0, INTEL.beaconDim],
@@ -768,7 +757,6 @@ ctx.camera.rotateY(Math.PI);
 pickups.update(0.1);
 step(0.1);
 assert.equal(ctx.ui.promptOwner, 'ammo', 'leaving intel preserves replacement ammo prompt');
-pickups.dispose();
 
 // One detector for overlapping caches; it never generates hearing evidence.
 intel._spawn({ id: 'close', x: 0.5, y: 0, z: 0 });
@@ -798,11 +786,6 @@ for (let i = 0; i < 7; i++) {
   assert.equal(event.credits, INTEL.credits);
   assert.equal(event.id, `cache-${i}`);
 }
-assert.equal(released, 0, 'restart and reuse retain shared resources');
-intel.dispose();
-assert.equal(released, 4, 'teardown disposes shared geometry, materials and textures once');
-ctx.events.emit('wave:complete', { wave: 20, nextWave: 0, delay: 20 });
-assert.equal(intel._alive.length, 0, 'dispose unsubscribes');
 // Boot prewarm staging is simulation-transparent and restores scene state.
 const warm = await harness();
 const warmRender = new RenderSystem();
@@ -823,7 +806,6 @@ assert.deepEqual(warm.ctx.time, clock);
 assert.equal(warm.intel._used.size, 0);
 assert.equal(warm.intel._alive.length, 0);
 assert(!warm.intel._pool[0].group.visible && !warm.intel._pool[0].group.parent);
-warm.intel.dispose();
 // Recent-site preference still respects spacing, and never makes a drop impossible.
 assert.equal(randomMarker(candidates, new Set(), zero, [], firstRng, ['a']).id, 'b');
 assert.equal(randomMarker(candidates, new Set(), zero, [], firstRng, ['a', 'b', 'c']).id, 'a');
@@ -844,7 +826,6 @@ try {
     game.ctx.events.emit('wave:complete', { wave: 1, nextWave: 0, delay: 20 });
     starts.push(game.intel._alive[0].id);
     assert.equal(new Set(starts).size, starts.length);
-    game.intel.dispose();
   }
   const savedSites: unknown = JSON.parse(saved.get('ow:intel-sites:v1') ?? 'null');
   assert(Array.isArray(savedSites));
@@ -861,10 +842,8 @@ try {
     previous,
     'in-session history works with blocked storage'
   );
-  blocked.intel.dispose();
   const capture = await harness(true);
   assert.equal(capture.intel._recent.length, 0, 'capture does not read player history');
-  capture.intel.dispose();
 } finally {
   storage.restore();
 }

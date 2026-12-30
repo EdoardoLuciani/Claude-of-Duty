@@ -92,7 +92,6 @@ export class StaticShadowPass {
   readonly renderer: Renderer;
   readonly draws: Draw[] = [];
   readonly cascades: Cascade[] = [];
-  readonly buffers: GPUBuffer[] = [];
   readonly matrix = new Matrix4();
   readonly viewProjection = new Float32Array(16);
   readonly submit: GPUCommandBuffer[] = [];
@@ -177,7 +176,6 @@ export class StaticShadowPass {
         size: 64,
         usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
       });
-      this.buffers.push(camera);
       this.cascades.push({
         node,
         original: node.renderShadow.bind(node),
@@ -203,7 +201,6 @@ export class StaticShadowPass {
     });
     new Float32Array(buffer.getMappedRange()).set(array);
     buffer.unmap();
-    this.buffers.push(buffer);
     return buffer;
   }
 
@@ -342,10 +339,5 @@ export class StaticShadowPass {
     pass.end();
     this.submit[0] = encoder.finish();
     device.queue.submit(this.submit);
-  }
-
-  dispose(): void {
-    for (const { node, original } of this.cascades) node.renderShadow = original;
-    for (const buffer of this.buffers) buffer.destroy();
   }
 }

@@ -24,10 +24,6 @@ for (const effects of [false, true]) {
     view = new Scene(),
     camera = new PerspectiveCamera();
   const borrowed = new RenderTarget(1, 1);
-  let borrowedDisposals = 0;
-  borrowed.addEventListener('dispose', (): void => {
-    borrowedDisposals++;
-  });
   let fogged: Node | undefined;
   const graph = createWorldViewPipeline(renderFixture({}), scene, camera, view, camera, {
     effects,
@@ -42,11 +38,6 @@ for (const effects of [false, true]) {
   });
   // Only Low materialises its fog; the compute pass publishes a storage texture.
   assert.equal(fogged instanceof RTTNode, !effects);
-  let fogDisposals = 0;
-  if (fogged instanceof RTTNode)
-    fogged.renderTarget!.addEventListener('dispose', (): void => {
-      fogDisposals++;
-    });
   assert.deepEqual(
     Object.keys(graph.prePass.getMRT()!.outputNodes).sort(),
     effects ? ['output', 'velocity'] : ['output'],
@@ -61,17 +52,7 @@ for (const effects of [false, true]) {
     graph.prePass.renderTarget.depthTexture!,
     'world lighting loads the opaque prepass depth'
   );
-  let worldDisposals = 0;
-  graph.worldPass.renderTarget.addEventListener('dispose', (): void => {
-    worldDisposals++;
-  });
-  graph.dispose();
-  assert.equal(fogDisposals, effects ? 0 : 1, 'dispose the created RTT exactly once');
-  assert.equal(borrowedDisposals, 0, 'do not recursively destroy borrowed textures');
-  assert.equal(worldDisposals, 1, 'explicit passes retain their own disposal');
-  borrowed.dispose();
 }
-grade.dispose();
 
 // Exercise the pinned compute API on fog compute nodes.
 const fogDepth = new Texture();
@@ -81,6 +62,4 @@ for (const node of fog.computeNodes) {
   assert.deepEqual(node.dispatchSize, [1, 1, 1]);
   assert.equal(node.count, null);
 }
-fog.dispose();
-fogDepth.dispose();
-console.log('frame graph owns converted RTTs, not borrowed textures');
+console.log('frame graph prepass attachments and fog compute dispatch passed');

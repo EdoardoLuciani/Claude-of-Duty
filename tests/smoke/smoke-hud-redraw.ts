@@ -219,7 +219,6 @@ try {
   assert.equal(hud.draws, settled);
 } finally {
   // No GPU was initialized in this fixture.
-  hud?.injury.dispose();
   hud?.stage.destroy({ children: true });
   restoreDocument();
   if (dprDescriptor) Object.defineProperty(globalThis, 'devicePixelRatio', dprDescriptor);

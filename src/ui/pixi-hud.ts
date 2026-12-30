@@ -204,7 +204,6 @@ export class PixiHud {
   }
 
   dispose(): void {
-    this.injury.dispose();
     this.stage.destroy({ children: true, texture: true, textureSource: true });
     for (const font of this.glyphs) font.destroy();
     this.renderer.destroy();

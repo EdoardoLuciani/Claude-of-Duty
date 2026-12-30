@@ -22,7 +22,7 @@ import { addLifecycle, createCoreFixture } from '../lib/core-fixture.ts';
 import { fixture } from '../lib/fixture.ts';
 import { renderFixture } from '../lib/render-fixture.ts';
 
-// Teardown must report both sync and async failures, after all owners and events.
+// Teardown must silence events first, then report both sync and async failures after all owners.
 const order: string[] = [],
   error = console.error;
 console.error = (): void => {};
@@ -54,7 +54,7 @@ try {
     engine.dispose(),
     (e: unknown): boolean => e instanceof AggregateError && e.errors.length === 2
   );
-  assert.deepEqual(order, ['async', 'sync', 'last', 'events']);
+  assert.deepEqual(order, ['events', 'async', 'sync', 'last']);
 } finally {
   console.error = error;
   Reflect.deleteProperty(globalThis, 'removeEventListener');
@@ -217,7 +217,6 @@ try {
   assert.equal(target, null);
 } finally {
   console.warn = warn;
-  meter.dispose();
 }
 console.log(
   'teardown isolation, bounded/cancelled warmup, staged-state restoration and meter layout passed'

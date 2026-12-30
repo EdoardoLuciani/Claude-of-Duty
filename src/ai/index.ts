@@ -60,6 +60,12 @@ interface WaveConfig {
   squads: number;
   perSquad: number;
 }
+export interface WaveHudState {
+  wave: number;
+  enemiesRemaining: number;
+  waveIncoming: boolean;
+  nextWaveIn: number;
+}
 interface SpawnAnchor {
   position: THREE.Vector3;
   yaw: number;
@@ -129,17 +135,6 @@ export class AiSystem {
   _waveRemaining: number = 0;
   _wavePending: boolean = false;
   _nextWaveAt: number = 0;
-  _waveState: {
-    number: number;
-    remaining: number;
-    incoming: boolean;
-    nextIn: number;
-  } = {
-    number: 0,
-    remaining: 0,
-    incoming: false,
-    nextIn: 0,
-  };
   /** Total gameplay seconds between waves. The countdown pauses at the shop,
    *  halfway through (see MARKET_DELAY in market/index.ts). */
   waveDelay: number = 30;
@@ -196,7 +191,6 @@ export class AiSystem {
   _sphere: THREE.Sphere = new THREE.Sphere();
   _sweep: THREE.Sphere = new THREE.Sphere();
   _sun: THREE.Vector3 = new THREE.Vector3(0, 1, 0);
-  _off: Array<() => void> = [];
   private readonly _planningAlive = new Set<number>();
   declare phys: PhysicsSystem;
 
@@ -257,12 +251,7 @@ export class AiSystem {
   }
 
   _wireEvents(ctx: EngineContext): void {
-    const on = <K extends keyof EngineEventMap>(
-      t: K,
-      fn: (event: EngineEventMap[K]) => void
-    ): number => this._off.push(ctx.events.on(t, fn));
-
-    on('weapon:fire', (e): void => {
+    ctx.events.on('weapon:fire', (e): void => {
       const w = e.weapon;
       // Player shots carry their build; our own carry only an id and are ignored.
       if (w === null || typeof w !== 'object' || !w.reportRange) return;
@@ -273,7 +262,7 @@ export class AiSystem {
       }
     });
 
-    on('bullet:segment', (e): void => {
+    ctx.events.on('bullet:segment', (e): void => {
       this._hearCrack(e);
       this._path.set(e.from, e.to);
       for (const a of this.agents) {
@@ -285,14 +274,14 @@ export class AiSystem {
       }
     });
 
-    on('bullet:impact', (e): void => {
+    ctx.events.on('bullet:impact', (e): void => {
       for (const a of this.agents) {
         if (!a.alive) continue;
         a.hearImpact(e.point);
       }
     });
 
-    on('damage:dealt', (e): void => {
+    ctx.events.on('damage:dealt', (e): void => {
       if (!(e.target instanceof Agent)) return;
       const a = e.target;
       if (!a.alive) return;
@@ -307,7 +296,7 @@ export class AiSystem {
       if (!a.alive) e.killed = true;
     });
 
-    on('explosion', (e): void => {
+    ctx.events.on('explosion', (e): void => {
       const radius = e.radius;
       if (e.kind === 'bomb') {
         const { x, y, z } = e.position;
@@ -344,16 +333,16 @@ export class AiSystem {
       }
     });
 
-    on('player:footstep', (e): void => {
+    ctx.events.on('player:footstep', (e): void => {
       const loud = e.running ? 24 : 11;
       for (const a of this.agents) if (a.alive) a.hear(e.position, loud);
     });
 
-    on('intel:noise', (e): void => {
+    ctx.events.on('intel:noise', (e): void => {
       for (const a of this.agents) if (a.alive) a.hear(e.position, e.loudness);
     });
 
-    on('game:restart', (): void => this.resetForNewGame());
+    ctx.events.on('game:restart', (): void => this.resetForNewGame());
   }
 
   /** A supersonic round's crack leaves its path at the Mach angle: soldiers ahead of that front
@@ -681,21 +670,14 @@ export class AiSystem {
     }
   }
 
-  /** Stable, allocation-free wave snapshot for gameplay and HUD consumers. */
-  getWaveState(): {
-    number: number;
-    remaining: number;
-    incoming: boolean;
-    nextIn: number;
-  } {
-    const s = this._waveState;
-    s.number = this._wave;
-    s.remaining = this._waveRemaining;
-    s.incoming = this._wavePending;
-    s.nextIn = this._wavePending
+  /** Write the wave's part of the HUD state. */
+  fillHud(h: WaveHudState): void {
+    h.wave = this._wave;
+    h.enemiesRemaining = this._waveRemaining;
+    h.waveIncoming = this._wavePending;
+    h.nextWaveIn = this._wavePending
       ? Math.max(0, Math.ceil(this._nextWaveAt - this.ctx.time.elapsed))
       : 0;
-    return s;
   }
 
   createSquad(): Squad {
@@ -1262,16 +1244,6 @@ export class AiSystem {
   }
 
   dispose(): void {
-    for (const off of this._off) off();
-    for (const a of this.agents) a.dispose();
-    this.agents.length = 0;
-    this.ladderClaims.clear();
-    this._ladderQueue.clear();
-    this.squads.length = 0;
-    clearGrenades(this._grenades, this.phys);
-    this.ground.dispose();
     this.grid.dispose();
-    this._variants.clear();
-    this.root.parent?.remove(this.root);
   }
 }

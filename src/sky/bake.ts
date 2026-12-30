@@ -10,11 +10,9 @@ import {
   RGBAFormat,
 } from 'three/webgpu';
 
-// QuadMesh supplies native texture UVs and owns the shared fullscreen geometry.
-// Only the per-pass material and returned targets belong to this subsystem.
-// A disposed, never-rendered sentinel avoids retaining a pass's shader graph.
+// QuadMesh supplies native texture UVs. Between passes it holds a never-rendered
+// material, so this module does not retain a finished session's shader graph.
 const idleMaterial = new MeshBasicNodeMaterial();
-idleMaterial.dispose();
 const quad = new QuadMesh(idleMaterial);
 
 /** A full-screen TSL node step. */
@@ -40,10 +38,6 @@ export class BakePass {
       renderer.setRenderTarget(previous);
       quad.material = idleMaterial;
     }
-  }
-
-  dispose(): void {
-    this.material.dispose();
   }
 }
 

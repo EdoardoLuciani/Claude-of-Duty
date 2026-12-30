@@ -90,10 +90,4 @@ export class WeaponFlashlight {
     light.intensity = blocked ? 0 : FLASHLIGHT.peakCd / SCENE_LUX;
     light.shadow.needsUpdate = !blocked;
   }
-
-  dispose(): void {
-    this.light.removeFromParent();
-    this.light.target.removeFromParent();
-    this.light.dispose();
-  }
 }

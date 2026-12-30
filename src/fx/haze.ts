@@ -166,12 +166,6 @@ export class HazeSystem {
       return vec4(r, c.g, b, c.a);
     })();
   }
-
-  dispose(): void {
-    this.layer.dispose();
-    this.rt?.dispose();
-    this.distortTexNode.dispose();
-  }
 }
 
 const _col = new THREE.Color();

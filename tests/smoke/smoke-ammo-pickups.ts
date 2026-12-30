@@ -136,7 +136,6 @@ function matricesMatch(pickups: AmmoPickups): void {
     assert.equal(mesh.receiveShadow, !ring);
     assert.equal(mesh.geometry.hasAttribute('ammoHistoryValid'), !ring);
   }
-  pickups.dispose();
 }
 
 // Stable IDs, unchanged two-draw RNG order, cap evicts oldest; array order
@@ -200,28 +199,6 @@ function matricesMatch(pickups: AmmoPickups): void {
   pickups.update(0.01);
   assert.equal(pickups.items.length, 0);
   matricesMatch(pickups);
-  const base = new THREE.Texture();
-  const metalRough = new THREE.Texture();
-  pickups.materials.case.map = base;
-  pickups.materials.case.roughnessMap = pickups.materials.case.metalnessMap = metalRough;
-  const disposed: unknown[] = [];
-  for (const resource of [
-    ...batches,
-    ...Object.values(pickups.geometries),
-    ...Object.values(pickups.materials),
-    base,
-    metalRough,
-  ]) {
-    const listener = (): void => {
-      disposed.push(resource);
-    };
-    const dispatcher: THREE.EventDispatcher<{ dispose: object }> = resource;
-    dispatcher.addEventListener('dispose', listener);
-  }
-  pickups.dispose();
-  assert.equal(disposed.length, 8, 'both buffers, geometries, materials and atlases disposed');
-  assert.equal(new Set(disposed).size, 8, 'the shared metal/roughness map is disposed once');
-  assert.equal(ctx.scene.children.length, 0);
 }
 
 // Nearest item, hold reset/decay, expiry and owner-scoped cleanup; intel and
@@ -285,7 +262,6 @@ function matricesMatch(pickups: AmmoPickups): void {
   pickups.update(0.1);
   assert.equal(pickups._nearest, null);
   assert.equal(pickups._prompting, false);
-  pickups.dispose();
 }
 
 // The pickup prompt distinguishes a replacement from adding a spare.
@@ -301,7 +277,6 @@ function matricesMatch(pickups: AmmoPickups): void {
   assert.equal(events[0].amount, capacity - 2);
   assert.equal(events[0].replacedSpare, true);
   assert.equal(pickups.items.length, 0);
-  pickups.dispose();
 }
 
 // History becomes valid only after the actual world prepass has rendered the
@@ -352,7 +327,6 @@ function matricesMatch(pickups: AmmoPickups): void {
   assert.equal(restarted.slot, 0);
   assert.equal(flag(restarted.slot), 0);
   matricesMatch(pickups);
-  pickups.dispose();
 }
 
 // Drop eligibility and RNG sequencing stay part of the economy, not batching.
@@ -379,8 +353,7 @@ function matricesMatch(pickups: AmmoPickups): void {
     expected.range(0, Math.PI * 2);
   }
   assert.deepEqual(rngState(owner.rng), rngState(expected));
-  pickups.dispose();
 }
 console.log(
-  'Ammo pickup instancing: geometry/transforms, stable sparse slots/history/reuse, lifecycle, interaction, RNG and disposal passed'
+  'Ammo pickup instancing: geometry/transforms, stable sparse slots/history/reuse, lifecycle, interaction and RNG passed'
 );

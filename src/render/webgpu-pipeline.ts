@@ -298,28 +298,14 @@ export function createWorldViewPipeline(
       }
     },
     dispose(): void {
-      pipeline.dispose();
-      worldPass.dispose();
-      lighting.dispose(); // PassNode does not dispose its lighting.
-      viewPass.dispose();
-      prePass.dispose();
-      glare.dispose();
-      if (!full) {
-        fogged.dispose(); // The RTT that materializes Low's analytic fog.
-        return;
-      }
-      // Three r188 keeps the last effect material on each module's fullscreen quad.
-      // Material.dispose frees GPU state, not the node graph that captures our session.
-      const inputs: unknown[] = Object.values(full.aoPass);
+      // Three r188 keeps the last AO material on its module's fullscreen quad. Disposing
+      // the renderer frees GPU state, not the node graph that captures our session.
+      const inputs: unknown[] = full ? Object.values(full.aoPass) : [];
       for (const input of inputs) {
         if (input instanceof NodeMaterial) {
           input.contextNode = input.colorNode = input.fragmentNode = null;
         }
       }
-      full.fogPass.dispose();
-      full.aoBlur.dispose();
-      full.aoPass.dispose();
-      full.temporal.dispose();
     },
   };
 }

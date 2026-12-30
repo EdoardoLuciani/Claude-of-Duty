@@ -9,7 +9,6 @@ import { LAYER } from '../../src/physics/surfaces.ts';
 import { CameraRig } from '../../src/player/camera.ts';
 import type { RenderSystem } from '../../src/render/index-webgpu.ts';
 import { SCENE_LUX } from '../../src/sky/atmosphere.ts';
-import type { ArmAsset } from '../../src/weapons/arm-asset.ts';
 import {
   type AttachmentConfig,
   BASE_ATTACHMENTS,
@@ -475,6 +474,8 @@ assert.throws(
     }),
     MCX
   );
+  nativeMCX.scene.updateMatrixWorld(true);
+  const mcxExpected = asset.sight.clone().applyMatrix4(mcxMount.matrixWorld);
   const animation = createWeaponAnimation(nativeMCX);
   const target = new THREE.Vector3(),
     rotation = new THREE.Quaternion();
@@ -495,10 +496,7 @@ assert.throws(
       'shared accessor finger tracks rebase once across every native clip'
     );
   }
-  animation.dispose();
   const mcxMounted = mountAttachments(nativeMCX, config, optics);
-  nativeMCX.scene.updateMatrixWorld(true);
-  const mcxExpected = asset.sight.clone().applyMatrix4(mcxMount.matrixWorld);
   assert(
     mcxMounted.sight.distanceTo(mcxExpected) < 1e-10,
     'MCX ADS includes the native basis/origin'
@@ -800,9 +798,6 @@ assert.throws(
     ) < 1e-9,
     'the inspect wrist remains seated in rig space'
   );
-  viewmodel.armAsset = fixture<ArmAsset>({ dispose(): void {} }); // loaded by WeaponSystem.init
-  viewmodel.dispose();
-  assert.equal(disposed, 0, 'mounted-instance disposal never releases borrowed geometry');
 }
 // Laser uses the bullet mask/query without publishing damage; AI wins over the
 // wall behind it, moving/disabling that collider immediately moves the spot.
@@ -915,8 +910,6 @@ assert.throws(
     }
   }
   assert.equal(laser.geometry.drawRange.count, 6, 'a miss draws only the beam, no floating dot');
-  laser.dispose();
-  assert.equal(scene.children.length, 0);
 }
 // The TLR beam maps its drawn view-space emitter into the world camera and never lights past a wall.
 {
@@ -964,8 +957,6 @@ assert.throws(
   assert(light.intensity > 0);
   flashlight.suppress();
   assert(light.intensity === 0 && !light.shadow.needsUpdate);
-  flashlight.dispose();
-  assert.equal(scene.children.length, 0);
 }
 // Every rail slot places an attachment the weapon actually fits; a stray or misspelled
 // key would otherwise seat at the mount datum without complaint.

@@ -94,9 +94,8 @@ export async function measureTemporal(renderer: Renderer): Promise<{
     draw(full, 0.5, 1, opaque, across);
     return { accumulated, exposed, switched, cold, occluded, firstOpaque, moving: await pixel() };
   } finally {
-    read.dispose();
+    read.material.dispose();
     target.dispose();
-    pass.dispose();
     for (const fixture of [full, half, zero, halfZero, opaque, across]) fixture.dispose();
   }
 }

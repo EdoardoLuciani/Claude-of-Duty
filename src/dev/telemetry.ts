@@ -134,12 +134,11 @@ export class TelemetrySystem {
   declare _noteInput: HTMLInputElement;
   _noteMark: TelemetryMark | null = null;
   _restoreInput: { frozen: boolean; enabled: boolean; control: boolean } | null = null;
-  _off: Array<() => void> = [];
+  declare _removeDomListeners: () => void;
 
   init(ctx: EngineContext): void {
     this.ctx = ctx;
-    for (const type of EVENTS)
-      this._off.push(ctx.events.on(type, (e): void => this._recordEvent(type, e)));
+    for (const type of EVENTS) ctx.events.on(type, (e): void => this._recordEvent(type, e));
     this._wrapRender();
     this._buildUi();
 
@@ -151,10 +150,10 @@ export class TelemetrySystem {
     };
     addEventListener('keydown', onKey, true);
     addEventListener('beforeunload', onBeforeUnload);
-    this._off.push((): void => {
+    this._removeDomListeners = (): void => {
       removeEventListener('keydown', onKey, true);
       removeEventListener('beforeunload', onBeforeUnload);
-    });
+    };
     window.__TELEMETRY__ = this;
   }
 
@@ -299,7 +298,6 @@ export class TelemetrySystem {
     const actions = [];
     for (const name of ACTIONS) if (input.action(name)) actions.push(name);
     input.moveVector(this._move);
-    const wave = ai.getWaveState();
 
     this.playerSamples.push({
       ...this._stamp(),
@@ -332,9 +330,9 @@ export class TelemetrySystem {
       actions,
       move: [n3(this._move.x), n3(this._move.y)],
       look: [n3(input.look.x), n3(input.look.y)],
-      wave: wave.number,
-      remaining: wave.remaining,
-      incoming: wave.incoming,
+      wave: ai._wave,
+      remaining: ai._waveRemaining,
+      incoming: ai._wavePending,
       score: game.score,
       kills: game.kills,
       marketOpen: market.open,
@@ -601,7 +599,7 @@ export class TelemetrySystem {
   }
 
   dispose(): void {
-    for (const off of this._off.splice(0)) off();
+    this._removeDomListeners();
     this.badge.remove();
     this._note.remove();
     if (window.__TELEMETRY__ === this) delete window.__TELEMETRY__;

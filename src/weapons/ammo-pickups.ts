@@ -5,13 +5,12 @@ import type { AttributeNode, MeshStandardNodeMaterial, Renderer } from 'three/we
 
 import { bindingLabel } from '../core/bindings.ts';
 import type { EngineContext } from '../core/context.ts';
-import { disposeMaterials } from '../core/dispose-materials.ts';
 import type { EngineEventMap } from '../core/events.ts';
 import { loadGLTF } from '../core/gltf-loader.ts';
 import { isRecord } from '../core/guards.ts';
 import { adoptSurface } from '../core/packed-surface.ts';
 import type { Rng } from '../core/rng.ts';
-import { isSingleMaterialMesh, isTexture } from '../core/three-guards.ts';
+import { isSingleMaterialMesh } from '../core/three-guards.ts';
 import { autoDimmer } from '../render/pre-gain.ts';
 import { SCENE_LUX } from '../sky/atmosphere.ts';
 import { ammoPack } from './defs.ts';
@@ -336,17 +335,5 @@ export class AmmoPickups {
     this._slots.fill(null);
     this._syncVisuals();
     this._visual?.removeFromParent();
-  }
-
-  dispose(): void {
-    this.clear();
-    for (const mesh of this._batches) mesh.dispose();
-    for (const g of Object.values(this.geometries)) g.dispose();
-    this.materials.glow.dispose();
-    const { case: material } = this.materials;
-    disposeMaterials({
-      materials: new Set([material]),
-      textures: new Set(Object.values(material).filter(isTexture)),
-    });
   }
 }

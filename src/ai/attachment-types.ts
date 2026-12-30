@@ -12,7 +12,7 @@ export interface AttachmentOracle {
   };
   _p0: Vector3;
   _p1: Vector3;
-  _probe: CharacterController | null;
+  _probe: CharacterController;
   canStand(p: Vector3Like, radius?: number, height?: number): boolean;
 }
 export interface LadderQuery {

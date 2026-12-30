@@ -260,23 +260,20 @@ export class Engine {
   async dispose(): Promise<void> {
     this.stop();
     removeEventListener('resize', this._onResize);
+    this.events.clear();
     const errors = [];
     try {
       await this.input.detach();
     } catch (error) {
       errors.push(error);
     }
-    try {
-      for (const sys of [...this.registry.ordered].reverse()) {
-        try {
-          await sys.dispose?.();
-        } catch (error) {
-          errors.push(error);
-          console.error(`[engine] ${this.registry.idOf(sys)} dispose failed`, error);
-        }
+    for (const sys of [...this.registry.ordered].reverse()) {
+      try {
+        await sys.dispose?.();
+      } catch (error) {
+        errors.push(error);
+        console.error(`[engine] ${this.registry.idOf(sys)} dispose failed`, error);
       }
-    } finally {
-      this.events.clear();
     }
     if (errors.length) throw new AggregateError(errors, 'Engine teardown failed');
   }

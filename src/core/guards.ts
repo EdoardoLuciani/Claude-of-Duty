@@ -17,8 +17,3 @@ export function errorMessage(error: unknown): string {
 export function hasOwn<T extends object>(object: T, key: PropertyKey): key is keyof T {
   return Object.hasOwn(object, key);
 }
-
-/** Validate the only method needed when releasing decoded image resources. */
-export function isClosable(value: unknown): value is { close(): void } {
-  return isRecord(value) && typeof value.close === 'function';
-}

@@ -119,13 +119,9 @@ export class EventBus<Events extends object = EngineEventMap> {
     this.#onError = onError;
   }
 
-  on<K extends keyof Events>(type: K, fn: (payload: Events[K]) => void): () => void {
+  /** Listeners stay until the session ends: Engine clears the bus. */
+  on<K extends keyof Events>(type: K, fn: (payload: Events[K]) => void): void {
     (this.#map[type] ??= new Set()).add(fn);
-    return (): void => this.off(type, fn);
-  }
-
-  off<K extends keyof Events>(type: K, fn: (payload: Events[K]) => void): void {
-    this.#map[type]?.delete(fn);
   }
 
   // A union key and an independently chosen payload are not a correlated event.

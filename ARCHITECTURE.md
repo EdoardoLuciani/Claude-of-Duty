@@ -42,11 +42,16 @@ rules that span subsystems; how one module works is documented beside its code.
 - Systems declare `static id`/`static deps` and implement `init`, `fixedUpdate` (120 Hz),
   `update`, `lateUpdate`, `resize`, `dispose` as needed. Init runs in dependency order;
   teardown is reverse-order and failure-isolated.
+- Teardown first clears the event bus, so listeners need no unsubscribing. Rendering ends
+  last and destroys the GPU device with every texture, buffer and pipeline on it. A `dispose`
+  hook releases only what outlives both: workers, WASM memory, audio, DOM elements and
+  listeners, other renderers, and module-level references to the session.
 - Market uses `ctx.get('weapons')`, never its own `WeaponSystem`.
 - Workers (AI attachment, local skylight) restore their own query worlds from snapshots
   and never touch live physics buffers.
 - Use `ctx.rng` or a retained fork, never `Math.random()`. Interpolate with `time.alpha`.
-  Preallocate hot-path state; dispose owned resources, not borrowed ones.
+  Preallocate hot-path state. Dispose GPU resources that are replaced or dropped while a
+  session runs, never borrowed ones.
 
 ### Sessions and modes
 

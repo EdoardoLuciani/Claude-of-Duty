@@ -260,7 +260,6 @@ for (const reason of ['reload', 'vault', 'suppression', 'muzzle', 'unacquired', 
   assert(!shot.impacts.some((i): boolean => i.actor === friend), 'the ally cannot be reached');
   friend.position.set(3, 0, 0.3);
   assert.equal(a.rifle.blockedByFriend(origin, dir), true, 'keep the near-teammate safety margin');
-  phys.dispose();
 }
 
 // Negative control for the browser safety oracle: bypass AI authorization via
@@ -307,11 +306,11 @@ for (const reason of ['reload', 'vault', 'suppression', 'muzzle', 'unacquired', 
     })
     .setSegment(0, 1.65, 4, 0, 1.75, 4);
   const damage: number[] = [];
-  const stop = events.on('damage:dealt', ({ target, amount }): void => {
+  events.on('damage:dealt', ({ target, amount }): void => {
     if (target === friend || target === a) damage.push(amount);
   });
   let summary: EngineEventMap['shot:resolved'] | undefined;
-  const stopShot = events.on('shot:resolved', (e): void => {
+  events.on('shot:resolved', (e): void => {
     summary = e;
   });
   const origin = new THREE.Vector3(0, 1.7, 0),
@@ -342,9 +341,6 @@ for (const reason of ['reload', 'vault', 'suppression', 'muzzle', 'unacquired', 
   );
   assert.equal(damage.length, 1, 'control shot registers friendly damage');
   assert.ok(damage[0] > 0 && damage[0] < a.rifle.damage);
-  stop();
-  stopShot();
-  phys.dispose();
 }
 
 // A fresh squad report can start one climb, never grant a personal target.

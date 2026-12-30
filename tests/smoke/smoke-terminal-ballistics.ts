@@ -428,7 +428,6 @@ for (const instanced of [false, true]) {
   assert.equal(applied, shot.impacts[0].damage * 3);
   // Drag and the torso the round crosses first leave about 84; a repeat would take ~8 more.
   assert.ok(applied < 90 && applied > 80);
-  for (const off of ai._off) off();
 }
 
 // Region selection is bounded by the resolved path, not the original ray.
@@ -491,8 +490,6 @@ for (const obstruction of ['concrete', 'wood', 'range', 'axial-range', 'body', '
     Math.abs(single.damage[0].amount - split.damage[0].amount) < 1e-9,
     `split walls must match single wall (${single.damage[0].amount} vs ${split.damage[0].amount})`
   );
-  single.phys.dispose();
-  split.phys.dispose();
 }
 
 // Timed actor contact must retain the highest region on the reached trajectory.
@@ -517,7 +514,6 @@ for (const obstruction of ['concrete', 'wood', 'range', 'axial-range', 'body', '
   assert.equal(f.damage.length, 1, 'one event per actor/round');
   assert.equal(f.damage[0].part, 'head', 'later reached head must outrank the entry arm');
   assert.ok(Math.abs(f.damage[0].amount - instant.amount) < 0.001);
-  f.phys.dispose();
 }
 
 // Per-actor delay follows only actual paths, including intervening cover and
@@ -598,7 +594,6 @@ for (const kind of [
       'A is not delayed to round expiry'
     );
   }
-  f.phys.dispose();
 }
 
 // Leaving the actor laterally is not completion: a second cover deflection
@@ -635,7 +630,6 @@ for (const kind of [
   assert.equal(f.damage.length, 1);
   assert.equal(f.damage[0].part, 'head', 'second scatter returns to the reached head');
   assert.ok(Math.abs(f.damage[0].amount - instant.amount) < 0.005);
-  f.phys.dispose();
 }
 
 // A moving enabled head can extend, but never shrink, the pending frontier.
@@ -656,7 +650,6 @@ for (const kind of [
   assert.ok(Math.abs(f.damage[0].point.x - 5.9) < 0.001);
   sim.clear();
   assert.equal(f.damage.length, 1);
-  f.phys.dispose();
 }
 
 // Pending records own their selected payload even if another actor's listener
@@ -685,7 +678,6 @@ for (const kind of [
     Math.abs(f.damage[1].point.x - 2.95) < 0.001,
     'pending contact survives collider removal and pooled reuse'
   );
-  f.phys.dispose();
 }
 
 // Clearing/recycling a round flushes reached damage, not its unreached head;
@@ -718,7 +710,6 @@ for (const cleanup of ['clear', 'recycle', 'expiry']) {
   assert.equal(f.damage.length, 2, `${cleanup}: reused pool permits a new actor event`);
   assert.equal(f.damage[1].part, 'head');
   assert.notEqual(f.damage[1].shot, oldShot);
-  f.phys.dispose();
 }
 
 // Player flight hands muzzle damage and travelled distance to the same resolver.
@@ -768,7 +759,6 @@ function timedFlight(
   );
   const hit = f.damage[0];
   const speed = p.vel.length();
-  f.phys.dispose();
   return { step, hit, speed };
 }
 {
@@ -827,7 +817,6 @@ function timedFlight(
   for (let i = 0; i < 120 && sim.live.length; i++) sim.fixedUpdate(1 / 120);
   assert.equal(f.damage.length, 2, 'pool reuse resets previously contacted actors');
   assert.notEqual(f.damage[1].shot, oldShot);
-  f.phys.dispose();
 }
 
 // An atomic material exit still costs travel time, even across fixed ticks.
@@ -850,7 +839,6 @@ function timedFlight(
     f.segments.every((s): boolean => s.to.x <= 1.251 || s.from.x >= 2.749),
     'interiors do not emit free-flight segments'
   );
-  f.phys.dispose();
 }
 
 // Fixed ticks must not reset the resolver's six-layer ceiling or range budget.
@@ -868,7 +856,6 @@ function timedFlight(
   assert.equal(f.effects.filter((e): boolean => !e.exit).length, 6);
   assert.equal(f.damage.length, 0);
   assert.equal(reason, 'layer-limit');
-  f.phys.dispose();
 }
 {
   const f = fixture();
@@ -879,7 +866,6 @@ function timedFlight(
   for (let i = 0; i < 120 && sim.live.length; i++) sim.fixedUpdate(1 / 120);
   assert.equal(f.damage.length, 0, 'continuation cannot exceed the original range');
   assert.ok(f.segments.every((s): boolean => s.to.x <= 10.00001));
-  f.phys.dispose();
 }
 
 // Longer-lived rounds still obey the pool bound when the oldest is recycled.
@@ -892,7 +878,6 @@ function timedFlight(
   assert.equal(sim.live.length, sim.pool.length);
   assert.equal(new Set(sim.live).size, sim.pool.length, 'recycled slots must not be stepped twice');
   sim.clear();
-  f.phys.dispose();
 }
 
 // Enemy fire has no second player-only trace; staged actors cannot hurt the player.

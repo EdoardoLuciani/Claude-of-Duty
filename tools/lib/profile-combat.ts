@@ -115,29 +115,27 @@ export function createCombatProfile(
     yawTravel: 0,
     frames: 0,
   };
-  const off = [
-    ctx.events.on('weapon:fire', (e): void => {
-      if (!bucket) return;
-      if (e.actor === player) {
-        report.playerShots++;
-        bucket.playerShots++;
-      } else if (e.weapon === 'ai_rifle') {
-        report.aiShots++;
-        bucket.aiShots++;
-      }
-    }),
-    ctx.events.on('weapon:reload', (e): void => {
-      if (!bucket || e.weapon === 'ai_rifle') return;
-      if (e.phase === 'start') report.reloadStarts++;
-      if (e.phase === 'end') report.reloadEnds++;
-    }),
-    ctx.events.on('bullet:impact', (): void => {
-      if (bucket) report.impacts++;
-    }),
-    ctx.events.on('damage:taken', (e): void => {
-      if (bucket) report.damageTaken += e.amount;
-    }),
-  ];
+  ctx.events.on('weapon:fire', (e): void => {
+    if (!bucket) return;
+    if (e.actor === player) {
+      report.playerShots++;
+      bucket.playerShots++;
+    } else if (e.weapon === 'ai_rifle') {
+      report.aiShots++;
+      bucket.aiShots++;
+    }
+  });
+  ctx.events.on('weapon:reload', (e): void => {
+    if (!bucket || e.weapon === 'ai_rifle') return;
+    if (e.phase === 'start') report.reloadStarts++;
+    if (e.phase === 'end') report.reloadEnds++;
+  });
+  ctx.events.on('bullet:impact', (): void => {
+    if (bucket) report.impacts++;
+  });
+  ctx.events.on('damage:taken', (e): void => {
+    if (bucket) report.damageTaken += e.amount;
+  });
   const setKey = (key: string, down: boolean): void => {
     if (down !== input.down.has(key)) input._queueTransition(key, down);
   };
@@ -202,7 +200,7 @@ export function createCombatProfile(
       lastWeapon = weapons.activeId;
     },
     dispose(): void {
-      for (const unsubscribe of off) unsubscribe();
+      bucket = null;
       for (const key of ['KeyW', 'KeyS', 'Mouse0', 'KeyR', 'Digit1', 'Digit2']) {
         input.down.delete(key);
         for (let i = input._pendingCodes.length - 1; i >= 0; i--) {

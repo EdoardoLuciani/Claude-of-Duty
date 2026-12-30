@@ -393,9 +393,4 @@ export class DecalSystem {
     this.geometry.setDrawRange(0, verts);
     this.mesh.visible = verts > 0 && now < this.expireAt;
   }
-
-  dispose(): void {
-    this.geometry.dispose();
-    this.material.dispose();
-  }
 }

@@ -18,7 +18,6 @@ export function adoptSurface(
   material = new MeshStandardNodeMaterial()
 ): MeshStandardNodeMaterial {
   material.copy(source);
-  source.dispose();
   samplePackedSurface(material);
   return material;
 }

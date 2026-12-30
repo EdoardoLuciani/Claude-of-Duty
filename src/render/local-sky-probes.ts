@@ -362,10 +362,5 @@ export class LocalSkyProbes {
 
   dispose(): void {
     this.trace.dispose();
-    this.gather.dispose();
-    this.integrate.dispose();
-    this.hits.dispose();
-    this.rays.dispose();
-    this.cube.dispose();
   }
 }

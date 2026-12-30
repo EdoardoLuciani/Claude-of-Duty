@@ -26,7 +26,6 @@ export class MarketInspection {
   camera = new THREE.PerspectiveCamera(35, 1, 0.01, 100);
   controls: OrbitControls;
   renderer: THREE.Renderer | null = null;
-  environment: THREE.RenderTarget | null = null;
   model: InspectionModel | null = null;
   ready: Promise<void> | null = null;
   activeId: MarketItemId | null = null;
@@ -119,12 +118,11 @@ export class MarketInspection {
       const room = new RoomEnvironment();
       const pmrem = new THREE.PMREMGenerator(renderer);
       try {
-        this.environment = pmrem.fromScene(room);
+        this.scene.environment = pmrem.fromScene(room).texture;
       } finally {
         room.dispose();
         pmrem.dispose();
       }
-      this.scene.environment = this.environment.texture;
       this.dirty = true;
     } catch (error) {
       // Three's cleanup awaits init too, so it can reject with the same failure.
@@ -368,11 +366,9 @@ export class MarketInspection {
     this.hide();
     this.disposed = true;
     this.controls.dispose();
-    this.environment?.dispose();
     if (this.renderer) {
       this.renderer.onDeviceLost = (): void => {};
       void this.renderer.dispose();
     }
-    this.root.remove();
   }
 }

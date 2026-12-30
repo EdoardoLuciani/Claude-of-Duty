@@ -81,7 +81,6 @@ async function measureGlare(renderer: Renderer): Promise<
   } finally {
     renderer.setRenderTarget(previous);
     pipeline.dispose();
-    effect.dispose();
     target.dispose();
   }
 }

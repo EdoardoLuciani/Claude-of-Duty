@@ -117,7 +117,6 @@ export class SkySystem {
   _envAge: number = 1e9;
   _skyDirty: boolean = true;
   _envDirty: boolean = true;
-  declare _offRestart: () => void;
 
   static readonly id = 'sky';
   static readonly deps: SystemId[] = ['render', 'materials'];
@@ -227,7 +226,7 @@ export class SkySystem {
     this.createFogNode = createVolumetricNodes(lutShared, steps);
 
     this.setTimeOfDay(this.hour);
-    this._offRestart = ctx.events.on('game:restart', (): void => {
+    ctx.events.on('game:restart', (): void => {
       this.setTimeOfDay(fixedClock ? this.hour : CLOCK.startHour);
     });
 
@@ -429,20 +428,5 @@ export class SkySystem {
     this._envMoonDir.copy(this.celestial.moon);
     this._envDirty = false;
     this._envAge = 0;
-  }
-
-  dispose(): void {
-    this._offRestart();
-    this.luts.dispose();
-    this.ctx.scene.remove(this.dome);
-    this.dome.material.dispose();
-    this.envPass.dispose();
-    this.envEquirect.dispose();
-    // The sky owns this environment; leave another owner's replacement alone.
-    for (const scene of [this.ctx.scene, this.ctx.viewScene]) {
-      if (scene.environment === this.envMap) scene.environment = null;
-    }
-    this._pmremTarget?.dispose();
-    this.pmrem.dispose();
   }
 }

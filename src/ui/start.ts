@@ -213,7 +213,6 @@ export class StartGate {
   private ended = false;
   private capture: MouseCapture;
   private frame = 0;
-  private offError: () => void;
 
   constructor(
     private readonly engine: Engine,
@@ -225,7 +224,7 @@ export class StartGate {
     if (map.timeChoices) this.addTimeChoice(map.timeChoices);
     this.panel.append(this.button);
     this.capture = new MouseCapture(engine, this.queueActivation);
-    this.offError = engine.events.on('engine:error', (): void => this.end());
+    engine.events.on('engine:error', (): void => this.end());
     this.suspend();
   }
 
@@ -315,7 +314,6 @@ export class StartGate {
 
   dispose(): void {
     this.end();
-    this.offError();
     this.panel.remove();
   }
 }

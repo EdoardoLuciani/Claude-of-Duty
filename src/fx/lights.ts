@@ -86,12 +86,4 @@ export class LightPool {
       if (e.age >= e.duration) e.light.intensity = 0;
     }
   }
-
-  dispose(): void {
-    for (const e of this.lights) {
-      e.light.parent?.remove(e.light);
-      e.light.dispose();
-    }
-    this.lights.length = 0;
-  }
 }

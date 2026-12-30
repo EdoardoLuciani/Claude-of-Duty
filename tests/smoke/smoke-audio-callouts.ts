@@ -168,10 +168,6 @@ events.emit('game:restart', {});
 assert.equal(bark(), false, 'terminal failure cannot be undone by a restart event');
 audio.dispose();
 assert.equal(audio._callouts, null);
-audio._callout = (): never => {
-  throw Error('disposed audio retained its listener');
-};
-events.emit('ai:bark', { kind: 'spot', position: pos, voice: 1 });
 console.log(
   'Four stable voices, recorded variations, duration/priority gates and lifecycle-owned spatial speech'
 );

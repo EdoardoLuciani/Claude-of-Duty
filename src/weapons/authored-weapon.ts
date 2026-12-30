@@ -2,7 +2,8 @@ import type * as THREE from 'three';
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { MeshStandardNodeMaterial } from 'three/webgpu';
 
-import { convertWeaponScene, type WeaponSceneMaterials } from './asset-material.ts';
+import { isTexture } from '../core/three-guards.ts';
+import { convertWeaponScene } from './asset-material.ts';
 import { MAGAZINE_ALIASES } from './authored-actions.ts';
 import { authoredModel, rebaseNativeWeapon } from './authored-model.ts';
 import { buildManifestClips, type Clip } from './clips.ts';
@@ -32,7 +33,7 @@ export interface AuthoredWeaponSpec<Id extends WeaponId> {
 
 /** Blender owns mechanisms and wrist/finger choreography; shared recoil, arm skin,
  * upper/forearm IK and the ammunition/event system remain in charge. */
-export interface AuthoredWeapon<Id extends WeaponId> extends WeaponSceneMaterials {
+export interface AuthoredWeapon<Id extends WeaponId> {
   id: Id;
   scene: THREE.Group;
   root: THREE.Object3D;
@@ -59,8 +60,10 @@ export function makeAuthoredWeapon<Id extends WeaponId>(
     Object.keys(spec.clips),
     spec.clips
   );
-  const converted = convertWeaponScene(gltf.scene, spec.finishes);
-  for (const texture of converted.textures) texture.anisotropy = 8;
+  convertWeaponScene(gltf.scene, (material): void => {
+    spec.finishes?.(material);
+    for (const value of Object.values(material)) if (isTexture(value)) value.anisotropy = 8;
+  });
   const { aliases = MAGAZINE_ALIASES, build = buildManifestClips } = spec;
   return {
     id: spec.id,
@@ -73,6 +76,5 @@ export function makeAuthoredWeapon<Id extends WeaponId>(
     nodes: { sight: point('SOCKET_sight'), ejectDir: spec.ejectDir },
     shell: spec.shell,
     handPoses: { left: spec.hands.sides.left.grip, right: spec.hands.sides.right.grip },
-    ...converted,
   };
 }

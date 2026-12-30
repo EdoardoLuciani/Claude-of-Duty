@@ -46,8 +46,8 @@ const STARTING_SPARES = 2;
 const MAX_SPARES = 4;
 
 interface WeaponHudState {
-  name: string;
-  mode: WeaponMode;
+  weaponName: string;
+  fireMode: WeaponMode;
   spares: readonly number[];
   /** Index of the spare the next reload draws from. */
   nextSpare: number;
@@ -95,7 +95,6 @@ export class WeaponSystem {
   declare physics: EngineSystems['physics'];
   declare audio: EngineSystems['audio'];
   declare ui: EngineSystems['ui'];
-  _off: Array<() => void> = [];
   _debugFrame: number = 0;
   declare _scriptFrames: number[] | null;
   // Each action owns its state; what they share is in this class.
@@ -131,23 +130,6 @@ export class WeaponSystem {
     magazineLoaded: true,
     remainingRounds: 0,
     steadiness: 1,
-  };
-  // Preallocated HUD snapshot handed to `ui` (see getHudState).
-  _hudState: WeaponHudState = {
-    name: '',
-    mode: 'auto',
-    spares: [],
-    nextSpare: 0,
-    loadedRounds: 0,
-    magSize: 0,
-    reloading: false,
-    magazineOut: false,
-    reloadProgress: 0,
-    lethalCount: GRENADES_PER_LIFE,
-    cooking: false,
-    grenadeEquipped: false,
-    flashlight: null,
-    laser: null,
   };
 
   async init(ctx: EngineContext): Promise<void> {
@@ -223,22 +205,16 @@ export class WeaponSystem {
     const armBlood = this.viewmodel.armAsset.blood;
     armBlood.setHealthFraction(this.player.health.fraction);
     // Health snapshots already account for armour absorption and actual healing.
-    this._off.push(
-      ctx.events.on('player:health', (e): void => armBlood.setHealthFraction(e.fraction))
-    );
-    this._off.push(
-      ctx.events.on('player:land', (e): void => this.viewmodel.sway.land(Math.abs(e.velocity)))
-    );
-    this._off.push(ctx.events.on('player:jump', (): void => this.viewmodel.sway.jump()));
-    this._off.push(ctx.events.on('player:death', (): void => this._onPlayerDeath()));
-    this._off.push(ctx.events.on('actor:death', (e): void => this.pickups.onActorDeath(e)));
-    this._off.push(ctx.events.on('game:restart', (): void => this.resetForNewGame()));
+    ctx.events.on('player:health', (e): void => armBlood.setHealthFraction(e.fraction));
+    ctx.events.on('player:land', (e): void => this.viewmodel.sway.land(Math.abs(e.velocity)));
+    ctx.events.on('player:jump', (): void => this.viewmodel.sway.jump());
+    ctx.events.on('player:death', (): void => this._onPlayerDeath());
+    ctx.events.on('actor:death', (e): void => this.pickups.onActorDeath(e));
+    ctx.events.on('game:restart', (): void => this.resetForNewGame());
     // The shop suspends lateUpdate; shots already fired must not play with a later weapon.
-    this._off.push(
-      ctx.events.on('market:open', (): void => {
-        this.trigger.emitPending(this.viewmodel);
-      })
-    );
+    ctx.events.on('market:open', (): void => {
+      this.trigger.emitPending(this.viewmodel);
+    });
   }
 
   _makeState(id: WeaponId): WeaponState {
@@ -565,17 +541,12 @@ export class WeaponSystem {
     if (this._laser) this._laser.mesh.visible = false;
   }
 
-  /**
-   * HUD adapter polled by `ui` every lateUpdate. Shape is fixed by the contract
-   * documented at the top of src/ui/index.ts; the object is preallocated and
-   * mutated in place because `ui` reads it once per frame and never keeps it.
-   */
-  getHudState(): WeaponHudState {
-    const h = this._hudState;
+  /** Write the weapon's part of the HUD state. Polled by `ui` every lateUpdate. */
+  fillHud(h: WeaponHudState): void {
     const s = this.state;
     const vm = this.viewmodel;
-    h.name = s.def.label;
-    h.mode = s.mode;
+    h.weaponName = s.def.label;
+    h.fireMode = s.mode;
     h.spares = s.spares;
     // Tube reloads finish the open bundle; magazine swaps take the fullest spare.
     h.nextSpare = s.def.reloadStyle === 'tube' ? s.spares.length - 1 : 0;
@@ -594,7 +565,6 @@ export class WeaponSystem {
     const held = this.heldRailEntry;
     h.flashlight = held?.flashlightEmitter ? s.flashlightEnabled : null;
     h.laser = held?.laserEmitter ? s.laserEnabled : null;
-    return h;
   }
 
   /** Net reserve rounds from a box for the equipped weapon. Zero leaves the box alone. */
@@ -1026,18 +996,5 @@ export class WeaponSystem {
         this.trigger.tryFire();
       }
     }
-  }
-
-  dispose(): void {
-    for (const off of this._off) off();
-    this.sim.clear();
-    this.grenade.clear();
-    this.pickups.dispose();
-    this.viewmodel.dispose();
-    this.grenadeAsset.dispose();
-    this.missileAsset.dispose();
-    this._laser?.dispose();
-    this._flashlight?.dispose();
-    for (const asset of Object.values(this._attachments)) asset.dispose();
   }
 }

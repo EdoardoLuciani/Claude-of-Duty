@@ -13,7 +13,7 @@ export function createHdrMeter(
   renderer: Renderer,
   colorTexture: Texture,
   depthTexture: Texture
-): { warm(): void; sample(): Promise<number | null>; dispose(): void } {
+): { warm(): void; sample(): Promise<number | null> } {
   const size = 64;
   const target = new RenderTarget(size, size, {
     type: HalfFloatType,
@@ -77,10 +77,6 @@ export function createHdrMeter(
           totalWeight += DataUtils.fromHalfFloat(pixels[i + 1]);
         }
       return totalWeight > 0 ? 2 ** (weightedLog / totalWeight) : null;
-    },
-    dispose(): void {
-      pipeline.dispose();
-      target.dispose();
     },
   };
 }

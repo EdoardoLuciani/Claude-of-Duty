@@ -87,7 +87,7 @@ export class SurfaceNav {
   meta!: NavMeta;
   query!: NavMeshQuery;
   readonly stats = { queries: 0 };
-  _probe!: NavController | null;
+  _probe!: NavController;
   readonly ladders: readonly LadderDescriptor[];
   readonly ladderLinks = new Map<number, LadderLink>();
   readonly walkingComponents: Map<number, number>;
@@ -266,7 +266,6 @@ export class SurfaceNav {
     )
       return false;
     const c = this._probe;
-    if (!c) return false;
     c.radius = NAV_PROFILE.radius;
     c.height = NAV_PROFILE.height;
     c.setPosition(from.x, from.y, from.z);
@@ -565,14 +564,10 @@ export class SurfaceNav {
 
   dispose(): void {
     this.worker?.dispose();
-    this.worker = null;
     Raw.destroy(this.query.defaultFilter.raw);
     Raw.destroy(this.routeFilter.raw);
     this.query.destroy();
     this.mesh.destroy();
-    this.components.clear();
-    this.coverPoints.length = 0;
-    this._probe = null;
   }
 }
 

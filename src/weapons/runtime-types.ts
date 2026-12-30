@@ -50,7 +50,6 @@ export interface WeaponEntry {
   def: BuiltWeaponDef;
   model: WeaponModelRecord;
   group: THREE.Object3D;
-  meshes: THREE.Mesh[];
   animation: WeaponAnimation;
   clips: Record<string, Clip>;
   sight: THREE.Vector3;
@@ -75,7 +74,6 @@ export interface WeaponAnimation {
     remainingRounds: number
   ): void;
   fire(): void;
-  dispose(): void;
   /** Seconds from a shot until its case leaves the port; else the shot cadence decides. */
   ejectDelay?: number;
   poseQ: THREE.Quaternion;

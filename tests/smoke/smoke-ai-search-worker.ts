@@ -171,9 +171,5 @@ try {
   );
 } finally {
   nav.dispose();
-  assert.ok(nav.physics instanceof PhysicsSystem);
-  nav.physics.dispose();
   oracle.dispose();
-  assert.ok(oracle.physics instanceof PhysicsSystem);
-  oracle.physics.dispose();
 }

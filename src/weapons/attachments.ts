@@ -2,10 +2,9 @@ import * as THREE from 'three';
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { Renderer } from 'three/webgpu';
 
-import { disposeMaterials } from '../core/dispose-materials.ts';
 import { loadGLTF } from '../core/gltf-loader.ts';
-import { isGroup, isMesh } from '../core/three-guards.ts';
-import { convertWeaponScene, type WeaponSceneMaterials } from './asset-material.ts';
+import { isGroup } from '../core/three-guards.ts';
+import { convertWeaponScene } from './asset-material.ts';
 import {
   type AttachmentConfig,
   fittedMuzzleModel,
@@ -30,38 +29,25 @@ import { WEAPON_DEFS, type WeaponId } from './defs.ts';
 import { railOffset } from './rail-slots.ts';
 import type { WeaponEntry, WeaponModelRecord } from './runtime-types.ts';
 
-/** The owned asset releases shared geometry and finishes; instances never do. */
-function disposeAttachmentAsset(scene: THREE.Group, finishes: WeaponSceneMaterials): void {
-  scene.removeFromParent();
-  const geometries = new Set<THREE.BufferGeometry>();
-  scene.traverse((node): void => {
-    node.dispose();
-    if (isMesh(node)) geometries.add(node.geometry);
-  });
-  for (const geometry of geometries) geometry.dispose();
-  disposeMaterials(finishes);
-}
-
-/** One owned asset; mounted/inspection instances borrow its geometry and finishes. */
+/** Mounted/inspection instances borrow the asset's geometry and finishes. */
 function makeOpticModel(gltf: GLTF): {
   scene: THREE.Group;
   mount: THREE.Vector3;
   sight: THREE.Vector3;
-  dispose(): void;
 } {
   const scene = gltf.scene;
   scene.updateMatrixWorld(true);
   const mount = requiredNode(scene, 'MOUNT_base').getWorldPosition(new THREE.Vector3());
   const sight = requiredNode(scene, 'SOCKET_sight').getWorldPosition(new THREE.Vector3());
-  const finishes = convertWeaponScene(scene, (material): void => {
+  convertWeaponScene(scene, (material): void => {
     // Two-sided glass would otherwise draw twice.
     material.forceSinglePass = material.transparent;
   });
-  return { scene, mount, sight, dispose: (): void => disposeAttachmentAsset(scene, finishes) };
+  return { scene, mount, sight };
 }
 type OpticModel = ReturnType<typeof makeOpticModel>;
 
-/** Owned rigid attachment with an authored `SOCKET_mount` and primary output socket. */
+/** Rigid attachment with an authored `SOCKET_mount` and primary output socket. */
 function makeRigidAttachment(
   gltf: GLTF,
   output: string | null = null
@@ -69,14 +55,13 @@ function makeRigidAttachment(
   scene: THREE.Group;
   mount: THREE.Vector3;
   output: string | null;
-  dispose(): void;
 } {
   const scene = gltf.scene;
   scene.updateMatrixWorld(true);
   const mount = requiredNode(scene, 'SOCKET_mount').getWorldPosition(new THREE.Vector3());
   if (output !== null) requiredNode(scene, output);
-  const finishes = convertWeaponScene(scene);
-  return { scene, mount, output, dispose: (): void => disposeAttachmentAsset(scene, finishes) };
+  convertWeaponScene(scene);
+  return { scene, mount, output };
 }
 type RigidAttachmentModel = ReturnType<typeof makeRigidAttachment>;
 
@@ -160,7 +145,7 @@ export function releaseInstance(group: THREE.Group): void {
   group.clear();
 }
 
-/** Release instance transforms only; geometry/finishes stay with the owned assets. */
+/** Release instance transforms only; geometry/finishes stay with the assets. */
 export function releaseAttachmentMounts(mounts: AttachmentMounts): void {
   for (const slot of SLOTS) releaseInstance(mounts.slotGroups[slot]);
 }

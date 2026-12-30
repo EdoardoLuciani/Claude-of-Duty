@@ -104,7 +104,6 @@ const cleanup = await pending;
 assertStaged();
 cleanup();
 assertRestored();
-system.pickups.dispose();
 geometry.dispose();
 material.dispose();
 console.log('weapon prewarm staging/failure restoration passed');

@@ -100,10 +100,4 @@ export class PixiInjury {
     }
     return changed;
   }
-
-  dispose(): void {
-    this.mesh.destroy();
-    this.geometry.destroy();
-    this.shader.destroy(true);
-  }
 }

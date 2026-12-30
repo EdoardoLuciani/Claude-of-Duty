@@ -59,13 +59,6 @@ export class HeldBandage {
     vm.armL.forePivot.add(this.asset.wrap, this.asset.tail);
   }
 
-  dispose(): void {
-    this.asset?.dispose();
-    this.asset?.roll.removeFromParent();
-    this.asset?.wrap.removeFromParent();
-    this.asset?.tail.removeFromParent();
-  }
-
   hold(): void {
     const { vm } = this;
     if (this.state === 1) return;

@@ -37,7 +37,6 @@ export function checkAttachment(
   )
     return true;
   const c = this._probe;
-  if (!c) return false;
   c.radius = radius;
   c.height = height;
   c.setPosition(from.x, from.y, from.z);

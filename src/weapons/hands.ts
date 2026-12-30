@@ -83,7 +83,7 @@ export class Arm {
   readonly pole: THREE.Vector3 = new THREE.Vector3();
   pose!: string;
   controls!: Record<string, THREE.Bone>;
-  skeleton!: THREE.Skeleton | null;
+  skeleton!: THREE.Skeleton;
   skins!: THREE.SkinnedMesh[];
   hand!: THREE.Object3D;
   handInner!: THREE.Object3D;
@@ -313,16 +313,6 @@ export class Arm {
       this.hand.quaternion,
       0.5
     );
-  }
-
-  dispose(): void {
-    for (const mesh of this.skins) {
-      mesh.geometry.dispose();
-      mesh.removeFromParent();
-    }
-    this.skins.length = 0;
-    this.skeleton?.dispose();
-    this.skeleton = null;
   }
 }
 

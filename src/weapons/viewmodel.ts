@@ -2,7 +2,6 @@ import * as THREE from 'three';
 
 import type { EngineContext, EngineSystems } from '../core/context.ts';
 import { clamp, clamp01, damp, lerp, smootherstep } from '../core/math.ts';
-import { isMesh } from '../core/three-guards.ts';
 import { MASK } from '../physics/surfaces.ts';
 import { loadArmAsset } from './arm-asset.ts';
 import {
@@ -11,11 +10,7 @@ import {
   FOREGRIP_IDS,
   perSlot,
 } from './attachment-rules.ts';
-import {
-  type AttachmentAssets,
-  configureWeaponAttachments,
-  releaseAttachmentMounts,
-} from './attachments.ts';
+import { type AttachmentAssets, configureWeaponAttachments } from './attachments.ts';
 import { createWeaponAnimation } from './authored-animation.ts';
 import { requiredNode } from './authored-model.ts';
 import { BANDAGE_POSES } from './bandage-path.ts';
@@ -186,16 +181,12 @@ export class Viewmodel {
     config: AttachmentConfig,
     assets: AttachmentAssets
   ): WeaponEntry {
-    const meshes: THREE.Mesh[] = [];
     const animation = createWeaponAnimation(model);
     const group = new WeaponGroup(this);
     group.name = `weapon-${model.id}`;
     group.visible = false;
     this.rig.add(group);
     group.add(model.scene);
-    model.scene.traverse((node: THREE.Object3D): void => {
-      if (isMesh(node)) meshes.push(node);
-    });
     // Before fitting a muzzle device: its exit shares this name under MOUNT_muzzle.
     const muzzleSocket = requiredNode(model.root, 'SOCKET_muzzle');
 
@@ -218,7 +209,6 @@ export class Viewmodel {
       def,
       model,
       group,
-      meshes,
       animation,
       clips: model.clips(),
       // the sight point and its axis, in weapon space
@@ -292,8 +282,8 @@ export class Viewmodel {
   async loadArms(renderer: Parameters<typeof loadArmAsset>[0]): Promise<void> {
     const [arms] = await Promise.all([loadArmAsset(renderer), this.heldBandage.load()]);
     this.armAsset = arms;
-    this.armR.attachAsset(this.armAsset);
-    this.armL.attachAsset(this.armAsset);
+    this.armR.attachAsset(arms);
+    this.armL.attachAsset(arms);
     for (const [name, pose] of Object.entries(BANDAGE_POSES)) {
       this.armR.poses.set(name, pose);
       this.armL.poses.set(name, pose);
@@ -559,23 +549,5 @@ export class Viewmodel {
     if (w && !this.sights.scopeOverlay.visible && drawnInView(w.muzzleSocket))
       viewRayToWorld(this.ctx.camera, this.ctx.viewCamera, out);
     return out;
-  }
-
-  dispose(): void {
-    for (const w of this.weapons.values()) {
-      releaseAttachmentMounts(w);
-      w.animation.dispose();
-      for (const m of w.meshes) m.geometry.dispose();
-    }
-    this.weapons.clear();
-    this.armL.dispose();
-    this.armR.dispose();
-    this.armAsset.dispose();
-    // Detach the held visual before weapons release the shared asset.
-    this.heldGrenade.group.clear();
-    this.heldRadio.dispose();
-    this.heldBandage.dispose();
-    this.sights.dispose();
-    this.anchor.removeFromParent();
   }
 }

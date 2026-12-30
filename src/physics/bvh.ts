@@ -943,13 +943,6 @@ export class StaticWorld {
     cts.count = k;
     return k;
   }
-
-  dispose(): void {
-    this.objects.length = 0;
-    this.pos = new Float32Array(0);
-    this.nodeCount = 0;
-    this.triCount = 0;
-  }
 }
 
 export function overlapsBounds(

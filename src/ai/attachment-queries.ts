@@ -60,8 +60,7 @@ export class AttachmentQueries {
     const world = this.nav.physics.staticWorld,
       c = this.nav._probe;
     try {
-      if (!c || c.world !== world)
-        throw new Error('[ai worker] controller collision world mismatch');
+      if (c.world !== world) throw new Error('[ai worker] controller collision world mismatch');
       const current = (): boolean => !this.disposed && !this.error;
       const data = await querySnapshot(world, current);
       if (!data || !current()) return;
@@ -289,6 +288,5 @@ export class AttachmentQueries {
   dispose(): void {
     this.disposed = true;
     this.closeConnection();
-    this.clear();
   }
 }

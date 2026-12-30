@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 import { UNITS } from '../core/config.ts';
 import type { EngineContext, EngineSystems, SystemId } from '../core/context.ts';
-import type { EngineEventMap, EngineEventName } from '../core/events.ts';
+import type { EngineEventMap } from '../core/events.ts';
 import { clamp } from '../core/math.ts';
 import type { Rng } from '../core/rng.ts';
 import { SCENE_LUX } from '../sky/atmosphere.ts';
@@ -16,7 +16,6 @@ import { spawnExit, spawnImpact, spawnIntelSparks } from './impacts.ts';
 import { LightPool } from './lights.ts';
 import { muzzleFlash, VIEW_FLASH_DECAY, VIEW_FLASH_TIME } from './muzzle.ts';
 import {
-  disposeQuadSource,
   ParticleLayer,
   resetSpawn,
   setSpawnColorRamp,
@@ -46,7 +45,6 @@ export class FxSystem {
   declare physics: EngineSystems['physics'];
   declare _audio: EngineSystems['audio'];
   now: number = 0;
-  declare _atlases: Awaited<ReturnType<typeof loadFxAtlases>>;
   declare pScale: number;
   declare lit: ParticleLayer;
   declare add: ParticleLayer;
@@ -68,7 +66,6 @@ export class FxSystem {
   _tmpA: THREE.Vector3 = new THREE.Vector3();
   _tmpB: THREE.Vector3 = new THREE.Vector3();
   declare _decalOpts: DecalOptions;
-  _off: Array<() => void> = [];
   /** Capture staging installed by `src/dev/`; null in normal play. */
   _debugTick: ((dt: number) => void) | null = null;
   _sunFactor: number = 0;
@@ -92,8 +89,7 @@ export class FxSystem {
     // Preserve seeded FX substreams after retiring the runtime atlas bake.
     this.rng.fork();
     this.rng.fork();
-    this._atlases = await loadFxAtlases(atlasSize);
-    const { particles: atlas, decals } = this._atlases;
+    const { particles: atlas, decals } = await loadFxAtlases(atlasSize);
     const bakeMs = performance.now() - t0;
 
     const mote = clampI(Math.round(budget * 0.06), 96, 600);
@@ -156,22 +152,15 @@ export class FxSystem {
     };
 
     // events
-    const on = <K extends EngineEventName>(
-      type: K,
-      fn: (event: EngineEventMap[K]) => void
-    ): void => {
-      const off = ctx.events.on(type, fn);
-      this._off.push(off);
-    };
-    on('bullet:impact', (e): void => this.onImpact(e));
-    on('intel:secured', (e): void => this.onIntelSpark(e));
-    on('intel:spark', (e): void => this.onIntelSpark(e));
-    on('weapon:fire', (e): void => this.onWeaponFire(e));
-    on('weapon:shell', (e): void => this.spawnShell(e.position, e.velocity, e));
-    on('explosion', (e): void => this.explosion(e));
-    on('actor:death', (e): void => this.onActorDeath(e));
-    on('player:land', (e): void => this.onLand(e));
-    on('player:footstep', (e): void => this.onFootstep(e));
+    ctx.events.on('bullet:impact', (e): void => this.onImpact(e));
+    ctx.events.on('intel:secured', (e): void => this.onIntelSpark(e));
+    ctx.events.on('intel:spark', (e): void => this.onIntelSpark(e));
+    ctx.events.on('weapon:fire', (e): void => this.onWeaponFire(e));
+    ctx.events.on('weapon:shell', (e): void => this.spawnShell(e.position, e.velocity, e));
+    ctx.events.on('explosion', (e): void => this.explosion(e));
+    ctx.events.on('actor:death', (e): void => this.onActorDeath(e));
+    ctx.events.on('player:land', (e): void => this.onLand(e));
+    ctx.events.on('player:footstep', (e): void => this.onFootstep(e));
 
     console.info(
       `[fx] atlases ${atlasSize}px in ${bakeMs.toFixed(0)}ms · particles ` +
@@ -490,25 +479,6 @@ export class FxSystem {
       uniforms.uAmbTop.value.set(a * 0.78, a * 0.92, a * 1.25);
       uniforms.uAmbBot.value.set(a * 0.5, a * 0.44, a * 0.38);
     }
-  }
-
-  dispose(): void {
-    for (const off of this._off.splice(0)) off();
-    for (const l of [...this.layers, this.viewAdd, this.viewLit]) {
-      l.mesh.removeFromParent();
-      l.dispose();
-    }
-    this.decals.mesh.removeFromParent();
-    this.decals.dispose();
-    this.shells.mesh.removeFromParent();
-    this.shells.hullMesh.removeFromParent();
-    this.shells.dispose();
-    this.hazeSys.dispose();
-    this.lights.dispose();
-    this.viewLights.dispose();
-    const { particles, decals } = this._atlases;
-    for (const texture of [particles, ...Object.values(decals)]) texture.dispose();
-    disposeQuadSource();
   }
 }
 

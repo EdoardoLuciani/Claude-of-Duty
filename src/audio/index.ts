@@ -6,13 +6,7 @@
 import { Line3, Vector3, type Vector3Like } from 'three';
 
 import type { EngineContext, SystemId } from '../core/context.ts';
-import type {
-  AiCalloutKind,
-  EngineEventMap,
-  EngineEventName,
-  Gait,
-  ReloadPhase,
-} from '../core/events.ts';
+import type { AiCalloutKind, EngineEventMap, Gait, ReloadPhase } from '../core/events.ts';
 import { isPlayerActor, isRecord } from '../core/guards.ts';
 import { clamp, SPEED_OF_SOUND } from '../core/math.ts';
 import { SESSION_MODE_POLICY } from '../core/playable-maps.ts';
@@ -156,7 +150,6 @@ export class AudioSystem {
   _calloutBlocks: number = 0;
   _stance: string | null = null;
   _ads: boolean = false;
-  _offs: Array<() => void> = [];
   _gestureHandler: (() => void) | null = null;
   _missiles: Set<MissileVoice> = new Set();
   /** Player percentages; they outlive graph start/teardown, pause and restart. */
@@ -258,6 +251,8 @@ export class AudioSystem {
     this.tentRadio?.dispose();
     // Closing takes a moment; cutting the output makes the silence immediate.
     this.mixer?.masterGain.disconnect();
+    // The browser keeps a worklet node after close; its handler would keep the whole session.
+    if (this.mixer) this.mixer.energyMix.onprocessorerror = null;
     void this.actx?.close();
     this.tentRadio = this.ambience = this.field = this.mixer = this.samples = this.bank = null;
     this.actx = null;
@@ -267,8 +262,6 @@ export class AudioSystem {
   dispose(): void {
     this._disposed = true;
     this._disarmGesture();
-    for (const off of this._offs) off();
-    this._offs.length = 0;
     this._teardown();
   }
 
@@ -648,34 +641,27 @@ export class AudioSystem {
 
   _wireEvents(ctx: EngineContext): void {
     const ev = ctx.events;
-    const on = <K extends EngineEventName>(
-      name: K,
-      fn: (payload: EngineEventMap[K]) => void
-    ): void => {
-      this._offs.push(ev.on(name, fn));
-    };
-
-    on('weapon:fire', (p): void => this._onFire(p));
-    on('weapon:reload', (p): void => this._onReload(p));
-    on('weapon:shell', (p): void => this._onShell(p));
-    on('bullet:impact', (p): void => this._onImpact(p));
-    on('bullet:segment', (p): void => this._onBulletSegment(p));
-    on('explosion', (p): void => this._onExplosion(p));
-    on('player:footstep', (p): void => this._onFootstep(p));
-    on('ai:footstep', (p): void => this._onAiFootstep(p));
-    on('player:land', (p): void => this._onLand(p));
-    on('player:state', (p): void => this._onPlayerState(p));
-    on('damage:dealt', (p): void => this._onDamageDealt(p));
-    on('damage:taken', (p): void => this._onDamageTaken(p));
+    ev.on('weapon:fire', (p): void => this._onFire(p));
+    ev.on('weapon:reload', (p): void => this._onReload(p));
+    ev.on('weapon:shell', (p): void => this._onShell(p));
+    ev.on('bullet:impact', (p): void => this._onImpact(p));
+    ev.on('bullet:segment', (p): void => this._onBulletSegment(p));
+    ev.on('explosion', (p): void => this._onExplosion(p));
+    ev.on('player:footstep', (p): void => this._onFootstep(p));
+    ev.on('ai:footstep', (p): void => this._onAiFootstep(p));
+    ev.on('player:land', (p): void => this._onLand(p));
+    ev.on('player:state', (p): void => this._onPlayerState(p));
+    ev.on('damage:dealt', (p): void => this._onDamageDealt(p));
+    ev.on('damage:taken', (p): void => this._onDamageTaken(p));
     // Head-locked warning: keep it above the gunfire ducking on the foley bus.
-    on('player:heartbeat', (p): boolean =>
+    ev.on('player:heartbeat', (p): boolean =>
       this._playDry('heartbeat', { level: Math.min(1, 0.25 + p.strength * 1.3) }, 'ui', 0)
     );
-    on('actor:death', (p): void => this._onDeath(p));
-    on('ai:bark', (p): boolean => this._callout(p.kind, p.position, p.voice ?? 0));
-    on('intel:operation', (e): void => this._onIntelOperation(e));
+    ev.on('actor:death', (p): void => this._onDeath(p));
+    ev.on('ai:bark', (p): boolean => this._callout(p.kind, p.position, p.voice ?? 0));
+    ev.on('intel:operation', (e): void => this._onIntelOperation(e));
     const stopIntel = (): void => this._onIntelOperation({ active: false });
-    on('game:restart', (): void => {
+    ev.on('game:restart', (): void => {
       stopIntel();
       this._lastReactionEnd = -99;
       this._lastBarkTime = -99;
@@ -684,24 +670,24 @@ export class AudioSystem {
       this._stopMissiles();
       this.mixer?.resetHearing();
     });
-    on('player:death', (): void => {
+    ev.on('player:death', (): void => {
       stopIntel();
       this._blockCallouts(CALLOUT_BLOCK.death, true);
     });
-    on('engine:error', (): void => {
+    ev.on('engine:error', (): void => {
       stopIntel();
       this._blockCallouts(CALLOUT_BLOCK.error, true);
       this._stopMissiles(true);
       this.tentRadio?.stop();
     });
-    on('ui:pause', (e): void => {
+    ev.on('ui:pause', (e): void => {
       this._blockCallouts(CALLOUT_BLOCK.pause, e.paused);
       if (e.paused) {
         stopIntel();
         this._pauseMissiles();
       }
     });
-    on('market:open', (): void => {
+    ev.on('market:open', (): void => {
       this._blockCallouts(CALLOUT_BLOCK.shop, true);
       stopIntel();
       this._pauseMissiles();
@@ -709,7 +695,7 @@ export class AudioSystem {
       void this.tentRadio?.start();
       this.mixer?.setShopMix(true);
     });
-    on('market:close', (): void => {
+    ev.on('market:close', (): void => {
       this._blockCallouts(CALLOUT_BLOCK.shop, false);
       this.tentRadio?.stop();
       this.mixer?.setShopMix(false);

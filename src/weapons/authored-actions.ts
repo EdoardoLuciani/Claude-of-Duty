@@ -82,11 +82,3 @@ export function lockedBack(
 ): boolean {
   return empty && gesture !== 'Reload_Empty' && state.fireTime >= delay;
 }
-
-export function disposeAuthoredMixer(state: {
-  mixer: THREE.AnimationMixer;
-  root: THREE.Object3D;
-}): void {
-  state.mixer.stopAllAction();
-  state.mixer.uncacheRoot(state.root);
-}

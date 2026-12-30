@@ -55,6 +55,11 @@ providers.player = player;
 const market = new MarketSystem();
 const buyGun = (id: WeaponId): boolean => market.beginBuild(id) && market.confirmBuild();
 await market.init(context);
+const marketIn = (): number => {
+  const hud = { credits: 0, marketIn: 0 };
+  market.fillHud(hud);
+  return hud.marketIn;
+};
 type MarketItem = ReturnType<MarketSystem['getHudState']>['items'][number];
 const item = (id: MarketItem['id']): MarketItem => {
   const found = market.getHudState().items.find((it): boolean => it.id === id);
@@ -109,15 +114,17 @@ ai._updateWaves(context);
 check('wave bonus +250 (via score:change)', market.credits === 500);
 check('shop NOT open yet (grace period)', market.open === false);
 check('time still running during grace', context.time.scale === 1);
-check('shop countdown shows 15s', market.getHudState().marketIn === 15);
+check('shop countdown shows 15s', marketIn() === 15);
 context.time.elapsed += 14;
 market.update();
 check('still closed at 14s', market.open === false);
 context.time.elapsed += 1;
 market.update();
 check('shop opens when the window elapses', market.open === true);
-check('countdown cleared once open', market.getHudState().marketIn === 0);
-check('next wave countdown is paused at 15s', ai.getWaveState().nextIn === 15);
+check('countdown cleared once open', marketIn() === 0);
+const waveHud = { wave: 0, enemiesRemaining: 0, waveIncoming: false, nextWaveIn: 0 };
+ai.fillHud(waveHud);
+check('next wave countdown is paused at 15s', waveHud.nextWaveIn === 15);
 
 // ---- purchasing ----------------------------------------------------------
 check(
@@ -159,7 +166,7 @@ check('closed purchases fail', !market.buy('grenade'));
 // ---- dead player blocks the auto-open ------------------------------------
 context.events.emit('wave:complete', { wave: 2, nextWave: 3, delay: ai.waveDelay }); // arm the timer
 player.health.dead = true;
-context.time.elapsed += market.getHudState().marketIn;
+context.time.elapsed += marketIn();
 market.update();
 check('no open over the death screen', market.open === false);
 player.health.dead = false;
@@ -167,10 +174,7 @@ market.update();
 check('opens once alive again', market.open === true);
 market.closeShop();
 context.events.emit('game:restart', {});
-check(
-  'restart clears the pending timer',
-  market.getHudState().marketIn === 0 && market.open === false
-);
+check('restart clears the pending timer', marketIn() === 0 && market.open === false);
 
 // ---- caps ----------------------------------------------------------------
 market.credits = 99999;

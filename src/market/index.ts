@@ -6,7 +6,6 @@
  */
 
 import type { EngineContext, SystemId } from '../core/context.ts';
-import type { EngineEventMap } from '../core/events.ts';
 import { SESSION_MODE_POLICY } from '../core/playable-maps.ts';
 import type { Health } from '../player/health.ts';
 import type { PlayerSystem } from '../player/index.ts';
@@ -49,8 +48,6 @@ interface HudBuild {
   canConfirm: boolean;
 }
 interface HudState {
-  credits: number;
-  marketIn: number;
   items: HudItem[];
   build: HudBuild | null;
   attachments: Array<
@@ -184,10 +181,8 @@ export class MarketSystem {
     changed: false,
     canConfirm: false,
   };
-  // Preallocated HUD snapshot, pooled like every other subsystem's.
+  // Preallocated shop snapshot.
   _hud: HudState = {
-    credits: 0,
-    marketIn: 0,
     build: null,
     attachments: ATTACHMENT_CATALOG.map((entry): HudState['attachments'][number] => ({
       ...entry,
@@ -208,7 +203,6 @@ export class MarketSystem {
       action: 'buy',
     })),
   };
-  _off: Array<() => void> = [];
 
   async init(ctx: EngineContext): Promise<void> {
     this.ctx = ctx;
@@ -220,26 +214,19 @@ export class MarketSystem {
     this._marketAt = 0;
     this._pendingWave = 0;
 
-    const on = <K extends keyof EngineEventMap>(
-      type: K,
-      fn: (event: EngineEventMap[K]) => void
-    ): void => {
-      this._off.push(ctx.events.on(type, fn));
-    };
-
     // Credits mirror the score's rewards 1:1 (kills, headshots, wave bonuses
     // — see score:change in ARCHITECTURE.md); spending is the only divergence.
-    on('score:change', (e): void => {
+    ctx.events.on('score:change', (e): void => {
       this.credits += Math.max(0, e.delta);
     });
 
-    on('wave:complete', (e): void => {
+    ctx.events.on('wave:complete', (e): void => {
       // Arm the grace period; the shop opens from update() once it elapses.
       this._pendingWave = e.wave;
       this._marketAt = this.ctx.time.elapsed + MARKET_DELAY;
     });
 
-    on('game:restart', (): void => this.reset());
+    ctx.events.on('game:restart', (): void => this.reset());
   }
 
   _level(itemId: MarketItemId): number {
@@ -357,14 +344,18 @@ export class MarketSystem {
     }
   }
 
-  /** Stable snapshot polled by the HUD and the shop overlay. */
-  getHudState(): HudState {
-    const h = this._hud;
+  /** Write the market's part of the HUD state. Polled by `ui` every lateUpdate. */
+  fillHud(h: { credits: number; marketIn: number }): void {
     h.credits = this.credits;
     h.marketIn =
       this._marketAt > 0 && !this.open
         ? Math.max(0, Math.ceil(this._marketAt - this.ctx.time.elapsed))
         : 0;
+  }
+
+  /** Stable snapshot polled by the shop overlay. */
+  getHudState(): HudState {
+    const h = this._hud;
     for (const it of h.items) {
       const lvl = this._level(it.id);
       it.level = lvl;
@@ -387,10 +378,5 @@ export class MarketSystem {
     this._marketAt = 0;
     this._pendingWave = 0;
     this.closeShop();
-  }
-
-  dispose(): void {
-    for (const off of this._off) off();
-    this._off.length = 0;
   }
 }

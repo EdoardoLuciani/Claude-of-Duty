@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 
+import type { JSHandle } from 'playwright';
 import { DataUtils, type PointLight, type SpotLight } from 'three';
 
 import buildPlugin from '../../build/bun-plugin.ts';
@@ -432,6 +433,24 @@ try {
     )
     .sort((a, b): number => a - b);
   const indoorToWhiteCard = ys[ys.length >> 1] / (indoor.lux / Math.PI);
+  // Quitting must release the session. Three's module caches may hold the last
+  // one, so watch the first across a second.
+  await page.route('**/api/analytics*', (route): Promise<void> => route.fulfill({ status: 204 }));
+  await page.goto(`http://127.0.0.1:${port}/?q=low&enemies=0`);
+  let firstSession: JSHandle<WeakRef<object>> | undefined;
+  for (let session = 0; session < 2; session++) {
+    await page.locator('.start-mode').first().click();
+    await waitForGame(page);
+    await page.locator('dialog[open] button').first().click(); // Unlocks audio.
+    await page.waitForFunction((): boolean => window.__ENGINE__!.ctx.get('audio').running);
+    firstSession ??= await page.evaluateHandle(
+      (): WeakRef<object> => new WeakRef(window.__ENGINE__!)
+    );
+    await page.getByText('Quit to Menu').dispatchEvent('click');
+    await page.waitForFunction((): boolean => !window.__ENGINE__);
+  }
+  await page.requestGC();
+  const sessionLeaked = await firstSession!.evaluate((ref): boolean => !!ref.deref());
   // The Training session and probes need one Three/TSL instance: node building
   // uses a shared stack. Serve this split build only to the test page.
   const prefix = '/__world_smoke__/';
@@ -648,6 +667,7 @@ try {
     if (cascade.differing > cascade.pixels * 2e-4)
       failures.push(`sun cascade ${i}: ${cascade.differing} raw static shadow texels differ`);
   }
+  if (sessionLeaked) failures.push('quitting a match kept its whole session in memory');
   if (!hudText.draws) failures.push('changed HUD text did not redraw');
   if (hudText.uploads) failures.push(`changed HUD text uploaded ${hudText.uploads} canvases`);
   console.log(

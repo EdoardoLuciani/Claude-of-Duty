@@ -372,7 +372,6 @@ for (const motion of MOTIONS) {
     const input = createTestInput();
     input.down.add('KeyH');
     const market = new MarketSystem();
-    market.getHudState = (): typeof market._hud => market._hud;
     const providers: TestProviders = { weapons, audio: new AudioSystem(), market };
     const ctx: EngineContext = createTestContext({ input, providers });
     const player = initializePlayer(ctx);

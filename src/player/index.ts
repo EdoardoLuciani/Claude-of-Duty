@@ -91,7 +91,6 @@ export class PlayerSystem {
     mantling: false,
   };
   _tmp: THREE.Vector3 = new THREE.Vector3();
-  _offEvents: Array<() => void> = [];
 
   init(ctx: EngineContext): void {
     this.ctx = ctx;
@@ -131,17 +130,11 @@ export class PlayerSystem {
     ctx.get('render').registerPass(this.lowHealthPass);
 
     // ---- incoming damage / suppression ----------------------------------
-    const on = <K extends keyof EngineEventMap>(
-      type: K,
-      fn: (event: EngineEventMap[K]) => void
-    ): void => {
-      this._offEvents.push(ctx.events.on(type, fn));
-    };
-    on('damage:dealt', (e): void => this._onDamageDealt(e));
-    on('explosion', (e): void => this._onExplosion(e));
-    on('bullet:segment', (e): void => this._onBulletSegment(e));
-    on('player:death', (e): void => this._beginDeath(e));
-    on('game:restart', (): void => this.respawn());
+    ctx.events.on('damage:dealt', (e): void => this._onDamageDealt(e));
+    ctx.events.on('explosion', (e): void => this._onExplosion(e));
+    ctx.events.on('bullet:segment', (e): void => this._onBulletSegment(e));
+    ctx.events.on('player:death', (e): void => this._beginDeath(e));
+    ctx.events.on('game:restart', (): void => this.respawn());
 
     console.info(
       `[player] spawn ${spawn.feet.x.toFixed(1)}, ${spawn.feet.y.toFixed(2)}, ` +
@@ -602,11 +595,5 @@ export class PlayerSystem {
     // Restart observers and AI placement run before the next player update.
     this._syncHitbox();
     this._endDeath();
-  }
-
-  dispose(): void {
-    for (const off of this._offEvents) off();
-    this._offEvents.length = 0;
-    if (this.hitbox) this.physics.removeCollider(this.hitbox);
   }
 }

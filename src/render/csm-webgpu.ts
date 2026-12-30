@@ -201,11 +201,7 @@ const sampleShadowLayer = (
 export function createCascadeReceiver(
   csm: CSMShadowNode,
   camera: PerspectiveCamera
-): {
-  visibility: FnNode<[Vector3 | Node<'vec3'>], Node<'float'>>;
-  dispose: () => void;
-} {
-  const placeholders: DepthTexture[] = [];
+): FnNode<[Vector3 | Node<'vec3'>], Node<'float'>> {
   const identity = new Matrix4();
   const layers = Array.from({ length: csm.cascades }, (_, index): ShadowLayer => {
     // Texture uniforms are deduplicated by initial texture UUID. A distinct
@@ -213,7 +209,6 @@ export function createCascadeReceiver(
     const empty = new DepthTexture(1, 1);
     empty.compareFunction = LessEqualCompare;
     empty.minFilter = empty.magFilter = LinearFilter;
-    placeholders.push(empty);
     const shadow = (): DirectionalLightShadow | undefined => csm.lights[index]?.shadow;
     const matrix = uniform(identity)
       .setGroup(renderGroup)
@@ -238,7 +233,7 @@ export function createCascadeReceiver(
     return { matrix, depth, params, split };
   });
   const view = uniform(camera.matrixWorldInverse).setGroup(renderGroup);
-  const visibility = Fn<[Node<'vec3'>], Node<'float'>>(
+  return Fn<[Node<'vec3'>], Node<'float'>>(
     ([point]): VarNode<'float', ConstNode<'float', number>> => {
       const distance = view.mul(vec4(point, 1)).z.negate().toVar();
       const result = float(1).toVar();
@@ -254,10 +249,4 @@ export function createCascadeReceiver(
       return result;
     }
   );
-  return {
-    visibility,
-    dispose: (): void => {
-      for (const empty of placeholders) empty.dispose();
-    },
-  };
 }

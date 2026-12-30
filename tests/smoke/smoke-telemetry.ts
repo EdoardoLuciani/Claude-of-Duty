@@ -95,12 +95,6 @@ function telemetryMeta(revision: string): NonNullable<TelemetrySystem['meta']> {
   weapons.viewmodel = presentationViewmodel(ctx);
   const ai = new AiSystem();
   ai.ctx = ctx;
-  ai.getWaveState = (): ReturnType<AiSystem['getWaveState']> => ({
-    number: 0,
-    remaining: 0,
-    incoming: false,
-    nextIn: 0,
-  });
   recorder.ctx = createTestContext({
     engine: fixture<Engine>({ error: null, gameplaySuspended: false }),
     input,

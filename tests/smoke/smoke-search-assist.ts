@@ -125,15 +125,8 @@ function tick(
   player.position.set(0, 1, 0);
   const gameAgent = (): Agent => makeAgent({ position: new THREE.Vector3(0, 0, -20) });
   const quiet = gameAgent();
-  const wave = { number: 3, remaining: 6, incoming: true, nextIn: 10 };
   const ai = makeAi();
   ai.agents = Array.from({ length: 6 }, (): Agent => gameAgent());
-  ai.getWaveState = (): {
-    number: number;
-    remaining: number;
-    incoming: boolean;
-    nextIn: number;
-  } => wave;
   const ctx = createTestContext({ providers: { player, ai } });
   ctx.config.deterministic = false;
   ctx.time.dt = 1 / 60;
@@ -142,15 +135,21 @@ function tick(
     events.push({ type: 'score:change', payload })
   );
   ctx.events.on('hud:search', (payload): number => events.push({ type: 'hud:search', payload }));
+  ai.ctx = ctx;
+  ai._wave = 3;
+  ai._waveRemaining = 6;
+  ai._wavePending = true;
+  ai._nextWaveAt = ctx.time.elapsed + 10;
   const game = new GameSystem();
   await game.init(ctx);
-  assert.deepEqual(game.getHudState(), {
+  const hud = { score: 1, wave: 0, enemiesRemaining: 0, waveIncoming: false, nextWaveIn: 0 };
+  game.fillHud(hud);
+  assert.deepEqual(hud, {
     score: 0,
-    kills: 0,
-    wave: wave.number,
-    enemiesRemaining: wave.remaining,
-    waveIncoming: wave.incoming,
-    nextWaveIn: wave.nextIn,
+    wave: 3,
+    enemiesRemaining: 6,
+    waveIncoming: true,
+    nextWaveIn: 10,
   });
   // Issue 608: AI-on-AI grenade kills must not award player score/shop credits.
   const kill = { target: gameAgent(), amount: 250, killed: true };
@@ -254,8 +253,6 @@ function tick(
   pump(0);
   pump(Q);
   assert.equal(count(), 0, 'deterministic captures skip the cue');
-
-  game.dispose();
 }
 
 console.log('  ok  last-enemy search assist');

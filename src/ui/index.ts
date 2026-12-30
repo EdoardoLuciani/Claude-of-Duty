@@ -2,11 +2,11 @@ import * as THREE from 'three';
 
 import { bindingLabel } from '../core/bindings.ts';
 import type { EngineContext, SystemId } from '../core/context.ts';
-import type { EngineEventMap, EngineEventName } from '../core/events.ts';
 import { isPlayerActor } from '../core/guards.ts';
 import { clamp, clamp01, damp, SPEED_OF_SOUND } from '../core/math.ts';
 import { SESSION_MODE_POLICY } from '../core/playable-maps.ts';
 import type { PlayableMap } from '../core/playable-maps.ts';
+import { HEALTH } from '../player/tuning.ts';
 import type { WeaponMode } from '../weapons/defs.ts';
 import { AmmoPanel } from './ammo.ts';
 import { Compass, ScoreBar } from './compass.ts';
@@ -31,7 +31,7 @@ const HUD_DEFAULTS = {
   health: 100,
   maxHealth: 100,
   armour: 0,
-  maxArmour: 150,
+  maxArmour: HEALTH.maxArmour,
   bandages: 2,
   healing: false,
   healProgress: 0,
@@ -65,7 +65,7 @@ type HudState = typeof HUD_DEFAULTS;
 const SHOCK_BLUR = { range: 28, radius: 14, ms: 900 };
 
 /** Shared-device Pixi HUD with native menus; lateUpdate follows the final camera pose.
- * Controllers retain animation/derived state and read complete optional-provider snapshots.
+ * Controllers retain animation/derived state and read the one HUD state each system fills.
  * UI raw-time animation and gameplay-scaled animation remain distinct for pause/captures.
  * Canonical APIs and event payloads live in subsystem types and ARCHITECTURE.md.
  */
@@ -110,7 +110,6 @@ export class UiSystem {
   };
   /** Owner passed to the visible prompt's setPrompt, or null. */
   promptOwner: unknown = null;
-  _unsubs: (() => void)[] = [];
 
   constructor(private readonly returnToStartMenu?: () => void) {}
 
@@ -135,12 +134,7 @@ export class UiSystem {
     this.shop = new MarketOverlay(this.root, ctx);
     this.scoreBar.visible = SESSION_MODE_POLICY[ctx.config.mode].survivalSystems;
 
-    const on = <K extends EngineEventName>(
-      type: K,
-      fn: (event: EngineEventMap[K]) => void
-    ): number => this._unsubs.push(ctx.events.on(type, fn));
-
-    on('damage:dealt', (e): void => {
+    ctx.events.on('damage:dealt', (e): void => {
       // Only player-sourced damage to other actors earns hit/kill feedback.
       // AI-on-AI damage and damage to the player must not draw a "YOU killed" row.
       if (isPlayerActor(e.target) || !isPlayerActor(e.source)) return;
@@ -152,7 +146,7 @@ export class UiSystem {
       }
     });
 
-    on('damage:taken', (e): void => {
+    ctx.events.on('damage:taken', (e): void => {
       this._tmp.copy(e.from).sub(ctx.get('player').position);
       // HUD only: audio owns all health/armour sound layers from this event.
       if (e.armourAbsorbed > 0) this.health.onArmour(e.armourAbsorbed, e.plateBreak);
@@ -163,37 +157,37 @@ export class UiSystem {
       }
     });
 
-    on('wave:start', (e): void => {
+    ctx.events.on('wave:start', (e): void => {
       if (e.wave > 1) {
         this.banner.show(`Wave ${e.wave}`, `${e.enemies} HOSTILES INBOUND`, 2.1);
         this.sfx('objective', 0.6);
       }
     });
 
-    on('wave:complete', (e): void => {
+    ctx.events.on('wave:complete', (e): void => {
       const points = Math.max(1, e.wave) * 250;
       // The banner has a moment to itself before the shop countdown takes over.
       this.banner.show(`Wave ${e.wave} Cleared`, `+${points} · WAVE BONUS`, 2.4);
       this.sfx('objective', 0.7);
     });
 
-    on('engine:error', (): void => {
+    ctx.events.on('engine:error', (): void => {
       this.shop.hide();
       this.pixiHud?.setVisible(false);
     });
     // The overlay closes the market itself, after mouse capture has resumed gameplay.
-    on('market:open', (e): void => {
+    ctx.events.on('market:open', (e): void => {
       this.shop.show(e.wave);
       this.sfx('market_open', 0.85);
     });
-    on('market:close', (): void => this.sfx('market_close', 0.7));
+    ctx.events.on('market:close', (): void => this.sfx('market_close', 0.7));
 
-    on('radio:strike', (): void => {
+    ctx.events.on('radio:strike', (): void => {
       this.banner.show('MISSILE INBOUND', 'TAKE COVER', 3);
       this.sfx('radio_strike', 0.7);
     });
 
-    on('explosion', (e): void => {
+    ctx.events.on('explosion', (e): void => {
       if (e.kind !== 'bomb') return;
       const distance = ctx.camera.position.distanceTo(e.position);
       const strength = 1 - distance / SHOCK_BLUR.range;
@@ -207,11 +201,11 @@ export class UiSystem {
       });
     });
 
-    on('hud:heard', (e): void => {
+    ctx.events.on('hud:heard', (e): void => {
       this.compass.ping(e.bearing);
       this.sfx('compass_ping', 0.4);
     });
-    on('hud:search', (e): void => {
+    ctx.events.on('hud:search', (e): void => {
       this.compass.ping(e.bearing);
       this.banner.show(
         `Search ${e.sector}`,
@@ -223,22 +217,23 @@ export class UiSystem {
 
     // Clear the combat chrome while the world camera cranes into the death
     // shot; leaving ammo and minimap over it defeats the cinematic.
-    on('player:death', (): void => {
+    ctx.events.on('player:death', (): void => {
       this.hudTarget = 0;
-      const run = ctx.peek('game')?.getHudState();
-      this.gameOver.show(run, ctx.get('market').credits);
+      const game = ctx.peek('game');
+      game?.fillHud(this.state);
+      this.gameOver.show(game ? this.state : undefined, ctx.get('market').credits);
     });
-    on('player:respawn', (): void => {
+    ctx.events.on('player:respawn', (): void => {
       this.hudTarget = 1;
       this.gameOver.hide();
     });
-    on('player:heal', (e): void => {
+    ctx.events.on('player:heal', (e): void => {
       if (e.phase === 'complete') {
         const amt = Math.round(e.amount);
         this.banner.show('Bandage Applied', amt > 0 ? `+${amt} HP` : 'STABILISED', 1.6);
       }
     });
-    on('ammo:pickup', (e): void => {
+    ctx.events.on('ammo:pickup', (e): void => {
       this.banner.show(
         'Ammunition Recovered',
         e.replacedSpare ? 'Lowest spare replaced' : `+1 full ${e.pack}`,
@@ -246,7 +241,7 @@ export class UiSystem {
       );
       this.sfx('objective', 0.45);
     });
-    on('intel:available', (e): void => {
+    ctx.events.on('intel:available', (e): void => {
       const n = e.count;
       this.banner.show(
         'Intel Cache Active',
@@ -255,13 +250,13 @@ export class UiSystem {
       );
       this.sfx('intel_call', 0.55);
     });
-    on('intel:secured', (e): void => {
+    ctx.events.on('intel:secured', (e): void => {
       const credits = e.credits;
       this.banner.show('Intel Secured', `+${credits} CREDITS`, 3);
       this.sfx('objective', 0.7);
     });
 
-    on('game:restart', (): void => {
+    ctx.events.on('game:restart', (): void => {
       this.shop.hide(); // The restart owner hands control back.
       this.banner.clear();
       this.killfeed.clear();
@@ -344,35 +339,9 @@ export class UiSystem {
     this.gameOver.update(rawDt);
     this.shop.update(rawDt);
     // ---- external state --------------------------------------------------
-    const ws = ctx.get('weapons').getHudState();
-    s.weaponName = ws.name;
-    s.fireMode = ws.mode;
-    s.spares = ws.spares;
-    s.nextSpare = ws.nextSpare;
-    s.loadedRounds = ws.loadedRounds;
-    s.magSize = ws.magSize;
-    s.reloading = ws.reloading;
-    s.magazineOut = ws.magazineOut;
-    s.reloadProgress = ws.reloadProgress;
-    s.lethalCount = ws.lethalCount;
-    s.cooking = ws.cooking;
-    s.grenadeEquipped = ws.grenadeEquipped;
-    s.flashlight = ws.flashlight;
-    s.laser = ws.laser;
-
-    const gameState = ctx.peek('game')?.getHudState();
-    if (gameState) {
-      s.score = gameState.score;
-      s.wave = gameState.wave;
-      s.enemiesRemaining = gameState.enemiesRemaining;
-      s.waveIncoming = gameState.waveIncoming;
-      s.nextWaveIn = gameState.nextWaveIn;
-    }
-
-    const marketState = ctx.get('market').getHudState();
-    s.credits = marketState.credits;
-    s.marketIn = marketState.marketIn;
-
+    ctx.get('weapons').fillHud(s);
+    ctx.peek('game')?.fillHud(s);
+    ctx.get('market').fillHud(s);
     ctx.get('player').fillHud(s);
 
     // ---- camera basis ----------------------------------------------------
@@ -443,15 +412,10 @@ export class UiSystem {
 
   dispose(): void {
     this.startGate?.dispose();
-    for (const off of this._unsubs) off();
-    this._unsubs.length = 0;
-    this.menu.dispose();
-    this.gameOver.dispose();
-    this.shop.dispose();
     this.root.remove();
     removeStyles();
     // Last: a GPU cleanup failure must not skip native controls.
+    this.shop.dispose();
     this.pixiHud?.dispose();
-    this.pixiHud = null;
   }
 }

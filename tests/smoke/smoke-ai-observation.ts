@@ -36,7 +36,6 @@ function fixture(
   ai: AiSystem;
   phys: PhysicsSystem;
   player: BrainPlayer;
-  dispose(): void;
 } {
   const scene = new THREE.Scene();
   if (barrier) {
@@ -55,9 +54,6 @@ function fixture(
     ai,
     phys,
     player,
-    dispose(): void {
-      phys.dispose();
-    },
   };
 }
 
@@ -87,7 +83,6 @@ for (const stance of ['stand', 'crouch', 'prone'] as const) {
   a.alertness = 0;
   a.sense(0.1);
   assert.equal(a.targetVisible, false, 'head fallback cannot bypass the view cone');
-  f.dispose();
 }
 {
   const f = fixture('stand', 1.25);
@@ -99,7 +94,6 @@ for (const stance of ['stand', 'crouch', 'prone'] as const) {
     'upper-body slit remains visible when both chest and head are blocked'
   );
   assert.equal(f.a.targetVisible, true);
-  f.dispose();
 }
 // Strike dust hides the player like a wall, until it thins out.
 {
@@ -119,14 +113,12 @@ for (const stance of ['stand', 'crouch', 'prone'] as const) {
   f.ai.ctx.time.elapsed += STRIKE_DUST.seconds;
   f.a.sense(0.01);
   assert.equal(f.a.targetVisible, true, 'and clears');
-  f.dispose();
 }
 {
   const f = fixture('stand', 4);
   for (let i = 0; i < 100; i++) f.a.sense(0.02);
   assert.equal(f.a.hasTarget, false, 'fully concealed body never acquires');
   assert.equal(f.a.targetVisible, false);
-  f.dispose();
 }
 {
   const f = fixture();
@@ -145,7 +137,6 @@ for (const stance of ['stand', 'crouch', 'prone'] as const) {
   );
   f.a.sense(0.01);
   assert.equal(f.a.targetVisible, false, 'disabled/dead hitbox is not a target');
-  f.dispose();
 }
 // Gameplay lean, not camera bob/recoil, moves the damageable upper capsule.
 {
@@ -162,7 +153,6 @@ for (const stance of ['stand', 'crouch', 'prone'] as const) {
   const eye = a.eye,
     dir = a.lastKnown.clone().sub(eye).normalize();
   assert.equal(phys.raycast(eye, dir, 20, phys.LAYER.PLAYER).actor, player);
-  f.dispose();
 }
 // Impact spam cannot relocate or refresh a suspect, nor stack penetration exits.
 {
@@ -211,7 +201,6 @@ for (const stance of ['stand', 'crouch', 'prone'] as const) {
   assert.equal(a.lastKnownKind, 'gunfire');
   assert.ok(a.lastKnown.equals(known));
   assert.equal(a.hasTarget, false);
-  for (const off of ai._off) off();
 }
 
 // The player's build sets how far the report carries.
@@ -238,7 +227,6 @@ for (const stance of ['stand', 'crouch', 'prone'] as const) {
   assert.ok(!heard(suppressed, mid), 'a suppressor shortens the report');
   assert.ok(!heard(bare, far));
   assert.ok(heard(brake, far), 'a brake carries farther');
-  for (const off of ai._off) off();
 }
 
 // Narrow wall: local firing step. Wide wall on flat ground: no local step
@@ -350,7 +338,6 @@ for (const width of [1, 14]) {
   a.rifle.update(1 / 60);
   assert.equal(a.rifle.laneBlockedTime, 0, 'reload is not a blocked-position failure');
   nav.dispose();
-  phys.dispose();
 }
 
 // Only adapt browser transport; route eligibility uses the production worker.
@@ -683,5 +670,4 @@ for (const deferred of [false, true]) {
   grid.worker = null;
 }
 grid.dispose();
-map.physics.dispose();
 console.log('ok smoke-ai-observation');

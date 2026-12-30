@@ -16,7 +16,7 @@ import { createTestContext } from '../lib/context.ts';
 
 const v = (x = 0, y = 1, z = 0): THREE.Vector3 => new THREE.Vector3(x, y, z);
 /** Agents wired to the bus that real simulated rounds publish on. */
-function range(agents: Agent[]): { events: EventBus; sim: ProjectileSim; off(): void } {
+function range(agents: Agent[]): { events: EventBus; sim: ProjectileSim } {
   const events = new EventBus(),
     phys = new PhysicsSystem(),
     ai = new AiSystem();
@@ -27,16 +27,13 @@ function range(agents: Agent[]): { events: EventBus; sim: ProjectileSim; off(): 
   return {
     events,
     sim: new ProjectileSim(createTestContext({ events, providers: { physics: phys } })),
-    off: (): void => {
-      for (const off of ai._off) off();
-    },
   };
 }
 for (const pellets of [1, 8, 96]) {
   let calls = 0;
   const a = makeAgent({ position: v(5, 1, 1), eyeHeight: 0, suppress: (): number => calls++ });
   const shooter = {},
-    { sim, off } = range([a]);
+    { sim } = range([a]);
   const def = buildDef('shotgun', BASE_ATTACHMENTS);
   for (let i = 0; i < pellets; i++)
     sim.spawn({
@@ -53,7 +50,6 @@ for (const pellets of [1, 8, 96]) {
     });
   for (let i = 0; i < 5; i++) sim.fixedUpdate(1 / 120);
   assert.equal(calls, pellets, `${pellets} interleaved rounds each suppress exactly once`);
-  off();
   sim.clear();
 }
 
@@ -62,7 +58,7 @@ for (const pellets of [1, 8, 96]) {
   const agents = counts.map((_, i): Agent =>
     makeAgent({ position: v(5, 1, 1), eyeHeight: 0, suppress: (): number => counts[i]++ })
   );
-  const { events, off } = range(agents);
+  const { events } = range(agents);
   const emit = (shot: number, from = v(), to = v(8), shooter = {}): void =>
     events.emit('bullet:segment', {
       shot,
@@ -85,7 +81,6 @@ for (const pellets of [1, 8, 96]) {
   agents[1].alive = true;
   emit(104);
   assert.deepEqual(counts, [4, 4]);
-  off();
 }
 // A supersonic round cracks from its flight path; it never gives the shooter away.
 {
@@ -101,7 +96,7 @@ for (const pellets of [1, 8, 96]) {
       if (agent.position.distanceTo(pos) <= loudness) heard++;
       hear(pos, loudness, kind);
     };
-    const { events, sim, off } = range([agent]);
+    const { events, sim } = range([agent]);
     const weapon = buildDef(id, { ...BASE_ATTACHMENTS, muzzle: 'suppressor' });
     if (opts.blast) events.emit('weapon:fire', { actor: null, weapon, origin: v(), dir: v(1, 0) });
     sim.spawn({
@@ -117,7 +112,6 @@ for (const pellets of [1, 8, 96]) {
       maxRange: opts.maxRange ?? 150,
     });
     for (let i = 0; i < 60; i++) sim.fixedUpdate(1 / 120);
-    off();
     return { agent, heard };
   };
   // All of these stand beyond the suppressed M4's blast.

@@ -123,20 +123,25 @@ for (const dead of [true, false]) {
   ctx.time.elapsed = 60;
   ai.startWave(2);
 
+  const nextWaveIn = (): number => {
+    const hud = { wave: 0, enemiesRemaining: 0, waveIncoming: false, nextWaveIn: 0 };
+    ai.fillHud(hud);
+    return hud.nextWaveIn;
+  };
   const starts: number[] = [];
   ctx.events.on('wave:start', ({ wave }): void => {
     starts.push(wave);
   });
   ctx.events.on('wave:complete', (): never => assert.fail('no clear before the first wave'));
   ai.resetForNewGame();
-  assert.equal(ai.getWaveState().nextIn, OPENING_WAVE_DELAY);
+  assert.equal(nextWaveIn(), OPENING_WAVE_DELAY);
   ctx.time.elapsed += OPENING_WAVE_DELAY - 0.5;
   ai._updateWaves(ctx);
   assert.deepEqual(starts, []);
   ctx.time.elapsed += 0.5;
   ai._updateWaves(ctx);
   assert.deepEqual(starts, [1]);
-  assert.equal(ai.getWaveState().incoming, false);
+  assert.equal(ai._wavePending, false);
 
   // `?enemies=0` never queues a wave, including after a restart.
   Object.defineProperty(globalThis, 'location', {
@@ -148,7 +153,7 @@ for (const dead of [true, false]) {
     ctx.time.elapsed += OPENING_WAVE_DELAY + 1;
     ai._updateWaves(ctx);
     assert.deepEqual(starts, [1]);
-    assert.equal(ai.getWaveState().incoming, false);
+    assert.equal(ai._wavePending, false);
   } finally {
     Reflect.deleteProperty(globalThis, 'location');
   }

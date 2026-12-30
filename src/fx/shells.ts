@@ -101,11 +101,8 @@ function shellMesh(
 
 export class ShellSystem {
   fx: FxSystem;
-  textures: ReturnType<typeof buildBrassTextures>;
-  material: MeshStandardNodeMaterial;
   mesh: THREE.InstancedMesh;
   hullMesh: THREE.InstancedMesh;
-  hullMaterial: MeshStandardNodeMaterial;
   slots: ShellSlot[] = [];
   cursor: number = 0;
   _lastCount: number = 0;
@@ -121,7 +118,6 @@ export class ShellSystem {
   constructor(fx: FxSystem) {
     this.fx = fx;
     const tex = buildBrassTextures(fx.rng.fork(), 128);
-    this.textures = tex;
     const mat = new MeshStandardNodeMaterial({
       color: new THREE.Color(0.78, 0.62, 0.31), // brass F0
       roughnessMap: tex.orm,
@@ -131,17 +127,16 @@ export class ShellSystem {
     });
     samplePackedSurface(mat);
     mat.name = 'fx-brass';
-    this.material = mat;
     this.mesh = shellMesh('fx-shells', caseProfile(), 16, mat);
 
-    this.hullMaterial = new MeshStandardNodeMaterial();
-    this.hullMaterial.name = 'fx-shotgun-hull';
+    const hull = new MeshStandardNodeMaterial();
+    hull.name = 'fx-shotgun-hull';
     // Red plastic above a brass head a quarter of the length tall.
     const plastic = step(-CASE_LEN / 4, positionGeometry.y);
-    this.hullMaterial.colorNode = mix(mat.color, color(0.27, 0.025, 0.019), plastic);
-    this.hullMaterial.metalnessNode = plastic.oneMinus();
-    this.hullMaterial.roughnessNode = mix(0.35, 0.5, plastic);
-    this.hullMesh = shellMesh('fx-shotgun-hulls', hullProfile(), 12, this.hullMaterial);
+    hull.colorNode = mix(mat.color, color(0.27, 0.025, 0.019), plastic);
+    hull.metalnessNode = plastic.oneMinus();
+    hull.roughnessNode = mix(0.35, 0.5, plastic);
+    this.hullMesh = shellMesh('fx-shotgun-hulls', hullProfile(), 12, hull);
 
     for (let i = 0; i < CAPACITY; i++) {
       const proxy = new THREE.Object3D();
@@ -312,17 +307,5 @@ export class ShellSystem {
     this.hullMesh.visible = hullCount > 0;
     this.mesh.instanceMatrix.needsUpdate = true;
     this.mesh.visible = brassCount > 0;
-  }
-
-  dispose(): void {
-    for (const s of this.slots) if (s.alive) this._release(s);
-    this.mesh.geometry.dispose();
-    this.material.dispose();
-    this.textures.normal.dispose();
-    this.textures.orm.dispose();
-    this.mesh.dispose();
-    this.hullMesh.geometry.dispose();
-    this.hullMaterial.dispose();
-    this.hullMesh.dispose();
   }
 }

@@ -149,11 +149,4 @@ export class WeaponLaser {
       center.z + side.z * sign + vertical.z * verticalSign
     );
   }
-
-  dispose(): void {
-    this.mesh.removeFromParent();
-    this.mesh.dispose();
-    this.geometry.dispose();
-    this.material.dispose();
-  }
 }

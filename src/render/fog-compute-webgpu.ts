@@ -41,7 +41,6 @@ export function createFogCompute(
   computeNodes: readonly [ComputeNode, ComputeNode];
   textureNode: TextureNode;
   setSize(width: number, height: number, worldWidth: number, worldHeight: number): void;
-  dispose(): void;
 } {
   const output = new StorageTexture();
   output.type = HalfFloatType;
@@ -175,12 +174,6 @@ export function createFogCompute(
       dispatch[1] = Math.ceil(height / 8);
       halfDispatch[0] = Math.ceil(halfSize.value.x / 8);
       halfDispatch[1] = Math.ceil(halfSize.value.y / 8);
-    },
-    dispose(): void {
-      marchNode.dispose();
-      compositeNode.dispose();
-      half.dispose();
-      output.dispose();
     },
   };
 }

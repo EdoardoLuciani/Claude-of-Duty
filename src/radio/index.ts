@@ -44,7 +44,6 @@ export class RadioSystem {
   readonly _approach: THREE.Vector3 = new THREE.Vector3();
   readonly _nozzle: THREE.Vector3 = new THREE.Vector3();
   _voice: ReturnType<EngineSystems['audio']['startMissile']> = null;
-  _off: (() => void)[] = [];
 
   async init(ctx: EngineContext): Promise<void> {
     this.ctx = ctx;
@@ -54,7 +53,7 @@ export class RadioSystem {
     this.missile.add(mesh);
     this.missile.visible = false;
     ctx.scene.add(this.missile);
-    this._off.push(ctx.events.on('game:restart', (): void => this.clearStrike()));
+    ctx.events.on('game:restart', (): void => this.clearStrike());
   }
 
   get airborne(): boolean {
@@ -134,13 +133,5 @@ export class RadioSystem {
     this.missile.visible = false;
     this._voice?.stop();
     this._voice = null;
-  }
-
-  dispose(): void {
-    for (const off of this._off) off();
-    this._off.length = 0;
-    // Weapons owns the missile's geometry and finish.
-    this.clearStrike();
-    this.missile.removeFromParent();
   }
 }

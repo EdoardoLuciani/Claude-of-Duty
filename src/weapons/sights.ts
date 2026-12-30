@@ -345,14 +345,4 @@ export class Sights {
     this.reticle.visible = false;
     this.scopeOverlay.visible = false;
   }
-
-  dispose(): void {
-    this.dotCore.geometry.dispose();
-    this.dotCore.material.dispose();
-    this.reticleRing.geometry.dispose();
-    this.scopeMask.geometry.dispose();
-    this.scopeMask.material.dispose();
-    this.scopeReticle.geometry.dispose();
-    this.scopeReticle.material.dispose();
-  }
 }

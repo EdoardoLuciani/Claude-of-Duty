@@ -367,8 +367,4 @@ export abstract class SettingsMenu {
     const volumes = this.volumeControl();
     for (const [key, slider] of this.volumes) slider.set(volumes.volumes[key]);
   }
-
-  dispose(): void {
-    this.root.remove();
-  }
 }

@@ -7,7 +7,7 @@ import { DecalSystem } from '../../src/fx/decals.ts';
 import type { FxSystem } from '../../src/fx/index.ts';
 import { LightPool } from '../../src/fx/lights.ts';
 import { muzzleFlash } from '../../src/fx/muzzle.ts';
-import { disposeQuadSource, ParticleLayer, resetSpawn } from '../../src/fx/particles.ts';
+import { ParticleLayer, resetSpawn } from '../../src/fx/particles.ts';
 import { StaticWorld } from '../../src/physics/bvh.ts';
 import type { RenderSystem } from '../../src/render/index-webgpu.ts';
 import { createTestContext } from '../lib/context.ts';
@@ -42,8 +42,6 @@ assert(marks.mesh.visible);
 marks.add(mark);
 marks.flush(2);
 assert(!marks.mesh.visible);
-marks.dispose();
-atlas.dispose();
 
 // For the same sub-frame shot, doubling the shutter interval halves both the
 // emitted luminance and the spill. In particular, the bright heart is no exception.
@@ -80,7 +78,6 @@ function pulse(
     true
   );
   amplitudes.push(lights.lights[0].light.intensity);
-  lights.dispose();
   return { amplitudes, spriteFlux };
 }
 const nominal = pulse(1 / 60),
@@ -121,41 +118,35 @@ assert(Math.abs(portedNight.spriteFlux / night.spriteFlux - 1) < 0.05);
 const texture = new THREE.Texture();
 const layer = new ParticleLayer({ capacity: 16, mode: 'additive', atlas: texture, renderOrder: 0 });
 const defaults = { ...resetSpawn(0) };
-try {
-  for (let i = 0; i < 18; i++) {
-    const spawn = { ...defaults, x: i, life: 0, delay: 0.25, flags: 2 };
-    assert.equal(layer.emit(spawn, 2), i % 16);
-  }
-  assert.equal(layer.highWater, 16);
-  assert.equal(layer.cursor, 2);
-  assert.equal(layer.expireAt, 2.266);
-  assert.deepEqual(
-    Array.from(layer.array.slice(0, layer.ibuf.stride)),
-    [
-      16, 0, 0, 0.2, 0, 0, 0, 0.3, 2.25, 62.5, 1.4, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0.4,
-      1, 1, 0, 1, 0, 2,
-    ].map(Math.fround)
-  );
-  layer.flush(2.25);
-  assert.equal(layer.geometry.instanceCount, 16);
-  assert.equal(layer.mesh.visible, true);
-  assert.deepEqual(layer.ibuf.updateRanges, [{ start: 0, count: layer.array.length }]);
-  const version = layer.ibuf.version;
-  layer.flush(3);
-  assert.equal(layer.mesh.visible, false);
-  assert.equal(layer.ibuf.version, version, 'time-only frames do not republish slot data');
-  // A sub-frame flame must draw at emission and expire before the next 120 Hz frame.
-  const flash = { ...defaults, life: 0.005, delay: -0.0003 };
-  layer.emit(flash, 3, 0.005);
-  layer.flush(3);
-  assert.equal(layer.mesh.visible, true);
-  layer.flush(3 + 1 / 120);
-  assert.equal(layer.mesh.visible, false);
-  assert.equal(layer.material.blendSrcAlpha, THREE.ZeroFactor);
-  assert.equal(layer.material.blendDstAlpha, THREE.OneFactor);
-} finally {
-  layer.dispose();
-  texture.dispose();
-  disposeQuadSource();
+for (let i = 0; i < 18; i++) {
+  const spawn = { ...defaults, x: i, life: 0, delay: 0.25, flags: 2 };
+  assert.equal(layer.emit(spawn, 2), i % 16);
 }
+assert.equal(layer.highWater, 16);
+assert.equal(layer.cursor, 2);
+assert.equal(layer.expireAt, 2.266);
+assert.deepEqual(
+  Array.from(layer.array.slice(0, layer.ibuf.stride)),
+  [
+    16, 0, 0, 0.2, 0, 0, 0, 0.3, 2.25, 62.5, 1.4, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0.4, 1,
+    1, 0, 1, 0, 2,
+  ].map(Math.fround)
+);
+layer.flush(2.25);
+assert.equal(layer.geometry.instanceCount, 16);
+assert.equal(layer.mesh.visible, true);
+assert.deepEqual(layer.ibuf.updateRanges, [{ start: 0, count: layer.array.length }]);
+const version = layer.ibuf.version;
+layer.flush(3);
+assert.equal(layer.mesh.visible, false);
+assert.equal(layer.ibuf.version, version, 'time-only frames do not republish slot data');
+// A sub-frame flame must draw at emission and expire before the next 120 Hz frame.
+const flash = { ...defaults, life: 0.005, delay: -0.0003 };
+layer.emit(flash, 3, 0.005);
+layer.flush(3);
+assert.equal(layer.mesh.visible, true);
+layer.flush(3 + 1 / 120);
+assert.equal(layer.mesh.visible, false);
+assert.equal(layer.material.blendSrcAlpha, THREE.ZeroFactor);
+assert.equal(layer.material.blendDstAlpha, THREE.OneFactor);
 console.log('[fx-recipes] particle packing, slot reuse and upload/expiry lifecycle passed');

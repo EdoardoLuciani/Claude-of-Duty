@@ -167,7 +167,6 @@ export class PhysicsSystem {
   declare bodies: RigidBodyWorld;
   declare ballistics: Ballistics;
   declare ctx: PhysicsContext;
-  _onExplosion = (e: EngineEventMap['explosion']): void => this.explode(e);
 
   static readonly id = 'physics';
   static readonly deps: SystemId[] = [];
@@ -205,7 +204,7 @@ export class PhysicsSystem {
     this.ctx = ctx;
     this.ballistics.rng = ctx.rng.fork();
 
-    ctx.events.on('explosion', this._onExplosion);
+    ctx.events.on('explosion', (e): void => this.explode(e));
   }
 
   /**
@@ -949,14 +948,5 @@ export class PhysicsSystem {
 
   lateUpdate(): void {
     for (let i = 0; i < this.ragdolls.length; i++) this.ragdolls[i].writeToSkeleton();
-  }
-
-  dispose(): void {
-    // Unset when physics runs without an engine (workers, tools, tests).
-    this.ctx?.events.off('explosion', this._onExplosion);
-    this.bodies.clear();
-    this.ragdolls.length = 0;
-    this.colliders.length = 0;
-    this.staticWorld.dispose();
   }
 }

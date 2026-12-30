@@ -176,36 +176,22 @@ interface ParticleOptions {
   renderOrder: number;
 }
 
-let farDepthTexture: THREE.DataTexture | null = null;
-
 /**
  * 1x1 "infinitely far" depth stand-in. The soft-depth branch is disabled until
  * the render owner supplies a real depth texture, but the node graph must still
  * have a valid sampler bound or the WebGPU pipeline fails to create.
  */
-function farDepth(): THREE.DataTexture {
-  if (!farDepthTexture) {
-    farDepthTexture = new THREE.DataTexture(
-      new Float32Array([1e6, 0, 0, 0]),
-      1,
-      1,
-      THREE.RedFormat,
-      THREE.FloatType
-    );
-    farDepthTexture.name = 'fx-far-depth';
-    farDepthTexture.needsUpdate = true;
-  }
-  return farDepthTexture;
-}
+const FAR_DEPTH = new THREE.DataTexture(
+  new Float32Array([1e6, 0, 0, 0]),
+  1,
+  1,
+  THREE.RedFormat,
+  THREE.FloatType
+);
+FAR_DEPTH.name = 'fx-far-depth';
+FAR_DEPTH.needsUpdate = true;
 
-let quadGeoSource: THREE.PlaneGeometry | null = null;
-
-function quadSource(): THREE.PlaneGeometry {
-  if (!quadGeoSource) {
-    quadGeoSource = new THREE.PlaneGeometry(1, 1, 1, 1);
-  }
-  return quadGeoSource;
-}
+const QUAD = new THREE.PlaneGeometry(1, 1, 1, 1);
 
 /** Build the particle node material. */
 function buildParticleMaterial(o: ParticleOptions): {
@@ -228,7 +214,7 @@ function buildParticleMaterial(o: ParticleOptions): {
   const uniforms = {
     uTime: uniform(0),
     uSprite: uniformTexture(o.atlas),
-    uDepth: uniformTexture(farDepth()),
+    uDepth: uniformTexture(FAR_DEPTH),
     uSoftEnable: uniform(new THREE.Vector2(0, 0)),
     uSunDir: uniform(new THREE.Vector3(0, 1, 0)),
     uSunCol: uniform(new THREE.Vector3(1, 0.95, 0.86)),
@@ -449,11 +435,10 @@ export class ParticleLayer {
     // emit()/flush() publish slot changes; shader time drives motion and fading.
     this.ibuf.setUsage(THREE.StaticDrawUsage);
 
-    const src = quadSource();
     const geo = new THREE.InstancedBufferGeometry();
-    geo.index = src.index;
-    geo.setAttribute('position', src.getAttribute('position'));
-    geo.setAttribute('uv', src.getAttribute('uv'));
+    geo.index = QUAD.index;
+    geo.setAttribute('position', QUAD.getAttribute('position'));
+    geo.setAttribute('uv', QUAD.getAttribute('uv'));
     const bind = (name: string, offset: number): void => {
       geo.setAttribute(name, new THREE.InterleavedBufferAttribute(this.ibuf, 4, offset));
     };
@@ -567,19 +552,4 @@ export class ParticleLayer {
     this.geometry.instanceCount = this.highWater;
     this.mesh.visible = now < this.expireAt && this.geometry.instanceCount > 0;
   }
-
-  dispose(): void {
-    this.geometry.dispose();
-    this.material.dispose();
-  }
-}
-
-/** Dispose the module-level quad prototype (called by the FX system). */
-export function disposeQuadSource(): void {
-  if (quadGeoSource) {
-    quadGeoSource.dispose();
-    quadGeoSource = null;
-  }
-  farDepthTexture?.dispose();
-  farDepthTexture = null;
 }

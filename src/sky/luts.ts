@@ -276,15 +276,4 @@ export class SkyLuts {
     this.skyViewPass.render(renderer, this.skyViewRt);
     this.ambientPass.render(renderer, this.ambientRt);
   }
-
-  dispose(): void {
-    this.transmittanceRt.dispose();
-    this.multiScatterRt.dispose();
-    this.skyViewRt.dispose();
-    this.ambientRt.dispose();
-    this.transmittancePass.dispose();
-    this.multiScatterPass.dispose();
-    this.skyViewPass.dispose();
-    this.ambientPass.dispose();
-  }
 }

@@ -73,9 +73,8 @@ export class IntelSystem {
     occlusion: 0,
     maxDist: INTEL.lureRadius,
   };
-  _kit: ReturnType<typeof makeKit> | null = null;
+  declare _kit: ReturnType<typeof makeKit>;
   _pool: IntelCache[] = [];
-  _off: Array<() => void> = [];
   declare _holding: IntelCache | null;
   declare _hold: number;
   declare _sparkAt: number;
@@ -134,18 +133,12 @@ export class IntelSystem {
       open: 0,
       radius: INTEL.pulseRadius,
     }));
-    const on = <K extends keyof EngineEventMap>(
-      type: K,
-      fn: (event: EngineEventMap[K]) => void
-    ): void => {
-      this._off.push(ctx.events.on(type, fn));
-    };
-    on('wave:complete', (e): void => this._onWaveComplete(e));
-    on('damage:taken', (): void => {
+    ctx.events.on('wave:complete', (e): void => this._onWaveComplete(e));
+    ctx.events.on('damage:taken', (): void => {
       this._hitFrame = ctx.time.frame;
       this._interrupt();
     });
-    on('game:restart', (): void => this.reset());
+    ctx.events.on('game:restart', (): void => this.reset());
     this.reset();
   }
 
@@ -170,7 +163,7 @@ export class IntelSystem {
     // HDR lens feeds the existing bloom; no extra point-light shader variants.
     const pulse = 0.5 - 0.5 * Math.cos((ctx.time.elapsed * 2 * Math.PI) / INTEL.beaconPeriod);
     const glow = INTEL.beaconDim + (INTEL.beaconBright - INTEL.beaconDim) * pulse * pulse;
-    this._kit!.beacon.color.setRGB(glow, glow * 0.008, glow * 0.002);
+    this._kit.beacon.color.setRGB(glow, glow * 0.008, glow * 0.002);
     this._tickLure();
     if (this._announceAt && ctx.time.elapsed >= this._announceAt) {
       this._announceAt = 0;
@@ -425,17 +418,5 @@ export class IntelSystem {
       group.visible = false;
       group.removeFromParent();
     };
-  }
-
-  dispose(): void {
-    this._interrupt();
-    this._clearPrompt();
-    for (const cache of this._pool) cache.group.removeFromParent();
-    this._alive.length = 0;
-    this._pool.length = 0;
-    this._kit?.dispose();
-    this._kit = null;
-    for (const off of this._off) off();
-    this._off.length = 0;
   }
 }

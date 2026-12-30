@@ -97,8 +97,6 @@ for (const mesh of skins) {
 cleanup();
 assert.deepEqual(scene.children, [existing]);
 assert.equal(disposed, 0, 'borrowed assets stay owned by the soldiers system');
-await soldiers.dispose();
-assert.equal(disposed, VARIANT_NAMES.length * 4, 'geometry, material and maps are released once');
 
 // Zooming in shows more detail at once; hovering around a threshold never flickers.
 assert.equal(soldierLevel(1000, 2), 0);

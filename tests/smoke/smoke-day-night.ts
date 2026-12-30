@@ -113,25 +113,22 @@ skyLights.shared = fixture<SkySystem['shared']>({
 });
 const providers = { sky: skyLights };
 const lightingCtx = createTestContext({ providers });
-// A shared material must not accumulate lighting hooks or retain former sessions.
+// A shared material takes one lighting hook, however often it is patched.
 const shared = new MeshStandardNodeMaterial();
 shared.envNode = uniform(new THREE.Vector3());
 const gameRenderer = fixture<Renderer>({});
 const environment = (renderer: Renderer): unknown =>
   shared.setupEnvironment(fixture<NodeBuilder>({ renderer, camera: lightingCtx.viewCamera }))
     ?.constructor;
+const fill = new IndirectLighting(lightingCtx, gameRenderer);
+fill.patch(shared);
 /* oxlint-disable typescript/unbound-method -- comparing hook identity, never invoking it. */
-const original = shared.setupEnvironment;
-for (let i = 0; i < 2; i++) {
-  const fill = new IndirectLighting(lightingCtx, gameRenderer);
-  fill.patch(shared);
-  assert.notEqual(shared.setupEnvironment, original);
-  assert.notEqual(environment(gameRenderer), EnvironmentNode);
-  // The market preview's renderer shares view materials, not the game's lighting field.
-  assert.equal(environment(fixture<Renderer>({})), EnvironmentNode);
-  fill.dispose();
-  assert.equal(shared.setupEnvironment, original);
-}
+const patched = shared.setupEnvironment;
+fill.patch(shared);
+assert.equal(shared.setupEnvironment, patched);
+assert.notEqual(environment(gameRenderer), EnvironmentNode);
+// The market preview's renderer shares view materials, not the game's lighting field.
+assert.equal(environment(fixture<Renderer>({})), EnvironmentNode);
 /* oxlint-enable typescript/unbound-method */
 const render = new RenderSystem(),
   keyProxy = render._key;

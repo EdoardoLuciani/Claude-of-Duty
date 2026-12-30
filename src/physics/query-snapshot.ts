@@ -21,8 +21,6 @@ export async function querySnapshot(
   current: () => boolean = (): boolean => true
 ): Promise<{ snapshot: QuerySnapshot; transfer: ArrayBuffer[] } | null> {
   const { nodeCount, triCount } = world;
-  const valid = (): boolean =>
-    current() && world.nodeCount === nodeCount && world.triCount === triCount;
   const transfer: ArrayBuffer[] = [];
   // Cooperative target, not a hard bound on allocation/GC or one copy chunk.
   let yieldAt = performance.now() + 2;
@@ -38,10 +36,10 @@ export async function querySnapshot(
     ArrayType: new (length: number) => T,
     length: number
   ): Promise<T> {
-    // Once torn down, the remaining arrays are never used: do not allocate them.
-    const copy = new ArrayType(valid() ? length : 0);
+    // Once cancelled, the remaining arrays are never used: do not allocate them.
+    const copy = new ArrayType(current() ? length : 0);
     for (let offset = 0; offset < copy.length; offset += 65536) {
-      if (!valid()) break;
+      if (!current()) break;
       copy.set(source.subarray(offset, Math.min(copy.length, offset + 65536)), offset);
       if (performance.now() >= yieldAt) {
         await new Promise((resolve): ReturnType<typeof setTimeout> => setTimeout(resolve, 0));
@@ -61,8 +59,8 @@ export async function querySnapshot(
   const nodeBounds = await copyArray(world.nodeBounds, Float32Array, nodeCount * 6);
   const nodeMeta = await copyArray(world.nodeMeta, Int32Array, nodeCount * 2);
   const triBounds = await copyArray(world.triBounds, Float32Array, triCount * 6);
-  // A torn-down world never becomes valid again, so this also covers copies cut short above.
-  if (!valid()) return null;
+  // Cancelled snapshots stay cancelled, so this also covers copies cut short above.
+  if (!current()) return null;
 
   return {
     snapshot: {

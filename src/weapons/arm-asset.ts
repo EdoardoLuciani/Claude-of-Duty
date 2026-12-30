@@ -1,9 +1,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
-import { disposeMaterials } from '../core/dispose-materials.ts';
 import { loadGLTF } from '../core/gltf-loader.ts';
-import { isSkinnedMesh, isTexture } from '../core/three-guards.ts';
+import { isSkinnedMesh } from '../core/three-guards.ts';
 import { addArmBloodCoordinates, createArmBlood } from './arm-blood.ts';
 import { createArmSurfaceMaterial } from './arm-surfaces.ts';
 import type { Arm } from './hands.ts';
@@ -11,12 +10,10 @@ import type { Arm } from './hands.ts';
 export interface ArmAsset {
   meshes: THREE.SkinnedMesh[];
   blood: ReturnType<typeof createArmBlood>;
-  dispose(): void;
 }
 
 export const ARMS_URL = 'models/player/arms.glb';
 
-/** Owned by a Viewmodel, never a global cache: disposal/restart stays local. */
 export async function loadArmAsset(renderer: Parameters<typeof loadGLTF>[0]): Promise<ArmAsset> {
   const gltf = await loadGLTF(renderer, ARMS_URL);
   gltf.scene.updateMatrixWorld(true);
@@ -45,29 +42,11 @@ export async function loadArmAsset(renderer: Parameters<typeof loadGLTF>[0]): Pr
   const material = createArmSurfaceMaterial(sources, blood);
   // three returns null for incompatible attribute sets; its types omit that.
   const geometry = mergeGeometries(pieces, false) as THREE.BufferGeometry | null;
-  for (const piece of pieces) piece.dispose();
   if (!geometry) throw new Error('Player arms: incompatible deformation geometry');
   const merged = new THREE.SkinnedMesh(geometry, material);
   merged.name = 'Player_arm';
   merged.skeleton = first.skeleton;
-  const textures = new Set(
-    sources.flatMap((source): THREE.Texture[] => Object.values(source).filter(isTexture))
-  );
-  disposeMaterials({ materials: new Set(sources), textures });
-  return {
-    meshes: [merged],
-    blood,
-    dispose(): void {
-      const textures = new Set<THREE.Texture>();
-      for (const value of Object.values(material as object)) {
-        if (isTexture(value)) textures.add(value);
-      }
-      blood.texture.dispose();
-      merged.geometry.dispose();
-      merged.skeleton.dispose();
-      disposeMaterials({ materials: new Set<THREE.Material>([material]), textures });
-    },
-  };
+  return { meshes: [merged], blood };
 }
 
 /** Rebind Blender weights to the gameplay contact rig in its neutral pose. */

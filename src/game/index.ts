@@ -2,23 +2,15 @@
  * Search assistance reports only a coarse last-enemy sector, never an exact marker.
  */
 
-import type { AiSystem } from '../ai/index.ts';
+import type { AiSystem, WaveHudState } from '../ai/index.ts';
 import type { EngineContext, SystemId } from '../core/context.ts';
-import type { EngineEventMap } from '../core/events.ts';
 import { isPlayerActor } from '../core/guards.ts';
 import type { SearchState } from './search-assist.ts';
 import { resetSearchState, tickSearchAssist } from './search-assist.ts';
 
-interface HudState {
+interface GameHudState extends WaveHudState {
   score: number;
-  kills: number;
-  wave: number;
-  enemiesRemaining: number;
-  waveIncoming: boolean;
-  nextWaveIn: number;
 }
-
-type GameInputEvent = 'damage:dealt' | 'wave:complete' | 'game:restart';
 
 const SCORE = Object.freeze({
   elimination: 100,
@@ -31,16 +23,7 @@ export class GameSystem {
   declare ai: AiSystem;
   score: number = 0;
   kills: number = 0;
-  _hud: HudState = {
-    score: 0,
-    kills: 0,
-    wave: 0,
-    enemiesRemaining: 0,
-    waveIncoming: false,
-    nextWaveIn: 0,
-  };
   _search: SearchState = { quietSince: -1, lastCueAt: -1 };
-  _off: Array<() => void> = [];
 
   static readonly id = 'game';
   static readonly deps: SystemId[] = ['ai'];
@@ -49,16 +32,9 @@ export class GameSystem {
     this.ctx = ctx;
     this.ai = ctx.get('ai');
 
-    const on = <K extends GameInputEvent>(
-      type: K,
-      fn: (event: EngineEventMap[K]) => void
-    ): void => {
-      this._off.push(ctx.events.on(type, fn));
-    };
-
     // AI handles damage first (the dependency guarantees listener order) and
     // marks the shared payload `killed` when this hit actually ended the actor.
-    on('damage:dealt', (e): void => {
+    ctx.events.on('damage:dealt', (e): void => {
       const target = e.target;
       if (
         !e.killed ||
@@ -76,11 +52,11 @@ export class GameSystem {
       this.addScore(points, e.headshot ? 'headshot' : 'elimination');
     });
 
-    on('wave:complete', (e): void => {
+    ctx.events.on('wave:complete', (e): void => {
       this.addScore(e.wave * SCORE.wave, 'wave');
     });
 
-    on('game:restart', (): void => this.reset());
+    ctx.events.on('game:restart', (): void => this.reset());
   }
 
   addScore(points: number, reason: string): void {
@@ -118,21 +94,9 @@ export class GameSystem {
     if (cue) ctx.events.emit('hud:search', cue);
   }
 
-  /** Stable, allocation-free snapshot polled by the HUD. */
-  getHudState(): HudState {
-    const wave = this.ai.getWaveState();
-    const out = this._hud;
-    out.score = this.score;
-    out.kills = this.kills;
-    out.wave = wave.number;
-    out.enemiesRemaining = wave.remaining;
-    out.waveIncoming = wave.incoming;
-    out.nextWaveIn = wave.nextIn;
-    return out;
-  }
-
-  dispose(): void {
-    for (const off of this._off) off();
-    this._off.length = 0;
+  /** Write the run's part of the HUD state. Polled by `ui` every lateUpdate. */
+  fillHud(h: GameHudState): void {
+    h.score = this.score;
+    this.ai.fillHud(h);
   }
 }

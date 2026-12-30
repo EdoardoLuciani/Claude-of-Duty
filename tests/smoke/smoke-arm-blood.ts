@@ -134,17 +134,6 @@ assert.deepEqual(
   [...source.geometry.getAttribute('position').array],
   'bind coordinates are unaffected by arm scale'
 );
-let disposed = 0;
-blood.texture.addEventListener('dispose', (): void => {
-  disposed++;
-});
-blood.texture.dispose();
-assert.equal(disposed, 1, 'mask GPU resource is disposed');
-again.texture.dispose();
-material.dispose();
-source.geometry.dispose();
-left.dispose();
-right.dispose();
 console.log(
-  'Arm blood: localized deterministic mask, proportional health, stable shader/upload, bind coordinates and disposal passed'
+  'Arm blood: localized deterministic mask, proportional health, stable shader/upload and bind coordinates passed'
 );
