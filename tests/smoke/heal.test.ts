@@ -5,7 +5,7 @@
  * in issue #287: no waiting refill, cancel preserves the item, completion
  * heals and consumes once, armour-only hits do not cancel, health damage does.
  *
- *   bun test ./tests/smoke/smoke-heal.ts
+ *   bun test ./tests/smoke/heal.test.ts
  */
 import assert from 'node:assert/strict';
 

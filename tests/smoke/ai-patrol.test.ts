@@ -5,7 +5,7 @@ import * as THREE from 'three';
 /**
  * Headless regressions for issue 274: patrol/search recovery after route failure.
  *
- *   bun test ./tests/smoke/smoke-ai-patrol.ts
+ *   bun test ./tests/smoke/ai-patrol.test.ts
  */
 import { STATE } from '../../src/ai/agent-state.ts';
 import type { Agent } from '../../src/ai/agent.ts';

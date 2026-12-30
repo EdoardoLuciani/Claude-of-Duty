@@ -5,7 +5,7 @@ import * as THREE from 'three';
 /**
  * Headless regressions for issue 267.
  *
- *   bun test ./tests/smoke/smoke-ai-combat.ts
+ *   bun test ./tests/smoke/ai-combat.test.ts
  */
 import { bakePhysicsNav } from '#worldgen/nav-bake';
 

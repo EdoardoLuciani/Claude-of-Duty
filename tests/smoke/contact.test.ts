@@ -5,7 +5,7 @@ import * as THREE from 'three';
 /**
  * Bun smoke test for contact-minimap rules — no browser.
  *
- *   bun test ./tests/smoke/smoke-contact.ts
+ *   bun test ./tests/smoke/contact.test.ts
  */
 import type { Agent } from '../../src/ai/agent.ts';
 import { fireJitter, hudContact } from '../../src/ai/contact.ts';

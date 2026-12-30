@@ -5,7 +5,7 @@ import * as THREE from 'three';
 /**
  * Deterministic accuracy / reaction baselines for issue 276.
  *
- *   bun test ./tests/smoke/smoke-ai-accuracy.ts
+ *   bun test ./tests/smoke/ai-accuracy.test.ts
  */
 import { STATE } from '../../src/ai/agent-state.ts';
 import type { Agent } from '../../src/ai/agent.ts';

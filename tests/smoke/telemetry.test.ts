@@ -1,7 +1,7 @@
 /**
  * Bun smoke test for telemetry archives — no browser.
  *
- *   bun test ./tests/smoke/smoke-telemetry.ts
+ *   bun test ./tests/smoke/telemetry.test.ts
  */
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';

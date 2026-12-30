@@ -24,7 +24,7 @@ import {
  * Exercises the credits mirror (score:change), the post-wave grace period,
  * opening/closing, purchasing rules and reset.
  *
- *   bun test ./tests/smoke/smoke-market.ts
+ *   bun test ./tests/smoke/market.test.ts
  */
 import { AiSystem } from '../../src/ai/index.ts';
 import { ATTACHMENT_OFFERS } from '../../src/market/attachments.ts';

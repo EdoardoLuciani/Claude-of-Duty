@@ -5,7 +5,7 @@ import * as THREE from 'three';
 /**
  * Headless regressions for issue 268: evidence ordering and bounded search.
  *
- *   bun test ./tests/smoke/smoke-ai-search.ts
+ *   bun test ./tests/smoke/ai-search.test.ts
  */
 import { STATE } from '../../src/ai/agent-state.ts';
 import type { Agent } from '../../src/ai/agent.ts';

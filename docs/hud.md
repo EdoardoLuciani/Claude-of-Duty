@@ -15,5 +15,5 @@ Three WebGPU renderer.
 - HUD init failure goes to the native reload dialog with the original error; the game
   never runs without a HUD. Teardown never destroys Three's device.
 
-Checks: `smoke-pixi-ui.ts` and `smoke-hud-redraw.ts` in `bun run test`;
+Checks: `pixi-ui.test.ts` and `hud-redraw.test.ts` in `bun run test`;
 `bun tests/e2e/world-smoke.ts` checks that text changes don't upload textures.

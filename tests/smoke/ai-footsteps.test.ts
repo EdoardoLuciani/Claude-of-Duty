@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
  * walking, sprinting and crouch-walking each sound like themselves, and an
  * actor in the air or mid-vault makes no sound at all.
  *
- *   bun test ./tests/smoke/smoke-ai-footsteps.ts
+ *   bun test ./tests/smoke/ai-footsteps.test.ts
  */
 import type { Agent } from '../../src/ai/agent.ts';
 import type { Animator } from '../../src/ai/animator.ts';

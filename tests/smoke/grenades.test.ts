@@ -11,7 +11,7 @@ import * as THREE from 'three';
  * viewmodel animation and its own launch velocity. Overcooking detonates in
  * the hand.
  *
- *   bun test ./tests/smoke/smoke-grenades.ts
+ *   bun test ./tests/smoke/grenades.test.ts
  */
 import { AudioSystem } from '../../src/audio/index.ts';
 import { type ActionId, DEFAULT_BINDINGS } from '../../src/core/bindings.ts';
