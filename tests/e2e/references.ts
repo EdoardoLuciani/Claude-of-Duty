@@ -4,9 +4,9 @@ import { PNG } from 'pngjs';
 
 const WIDTH = 1280;
 const HEIGHT = 720;
-/** Pixels that may differ within any 32-pixel square. Repeat runs, or another GPU's rounding,
- * reach about 40; a sun 20% dimmer or a missing normal map passes 200. */
-const ALLOWED = 75;
+/** Pixels that may differ within any 32-pixel square. Repeat runs on one GPU match; another
+ * GPU's rounding reaches about 80, and a sun 10% dimmer about 130. */
+const ALLOWED = 100;
 
 /** Compare shots/e2e/<name>.png with its reference and return what is wrong, if anything.
  * `update` replaces a reference that is missing or no longer matches. */
@@ -26,7 +26,7 @@ export async function checkReference(name: string, update: boolean): Promise<str
     );
     const diff = new PNG({ width: WIDTH, height: HEIGHT });
     const changed = pixelmatch(before.data, after.data, diff.data, WIDTH, HEIGHT, {
-      threshold: 0.04,
+      threshold: 0.03,
       windowSize: 32,
     });
     if (changed <= ALLOWED) return null;

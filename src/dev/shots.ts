@@ -370,27 +370,23 @@ export function installShotApi(engine: Engine): (frames?: number) => Promise<num
     this._running = true;
   };
 
+  const render = engine.ctx.get('render');
+  const { renderer } = render;
   /** Advance exactly `n` engine frames, one per rAF so each is presented. */
-  const pump = (n = 1): Promise<number> =>
-    new Promise((resolve, reject): void => {
-      let i = 0;
-      const tick = (): void => {
-        try {
-          engine.step();
-        } catch (err) {
-          reject(err);
-          return;
-        }
-        if (engine.error) {
-          reject(new Error(`engine failure: ${JSON.stringify(engine.error)}`));
-          return;
-        }
-        snapInfo();
-        if (++i >= n) resolve(engine.time.frame);
-        else requestAnimationFrame(tick);
-      };
-      requestAnimationFrame(tick);
-    });
+  const pump = async (n = 1): Promise<number> => {
+    for (let i = 0; i < n; i++) {
+      await new Promise(requestAnimationFrame);
+      // Three counts display frames, including however many boot took, and GTAO picks its noise by
+      // that count modulo 4 and 6. Move on to the phase that belongs to this engine frame.
+      while (renderer.info.frame % 12 !== engine.time.frame % 12) renderer.updateFrame();
+      engine.step();
+      if (engine.error) throw new Error(`engine failure: ${JSON.stringify(engine.error)}`);
+      snapInfo();
+      // A light reading must reach the same frame however long the GPU takes to return it.
+      await render._meterTask;
+    }
+    return engine.time.frame;
+  };
   window.__PUMP__ = pump;
 
   /** Yield `n` rAFs WITHOUT stepping, so the compositor picks up the last

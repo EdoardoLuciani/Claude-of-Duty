@@ -34,8 +34,7 @@ async function run(name: string, ...command: string[]): Promise<boolean> {
 async function captures(): Promise<void> {
   for (const [name, ...args] of [
     ['street', '--shot=hero'],
-    // Eyes adapt to the dark slowly; a shorter wait makes the brightness depend on GPU speed.
-    ['night', '--shot=night', '--settle=300'],
+    ['night', '--shot=night'],
     ['interior', '--shot=interior'],
     ['ads', '--shot=ads'],
     ['combat', '--shot=combat'],
