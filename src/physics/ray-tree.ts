@@ -222,7 +222,7 @@ export function makeRayTree(w: StaticWorld, layers: number, traversalCost: numbe
     let dim = -1;
     let cut = 0;
 
-    if (n > LEAF_SIZE && depth < MAX_DEPTH) {
+    if (n > LEAF_SIZE && n > traversalCost * EMPTY_BONUS && depth < MAX_DEPTH) {
       const { bounds } = pieces;
       for (let d = 0; d < 3; d++) {
         const len = d === 0 ? s0 : d === 1 ? s1 : s2;
