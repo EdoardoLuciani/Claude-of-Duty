@@ -1,13 +1,15 @@
 #!/usr/bin/env bun
 /** `bun run test:e2e`: the browser checks that need a GPU, against one dev server of this
- * checkout. Screenshots land in shots/e2e/ for a human to look at. */
+ * checkout. Screenshots land in shots/e2e/; `--update` accepts staged shots that changed. */
 import { ensureDevServer, freePort, stopDevServer } from '../../tools/lib/browser-harness.ts';
+import { checkReference } from './references.ts';
 
+const update = process.argv.includes('--update');
 const port = freePort();
 const server = await ensureDevServer({ port });
 const failed: string[] = [];
 
-async function run(name: string, ...command: string[]): Promise<void> {
+async function run(name: string, ...command: string[]): Promise<boolean> {
   const start = performance.now();
   const child = Bun.spawn([process.execPath, ...command], {
     env: { ...process.env, PORT: String(port) },
@@ -21,28 +23,36 @@ async function run(name: string, ...command: string[]): Promise<void> {
   ]);
   const seconds = ((performance.now() - start) / 1000).toFixed(1);
   console.log(`${code ? 'FAIL' : 'ok  '} ${name} (${seconds}s)`);
-  if (!code) return;
+  if (!code) return true;
   failed.push(name);
   console.log(out + err);
+  return false;
 }
 
-/** Staged shots; `tools/capture.ts` fails on a black frame or a browser error. */
+/** Staged shots; `tools/capture.ts` fails on a black frame or a browser error, and each
+ * must match its reference image. */
 async function captures(): Promise<void> {
   for (const [name, ...args] of [
     ['street', '--shot=hero'],
-    ['night', '--shot=night'],
+    // Eyes adapt to the dark slowly; a shorter wait makes the brightness depend on GPU speed.
+    ['night', '--shot=night', '--settle=300'],
     ['interior', '--shot=interior'],
     ['ads', '--shot=ads'],
     ['combat', '--shot=combat'],
     ['training', '--map=training-grounds', '--shot=canopyNoon'],
-  ])
-    await run(
+  ]) {
+    const captured = await run(
       `capture ${name}`,
       'tools/capture.ts',
       `--port=${port}`,
       `--out=shots/e2e/${name}.png`,
       ...args
     );
+    const problem = captured && (await checkReference(name, update));
+    if (!problem) continue;
+    failed.push(`reference ${name}`);
+    console.log(`FAIL reference ${name}: ${problem}`);
+  }
 }
 
 try {
