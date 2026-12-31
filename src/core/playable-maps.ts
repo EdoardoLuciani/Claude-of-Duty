@@ -48,6 +48,6 @@ export interface SessionModePolicy {
 }
 
 export const SESSION_MODE_POLICY = {
-  survival: { survivalSystems: true, startingCredits: 0, fixedClock: false },
+  survival: { survivalSystems: true, startingCredits: 500, fixedClock: false },
   training: { survivalSystems: false, startingCredits: Infinity, fixedClock: true },
 } as const satisfies Record<RuntimeConfig['mode'], SessionModePolicy>;

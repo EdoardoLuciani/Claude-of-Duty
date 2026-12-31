@@ -31,6 +31,19 @@ try {
   await page.locator('.start-mode').first().click();
   await waitForGame(page);
   await page.locator('#run-start .start-button').click();
+
+  // The shop before the first wave: spend some of the starting credits, then play.
+  const credits = (): Promise<number> =>
+    page.evaluate((): number => window.__ENGINE__!.ctx.get('market').credits);
+  await page.waitForFunction((): boolean => window.__ENGINE__!.ctx.get('market').open);
+  const starting = await credits();
+  await page.getByRole('button', { name: /^Purchase Bandage/ }).click();
+  await page.waitForFunction(
+    (before): boolean => window.__ENGINE__!.ctx.get('market').credits < before,
+    starting
+  );
+  await save('shop');
+  await page.locator('.ow-market .ow-market-skip').click();
   await page.waitForFunction((): boolean => {
     const ui = window.__ENGINE__!.ctx.get('ui');
     return !document.querySelector('dialog[open]') && !!ui.pixiHud?.draws && ui.hudVisible > 0.95;

@@ -32,6 +32,8 @@ interface MarketCard {
   count: HTMLElement;
   /** Null for a weapon, which is bought as a build. */
   supply: {
+    /** The refill's price follows what is missing. */
+    cost: HTMLElement;
     btn: HTMLButtonElement;
     verb: HTMLElement;
     pips: HTMLElement[];
@@ -287,10 +289,9 @@ export class MarketOverlay {
     const count = el('span', null, stock);
     const btn = el('button', 'ow-market-buy', card);
     btn.type = 'button';
-    btn.setAttribute('aria-label', `Purchase ${item.label} for ${item.cost} credits`);
-    el('b', null, btn, price);
+    const cost = el('b', null, btn);
     const verb = el('span', null, btn, 'Buy');
-    this.cards.push({ card, price, count, supply: { btn, verb, pips, fill } });
+    this.cards.push({ card, price, count, supply: { btn, cost, verb, pips, fill } });
     return card;
   }
 
@@ -488,7 +489,12 @@ export class MarketOverlay {
         continue;
       }
       setText(count, stockText(it));
-      const { btn, verb, pips, fill } = supply;
+      const { btn, cost, verb, pips, fill } = supply;
+      const amount = NUMBER.format(it.cost);
+      if (cost.textContent !== amount) {
+        cost.textContent = amount;
+        btn.setAttribute('aria-label', `Purchase ${it.label} for ${amount} credits`);
+      }
       if (fill) setStyle(fill, 'transform', `scaleX(${(it.level / 100).toFixed(3)})`);
       for (let p = 0; p < pips.length; p++)
         setClass(pips[p], 'on', p < Math.floor(it.level / it.step));

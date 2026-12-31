@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 
 import { AiSystem } from '../../src/ai/index.ts';
+import { createConfig } from '../../src/core/config.ts';
 import { ATTACHMENT_OFFERS } from '../../src/market/attachments.ts';
 import { MarketSystem } from '../../src/market/index.ts';
 import { Health } from '../../src/player/health.ts';
@@ -39,7 +40,11 @@ test('market purchases, credits, grace period and armour', async (): Promise<voi
 
   // ---- real providers -------------------------------------------------------
   const providers: TestProviders = { world: flatWorld() };
-  const context = createTestContext({ providers });
+  // Live play: captures (`deterministic`) skip the opening shop.
+  const context = createTestContext({
+    providers,
+    config: createConfig({ deterministic: false }),
+  });
   const player = initializePlayer(context);
   player.health.armour = 0; // spawning issues a plate
   const weapons = new WeaponSystem();
@@ -93,6 +98,18 @@ test('market purchases, credits, grace period and armour', async (): Promise<voi
       item('sniper').action === 'buy'
   );
 
+  // ---- the opening shop ----------------------------------------------------
+  check('survival starts with 500 credits', market.credits === 500);
+  check('opening shop waits for play to begin', !market.open && marketIn() === 3);
+  context.time.elapsed += 3;
+  market.update();
+  check('shop opens before the first wave', market.open && market.buy('armour'));
+  market.closeShop();
+  market.update();
+  check('opening shop opens once', !market.open);
+  player.health.armour = 0;
+  market.credits = 0;
+
   // ---- credits mirror score:change 1:1 ------------------------------------
   const earn = (delta: number): void =>
     context.events.emit('score:change', { score: 0, delta, reason: 'test', kills: 0 });
@@ -125,9 +142,10 @@ test('market purchases, credits, grace period and armour', async (): Promise<voi
 
   // ---- purchasing ----------------------------------------------------------
   check(
-    'buy armour applies +50 for 250 credits',
-    market.buy('armour') && player.health.armour === 50 && market.credits === 250
+    'buy armour applies +50 for 150 credits',
+    market.buy('armour') && player.health.armour === 50 && market.credits === 350
   );
+  market.credits = 250;
   earn(100);
   check(
     'buy bandage adds inventory and does not heal',
@@ -141,15 +159,22 @@ test('market purchases, credits, grace period and armour', async (): Promise<voi
     'buy grenade applies +1 for 200 credits',
     market.buy('grenade') && weapons.grenade.count === 3 && market.credits === 200
   );
+  market.credits = 140;
   check('unaffordable purchase is unchanged', !market.buy('armour') && player.health.armour === 50);
 
   // ---- ammo refill ---------------------------------------------------------
   check(
     'two starting spares report half capacity and reject insufficient credits',
-    item('ammo').level === 50 && !market.buy('ammo')
+    item('ammo').level === 50 && !market.buy('ammo') && market.credits === 140
   );
   market.credits = 99999;
-  check('ammo is buyable below full', item('ammo').affordable && market.buy('ammo'));
+  check(
+    'half an ammo refill costs half the full price',
+    item('ammo').cost === 150 &&
+      item('ammo').affordable &&
+      market.buy('ammo') &&
+      market.credits === 99849
+  );
   check(
     'refill tops reserves and disables itself',
     weaponState('pistol').spares.length === 4 &&
@@ -171,7 +196,7 @@ test('market purchases, credits, grace period and armour', async (): Promise<voi
   check('opens once alive again', market.open === true);
   market.closeShop();
   context.events.emit('game:restart', {});
-  check('restart clears the pending timer', marketIn() === 0 && market.open === false);
+  check('restart queues the opening shop again', marketIn() === 3 && market.open === false);
 
   // ---- caps ----------------------------------------------------------------
   market.credits = 99999;
@@ -772,7 +797,7 @@ test('market purchases, credits, grace period and armour', async (): Promise<voi
   assert(market.beginBuild('rifle'));
   context.events.emit('game:restart', {});
   assert.equal(market.getHudState().build, null, 'restart drops unconfirmed build');
-  assert.equal(market.credits, 0);
+  assert.equal(market.credits, 500);
 
   // ---- armour damage -------------------------------------------------------
   let damage: import('../../src/core/events.ts').EngineEventMap['damage:taken'] | undefined;
@@ -814,8 +839,8 @@ test('market purchases, credits, grace period and armour', async (): Promise<voi
   // ---- restart -------------------------------------------------------------
   market.openShop(3);
   context.events.emit('game:restart', {});
-  check('restart zeroes credits', market.credits === 0);
+  check('restart restores the starting credits', market.credits === 500);
   check('restart force-closes an open shop', market.open === false);
   earn(100);
-  check('earns again after restart', market.credits === 100);
+  check('earns again after restart', market.credits === 600);
 });
