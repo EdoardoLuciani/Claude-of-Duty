@@ -1,0 +1,114 @@
+import { test } from 'bun:test';
+import assert from 'node:assert/strict';
+
+import * as THREE from 'three';
+import { MeshStandardNodeMaterial } from 'three/webgpu';
+
+import { EventBus } from '../../src/core/registry.ts';
+import { Health } from '../../src/player/health.ts';
+import { addArmBloodCoordinates, createArmBlood } from '../../src/weapons/arm-blood.ts';
+import { createTestContext } from '../lib/context.ts';
+
+test('arm blood is deterministic, localized and proportional to health', (): void => {
+  const blood = createArmBlood();
+  const again = createArmBlood();
+  assert.equal(blood.amount.value, 0, 'full-health arms start clean');
+  assert.deepEqual(blood.texture.image.data, again.texture.image.data, 'mask is deterministic');
+  const { data, width, height } = blood.texture.image;
+  assert(data);
+  let stained = 0,
+    clean = 0,
+    wet = 0,
+    mottled = 0;
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const alpha: number = data[(y * width + x) * 4];
+      if (alpha > 32) stained++;
+      if (alpha === 0) clean++;
+      const i = (y * width + x) * 4;
+      if (data[i + 2] > 32) {
+        wet++;
+        assert(alpha > 180, 'wet deposits only occur in dense blood');
+      }
+      if (alpha > 200 && data[i + 1] > 32 && data[i + 1] < 220) mottled++;
+      if (((y + 0.5) / height) * 0.64 < 0.025)
+        assert.equal(alpha, 0, 'glove/cuff stitching stays clean');
+    }
+  }
+  assert(
+    stained > width * height * 0.15 && stained < width * height * 0.6,
+    'stains are localized, not a flat tint'
+  );
+  assert(clean > width * height * 0.35, 'substantial clean cloth remains');
+  assert(wet > 0 && wet < stained * 0.75, 'wet highlights are sparse, not a glossy sleeve coating');
+  assert(mottled > stained * 0.2, 'dense stains retain varied clot/soak colour');
+  let snapshots = 0;
+  const events = new EventBus();
+  events.on('player:health', (payload): void => {
+    snapshots++;
+    blood.setHealthFraction(payload.fraction);
+  });
+  const hp = new Health(createTestContext({ events }), null);
+  hp.armour = 50;
+  hp.damage(20, null);
+  assert.equal(blood.amount.value, 0, 'armour-only hits leave the arms clean');
+  hp.armour = 0;
+  hp.damage(70, null);
+  assert.equal(blood.amount.value, 0.7, 'health events drive the mask');
+  assert.equal(hp.heal(50), 50);
+  assert(Math.abs(blood.amount.value - 0.2) < 1e-8);
+  const beforeReset = snapshots;
+  hp.reset();
+  assert.equal(
+    snapshots,
+    beforeReset + 1,
+    'reset publishes restored health even without a death-camera event'
+  );
+  assert.equal(blood.amount.value, 0, 'full reset cleans immediately');
+  const version = blood.texture.version;
+  blood.setHealthFraction(0.3);
+  assert.equal(blood.amount.value, 0.7);
+  blood.setHealthFraction(0.8);
+  assert(
+    Math.abs(blood.amount.value - 0.2) < 1e-8,
+    '50 restored HP removes 50% of the full-scale stain'
+  );
+  assert.equal(blood.texture.version, version, 'changing health never reuploads the mask');
+  blood.setHealthFraction(1);
+  assert.equal(blood.amount.value, 0);
+
+  const material = new MeshStandardNodeMaterial();
+  blood.decorate(material);
+  const key = material.customProgramCacheKey();
+  blood.setHealthFraction(0.1);
+  assert.equal(material.customProgramCacheKey(), key, 'no shader permutations on damage/healing');
+
+  const source = new THREE.SkinnedMesh(new THREE.BufferGeometry());
+  source.geometry.setAttribute(
+    'position',
+    new THREE.Float32BufferAttribute([0.03, 0.01, 0.1, -0.03, 0.02, 0.4], 3)
+  );
+  source.updateMatrixWorld(true);
+  const left = source.geometry.clone(),
+    right = source.geometry.clone();
+  addArmBloodCoordinates(left, source, -1);
+  addArmBloodCoordinates(right, source, 1);
+  const coords = left.getAttribute('armBloodPosition');
+  assert.notEqual(
+    coords,
+    source.geometry.getAttribute('position'),
+    'mask coordinates are independently owned'
+  );
+  assert.deepEqual([...coords.array], [...source.geometry.getAttribute('position').array]);
+  assert.notDeepEqual(
+    [...coords.array],
+    [...right.getAttribute('armBloodPosition').array],
+    'arms get distinct stains'
+  );
+  left.applyMatrix4(new THREE.Matrix4().makeScale(0.97, 0.97, 0.97));
+  assert.deepEqual(
+    [...coords.array],
+    [...source.geometry.getAttribute('position').array],
+    'bind coordinates are unaffected by arm scale'
+  );
+});

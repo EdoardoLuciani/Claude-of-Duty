@@ -173,7 +173,8 @@ jobs:
           OLD_KEY: ${{ steps.assets.outputs.cache-matched-key }}
         run: gh cache delete "$OLD_KEY" --repo "$GITHUB_REPOSITORY"
 
-      - run: bun test
+      - run: bun test --parallel
+        timeout-minutes: 5 # Bun cannot interrupt a test stuck in a synchronous loop
       - name: Deploy to Cloudflare Pages
         # A PR from develop or main must not overwrite that branch's own site.
         if: env.CAN_DEPLOY == 'true' && github.head_ref != 'develop' && github.head_ref != 'main'

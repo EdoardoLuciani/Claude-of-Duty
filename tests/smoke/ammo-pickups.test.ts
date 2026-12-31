@@ -1,0 +1,335 @@
+import { test } from 'bun:test';
+import assert from 'node:assert/strict';
+
+import * as THREE from 'three';
+
+import type { EngineEventMap } from '../../src/core/events.ts';
+import type { Input } from '../../src/core/input.ts';
+import { Rng } from '../../src/core/rng.ts';
+import { isInstancedMesh } from '../../src/core/three-guards.ts';
+import { IntelSystem } from '../../src/intel/index.ts';
+import type { PlayerSystem } from '../../src/player/index.ts';
+import { UiSystem } from '../../src/ui/index.ts';
+import type { AmmoPickups } from '../../src/weapons/ammo-pickups.ts';
+import { WeaponSystem } from '../../src/weapons/index.ts';
+import { ammoPickupFixture } from '../lib/ammo-pickup-fixture.ts';
+import { createTestContext, createTestInput } from '../lib/context.ts';
+import type { TestProviders } from '../lib/context.ts';
+import { fixture } from '../lib/fixture.ts';
+import { initializePlayer } from '../lib/player-fixture.ts';
+
+type PromptData = Parameters<UiSystem['setPrompt']>[0];
+interface AmmoHarness {
+  pickups: AmmoPickups;
+  owner: WeaponSystem;
+  ctx: import('../../src/core/context.ts').EngineContext;
+  input: Input;
+  player: PlayerSystem;
+  intel: IntelSystem;
+  prompts: (PromptData & { owner: unknown })[];
+  cleared: unknown[];
+  events: EngineEventMap['ammo:pickup'][];
+}
+function harness(): AmmoHarness {
+  const prompts: (PromptData & { owner: unknown })[] = [],
+    cleared: unknown[] = [];
+  const events: EngineEventMap['ammo:pickup'][] = [];
+  const input = createTestInput();
+  const providers: TestProviders = {};
+  const ctx = createTestContext({ input, providers });
+  const player = initializePlayer(ctx);
+  const ui = new UiSystem();
+  ui.setPrompt = (p: PromptData, owner: unknown): void => {
+    prompts.push({ ...p, owner });
+  };
+  ui.clearPrompt = (owner: unknown): void => {
+    cleared.push(owner);
+  };
+  const intel = new IntelSystem();
+  intel.blocksUse = (): boolean => false;
+  providers.player = player;
+  providers.ui = ui;
+  providers.intel = intel;
+  ctx.events.on('ammo:pickup', (payload): void => {
+    events.push(payload);
+  });
+  const owner = new WeaponSystem();
+  owner.ctx = ctx;
+  owner.rng = new Rng(123);
+  owner.player = player;
+  owner.state.spares.length = 0;
+  return {
+    pickups: ammoPickupFixture(owner),
+    owner,
+    ctx,
+    input,
+    player,
+    intel,
+    prompts,
+    cleared,
+    events,
+  };
+}
+
+function matricesMatch(pickups: AmmoPickups): void {
+  const actual = new THREE.Matrix4();
+  for (const mesh of pickups._batches) {
+    const count = pickups.items.length
+      ? Math.max(...pickups.items.map((p): number => p.slot)) + 1
+      : 0;
+    assert.equal(mesh.count, count, 'bounded sparse draw range');
+    assert(count <= 32);
+    for (const item of pickups.items) {
+      item.group.updateMatrix();
+      mesh.getMatrixAt(item.slot, actual);
+      actual.elements.forEach((n, j): void =>
+        assert(Math.abs(n - item.group.matrix.elements[j]) < 1e-6)
+      );
+      assert(mesh.geometry.boundingSphere);
+      const sphere = mesh.geometry.boundingSphere.clone().applyMatrix4(actual);
+      assert(mesh.boundingSphere);
+      assert(
+        mesh.boundingSphere.center.distanceTo(sphere.center) + sphere.radius <=
+          mesh.boundingSphere.radius + 1e-5,
+        'updated population bounds enclose each transformed item'
+      );
+    }
+    for (let slot = 0; slot < mesh.count; slot++) {
+      if (pickups._slots[slot]) continue;
+      mesh.getMatrixAt(slot, actual);
+      assert.equal(actual.determinant(), 0, 'holes have no rasterized geometry');
+      assert.equal(actual.elements[0], 0);
+      assert.equal(actual.elements[5], 0);
+      assert.equal(actual.elements[10], 0);
+    }
+  }
+}
+
+test('boot warms the batches gameplay reuses', (): void => {
+  const { pickups } = harness();
+  const visual = pickups._makeVisual();
+  assert.equal(pickups._makeVisual(), visual);
+  assert.equal(pickups.items.length, 0);
+  assert.equal(visual.parent, null);
+  assert.equal(visual.children.length, 2);
+  for (const [i, name] of (['case', 'ring'] as const).entries()) {
+    const mesh = visual.children[i];
+    const ring = name === 'ring';
+    assert(isInstancedMesh(mesh));
+    assert.equal(mesh.geometry, pickups.geometries[name]);
+    assert.equal(mesh.material, pickups.materials[ring ? 'glow' : 'case']);
+    assert.equal(mesh.instanceMatrix.usage, THREE.DynamicDrawUsage);
+    assert.equal(mesh.instanceMatrix.count, 32);
+    assert.equal(mesh.castShadow, !ring);
+    assert.equal(mesh.receiveShadow, !ring);
+    assert.equal(mesh.geometry.hasAttribute('ammoHistoryValid'), !ring);
+  }
+});
+
+// Stable IDs, cap evicts oldest; array order remains creation order even when
+// first, middle and last items are removed.
+// Surviving native slots never move; reuse changes identity, not capacity.
+test('the cap evicts the oldest pickup and keeps ids and slots stable', (): void => {
+  const { pickups, ctx } = harness();
+  for (let i = 0; i < 33; i++) {
+    const item = pickups.spawn({ x: i * 2, y: i * 0.1, z: -i });
+    assert.equal(item.id, i + 1);
+    assert.equal(item.expires, 180);
+    assert.equal(item.group.position.y, i * 0.1 + 0.035);
+    matricesMatch(pickups);
+  }
+  assert.deepEqual(
+    pickups.items.map((p): number => p.id),
+    Array.from({ length: 32 }, (_, i): number => i + 2)
+  );
+  assert.equal(ctx.scene.children.length, 1);
+  assert.equal(ctx.scene.children[0].children.length, 2);
+  for (const index of [0, 15, 29]) {
+    const removed = pickups.items[index];
+    const ids = pickups.items.filter((p): boolean => p !== removed).map((p): number => p.id);
+    const slots = pickups.items.filter((p): boolean => p !== removed).map((p): number => p.slot);
+    pickups._remove(removed);
+    assert.deepEqual(
+      pickups.items.map((p): number => p.slot),
+      slots
+    );
+    assert.equal(pickups._slots[removed.slot], null);
+    assert.deepEqual(
+      pickups.items.map((p): number => p.id),
+      ids
+    );
+    matricesMatch(pickups);
+  }
+  const yaw = pickups.items[0].group.rotation.y;
+  ctx.time.elapsed = 2.5;
+  pickups.update(0.25);
+  assert.equal(pickups.items[0].group.rotation.y, yaw + 0.25 * 0.28);
+  assert.equal(
+    pickups.items[0].group.position.y,
+    pickups.items[0].baseY + Math.sin(2.5 * 1.8 + pickups.items[0].phase) * 0.025
+  );
+  matricesMatch(pickups);
+  const batches = [...pickups._batches];
+  pickups.clear();
+  assert.equal(ctx.scene.children.length, 0);
+  assert(pickups._batches.every((m): boolean => m.count === 0));
+  const reused = pickups.spawn({ x: -40, y: 10, z: 25 });
+  assert.equal(reused.id, 34, 'restart does not reset IDs');
+  assert.deepEqual(pickups._batches, batches, 'reuse buffers, not fresh GPU pools');
+  matricesMatch(pickups);
+  ctx.time.elapsed = reused.expires - 0.001;
+  pickups.update(0.01);
+  assert.equal(pickups.items.length, 1);
+  ctx.time.elapsed = reused.expires;
+  pickups.update(0.01);
+  assert.equal(pickups.items.length, 0);
+  matricesMatch(pickups);
+});
+
+// Nearest item, hold reset/decay, expiry and owner-scoped cleanup; intel and
+// busy/dead/paused hands still have priority over ammunition.
+test('the nearest pickup is held, with intel and busy hands first', (): void => {
+  const h = harness(),
+    { pickups, ctx, input, owner, intel, prompts, cleared, events } = h;
+  const first = pickups.spawn({ x: 1, y: 0, z: 0 });
+  const nearest = pickups.spawn({ x: 0.2, y: 0, z: 0 });
+  input.down.add('KeyT');
+  pickups.update(0.2);
+  assert.equal(pickups._nearest, nearest);
+  assert.equal(prompts.at(-1)?.owner, 'ammo');
+  input.down.clear();
+  pickups.update(0.04);
+  assert.equal(pickups._hold, 0.1);
+  input.down.add('KeyT');
+  pickups._remove(nearest);
+  assert.equal(pickups._hold, 0);
+  assert.equal(cleared.at(-1), 'ammo');
+  pickups.update(0.2);
+  assert.equal(pickups._nearest, first);
+  const assertBlocked = (): void => {
+    pickups.update(0.5);
+    assert.equal(pickups._nearest, null);
+    assert.equal(owner.state.reserve, 0);
+  };
+  const block = <T, K extends keyof T>(target: T, key: K, value: T[K]): void => {
+    const previous = target[key];
+    target[key] = value;
+    assertBlocked();
+    target[key] = previous;
+  };
+  block(intel, 'blocksUse', (): boolean => true);
+  block(owner, 'disabled', true);
+  for (const item of ['grenade', 'radio'] as const) {
+    assert(owner._hands.hold(item));
+    assertBlocked();
+    owner._hands.reset();
+  }
+  block(input, 'frozen', true);
+  block(input, 'enabled', false);
+  block(h.player.health, 'dead', true);
+  block(h.player, 'controlEnabled', false);
+  block(h.player.healCtrl, 'active', true);
+  pickups.update(0.1);
+  assert.equal(pickups._nearest, first);
+  pickups.update(0);
+  assert.equal(pickups._nearest, null, 'a paused frame drops the interaction');
+  pickups.update(0.45);
+  assert.deepEqual(owner.state.spares, [owner.current.magSize]);
+  assert.equal(prompts.at(-1)?.sub, '+1 full magazine · hold');
+  assert.equal(pickups.items.length, 0);
+  assert.equal(events[0].amount, owner.current.magSize);
+  assert.equal(events[0].pack, 'magazine');
+  assert.equal(events[0].replacedSpare, false);
+  assert.equal(events[0].weapon, owner.current);
+  assert.equal(owner.current.id, 'pistol');
+  assert(events[0].position.equals(first.group.position));
+  matricesMatch(pickups);
+  pickups.spawn({ x: 0, y: 0, z: 0 });
+  pickups.update(0.1);
+  ctx.time.elapsed = 180;
+  pickups.update(0.1);
+  assert.equal(pickups._nearest, null);
+});
+
+test('the prompt distinguishes a replacement from a spare', (): void => {
+  const { pickups, input, owner, prompts, events } = harness();
+  const capacity = owner.current.magSize;
+  owner.state.spares.push(capacity, capacity, capacity, 2);
+  pickups.spawn({ x: 0, y: 0, z: 0 });
+  input.down.add('KeyT');
+  pickups.update(0.45);
+  assert.equal(prompts.at(-1)?.sub, 'Replace lowest spare · hold');
+  assert.deepEqual(owner.state.spares, Array<number>(4).fill(capacity));
+  assert.equal(events[0].amount, capacity - 2);
+  assert.equal(events[0].replacedSpare, true);
+  assert.equal(pickups.items.length, 0);
+});
+
+// History becomes valid only after the actual world prepass has rendered the
+// opaque case batch. Removal cannot move survivors; reused/restarted identities start fresh.
+test('motion history is valid only after the world prepass', (): void => {
+  const { pickups, ctx } = harness();
+  const a = pickups.spawn({ x: 2, y: 0, z: 0 });
+  const b = pickups.spawn({ x: 3, y: 0, z: 0 });
+  const renderer = fixture<THREE.WebGLRenderer>({});
+  const material = new THREE.MeshBasicMaterial();
+  const [caseMesh] = pickups._batches;
+  const group = new THREE.Group();
+  const markRendered = (): void => {
+    ctx.camera.layers.set(1);
+    caseMesh.onAfterRender(renderer, ctx.scene, ctx.camera, caseMesh.geometry, material, group);
+    pickups._syncVisuals();
+  };
+  const flag = (slot: number): number =>
+    caseMesh.geometry.getAttribute('ammoHistoryValid').getX(slot);
+  assert.equal(flag(a.slot), 0);
+  const shadow = new THREE.PerspectiveCamera();
+  shadow.layers.set(1);
+  caseMesh.onAfterRender(renderer, ctx.scene, shadow, caseMesh.geometry, material, group);
+  pickups._syncVisuals();
+  assert.equal(flag(a.slot), 0, 'shadow callbacks cannot validate velocity history');
+  markRendered();
+  assert.equal(flag(a.slot), 1);
+  b.group.position.x += 0.2;
+  pickups._remove(a);
+  assert.equal(b.slot, 1);
+  assert.equal(flag(b.slot), 1, 'moving survivor keeps its legitimate native history');
+  const replacement = pickups.spawn({ x: -2, y: 0, z: 0 });
+  assert.equal(replacement.slot, a.slot);
+  assert.equal(flag(replacement.slot), 0);
+  assert.equal(flag(b.slot), 1);
+  markRendered();
+  assert.equal(flag(replacement.slot), 1);
+  pickups.clear();
+  const versions = pickups._batches.map((m): number => m.instanceMatrix.version);
+  pickups.update(0);
+  pickups.update(0);
+  assert.deepEqual(
+    pickups._batches.map((m): number => m.instanceMatrix.version),
+    versions,
+    'empty frames do not dirty matrices'
+  );
+  const restarted = pickups.spawn({ x: 10, y: 0, z: 0 });
+  assert.equal(restarted.slot, 0);
+  assert.equal(flag(restarted.slot), 0);
+  matricesMatch(pickups);
+});
+
+test('low ammo always drops a pickup and a stocked gun drops some', (): void => {
+  const { pickups, owner } = harness();
+  const point = new THREE.Vector3(1, 2, 3);
+  const dropRate = (): number => {
+    const deaths = 2000;
+    let drops = 0;
+    for (let i = 0; i < deaths; i++) {
+      pickups.onActorDeath({ actor: null, point, impulse: new THREE.Vector3() });
+      drops += pickups.items.length;
+      pickups.clear();
+    }
+    return drops / deaths;
+  };
+  assert.equal(dropRate(), 1, 'a player without spares is always resupplied');
+  owner.fillSpares(owner.state, 4);
+  const stocked = dropRate();
+  assert(Math.abs(stocked - 0.38) < 0.04, `stocked drop rate: ${stocked}`);
+});

@@ -1,0 +1,161 @@
+import { test } from 'bun:test';
+import assert from 'node:assert/strict';
+
+import { Vector3 } from 'three';
+
+import { CALLOUT_URLS, calloutBank, CalloutPlayer } from '../../src/audio/callouts.ts';
+import { AudioSystem } from '../../src/audio/index.ts';
+import { WeaponSampleBank } from '../../src/audio/samples.ts';
+import type { SpatialField } from '../../src/audio/spatial.ts';
+import { EventBus } from '../../src/core/registry.ts';
+import { Rng } from '../../src/core/rng.ts';
+import {
+  at,
+  audioFixture,
+  FixtureAudioBuffer,
+  fixtureBuffer,
+  fixtureEntries,
+} from '../lib/audio-fixture.ts';
+import { createTestContext } from '../lib/context.ts';
+import { fixture } from '../lib/fixture.ts';
+
+test('four stable voices speak with duration and priority gates', (): void => {
+  const { actx, sources } = audioFixture();
+  const rng = new Rng(497),
+    bank = new WeaponSampleBank(actx);
+  const voices = ['orus', 'algenib', 'alnilam', 'iapetus'];
+  for (const [key, urls] of fixtureEntries(CALLOUT_URLS)) {
+    assert.equal(urls.length, 3);
+    bank.hitBuffers[key] = urls.map(
+      (_, i): FixtureAudioBuffer => new FixtureAudioBuffer({ key, index: i, duration: 1.5 })
+    );
+  }
+  for (let actor = 0; actor < 20; actor++) {
+    const voice = voices[actor % voices.length];
+    for (const kind of ['spot', 'reload', 'grenade'] as const) {
+      assert.equal(calloutBank(actor, kind), voice + '-' + kind);
+      const recorded = bank.callout(kind, actor, rng, { when: 3 });
+      const source = at(sources, -1);
+      assert.equal(fixtureBuffer(source.buffer).key, calloutBank(actor, kind));
+      assert.equal(recorded.source, source, 'the player can stop a line early');
+    }
+  }
+
+  type Emitter = NonNullable<ReturnType<SpatialField['acquire']>>;
+  type EmitterRecord = {
+    detached: boolean;
+    position: { x: number; y: number; z: number };
+    node?: AudioNode;
+    end?: number;
+    emitter: Emitter;
+  };
+  const emitters: EmitterRecord[] = [],
+    requests: Parameters<SpatialField['acquire']>[0][] = [];
+  let refuse = false;
+  const field = fixture<SpatialField>({
+    distanceTo: ({ x, y, z }): number => Math.hypot(x, y, z),
+    acquire(options): Emitter | null {
+      requests.push(options);
+      if (refuse) return null;
+      const record: EmitterRecord = {
+        detached: false,
+        position: { x: 0, y: 0, z: 0 },
+        emitter: fixture<Emitter>({
+          detach(): void {
+            record.detached = true;
+          },
+          moveTo(x, y, z): void {
+            record.position = { x, y, z };
+          },
+        }),
+      };
+      emitters.push(record);
+      return record.emitter;
+    },
+    hold(em, node, end): void {
+      const record = emitters.find((item): boolean => item.emitter === em);
+      assert(record);
+      record.node = node;
+      record.end = end;
+    },
+  });
+  const player = new CalloutPlayer(actx, field, bank, rng);
+  const pos = new Vector3(3, 0, 4);
+  assert.equal(player.play('spot', { x: 56, y: 0, z: 0 }, 0), false);
+  assert.equal(requests.length, 0, 'inaudible speech never consumes an emitter or variant');
+  assert(player.play('spot', pos, 0));
+  const first = at(sources, -1);
+  assert.equal(at(requests, -1).bus, 'voice');
+  assert.equal(at(requests, -1).tracked, true, 'a line cannot be stolen midway by gunfire');
+  assert.equal(first.when, 5 / 343, 'reuse propagation scheduling');
+  actx.currentTime = 0.8;
+  assert.equal(player.play('reload', pos, 1), false, 'full duration, not the old 0.42 s gate');
+  pos.x = 4;
+  player.update();
+  assert.equal(at(emitters, -1).position.x, 4, 'speech follows its actual speaker');
+  assert(
+    player.play('grenade', pos, 0),
+    'grenade preempts ordinary speech even for the same recently speaking actor'
+  );
+  assert(first.stopped && emitters[0].detached);
+  const grenade = at(sources, -1);
+  assert.equal(player.play('grenade', pos, 3), false, 'no overlapping grenade spam');
+  actx.currentTime = 2.5;
+  player.update();
+  assert(grenade.stopped && at(emitters, -1).detached, 'natural completion releases tracked slot');
+  assert.equal(player.play('reload', pos, 1), false, 'leave a quiet gap after a line');
+  actx.currentTime = 4;
+  assert(player.play('reload', pos, 1));
+  player.stop(99);
+  assert(!at(sources, -1).stopped, 'other actors do not interrupt this speaker');
+  player.stop(1);
+  assert(at(sources, -1).stopped);
+  actx.currentTime = 6;
+  assert.equal(player.play('spot', pos, 1), false, 'per-actor cooldown survives interruption');
+  player.forget(1);
+  assert(player.play('spot', pos, 1), 'death forgets retained actor state');
+  player.reset();
+  refuse = true;
+  const before = sources.length;
+  assert.equal(player.play('spot', pos, 3), false);
+  assert.equal(sources.length, before, 'pool refusal never starts an unowned source');
+  refuse = false;
+
+  // Real event wiring: separate pause/shop/death/error blocks cannot undo each other.
+  const events = new EventBus(),
+    audio = new AudioSystem();
+  audio.running = true;
+  audio.actx = actx;
+  audio.field = field;
+  audio.samples = bank;
+  audio.rng = rng;
+  audio._callouts = player;
+  audio.ctx = createTestContext({ events, rng });
+  audio._wireEvents(audio.ctx);
+  const bark = (): boolean => audio._callout('spot', pos, 0);
+  assert(bark());
+  events.emit('ui:pause', { paused: true });
+  assert(at(sources, -1).stopped);
+  assert.equal(bark(), false);
+  events.emit('market:open', { wave: 1 });
+  events.emit('market:close', {});
+  assert.equal(bark(), false, 'closing shop cannot undo pause');
+  events.emit('ui:pause', { paused: false });
+  events.emit('game:restart', {});
+  assert(bark());
+  events.emit('player:death', { position: pos, from: null, amount: 0 });
+  assert.equal(bark(), false);
+  events.emit('ui:pause', { paused: false });
+  assert.equal(bark(), false, 'unpausing cannot undo player death');
+  events.emit('game:restart', {});
+  assert(bark());
+  events.emit('game:restart', {});
+  events.emit('ai:bark', { kind: 'reload', position: pos, voice: 2 });
+  assert.equal(fixtureBuffer(at(sources, -1).buffer).key, 'alnilam-reload');
+  events.emit('engine:error', { system: 'test', method: 'update', message: 'terminal' });
+  assert(at(sources, -1).stopped);
+  events.emit('game:restart', {});
+  assert.equal(bark(), false, 'terminal failure cannot be undone by a restart event');
+  audio.dispose();
+  assert.equal(audio._callouts, null);
+});

@@ -1,3 +1,5 @@
+import { vi } from 'bun:test';
+
 import { Mixer } from '../../src/audio/mixer.ts';
 import { Rng } from '../../src/core/rng.ts';
 import { fixture } from './fixture.ts';
@@ -84,7 +86,6 @@ class FixtureAudioNode extends EventTarget implements AudioNode {
   numberOfInputs = 1;
   numberOfOutputs = 1;
   readonly context: BaseAudioContext;
-  output: AudioNode | AudioParam | undefined;
   connections: Array<AudioNode | AudioParam> = [];
   disconnected: boolean | undefined;
   constructor(context: BaseAudioContext) {
@@ -94,7 +95,6 @@ class FixtureAudioNode extends EventTarget implements AudioNode {
   connect(destinationNode: AudioNode, output?: number, input?: number): AudioNode;
   connect(destinationParam: AudioParam, output?: number): void;
   connect(destination: AudioNode | AudioParam): AudioNode | void {
-    this.output = destination;
     this.connections.push(destination);
     if ('connect' in destination) return destination;
   }
@@ -230,17 +230,8 @@ export function fixtureMixer(
   rng = new Rng(1),
   opts?: ConstructorParameters<typeof Mixer>[2]
 ): Mixer {
-  const previous = Object.getOwnPropertyDescriptor(globalThis, 'AudioWorkletNode');
-  Object.defineProperty(globalThis, 'AudioWorkletNode', {
-    configurable: true,
-    value: FixtureAudioWorkletNode,
-  });
-  try {
-    return new Mixer(actx, rng, opts);
-  } finally {
-    if (previous) Object.defineProperty(globalThis, 'AudioWorkletNode', previous);
-    else Reflect.deleteProperty(globalThis, 'AudioWorkletNode');
-  }
+  vi.stubGlobal('AudioWorkletNode', FixtureAudioWorkletNode);
+  return new Mixer(actx, rng, opts);
 }
 
 export function fixtureKeys<T extends object>(object: T): Array<keyof T & string> {

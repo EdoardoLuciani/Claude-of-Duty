@@ -4,7 +4,7 @@
  */
 
 import { clamp } from '../core/math.ts';
-import { loadSavedVolumes, savePreference } from '../core/preferences.ts';
+import { loadSavedVolumes, savePreferredVolume } from '../core/preferences.ts';
 import { BUS_NAMES, type BusName } from './mixer.ts';
 
 export type VolumeKey = 'master' | BusName;
@@ -44,7 +44,6 @@ export function storeVolume(volumes: VolumeSettings, key: VolumeKey, percent: nu
   return true;
 }
 
-/** Saves only this volume, so the others keep following the default mix. */
 export function saveVolume(volumes: VolumeSettings, key: VolumeKey): void {
-  savePreference('volumes', { ...loadSavedVolumes(), [key]: volumes[key] });
+  savePreferredVolume(key, volumes[key]);
 }

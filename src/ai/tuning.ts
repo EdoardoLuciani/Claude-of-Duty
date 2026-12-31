@@ -3,7 +3,7 @@
  *
  * Unsuppressed, exposed, clear-LOS shooting is tuned here. Do not chase
  * miss rates by inflating hitboxes or damage, and do not grant knowledge
- * through walls. Accuracy windows are locked by tests/smoke/smoke-ai-accuracy.ts.
+ * through walls. Accuracy windows are locked by tests/smoke/ai-accuracy.test.ts.
  */
 
 export const COMBAT = {

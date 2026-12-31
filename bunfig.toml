@@ -2,6 +2,12 @@
 [serve.static]
 plugins = ["./build/bun-plugin.ts"]
 
+[test]
+# Undo spyOn(), vi.stubGlobal() and vi.stubEnv() before the next test.
+restoreMocks = true
+unstubGlobals = true
+unstubEnvs = true
+
 [fmt]
 printWidth = 100
 singleQuote = true
@@ -31,9 +37,6 @@ reportUnusedDisableDirectives = "warn"
 "typescript/no-unsafe-call" = "error"
 "typescript/no-unsafe-member-access" = "error"
 "typescript/no-unsafe-return" = "error"
-"unicorn/no-new-array" = "off"
-"oxc/erasing-op" = "off"
-"no-control-regex" = "off"
 "no-unused-vars" = ["error", { args = "all", argsIgnorePattern = "^_", ignoreRestSiblings = true }]
 "typescript/no-unnecessary-type-assertion" = "error"
 "typescript/no-unnecessary-boolean-literal-compare" = "error"
