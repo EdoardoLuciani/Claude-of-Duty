@@ -6,7 +6,6 @@
 import { clamp } from '../core/math.ts';
 
 export const EPS = 1e-9;
-export const BARY_EPS = 1e-6;
 interface ClosestResult {
   d2: number;
   ax: number;
@@ -54,6 +53,11 @@ export function makeHitRecord(): HitRecord {
     object: -1,
     frontFace: true,
   };
+}
+
+/** Finite for a zero component, so that a ray within a plane meets it at 0 rather than NaN. */
+export function inverse(d: number): number {
+  return 1 / (d || 1e-30);
 }
 
 /**

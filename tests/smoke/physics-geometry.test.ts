@@ -269,20 +269,17 @@ test('collision boundaries and the broadphase', (): void => {
 
 test('rays and box queries agree with a search of every triangle', (): void => {
   const world = new StaticWorld(),
-    rng = new Rng(3),
-    sizes = [0.2, 0.5, 1, 3];
+    rng = new Rng(3);
   // Whole and half coordinates, so that many faces share a plane. Few boxes touch.
   for (let i = 0; i < 60; i++) {
     const [x, y, z] = [0, 0, 0].map((): number => Math.round(rng.range(-10, 10)) / 2),
-      [w, h, d] = [0, 0, 0].map((): number => sizes[rng.int(0, sizes.length - 1)]);
+      [w, h, d] = [0, 0, 0].map((): number => rng.pick([0.2, 0.5, 1, 3]));
     world.addMesh(boxMesh(x, y, z, w, h, d), 'concrete', i % 5 ? LAYER.STATIC : LAYER.GLASS);
   }
   world.build();
-  const corner = (t: number, k: number): THREE.Vector3 =>
-      new THREE.Vector3().fromArray(world.pos, 9 * t + 3 * k),
-    triangles = Array.from(
-      { length: world.triCount },
-      (_, t): THREE.Triangle => new THREE.Triangle(corner(t, 0), corner(t, 1), corner(t, 2))
+  const corners = new THREE.BufferAttribute(world.pos, 3),
+    triangles = Array.from({ length: world.triCount }, (_, t): THREE.Triangle =>
+      new THREE.Triangle().setFromAttributeAndIndices(corners, 3 * t, 3 * t + 1, 3 * t + 2)
     );
 
   const ray = new THREE.Ray(),
@@ -322,18 +319,14 @@ test('rays and box queries agree with a search of every triangle', (): void => {
   assert(hits > 1500, `the rays must hit surfaces: ${hits}`);
 
   const box = new THREE.Box3(),
-    size = new THREE.Vector3();
+    { min, max } = box;
   let near = 0;
   for (let i = 0; i < 400; i++) {
+    min.copy(place());
     // Every other box touches the plane of a face.
-    place();
-    if (i % 2)
-      point.copy(ray.origin).setComponent(i % 3, world.pos[((i * 9) % world.pos.length) + (i % 3)]);
-    else point.copy(ray.origin);
-    size.set(rng.range(0, 3), rng.range(0, 3), rng.range(0, 3));
-    box.set(point, size.add(point));
-    const { min, max } = box,
-      count = world.queryAabb(min.x, min.y, min.z, max.x, max.y, max.z, MASK.ALL),
+    if (i % 2) min.setComponent(i % 3, world.pos[((i * 9) % world.pos.length) + (i % 3)]);
+    max.set(rng.range(0, 3), rng.range(0, 3), rng.range(0, 3)).add(min);
+    const count = world.queryAabb(min.x, min.y, min.z, max.x, max.y, max.z, MASK.ALL),
       found = [...world.candidates.subarray(0, count)];
     assert.deepEqual(
       found,

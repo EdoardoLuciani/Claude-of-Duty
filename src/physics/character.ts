@@ -17,6 +17,7 @@ interface CharacterOptions {
   snapDistance?: number;
   position?: { x: number; y: number; z: number };
 }
+type CapsuleWorld = Pick<StaticWorld, 'sweepCapsule' | 'overlapCapsule' | 'contacts'>;
 interface CharacterVector {
   x: number;
   y: number;
@@ -27,7 +28,7 @@ const MAX_ITERATIONS = 5; // each adds at most one clip plane
 const SKIN = 0.008;
 
 export class CharacterController {
-  declare world: StaticWorld;
+  declare world: CapsuleWorld;
   declare radius: number;
   declare height: number;
   declare stepHeight: number;
@@ -51,7 +52,7 @@ export class CharacterController {
   _hit2: ReturnType<typeof makeHitRecord> = makeHitRecord();
   _planes: Float32Array = new Float32Array(MAX_ITERATIONS * 3);
 
-  constructor(world: StaticWorld, opts: CharacterOptions = {}) {
+  constructor(world: CapsuleWorld, opts: CharacterOptions = {}) {
     this.world = world;
     this.radius = opts.radius ?? 0.32;
     this.height = opts.height ?? 1.78; // total capsule height, feet to crown

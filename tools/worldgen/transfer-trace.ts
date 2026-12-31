@@ -13,7 +13,8 @@ import {
   SKY_AZ,
   SKY_ROWS,
 } from '../../src/core/sky-transfer.ts';
-import { dominantAxis, inverse, RayTracer, type RayTree } from '../../src/physics/ray-tree.ts';
+import { inverse } from '../../src/physics/math.ts';
+import { dominantAxis, RayTracer, type RayTree } from '../../src/physics/ray-tree.ts';
 import { sharedInt32 } from './transfer-shared.ts';
 
 /** Linear response of one probe face: irradiance per unit radiance of each sky sector, then per
@@ -188,7 +189,7 @@ function makeRayBank(rays: number, t: readonly number[]): RayBank {
 
 /** Project each triangle's bounding rectangle onto its dominant axis, in patches. */
 export function layoutPatches(
-  positions: Float32Array,
+  triBounds: Float32Array,
   normals: Float32Array
 ): [Int32Array, number] {
   const triCount = normals.length / 3;
@@ -197,17 +198,12 @@ export function layoutPatches(
   for (let t = 0; t < triCount; t++) {
     const n3 = 3 * t;
     const axis = dominantAxis(normals[n3], normals[n3 + 1], normals[n3 + 2]);
-    const ka = (axis + 1) % 3,
-      kb = (axis + 2) % 3,
-      p9 = 9 * t;
-    const amin = Math.min(positions[p9 + ka], positions[p9 + 3 + ka], positions[p9 + 6 + ka]);
-    const amax = Math.max(positions[p9 + ka], positions[p9 + 3 + ka], positions[p9 + 6 + ka]);
-    const bmin = Math.min(positions[p9 + kb], positions[p9 + 3 + kb], positions[p9 + 6 + kb]);
-    const bmax = Math.max(positions[p9 + kb], positions[p9 + 3 + kb], positions[p9 + 6 + kb]);
-    const u0 = Math.floor(amin / PATCH),
-      u1 = Math.floor(amax / PATCH) + 1;
-    const v0 = Math.floor(bmin / PATCH),
-      v1 = Math.floor(bmax / PATCH) + 1;
+    const a = 6 * t + ((axis + 1) % 3),
+      b = 6 * t + ((axis + 2) % 3);
+    const u0 = Math.floor(triBounds[a] / PATCH),
+      u1 = Math.floor(triBounds[a + 3] / PATCH) + 1;
+    const v0 = Math.floor(triBounds[b] / PATCH),
+      v1 = Math.floor(triBounds[b + 3] / PATCH) + 1;
     layout.set([axis, u0, v0, u1 - u0, v1 - v0, count], 6 * t);
     count += (u1 - u0) * (v1 - v0);
   }

@@ -75,10 +75,6 @@ class SnapshotWorld extends StaticWorld {
   private cachedMask: number | undefined;
   private count = 0;
 
-  override raycast(): never {
-    throw new Error('[physics] a collision snapshot has no rays');
-  }
-
   override queryAabb(
     minx: number,
     miny: number,
@@ -121,14 +117,16 @@ class SnapshotWorld extends StaticWorld {
     let n = 0;
     for (let i = 0; i < this.count; i++) {
       const tri = list[i];
-      if (overlapsBounds(this.triBounds, tri * 6, minx, miny, minz, maxx, maxy, maxz))
-        cand[n++] = tri;
+      if (overlapsBounds(this.triBounds, tri, minx, miny, minz, maxx, maxy, maxz)) cand[n++] = tri;
     }
     return n;
   }
 }
 
-/** Rebuild a query-only world from a snapshot; its traversal scratch is the caller's own. */
-export function restoreSnapshot(snapshot: QuerySnapshot): StaticWorld {
+/** Rebuild a query-only world from a snapshot; its traversal scratch is the caller's own. It has no
+ * ray planes, so it cannot trace rays. */
+export function restoreSnapshot(
+  snapshot: QuerySnapshot
+): Omit<StaticWorld, 'raycast' | 'raycastAny'> {
   return Object.assign(new SnapshotWorld(), snapshot);
 }

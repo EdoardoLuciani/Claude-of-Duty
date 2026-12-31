@@ -14,7 +14,7 @@ test('narrow strips stay lit and a sealed interior stays dark', async (): Promis
   // A sealed building on open ground, with a plinth and a window ledge much narrower than the
   // probe lattice. Light on those strips once came from the dark room behind them.
   const scene = new Group();
-  // Overlapped rather than touching: coincident faces tie for the nearest hit.
+  // Overlapped rather than touching, so that no two faces coincide.
   scene.add(boxMesh(0, -0.1, 0, 24, 0.2, 24));
   scene.add(boxMesh(-3.05, 1.5, 0, 0.3, 3.1, 6.4));
   scene.add(boxMesh(3.05, 1.5, 0, 0.3, 3.1, 6.4));

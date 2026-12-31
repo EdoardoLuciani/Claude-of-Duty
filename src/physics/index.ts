@@ -12,6 +12,7 @@ import type { BulletSegmentEvent, EngineEventMap } from '../core/events.ts';
 import { CharacterController } from './character.ts';
 import {
   closestPtSegSeg,
+  inverse,
   makeClosest,
   makeHitRecord,
   rayAabb,
@@ -20,7 +21,6 @@ import {
 } from './math.ts';
 import { type ActorRegionImpact, Ballistics } from './penetration.ts';
 import { Ragdoll, specFromSkeleton } from './ragdoll.ts';
-import { inverse } from './ray-tree.ts';
 import { RigidBody, RigidBodyWorld } from './rigidbody.ts';
 import type { RigidBodyOptions } from './rigidbody.ts';
 import { type StaticMeshOptions, StaticWorld } from './static-world.ts';

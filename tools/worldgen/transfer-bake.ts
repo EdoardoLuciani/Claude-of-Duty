@@ -87,7 +87,7 @@ export async function traceTransfer(
   }
 
   const pool = new TransferPool(); // Its workers start up while this thread builds the tree.
-  const [patches, patchCount] = layoutPatches(positions, normals);
+  const [patches, patchCount] = layoutPatches(w.triBounds, normals);
   const scene: Scene = {
     tree: shareTree(makeRayTree(w, MASK.SIGHT, TRAVERSAL_COST)),
     positions,

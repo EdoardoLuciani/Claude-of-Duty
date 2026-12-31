@@ -6,16 +6,8 @@
 import * as THREE from 'three';
 
 import { validateTriangleGeometry } from '../core/geometry-validation.ts';
-import { EPS, makeClosest, makeHitRecord, segTriangleClosest } from './math.ts';
-import {
-  type BoxTree,
-  inverse,
-  makeRayTree,
-  MAX_DEPTH,
-  type RayFilter,
-  RayTracer,
-  type RayTree,
-} from './ray-tree.ts';
+import { EPS, inverse, makeClosest, makeHitRecord, segTriangleClosest } from './math.ts';
+import { makeRayTree, MAX_DEPTH, type RayFilter, RayTracer, type RayTree } from './ray-tree.ts';
 import { solidIds } from './solids.ts';
 import { LAYER, MASK, surfaceIndex } from './surfaces.ts';
 import type { SurfaceName } from './surfaces.ts';
@@ -84,7 +76,7 @@ export class StaticWorld implements RayFilter {
   object: Int32Array = new Int32Array(0);
   solid: Int32Array = new Int32Array(0);
   triBounds: Float32Array = new Float32Array(0);
-  tree: BoxTree = EMPTY_TREE;
+  tree: Omit<RayTree, 'planes'> = EMPTY_TREE;
   buildMs: number = 0;
   private tracer = new RayTracer(EMPTY_TREE);
   // What the current ray passes through.
@@ -270,7 +262,18 @@ export class StaticWorld implements RayFilter {
     out.hit = false;
     tracer.setOrigin(ox, oy, oz);
     if (!tracer.firstHit(dx, dy, dz, ix, iy, iz, maxDist, this)) return false;
-    this._fillHit(out, tracer.hitTri, tracer.hitDist, ox, oy, oz, dx, dy, dz);
+    const { hitTri: tri, hitDist: t } = tracer;
+    out.hit = true;
+    out.t = t;
+    out.px = ox + dx * t;
+    out.py = oy + dy * t;
+    out.pz = oz + dz * t;
+    out.nx = this.nrm[tri * 3];
+    out.ny = this.nrm[tri * 3 + 1];
+    out.nz = this.nrm[tri * 3 + 2];
+    out.tri = tri;
+    out.surface = this.surface[tri];
+    out.object = this.object[tri];
     out.frontFace = !tracer.hitBack;
     // Face the normal against the incoming ray so callers can always use it
     // directly for reflection / decal orientation.
@@ -293,30 +296,6 @@ export class StaticWorld implements RayFilter {
       (onlyObject >= 0 && this.object[tri] !== onlyObject) ||
       (onlySolid >= 0 && this.solid[tri] !== onlySolid)
     );
-  }
-
-  _fillHit(
-    out: ReturnType<typeof makeHitRecord>,
-    tri: number,
-    t: number,
-    ox: number,
-    oy: number,
-    oz: number,
-    dx: number,
-    dy: number,
-    dz: number
-  ): void {
-    out.hit = true;
-    out.t = t;
-    out.px = ox + dx * t;
-    out.py = oy + dy * t;
-    out.pz = oz + dz * t;
-    out.nx = this.nrm[tri * 3];
-    out.ny = this.nrm[tri * 3 + 1];
-    out.nz = this.nrm[tri * 3 + 2];
-    out.tri = tri;
-    out.surface = this.surface[tri];
-    out.object = this.object[tri];
   }
 
   /** Any-hit shadow/visibility ray: the first triangle found ends the search. */
@@ -363,7 +342,7 @@ export class StaticWorld implements RayFilter {
           right = (meta >> 1) & ~1;
         if ((d === 0 ? maxx : d === 1 ? maxy : maxz) < split) node += 2;
         else {
-          // Its own triangles touch the split from below, so a box which does needs both sides.
+          // Triangles on the left may touch the split, so a box which starts there needs both sides.
           if ((d === 0 ? minx : d === 1 ? miny : minz) <= split) stack[sp++] = node + 2;
           node = right;
         }
@@ -376,7 +355,7 @@ export class StaticWorld implements RayFilter {
         if (found[tri] === query) continue;
         found[tri] = query;
         if ((this.mask[tri] & mask) === 0) continue;
-        if (!overlapsBounds(triBounds, tri * 6, minx, miny, minz, maxx, maxy, maxz)) continue;
+        if (!overlapsBounds(triBounds, tri, minx, miny, minz, maxx, maxy, maxz)) continue;
         if (n >= cand.length) {
           const bigger = new Int32Array(cand.length * 2);
           bigger.set(cand);
@@ -663,8 +642,8 @@ export class StaticWorld implements RayFilter {
 }
 
 export function overlapsBounds(
-  bounds: Float32Array,
-  offset: number,
+  triBounds: Float32Array,
+  tri: number,
   minx: number,
   miny: number,
   minz: number,
@@ -672,13 +651,14 @@ export function overlapsBounds(
   maxy: number,
   maxz: number
 ): boolean {
+  const at = tri * 6;
   return !(
-    bounds[offset] > maxx ||
-    bounds[offset + 3] < minx ||
-    bounds[offset + 1] > maxy ||
-    bounds[offset + 4] < miny ||
-    bounds[offset + 2] > maxz ||
-    bounds[offset + 5] < minz
+    triBounds[at] > maxx ||
+    triBounds[at + 3] < minx ||
+    triBounds[at + 1] > maxy ||
+    triBounds[at + 4] < miny ||
+    triBounds[at + 2] > maxz ||
+    triBounds[at + 5] < minz
   );
 }
 
