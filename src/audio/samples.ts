@@ -4,7 +4,7 @@ import { clamp } from '../core/math.ts';
 import type { Rng } from '../core/rng.ts';
 import { CALLOUT_MIX, CALLOUT_URLS, type CalloutBank, calloutBank } from './callouts.ts';
 import { COMBAT_URLS, type CombatKind } from './combat.ts';
-import { biquad, gain, mixLayers, series } from './dsp.ts';
+import { biquad, gain, mixLayers, series, sweep } from './dsp.ts';
 import {
   ENVIRONMENT_GAIN,
   ENVIRONMENT_URLS,
@@ -318,12 +318,11 @@ export class WeaponSampleBank {
       const jitter = rng.range(0.96, 1.04);
       const from = stroke.rate * jitter;
       const to = (stroke.rateTo ?? stroke.rate) * jitter;
-      for (let start = when; start < end;) {
+      let start = when;
+      do {
         const buffer = only === undefined ? this._nextTake(takes, rng) : takes![only];
         const voice = this._playRecording(buffer, start === when ? 1 : 0, start, 0, from);
-        const rate = voice.source.playbackRate;
-        rate.setValueAtTime(from, when);
-        rate.linearRampToValueAtTime(to, end);
+        sweep(voice.source.playbackRate, when, from, to, end - when);
         voice.source.stop(end);
         voice.node.connect(tone);
         const next = start + buffer.duration / Math.max(from, to) - HEAL_OVERLAP;
@@ -335,7 +334,8 @@ export class WeaponSampleBank {
         fade.setValueAtTime(1, next + HEAL_OVERLAP / 2);
         fade.linearRampToValueAtTime(0, next + HEAL_OVERLAP);
         start = next;
-      }
+        // The last recording holds until its fade, so the stroke may end inside that.
+      } while (start < end - HEAL_OVERLAP / 2);
       return { node, end: end + 0.02, send: 0 };
     });
     return mixLayers(this.actx, o.level ?? 1, 0, voices);
