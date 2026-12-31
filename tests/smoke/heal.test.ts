@@ -70,6 +70,7 @@ test('armour absorbs damage before health', (): void => {
 class HealingWeapons extends WeaponSystem {
   begun = 0;
   ended = 0;
+  shown = 0;
   override beginHeal(): boolean {
     this.begun++;
     return true;
@@ -77,7 +78,9 @@ class HealingWeapons extends WeaponSystem {
   override endHeal(): void {
     this.ended++;
   }
-  override setHealProgress(): void {}
+  override setHealProgress(p: number): void {
+    this.shown = p;
+  }
 }
 
 /** An injured player, already holding the heal key when `start` is set. */
@@ -172,7 +175,7 @@ for (const request of [
   'wheel-down',
 ] as const)
   test(`${request} interrupts a completing heal`, (): void => {
-    const { player, input, events } = makePlayer();
+    const { player, input, weapons, events } = makePlayer();
     player.healCtrl.elapsed = HEALING.duration - 0.01;
     if (request === 'wheel-up') input.wheel = 1;
     else if (request === 'wheel-down') input.wheel = -1;
@@ -186,6 +189,7 @@ for (const request of [
         events.at(-1)?.phase === 'cancel' &&
         events.at(-1)?.reason === 'interrupt'
     );
+    check('a cancelled heal never shows a finished dressing', weapons.shown < 1);
   });
 
 for (const guard of ['release', 'frozen', 'disabled', 'dead'])
@@ -360,6 +364,12 @@ test('the gun leaves and returns around the bandaging arms', (): void => {
   vm.heldRadio.hold();
   check('another accessory keeps the gun stowed', !group.visible && !heldBandage.posing);
   vm.heldRadio.end();
+
+  vm.onClipEvent = null;
+  heldBandage.hold();
+  bandageTo(1);
+  heldBandage.end();
+  vm.onClipEvent = (name): void => void beats.push(name);
 
   beats.length = 0;
   heldBandage.hold();

@@ -106,11 +106,13 @@ export class HealController {
       }
       this.elapsed += dt;
       this.progress = Math.min(1, this.elapsed / HEALING.duration);
-      p.ctx.get('weapons').setHealProgress(this.progress);
-      if (this.progress >= 1) {
-        if (this._busyInput(input)) this.cancel('interrupt');
-        else this.complete();
+      // Cancel before the last step is shown, or the arm would wear a dressing it never got.
+      if (this.progress >= 1 && this._busyInput(input)) {
+        this.cancel('interrupt');
+        return;
       }
+      p.ctx.get('weapons').setHealProgress(this.progress);
+      if (this.progress >= 1) this.complete();
       return;
     }
 

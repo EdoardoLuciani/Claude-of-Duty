@@ -372,6 +372,10 @@ test('the laser switch belongs to its gun', (): void => {
   tap('KeyF');
   assert(wp.state.flashlightEnabled, 'healing blocks the flashlight switch');
   wp.endHeal();
+  wp.viewmodel.heldBandage.posing = true;
+  assert(!lit(), 'the beam waits for the arms of a cancelled heal to fall');
+  wp.viewmodel.heldBandage.posing = false;
+  assert(lit(), 'and returns with the gun');
   assert(wp.applyBuild('rifle', BASE_ATTACHMENTS));
   assert(!wp.state.flashlightEnabled && wp.applyBuild('rifle', combo), 'removal discards it');
   tap('KeyF');

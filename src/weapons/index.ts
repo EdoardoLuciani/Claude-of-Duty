@@ -531,7 +531,9 @@ export class WeaponSystem {
   /** Recompute the beam every frame after the final viewmodel pose, like the laser. */
   _updateFlashlight(dt: number): void {
     if (dt <= 0) return;
-    const emitter = this.state.flashlightEnabled ? this.flashlightEmitter : null;
+    // Arms still falling from a cancelled heal hide the gun and swing its rail with them.
+    const on = this.state.flashlightEnabled && !this.viewmodel.holdingAccessory;
+    const emitter = on ? this.flashlightEmitter : null;
     if (emitter) this._flashlight.update(emitter);
     else this._flashlight.suppress();
   }
@@ -910,7 +912,8 @@ export class WeaponSystem {
     const emitter = this.heldRailEntry?.laserEmitter;
     laser.mesh.visible = false;
     if (this.radio.markingTarget) this.radio.updateDesignator(laser, ctx);
-    else if (emitter && this.state.laserEnabled) laser.update(emitter, this.current.maxRange);
+    else if (emitter && this.state.laserEnabled && !vm.holdingAccessory)
+      laser.update(emitter, this.current.maxRange);
   }
 
   /**

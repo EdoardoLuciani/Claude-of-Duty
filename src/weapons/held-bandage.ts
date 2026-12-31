@@ -156,8 +156,10 @@ export class HeldBandage {
   setProgress(p: number): void {
     this.progress = clamp01(p);
     const t = this.progress * HEAL_SECONDS;
-    while (this.beat < HEAL_BEATS.length && HEAL_BEATS[this.beat].at <= t)
-      this.vm.onClipEvent?.(HEAL_BEATS[this.beat++].name, 'heal');
+    while (this.beat < HEAL_BEATS.length && HEAL_BEATS[this.beat].at <= t) {
+      const { name } = HEAL_BEATS[this.beat++];
+      this.vm.onClipEvent?.(name, 'heal');
+    }
   }
 
   /** Stop bandaging. A finished dressing stays on; an unfinished one goes with the falling arms. */
@@ -194,6 +196,8 @@ export class HeldBandage {
     asset.reveal(0);
     asset.soak.value = asset.bleed.value = 0;
     asset.roll.add(asset.clip);
+    // Wearing it rescaled it to the arm.
+    asset.clip.scale.setScalar(1);
     for (const part of this.parts) part.visible = false;
   }
 
@@ -234,7 +238,7 @@ export class HeldBandage {
     if (this.low > 0) this.low = clamp01(this.low - dt / this.raiseTime);
   }
 
-  /** Lower the gun out of view and back. Only the hold moves, so shots still follow the view. */
+  /** Lower the gun out of view and back. */
   carryGun(offset: ViewOffset): void {
     if (this.low <= 0) return;
     const ease = smoothstep(0, 1, this.low);
