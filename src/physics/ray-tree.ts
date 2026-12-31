@@ -35,21 +35,21 @@ const EMPTY_BONUS = 0.5;
 const MIN_EXTENT = 0.001;
 const PADDING = 1e-5;
 
-// Append-only clipped polygons, pooled by tree depth. End offsets index packed coordinates;
-// leaves always refer to the original triangle.
+// The triangles, then the polygons cut from them for the nodes being built. Nodes list them by index,
+// so only a cut copies coordinates. End offsets index packed coordinates.
 class Pieces {
   count = 0;
   ids: Int32Array;
   end: Int32Array;
   bounds: Float64Array;
   xyz: Float64Array;
-  constructor(capacity = 8) {
+  constructor(capacity: number) {
     this.ids = new Int32Array(capacity);
     this.end = new Int32Array(capacity);
     this.bounds = new Float64Array(capacity * 6);
     this.xyz = new Float64Array(capacity * 9);
   }
-  append(id: number, src: Float32Array | Float64Array, start: number, end: number): void {
+  append(id: number, src: Float32Array | Float64Array, start: number, end: number): number {
     const i = this.count++,
       at = i ? this.end[i - 1] : 0,
       next = at + end - start;
@@ -83,31 +83,33 @@ class Pieces {
       this.bounds[6 * i + d] = lo;
       this.bounds[6 * i + 3 + d] = hi;
     }
+    return i;
   }
 }
 function partition(
-  list: Pieces,
+  pieces: Pieces,
+  list: number[],
   d: number,
   cut: number,
-  left: Pieces,
-  right: Pieces,
+  left: number[],
+  right: number[],
   a: Float64Array,
   b: Float64Array
 ): void {
-  left.count = right.count = 0;
-  const v = list.xyz;
-  for (let i = 0; i < list.count; i++) {
-    const start = i ? list.end[i - 1] : 0,
-      id = list.ids[i],
-      end = list.end[i];
-    if (list.bounds[6 * i + 3 + d] < cut) {
-      left.append(id, v, start, end);
+  for (let i = 0; i < list.length; i++) {
+    const piece = list[i];
+    if (pieces.bounds[6 * piece + 3 + d] < cut) {
+      left.push(piece);
       continue;
     }
-    if (list.bounds[6 * i + d] >= cut) {
-      right.append(id, v, start, end);
+    if (pieces.bounds[6 * piece + d] >= cut) {
+      right.push(piece);
       continue;
     }
+    const v = pieces.xyz,
+      id = pieces.ids[piece],
+      start = piece ? pieces.end[piece - 1] : 0,
+      end = pieces.end[piece];
     let na = 0,
       nb = 0;
     for (let j = start, prev = end - 3; j < end; prev = j, j += 3) {
@@ -121,8 +123,8 @@ function partition(
       if (y <= 0) for (let k = 0; k < 3; k++) a[na++] = v[j + k];
       if (y >= 0) for (let k = 0; k < 3; k++) b[nb++] = v[j + k];
     }
-    if (na >= 9) left.append(id, a, 0, na);
-    if (nb >= 9) right.append(id, b, 0, nb);
+    if (na >= 9) left.push(pieces.append(id, a, 0, na));
+    if (nb >= 9) right.push(pieces.append(id, b, 0, nb));
   }
 }
 
@@ -187,11 +189,13 @@ export function makeRayTree(
   traversalCost: number
 ): RayTree {
   const { triCount, pos, mask } = w,
-    parts = new Pieces(triCount),
+    pieces = new Pieces(triCount),
+    all: number[] = [],
     // As in `RayTree`, but leaves refer to original triangles.
     nodes: number[] = [],
     leaves: number[] = [];
-  for (let t = 0; t < triCount; t++) if (mask[t] & layers) parts.append(t, pos, 9 * t, 9 * t + 9);
+  for (let t = 0; t < triCount; t++)
+    if (mask[t] & layers) all.push(pieces.append(t, pos, 9 * t, 9 * t + 9));
 
   const starts = new Int32Array(BINS);
   const ends = new Int32Array(BINS);
@@ -200,16 +204,14 @@ export function makeRayTree(
   // A half-space clips a convex polygon to at most one additional vertex.
   const a = new Float64Array(3 * (3 + MAX_DEPTH));
   const b = new Float64Array(3 * (3 + MAX_DEPTH));
-  const leftPool = Array.from({ length: MAX_DEPTH }, (): Pieces => new Pieces());
-  const rightPool = Array.from({ length: MAX_DEPTH }, (): Pieces => new Pieces());
   const { minx, miny, minz, maxx, maxy, maxz } = w.aabb;
   // Splits are stored as float32, so the outer bounds must be too.
   const lo = Float64Array.of(minx, miny, minz).map((v): number => Math.fround(v - PADDING));
   const hi = Float64Array.of(maxx, maxy, maxz).map((v): number => Math.fround(v + PADDING));
 
-  function build(list: Pieces, depth: number): void {
+  function build(list: number[], depth: number): void {
     const node = nodes.length;
-    const n = list.count;
+    const n = list.length;
     nodes.push(~n, leaves.length);
     const s0 = hi[0] - lo[0],
       s1 = hi[1] - lo[1],
@@ -222,7 +224,7 @@ export function makeRayTree(
     let cut = 0;
 
     if (n > LEAF_SIZE && depth < MAX_DEPTH) {
-      const bounds = list.bounds;
+      const { bounds } = pieces;
       for (let d = 0; d < 3; d++) {
         const len = d === 0 ? s0 : d === 1 ? s1 : s2;
         if (len < MIN_EXTENT) continue;
@@ -254,7 +256,7 @@ export function makeRayTree(
         if (n <= EXACT_N) {
           let ec = 0;
           for (let i = 0; i < n; i++) {
-            const bo = 6 * i + d;
+            const bo = 6 * list[i] + d;
             const b0 = bounds[bo],
               b1 = bounds[bo + 3];
             if (b0 === b1) {
@@ -294,13 +296,13 @@ export function makeRayTree(
           ends.fill(0);
           const scale = BINS / len;
           for (let i = 0; i < n; i++) {
-            const bo = 6 * i + d;
+            const bo = 6 * list[i] + d;
             const b0 = bounds[bo],
               b1 = bounds[bo + 3];
             if (b0 < tmin) tmin = b0;
             if (b1 > tmax) tmax = b1;
-            starts[Math.min(BINS - 1, Math.max(0, Math.floor((b0 - lod) * scale)))]++;
-            ends[Math.min(BINS - 1, Math.max(0, Math.floor((b1 - lod) * scale)))]++;
+            starts[Math.min(BINS - 1, ((b0 - lod) * scale) | 0)]++;
+            ends[Math.min(BINS - 1, ((b1 - lod) * scale) | 0)]++;
           }
           if (tmin > lod + MIN_EXTENT) consider(tmin, 0, hid - Math.fround(tmin), 0, n);
           if (tmax < hid - MIN_EXTENT) consider(tmax, Math.fround(tmax) - lod, 0, n, 0);
@@ -317,13 +319,14 @@ export function makeRayTree(
     }
 
     if (dim < 0) {
-      for (let i = 0; i < n; i++) leaves.push(list.ids[i]);
+      for (let i = 0; i < n; i++) leaves.push(pieces.ids[list[i]]);
       return;
     }
 
-    const l = leftPool[depth],
-      r = rightPool[depth];
-    partition(list, dim, cut, l, r, a, b);
+    const l: number[] = [],
+      r: number[] = [],
+      kept = pieces.count;
+    partition(pieces, list, dim, cut, l, r, a, b);
     nodes[node + 1] = cut;
     const prevMin = lo[dim],
       prevMax = hi[dim];
@@ -334,9 +337,10 @@ export function makeRayTree(
     lo[dim] = cut;
     build(r, depth + 1);
     lo[dim] = prevMin;
+    pieces.count = kept;
   }
 
-  build(parts, 0);
+  build(all, 0);
 
   const nodesI32 = new Int32Array(nodes.length),
     nodesF32 = new Float32Array(nodesI32.buffer);
@@ -346,8 +350,8 @@ export function makeRayTree(
   }
   // Number the triangles as the leaves first reach them, so near ones share cache lines.
   const refs = new Int32Array(leaves.length),
-    planes = new Float64Array(parts.count * 10),
-    origTri = new Int32Array(parts.count),
+    planes = new Float64Array(all.length * 10),
+    origTri = new Int32Array(all.length),
     known = new Int32Array(triCount).fill(-1);
   let compact = 0;
   for (let i = 0; i < leaves.length; i++) {

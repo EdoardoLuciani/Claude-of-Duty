@@ -21,7 +21,7 @@ import { LAYER, MASK, surfaceIndex } from './surfaces.ts';
 import type { SurfaceName } from './surfaces.ts';
 
 /** Favours loading over ray speed, unlike the sky bake: a frame casts few rays. */
-const TRAVERSAL_COST = 12;
+const TRAVERSAL_COST = 20;
 /** A longer list is left to the native sort. */
 const INSERTION_SORT_MAX = 64;
 /** Conservative-advancement tolerance, metres. */
