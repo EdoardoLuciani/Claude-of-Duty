@@ -187,6 +187,7 @@ try {
     try {
       state.mag -= 3;
       if (!weapons.reloader.start()) throw Error('reload did not start');
+      engine.config.showFps = true;
       ui.fpsText = '179 FPS';
       ui.banner.show('Wave 1 Cleared', '+100 · WAVE BONUS');
       await pump(10);

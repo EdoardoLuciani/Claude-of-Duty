@@ -142,7 +142,7 @@ try {
     spent
   );
 
-  // Pause, resume, then quit to the start menu.
+  // Pause, hide the FPS counter, resume, then quit to the start menu.
   const menuIs = async (open: boolean): Promise<void> => {
     await page.waitForFunction((want): boolean => {
       const { menu } = window.__ENGINE__!.ctx.get('ui');
@@ -152,6 +152,11 @@ try {
   await page.keyboard.press('Escape');
   await menuIs(true);
   await save('pause');
+  await page
+    .locator('dialog[open] .ow-row', { hasText: 'SHOW FPS' })
+    .getByRole('button', { name: 'off' })
+    .click();
+  await page.waitForFunction((): boolean => window.__ENGINE__!.ctx.get('ui').fpsText === '');
   await page.getByRole('button', { name: 'Resume', exact: true }).click();
   await menuIs(false);
   await page.keyboard.press('Escape');

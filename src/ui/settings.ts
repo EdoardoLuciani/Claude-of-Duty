@@ -17,7 +17,7 @@ interface SliderApi {
   row: HTMLElement;
   set(value: number): void;
 }
-type InvertButton = [HTMLButtonElement, boolean];
+type ToggleKey = 'invertY' | 'showFps';
 
 /** The audio system in a session; saved volumes before one. */
 export interface VolumeControl {
@@ -68,7 +68,7 @@ export abstract class SettingsMenu {
   shake: SliderApi;
   worldScale: SliderApi;
   qBtns: HTMLButtonElement[] = [];
-  invBtns: InvertButton[] = [];
+  toggles: [button: HTMLButtonElement, key: ToggleKey, value: boolean][] = [];
   volumes = new Map<VolumeKey, SliderApi>();
   /** Tab buttons and their pages, in TABS order. */
   tabs: HTMLButtonElement[] = [];
@@ -117,7 +117,7 @@ export abstract class SettingsMenu {
 
     // ---- gameplay ----------------------------------------------------------
     const game = this._page('Gameplay', (): void =>
-      this.resetToDefaults(['sensitivity', 'fov', 'firingShake', 'invertY'])
+      this.resetToDefaults(['sensitivity', 'fov', 'firingShake', 'invertY', 'showFps'])
     );
     this.sens = this._slider(
       game,
@@ -156,21 +156,8 @@ export abstract class SettingsMenu {
       },
       { save: (): void => this.save('firingShake') }
     );
-    const invSeg = el('div', 'ow-seg', this._row(game, 'Invert Look'));
-    const invertOptions: [string, boolean][] = [
-      ['off', false],
-      ['on', true],
-    ];
-    for (const [label, val] of invertOptions) {
-      const b = el('button', null, invSeg, label);
-      b.type = 'button';
-      b.addEventListener('click', (): void => {
-        this.prefs.invertY = val;
-        this.save('invertY');
-        this.syncFromConfig();
-      });
-      this.invBtns.push([b, val]);
-    }
+    this._toggle(game, 'Invert Look', 'invertY');
+    this._toggle(game, 'Show FPS', 'showFps');
 
     // ---- graphics ----------------------------------------------------------
     const graphics = this._page('Graphics', (): void => {
@@ -310,6 +297,20 @@ export abstract class SettingsMenu {
     return r;
   }
 
+  _toggle(parent: HTMLElement, name: string, key: ToggleKey): void {
+    const seg = el('div', 'ow-seg', this._row(parent, name));
+    for (const value of [false, true]) {
+      const b = el('button', null, seg, value ? 'on' : 'off');
+      b.type = 'button';
+      b.addEventListener('click', (): void => {
+        this.prefs[key] = value;
+        this.save(key);
+        this.syncFromConfig();
+      });
+      this.toggles.push([b, key, value]);
+    }
+  }
+
   _slider(
     parent: HTMLElement,
     name: string,
@@ -357,7 +358,7 @@ export abstract class SettingsMenu {
     const prefs = this.prefs;
     for (let i = 0; i < this.qBtns.length; i++)
       this.qBtns[i].classList.toggle('on', PRESETS[i] === prefs.quality);
-    for (const [b, v] of this.invBtns) b.classList.toggle('on', prefs.invertY === v);
+    for (const [b, key, value] of this.toggles) b.classList.toggle('on', prefs[key] === value);
     // Low renders without the temporal resolve that World Resolution scales.
     setStyle(this.worldScale.row, 'display', QUALITY_PRESETS[prefs.quality].effects ? '' : 'none');
     this.sens.set(prefs.sensitivity / 0.0022);
