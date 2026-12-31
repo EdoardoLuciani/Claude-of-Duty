@@ -8,7 +8,7 @@ import { makeHitRecord } from '../../src/physics/math.ts';
 import { MASK } from '../../src/physics/surfaces.ts';
 import { decodeFace } from '../../tools/lib/transfer-format.ts';
 import { traceTransfer } from '../../tools/worldgen/transfer-bake.ts';
-import { firstHit, makeRayTree } from '../../tools/worldgen/transfer-ray-tree.ts';
+import { makeRayTree, RayTracer } from '../../tools/worldgen/transfer-ray-tree.ts';
 import { cellOf, probeLookup } from '../../tools/worldgen/transfer-trace.ts';
 import { physicsFor } from '../lib/nav240/fixtures.ts';
 import { boxMesh } from '../lib/static-world.ts';
@@ -31,9 +31,28 @@ test('narrow strips stay lit and a sealed interior stays dark', async (): Promis
   scene.add(boxMesh(-6.85, 1.5, -6.5, 0.3, 3.1, 8));
   const world = physicsFor(scene).staticWorld;
 
-  const nearest = firstHit(makeRayTree(world)),
+  const tracer = new RayTracer(makeRayTree(world)),
     hit = makeHitRecord(),
-    result = { back: false, distance: 0, triangle: 0 };
+    invert = (d: number): number => 1 / (d || 1e-30);
+  /** Trace a ray in both structures, which must agree on how far it goes. */
+  function sameHit(
+    [x, y, z]: ArrayLike<number> & Iterable<number>,
+    [dx, dy, dz]: ArrayLike<number> & Iterable<number>
+  ): boolean {
+    const blocked = world.raycast(x, y, z, dx, dy, dz, 1000, MASK.SIGHT, hit),
+      at = `from ${x},${y},${z} towards ${dx},${dy},${dz}`,
+      inverses = [invert(dx), invert(dy), invert(dz)] as const;
+    tracer.setOrigin(x, y, z);
+    for (const found of [
+      (): boolean => tracer.firstHit(x, y, z, dx, dy, dz, ...inverses),
+      (): boolean => tracer.firstHitOrigin(dx, dy, dz, ...inverses),
+    ]) {
+      assert.equal(found(), blocked, at);
+      if (blocked) assert(Math.abs(tracer.hitDist - hit.t) < 1e-6, at);
+    }
+    assert.equal(tracer.anyHit(x, y, z, dx, dy, dz, ...inverses) >= 0, blocked, at);
+    return blocked;
+  }
   let hits = 0;
   for (let i = 0; i < 2000; i++) {
     const y = (2 * i + 1) / 2000 - 1,
@@ -43,14 +62,27 @@ test('narrow strips stay lit and a sealed interior stays dark', async (): Promis
       dz = r * Math.sin(a),
       x = 5 * Math.sin(i),
       z = 5 * Math.sin(1.7 * i);
-    const blocked = world.raycast(x, 1.4, z, dx, y, dz, 1000, MASK.SIGHT, hit);
-    assert.equal(nearest(x, 1.4, z, dx, y, dz, result), blocked);
-    if (!blocked) continue;
+    if (!sameHit([x, 1.4, z], [dx, y, dz])) continue;
     hits++;
-    assert.equal(result.back, !hit.frontFace);
-    assert(Math.abs(result.distance - hit.t) < 1e-6);
+    assert.equal(tracer.hitBack, !hit.frontFace);
   }
   assert(hits > 1000, 'the ray tree fixture must hit surfaces');
+  // Rays along an axis, within the plane of a face: the tree splits there, so both sides count.
+  hits = 0;
+  for (let i = 0; i < 9 * world.triCount; i++)
+    for (const [along, way] of [
+      [1, 1],
+      [1, -1],
+      [2, 1],
+      [2, -1],
+    ]) {
+      const from = [5 * Math.sin(i), 1.5 + Math.sin(2.3 * i), 5 * Math.sin(1.7 * i)],
+        towards = [0, 0, 0];
+      from[i % 3] = world.pos[i];
+      towards[(i + along) % 3] = way;
+      if (sameHit(from, towards)) hits++;
+    }
+  assert(hits > 500, 'the rays within faces must hit surfaces');
 
   // A quarter turn, so that level axes and world axes cannot be confused.
   const turn = new Matrix4().makeRotationY(Math.PI / 2).setPosition(5, 0, -3),

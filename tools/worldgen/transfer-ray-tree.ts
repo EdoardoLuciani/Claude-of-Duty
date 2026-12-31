@@ -3,7 +3,8 @@ import { BARY_EPS } from '../../src/physics/math.ts';
 import { MASK } from '../../src/physics/surfaces.ts';
 import { sharedFloat64, sharedInt32 } from './transfer-shared.ts';
 
-/** Packed spatial kd-tree with DFS-ordered interleaved triangle plane+bary data.
+/** A spatial kd-tree for many rays from each probe. Bounds are implicit in the traversal interval:
+ * an interior node costs one split, not two box tests.
  * Each node is 8 bytes (2 int32 slots in one SharedArrayBuffer):
  * - Interior: nodesI32[node] = (rightNode << 1) | dim (non-negative; dim in 0..2),
  *             nodesF32[node + 1] = split coordinate. Left child is node + 2.
@@ -30,7 +31,8 @@ const TRAVERSAL_COST = 2;
 const EMPTY_BONUS = 0.5;
 const MIN_EXTENT = 0.001;
 
-// Append-only clipped polygons, pooled by tree depth.
+// Append-only clipped polygons, pooled by tree depth. End offsets index packed coordinates;
+// leaves always refer to the original triangle.
 class Pieces {
   count = 0;
   ids: Int32Array;
@@ -195,6 +197,7 @@ export function makeRayTree(w: StaticWorld): RayTree {
       anz = Math.abs(nz);
     const axis = anx >= any ? (anx >= anz ? 0 : 2) : any >= anz ? 1 : 2;
     axes[t] = axis;
+    // Plane equation followed by the dominant-axis 2-D barycentric transform.
     const d10 = 10 * t;
     tmpPlanes[d10] = nx;
     tmpPlanes[d10 + 1] = ny;
@@ -229,6 +232,7 @@ export function makeRayTree(w: StaticWorld): RayTree {
   const ends = new Int32Array(BINS);
   const evPos = new Float64Array(EXACT_N * 2);
   const evType = new Int8Array(EXACT_N * 2);
+  // A half-space clips a convex polygon to at most one additional vertex.
   const a = new Float64Array(3 * (3 + MAX_DEPTH));
   const b = new Float64Array(3 * (3 + MAX_DEPTH));
   const leftPool = Array.from({ length: MAX_DEPTH }, (): Pieces => new Pieces());
@@ -252,6 +256,8 @@ export function makeRayTree(w: StaticWorld): RayTree {
     const s0 = hi[0] - lo[0],
       s1 = hi[1] - lo[1],
       s2 = hi[2] - lo[2];
+    // Surface-area heuristic including the cost of duplicated primitives: exact for few pieces,
+    // binned for many.
     const totalSA = s0 * (s1 + s2) + s1 * s2;
     let best = n * totalSA;
     let dim = -1;
@@ -637,7 +643,10 @@ export class RayTracer {
         bestCid = cid;
         back = det > 0;
       }
-      if (best <= max || sp === 0) break;
+      // A ray within a split plane has both sides pending over the same interval, so a hit on one
+      // side does not end the search.
+      while (sp > 0 && lo[sp - 1] >= best) sp--;
+      if (sp === 0) break;
       sp--;
       node = stack[sp];
       min = lo[sp];
@@ -736,46 +745,4 @@ export class RayTracer {
       max = hi[sp];
     }
   }
-}
-
-interface RayHit {
-  triangle: number;
-  back: boolean;
-  distance: number;
-}
-
-export function firstHit(
-  tree: RayTree
-): (
-  x: number,
-  y: number,
-  z: number,
-  dx: number,
-  dy: number,
-  dz: number,
-  hit: RayHit,
-  limit?: number
-) => boolean {
-  const tracer = new RayTracer(tree);
-  return (x, y, z, dx, dy, dz, hit, limit = RANGE): boolean => {
-    if (
-      !tracer.firstHit(
-        x,
-        y,
-        z,
-        dx,
-        dy,
-        dz,
-        1 / (dx || 1e-30),
-        1 / (dy || 1e-30),
-        1 / (dz || 1e-30),
-        limit
-      )
-    )
-      return false;
-    hit.triangle = tracer.hitTri;
-    hit.distance = tracer.hitDist;
-    hit.back = tracer.hitBack;
-    return true;
-  };
 }
