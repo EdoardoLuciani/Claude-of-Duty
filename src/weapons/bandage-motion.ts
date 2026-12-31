@@ -11,15 +11,15 @@ export const GUN_DOWN = 0.14;
 /** The pad has been laid on the wound, and stays there. */
 export const PLACE = 0.84;
 /** The strip is drawn tight. */
-const CINCH = 2.2;
+const CINCH = 2.12;
 /** The closure bar goes down, and the hand lets go of it. */
-export const PRESS = 2.62;
+export const PRESS = 2.56;
 
 /** Beats with a sound and a nudge of the view, in authored seconds. */
 export const HEAL_BEATS = [
   { at: 0.78, name: 'heal:place' },
-  { at: 1.3, name: 'heal:wrap' },
-  { at: 1.81, name: 'heal:wrap' },
+  { at: 1.22, name: 'heal:wrap' },
+  { at: 1.73, name: 'heal:wrap' },
   { at: CINCH, name: 'heal:cinch' },
   { at: PRESS, name: 'heal:press' },
 ] as const;
@@ -77,154 +77,157 @@ export class Track {
 
 /** Elbow. */
 export const LEFT_ELBOW = new Track([
-  [0.14, -0.29, -0.4, -0.28],
-  [0.4, -0.245, -0.162, -0.39],
-  [0.56, -0.24, -0.155, -0.395],
-  [0.78, -0.24, -0.155, -0.395],
-  [0.96, -0.241, -0.163, -0.394],
-  [1.2, -0.24, -0.157, -0.395],
-  [2.16, -0.24, -0.155, -0.395],
-  [2.34, -0.232, -0.151, -0.403],
-  [2.5, -0.24, -0.154, -0.395],
-  [2.63, -0.241, -0.16, -0.394],
-  [2.84, -0.24, -0.154, -0.392],
-  [3.0, -0.27, -0.33, -0.32],
+  [0.14, -0.29, -0.38, -0.25],
+  [0.4, -0.245, -0.134, -0.33],
+  [0.54, -0.24, -0.125, -0.335],
+  [0.72, -0.24, -0.125, -0.335],
+  [0.86, -0.241, -0.137, -0.334],
+  [1.0, -0.241, -0.14, -0.334],
+  [1.14, -0.24, -0.127, -0.335],
+  [2.02, -0.24, -0.125, -0.335],
+  [2.3, -0.254, -0.119, -0.337],
+  [2.5, -0.241, -0.126, -0.335],
+  [2.64, -0.241, -0.14, -0.334],
+  [2.74, -0.24, -0.13, -0.333],
+  [3.0, -0.26, -0.24, -0.32],
 ]);
 /** Direction from elbow to wrist. */
 export const LEFT_AIM = new Track([
   [0.14, 0.8, -0.2, -0.35],
   [0.4, 0.96, 0.18, 0.02],
-  [0.56, 0.97, 0.14, 0.06],
-  [0.78, 0.97, 0.14, 0.06],
-  [0.96, 0.97, 0.124, 0.065],
-  [1.2, 0.97, 0.14, 0.06],
-  [2.16, 0.97, 0.14, 0.06],
-  [2.34, 0.965, 0.165, 0.08],
+  [0.54, 0.97, 0.14, 0.06],
+  [0.72, 0.97, 0.14, 0.06],
+  [0.86, 0.97, 0.115, 0.065],
+  [1.0, 0.97, 0.11, 0.065],
+  [1.14, 0.97, 0.14, 0.06],
+  [2.02, 0.97, 0.14, 0.06],
+  [2.3, 0.965, 0.175, 0.08],
   [2.5, 0.97, 0.142, 0.06],
-  [2.63, 0.97, 0.124, 0.065],
-  [2.84, 0.96, 0.18, 0.03],
-  [3.0, 0.9, -0.1, -0.2],
+  [2.64, 0.97, 0.112, 0.065],
+  [2.76, 0.965, 0.14, 0.05],
+  [3.0, 0.95, 0, -0.08],
 ]);
 /** Turn of the forearm that brings the back of the hand towards the eye. */
 export const LEFT_ROLL = new Track([
   [0.14, 0.1],
-  [0.56, 0.82],
-  [0.8, 0.8],
-  [0.96, 0.77],
-  [1.2, 0.8],
-  [2.16, 0.78],
-  [2.34, 0.88],
+  [0.54, 0.82],
+  [0.74, 0.8],
+  [0.88, 0.75],
+  [1.14, 0.8],
+  [2.02, 0.78],
+  [2.3, 0.9],
   [2.5, 0.8],
-  [2.63, 0.77],
-  [2.82, 0.95],
+  [2.64, 0.76],
+  [2.84, 0.9],
 ]);
 /** Wrist flexion; negative bends the hand back. */
 export const LEFT_WRIST = new Track([
   [0.14, 0.35],
-  [0.56, 0.1],
+  [0.54, 0.1],
   [0.8, 0.12],
-  [0.98, 0.02],
-  [1.24, 0.14],
-  [2.16, 0.1],
-  [2.34, 0.22],
+  [0.94, 0.02],
+  [1.14, 0.14],
+  [2.08, 0.1],
+  [2.36, 0.24],
   [2.6, 0.1],
-  [2.8, -0.02],
-  [3.0, 0.3],
+  [2.8, 0.06],
+  [3.0, 0.25],
 ]);
 
 // ---- right hand: free moves around the winding -------------------------
 
 /** Up from below with the dressing, and to a stop over the wound. */
 export const RIGHT_HAND = new Track([
-  [0.14, 0.24, -0.36, -0.22],
-  [0.34, 0.2, -0.06, -0.31],
-  [0.5, 0.145, 0.03, -0.345],
-  [PRESS, 0.145, 0.0, -0.33],
-  [2.82, 0.19, 0.0, -0.32],
-  [3.0, 0.27, -0.33, -0.24],
+  [0.14, 0.3, -0.36, -0.2],
+  [0.32, 0.2, 0, -0.3],
+  [0.44, 0.13, 0.06, -0.335],
+  [0.6, 0.11, 0.03, -0.335],
+  [2.5, 0.086, -0.02, -0.308],
+  [2.6, 0.086, -0.028, -0.308],
+  [2.68, 0.086, -0.04, -0.307],
+  [2.75, 0.105, -0.022, -0.3],
+  [3.0, 0.23, -0.225, -0.26],
 ]);
 /** Direction of the hand and forearm, which stay in line, and of the back of the hand. Both hold
  * still from the first touch to the last: a bandaging hand travels around the arm, it never turns. */
 export const RIGHT_FINGERS = new Track([
   [0.14, -0.9, 0.3, -0.35],
-  [0.46, -0.97, -0.06, -0.2],
-  [2.7, -0.97, -0.06, -0.2],
+  [0.44, -0.97, -0.06, -0.2],
+  [2.72, -0.97, -0.06, -0.2],
   [3.0, -0.92, 0.2, -0.35],
 ]);
 export const RIGHT_BACK = new Track([
-  [0.14, 0.1, 0.8, -0.55],
-  [0.46, 0, 0.8, -0.6],
-  [2.7, 0, 0.8, -0.6],
-  [3.0, 0.1, 0.8, -0.55],
+  [0.14, 0.1, 0.86, -0.5],
+  [0.44, 0, 0.86, -0.5],
+  [2.72, 0, 0.86, -0.5],
+  [3.0, 0.1, 0.86, -0.5],
 ]);
 /** 0 on the free tracks, 1 riding the strip. Both ends are at rest, so the pad is laid down. */
 export const RIGHT_RIDE = new Track([
-  [0.44, 0],
+  [0.42, 0],
   [PLACE, 1],
-  [2.66, 1],
-  [2.86, 0],
+  [PRESS, 1],
+  [2.66, 0],
 ]);
 
 // ---- the strip ---------------------------------------------------------
 
 /** Share of the cloth laid: quick over the far side, slower where the hand comes round and pulls. */
 export const FEED = new Track([
-  [1.12, 0],
-  [1.25, 0.09],
-  [1.45, 0.33],
-  [1.56, 0.42],
-  [1.65, 0.5],
-  [1.9, 0.76],
-  [2.08, 0.865],
-  [2.19, 0.885],
-  [2.42, 0.885],
-  [2.5, 0.93],
+  [1.04, 0],
+  [1.17, 0.09],
+  [1.37, 0.33],
+  [1.48, 0.42],
+  [1.57, 0.5],
+  [1.82, 0.76],
+  [2.0, 0.865],
+  [2.1, 0.888],
+  [2.3, 0.905],
   [PRESS, 1],
 ]);
 /** Free cloth between the arm and the roll (m). */
 export const REACH = new Track([
-  [1.12, 0.004],
-  [1.24, 0.07],
-  [1.34, 0.09],
-  [1.56, 0.1],
-  [1.66, 0.085],
-  [1.85, 0.09],
-  [2.08, 0.1],
-  [2.18, 0.085],
-  [2.31, 0.115],
-  [2.41, 0.11],
-  [2.52, 0.08],
+  [1.04, 0.004],
+  [1.16, 0.055],
+  [1.28, 0.102],
+  [1.36, 0.1],
+  [1.47, 0.066],
+  [1.56, 0.045],
+  [1.68, 0.082],
+  [1.8, 0.106],
+  [1.92, 0.092],
+  [2.06, 0.066],
+  [2.3, 0.074],
   [PRESS, 0.002],
 ]);
 /** The last pull also hauls the roll along the arm, towards the player's right (m). */
 export const HAUL = new Track([
-  [2.12, 0],
-  [2.31, 0.045],
-  [2.41, 0.043],
-  [2.56, 0],
+  [2.02, 0],
+  [2.3, 0.03],
+  [PRESS, 0],
 ]);
 /** Pull on the cloth: straightens the strip, tugs the arm along and closes the laps. */
 export const TENSION = new Track([
   [PLACE, 0],
-  [1.12, 0.2],
-  [1.25, 0.55],
-  [1.45, 0.5],
-  [1.55, 0.9],
-  [1.66, 0.5],
-  [1.92, 0.45],
+  [1.04, 0.2],
+  [1.17, 0.6],
+  [1.37, 0.55],
+  [1.47, 0.9],
+  [1.58, 0.55],
+  [1.84, 0.55],
+  [2.0, 0.8],
   [2.08, 0.75],
-  [2.18, 0.6],
-  [2.27, 1],
-  [2.41, 1],
-  [2.54, 0.6],
-  [2.74, 0],
+  [2.24, 1],
+  [2.32, 1],
+  [2.48, 0.6],
+  [2.66, 0],
 ]);
 /** How loose the laid laps still sit, 0..1. */
 export const LOOSE = new Track([
-  [1.12, 1],
-  [1.55, 0.75],
-  [2.18, 0.85],
-  [2.29, 0],
+  [1.04, 1],
+  [1.47, 0.75],
+  [2.08, 0.85],
+  [2.28, 0],
 ]);
 
 export const BLEED = new Track([
@@ -234,20 +237,19 @@ export const BLEED = new Track([
 ]);
 export const SOAK = new Track([
   [0.76, 0],
-  [1.12, 0.36],
-  [2.18, 0.62],
-  [2.4, 0.86],
+  [1.04, 0.36],
+  [2.1, 0.62],
+  [2.36, 0.86],
   [3.0, 1],
 ]);
 
 /** Finger poses and how long each takes to close, from its start on. */
 export const LEFT_POSES = [
   { at: 0, pose: 'bandageFist', ease: 0.25 },
-  { at: 2.66, pose: 'woundStretch', ease: 0.16 },
+  { at: 2.6, pose: 'woundRelease', ease: 0.3 },
 ] as const;
 export const RIGHT_POSES = [
   { at: 0, pose: 'dressing', ease: 0.08 },
-  { at: 1.78, pose: 'dressingTight', ease: 0.4 },
-  { at: 2.5, pose: 'dressingPress', ease: 0.14 },
-  { at: 2.7, pose: 'open', ease: 0.16 },
+  { at: 1.6, pose: 'dressingThin', ease: 0.5 },
+  { at: 2.48, pose: 'dressingPress', ease: 0.14 },
 ] as const;

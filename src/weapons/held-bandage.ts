@@ -31,9 +31,9 @@ import { BANDAGE_ROLL_RADIUS, BANDAGE_SEGMENTS, BANDAGE_TURNS } from './bandage-
 import { aimBone, type Arm } from './hands.ts';
 import type { Viewmodel } from './viewmodel.ts';
 
-/** Where the right hand holds the roll by its end, axle in line with the forearm. The fingers lie
- * on the cloth, so the roll climbs towards them as it thins. */
-const GRIP = { x: 0.003, y: -0.024, z: -0.146 };
+/** Middle of the roll in the right hand, axle in line with the forearm. It spins between the thumb on
+ * one end and the fingertips on the other. */
+const GRIP = new THREE.Vector3(-0.018, -0.05, -0.125);
 /** Radius left when the cloth is spent: the closure bar. */
 const CORE_RADIUS = 0.0055;
 const SHOULDER_L = new THREE.Vector3(-0.2, -0.3, 0.02);
@@ -304,12 +304,14 @@ export class HeldBandage {
     sample(LEFT_AIM, t, _axis).normalize();
     _axis.y += shake * 0.0016;
     _axis.z += shake * 0.0011;
-    // The arm gives a little towards the strip that hauls on it.
-    _axis.addScaledVector(this.lead(t), 0.034 * pull);
+    // The arm gives a little towards the strip that hauls on it, and rolls with it.
+    const lead = this.lead(t);
+    _axis.addScaledVector(lead, 0.085 * pull);
+    const tug = lead.z * 0.09 * pull;
     _axis.normalize();
     _wrist.copy(_axis).multiplyScalar(armL.l2).add(_elbow);
     this.armFrame();
-    const roll = LEFT_ROLL.at(t) + shake * 0.004;
+    const roll = LEFT_ROLL.at(t) + tug + shake * 0.004;
     _back.copy(_up).multiplyScalar(Math.cos(roll)).addScaledVector(_near, Math.sin(roll));
     const bend = LEFT_WRIST.at(t) + shake * 0.009;
     _finger.copy(_axis).multiplyScalar(Math.cos(bend)).addScaledVector(_back, -Math.sin(bend));
@@ -356,7 +358,7 @@ export class HeldBandage {
 
     // The hand carries it round without turning: wrist straight, always at the angle of its tracks.
     aimBone(_quat, sample(RIGHT_FINGERS, t, _finger).normalize(), sample(RIGHT_BACK, t, _back));
-    _grip.set(GRIP.x, GRIP.y - thickness, GRIP.z).applyQuaternion(_quat);
+    _grip.copy(GRIP).applyQuaternion(_quat);
     sample(RIGHT_HAND, t, _hand).lerp(_v.copy(this.roll).sub(_grip), RIGHT_RIDE.at(t));
     if (t < PLACE) this.roll.copy(_hand).add(_grip);
     _elbow.copy(_hand).addScaledVector(_finger, -armR.l2);
@@ -386,10 +388,12 @@ export class HeldBandage {
     // It rolls over the arm like a wheel, so it turns with the lap and with the cloth it gives up.
     const spin = -(contact + (feed * 0.6) / BANDAGE_ROLL_RADIUS);
     body.rotation.x = spin;
-    body.scale.set(1, thickness / BANDAGE_ROLL_RADIUS, thickness / BANDAGE_ROLL_RADIUS);
-    body.visible = t < PRESS;
+    // The last of the cloth runs off the closure bar at its core.
+    const left = thickness * (1 - smoothstep(PRESS - 0.12, PRESS - 0.02, t));
+    body.scale.set(1, left / BANDAGE_ROLL_RADIUS, left / BANDAGE_ROLL_RADIUS);
+    body.visible = left > 0;
     // The closure bar is the core; it settles flat, hooks down, on the last lap.
-    const seat = smoothstep(PRESS - 0.16, PRESS, t);
+    const seat = smoothstep(PRESS - 0.2, PRESS, t);
     const flat = Math.PI / 2 - contact;
     clip.rotation.set(seat ? flat : spin, 0, ribbon.slope * seat);
     clip.position

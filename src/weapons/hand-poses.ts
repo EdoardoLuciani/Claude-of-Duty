@@ -112,51 +112,52 @@ export const HAND_POSES = {
     thumb: [0, 0.05],
     thumbBase: [0.1, -1, -0.25],
   },
-  // The dressing is held by its end like a tin: fingers along the roll, thumb against them.
+  // The roll spins between the thumb on its near end and the first two fingers on its far end; the
+  // others trail loosely above the cloth.
   dressing: {
     fingers: [
-      [0.98, 0.8, 0.58],
-      [0.2, 0.14, 0.48],
-      [0.16, 0.14, 0.3],
-      [0.86, 0.75, 0.55],
+      [0.08, 0.86, 0.63],
+      [0.01, 0.96, 0.88],
+      [-0.08, 0.5, 0.34],
+      [0, 0.52, 0.34],
     ],
-    fingerSpread: [0, 0, 0, 0],
-    thumb: [0.85, 0.05],
-    thumbBase: [-0.56, -0.38, -1.53],
+    fingerSpread: [0.059, 0.006, -0.01, 0.02],
+    thumb: [0.4, 0.8],
+    thumbBase: [-0.55, -0.36, -1.33],
   },
-  dressingTight: {
+  dressingThin: {
     fingers: [
-      [0.5, 1.1, 0.8],
-      [0.48, 1.16, 0.84],
-      [0.56, 1.2, 0.84],
-      [0.7, 1.2, 0.84],
+      [0.15, 1, 0.15],
+      [0.1, 0.94, 0.82],
+      [-0.06, 0.62, 0.4],
+      [0.02, 0.66, 0.42],
     ],
-    fingerSpread: [0, 0, 0, 0],
-    thumb: [0.75, 0.5],
-    thumbBase: [0.25, -0.65, -0.8],
+    fingerSpread: [0.09, -0.02, -0.02, 0.01],
+    thumb: [0.35, 0.46],
+    thumbBase: [-0.62, -0.23, -1.41],
   },
   dressingPress: {
     fingers: [
-      [0.24, 0.24, 0.16],
-      [0.2, 0.22, 0.14],
-      [0.22, 0.24, 0.16],
-      [0.3, 0.3, 0.2],
+      [0.26, 0.6, 0.32],
+      [0.3, 0.62, 0.34],
+      [0.38, 0.68, 0.38],
+      [0.48, 0.74, 0.42],
     ],
-    fingerSpread: [-0.1, -0.03, 0.04, 0.12],
-    thumb: [0.2, 0.15],
-    thumbBase: [0.15, -0.8, -0.4],
+    fingerSpread: [-0.04, -0.01, 0.01, 0.04],
+    thumb: [0.1, 0.2],
+    thumbBase: [0, -0.75, -0.6],
   },
-  // The wounded hand, clenched while it is dressed and stretched after.
-  woundStretch: {
+  // The dressed hand lets go of its fist, ready for the gun.
+  woundRelease: {
     fingers: [
-      [0.04, 0.14, 0.08],
-      [0, 0.12, 0.07],
-      [0.04, 0.15, 0.08],
-      [0.1, 0.2, 0.1],
+      [0.4, 0.5, 0.28],
+      [0.46, 0.56, 0.3],
+      [0.54, 0.62, 0.32],
+      [0.62, 0.66, 0.34],
     ],
-    fingerSpread: [-0.18, -0.06, 0.07, 0.22],
-    thumb: [0.02, 0.08],
-    thumbBase: [0.1, -0.85, -0.25],
+    fingerSpread: [-0.06, -0.02, 0.02, 0.07],
+    thumb: [0.3, 0.3],
+    thumbBase: [0.1, -0.95, -0.3],
   },
   bandageFist: {
     fingers: [
