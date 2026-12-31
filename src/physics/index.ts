@@ -1,4 +1,4 @@
-/** 120 Hz physics: static BVH, character sweeps, rigid bodies, ragdolls and penetration.
+/** 120 Hz physics: static collision, character sweeps, rigid bodies, ragdolls and penetration.
  * Queries use world-space metres; directions need not be normalised. Miss floor height is -Infinity.
  * Hit records come from a 64-slot ring: read/copy immediately. Bullet results last until the next shot.
  * Targets own health; resolved paths drive feedback and damage. Full contracts: ARCHITECTURE.md.
@@ -9,7 +9,6 @@ import * as THREE from 'three';
 import { UNITS } from '../core/config.ts';
 import type { EngineContext, EngineTime, SystemId } from '../core/context.ts';
 import type { BulletSegmentEvent, EngineEventMap } from '../core/events.ts';
-import { type StaticMeshOptions, StaticWorld } from './bvh.ts';
 import { CharacterController } from './character.ts';
 import {
   closestPtSegSeg,
@@ -21,8 +20,10 @@ import {
 } from './math.ts';
 import { type ActorRegionImpact, Ballistics } from './penetration.ts';
 import { Ragdoll, specFromSkeleton } from './ragdoll.ts';
+import { inverse } from './ray-tree.ts';
 import { RigidBody, RigidBodyWorld } from './rigidbody.ts';
 import type { RigidBodyOptions } from './rigidbody.ts';
+import { type StaticMeshOptions, StaticWorld } from './static-world.ts';
 import type { SurfaceName } from './surfaces.ts';
 import { LAYER, MASK, SURFACE, surfaceIndex, surfaceName } from './surfaces.ts';
 
@@ -48,7 +49,6 @@ export interface PhysicsHit {
   solid: number;
   sheetThickness: number;
   ragdollBone: number;
-  object: unknown;
   collider: Collider | null;
   body: RigidBody | null;
   ragdoll: Ragdoll | null;
@@ -78,7 +78,6 @@ function makePublicHit(): PhysicsHit {
     solid: -1,
     sheetThickness: 0,
     ragdollBone: -1,
-    object: null,
     collider: null,
     body: null,
     ragdoll: null,
@@ -223,9 +222,9 @@ export class PhysicsSystem {
 
   rebuildStatic(): void {
     this.staticWorld.build();
-    const { triCount, nodeCount, buildMs, objects } = this.staticWorld;
+    const { triCount, tree, buildMs, objects } = this.staticWorld;
     console.info(
-      `[physics] ${triCount} tris / ${nodeCount} nodes · ` +
+      `[physics] ${triCount} tris / ${tree.nodesI32.length / 2} nodes · ` +
         `${buildMs.toFixed(1)}ms · ${objects.length} registered`
     );
   }
@@ -240,7 +239,6 @@ export class PhysicsSystem {
     h.hit = false;
     h.distance = Infinity;
     h.fraction = 1;
-    h.object = null;
     h.collider = null;
     h.body = null;
     h.ragdoll = null;
@@ -313,23 +311,7 @@ export class PhysicsSystem {
     let best = maxDist;
 
     const raw = this._raw;
-    if (
-      this.staticWorld.raycast(
-        ox,
-        oy,
-        oz,
-        dx,
-        dy,
-        dz,
-        best,
-        mask,
-        raw,
-        ignoreHit?.staticObject ?? -1,
-        -1,
-        -1,
-        ignoreHit?.solid ?? -1
-      )
-    ) {
+    if (this.staticWorld.raycast(ox, oy, oz, dx, dy, dz, best, mask, raw, ignoreHit)) {
       best = raw.t;
       out.hit = true;
       out.distance = raw.t;
@@ -338,7 +320,6 @@ export class PhysicsSystem {
       out.surfaceIndex = raw.surface;
       out.frontFace = raw.frontFace;
       const object = this.staticWorld.objects[raw.object];
-      out.object = object.mesh;
       out.staticObject = raw.object;
       out.solid = this.staticWorld.solid[raw.tri];
       out.ballisticSurfaceIndex = object.ballisticSurface ?? raw.surface;
@@ -397,8 +378,7 @@ export class PhysicsSystem {
     dx: number,
     dy: number,
     dz: number,
-    surface: number,
-    object: unknown
+    surface: number
   ): void {
     out.hit = true;
     out.distance = t;
@@ -410,7 +390,6 @@ export class PhysicsSystem {
     out.frontFace = true;
     out.surfaceIndex = out.ballisticSurfaceIndex = surface;
     out.sheetThickness = 0;
-    out.object = object;
     const { x, y, z } = out.point.set(ox + dx * t, oy + dy * t, oz + dz * t);
     const c = out.capsule;
     closestPtSegSeg(x, y, z, x, y, z, c.ax, c.ay, c.az, c.bx, c.by, c.bz, this._cl);
@@ -456,7 +435,7 @@ export class PhysicsSystem {
       if (t < 0 || t >= best) continue;
       best = t;
       setCapsule(out.capsule, c.ax, c.ay, c.az, c.bx, c.by, c.bz, c.radius);
-      this._setDynamicHit(out, t, ox, oy, oz, dx, dy, dz, c.surfaceIndex, c.owner);
+      this._setDynamicHit(out, t, ox, oy, oz, dx, dy, dz, c.surfaceIndex);
       if (out.normal.x * dx + out.normal.y * dy + out.normal.z * dz > 0) out.normal.negate();
       out.collider = c;
       out.actor = c.owner;
@@ -499,7 +478,7 @@ export class PhysicsSystem {
       best = t;
       const { x, y, z } = b.position;
       setCapsule(out.capsule, x, y, z, x, y, z, b.radius);
-      this._setDynamicHit(out, t, ox, oy, oz, dx, dy, dz, b.surface, b.object3D);
+      this._setDynamicHit(out, t, ox, oy, oz, dx, dy, dz, b.surface);
       out.body = b;
     }
     return best;
@@ -520,9 +499,9 @@ export class PhysicsSystem {
     ignoreHit: RaycastIgnore | null | undefined
   ): number {
     if ((mask & LAYER.RAGDOLL) === 0) return best;
-    const ix = 1 / (dx !== 0 ? dx : 1e-30),
-      iy = 1 / (dy !== 0 ? dy : 1e-30),
-      iz = 1 / (dz !== 0 ? dz : 1e-30);
+    const ix = inverse(dx),
+      iy = inverse(dy),
+      iz = inverse(dz);
     for (let r = 0; r < this.ragdolls.length; r++) {
       const rd = this.ragdolls[r];
       if (rd.actor && (rd.actor === ignoreOwner || ignoreActors?.includes(rd.actor))) continue;
@@ -576,7 +555,7 @@ export class PhysicsSystem {
           rd.boneRadius[i]
         );
         // Corpses affect ballistics, not living-actor damage, so `actor` stays null.
-        this._setDynamicHit(out, t, ox, oy, oz, dx, dy, dz, SURFACE.flesh, rd.actor);
+        this._setDynamicHit(out, t, ox, oy, oz, dx, dy, dz, SURFACE.flesh);
         out.ragdoll = rd;
         out.ragdollBone = i;
         out.part = rd.boneNames[i];
@@ -640,7 +619,9 @@ export class PhysicsSystem {
       oy = from.y + ny * pad,
       oz = from.z + nz * pad;
     const maxDist = d - pad * 2;
-    return this.staticWorld.raycast(ox, oy, oz, nx, ny, nz, maxDist, mask, out);
+    return out
+      ? this.staticWorld.raycast(ox, oy, oz, nx, ny, nz, maxDist, mask, out)
+      : this.staticWorld.raycastAny(ox, oy, oz, nx, ny, nz, maxDist, mask);
   }
 
   /** Standing-target exposure, including short detours around the first hit. */
@@ -733,7 +714,6 @@ export class PhysicsSystem {
       out.normal.set(raw.nx, raw.ny, raw.nz);
       out.surfaceIndex = raw.surface;
       out.surface = surfaceName(raw.surface);
-      out.object = this.staticWorld.objects[raw.object].mesh;
     } else {
       out.distance = maxDist;
       out.point.set(p0.x + dx * maxDist, p0.y + dy * maxDist, p0.z + dz * maxDist);

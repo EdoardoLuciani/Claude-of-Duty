@@ -136,14 +136,14 @@ function buildSerialNavMesh(
   return generated.navMesh;
 }
 
-// Bake from the cooked collision BVH; controller-backed smoke fixtures use the same profile.
+// Bake from the cooked collision; controller-backed smoke fixtures use the same profile.
 export async function bakePhysicsNav(
   phys: PhysicsSystem,
   bounds: THREE.Box3,
   provenance: { sourceHash?: string; collisionAsset?: string } = {},
   volumes: WorldLadder[] = []
 ): Promise<NavBakeResult> {
-  const positions = phys.staticWorld.pos.subarray(0, phys.triangleCount * 9);
+  const positions = phys.staticWorld.pos;
   const ladders = checkedLadderDescriptors(volumes);
   const offMeshConnections = ladders.map((d): OffMeshConnectionParams => ({
     startPosition: d.points[0],

@@ -507,9 +507,8 @@ export class Ballistics {
         probe,
         mask,
         h,
-        -1,
-        entry.staticObject,
-        entry.solid
+        entry,
+        true
       );
       if (found && !h.frontFace) {
         out.distance = h.t + EPS;

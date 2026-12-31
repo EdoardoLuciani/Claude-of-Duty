@@ -4,11 +4,11 @@ import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 
-import { FACES, HOURS, SECTORS } from '../../src/core/sky-transfer.ts';
+import { FACE_BYTES, FACES, HOURS, SECTORS } from '../../src/core/sky-transfer.ts';
 import { readWorldManifest } from '../../tools/lib/model-metadata-parse.ts';
 import {
   decodeFace,
-  encodeFaces,
+  encodeProbe,
   transferInputs,
   validateTransfer,
   writeTransfer,
@@ -43,7 +43,8 @@ test('the sky transfer format round-trips', (): void => {
       return face === 3 ? 0 : 2 ** -face * (0.5 + 0.5 * Math.sin(i * 0.7)) ** 2;
     }),
     access = Float32Array.from({ length: 2 * FACES }, (_, face): number => face / (2 * FACES)),
-    packed = encodeFaces(responses, access);
+    packed = new Uint8Array(2 * FACES * FACE_BYTES);
+  for (const probe of [0, 1]) encodeProbe(responses, access, packed, probe);
   for (let probe = 0; probe < 2; probe++)
     for (let face = 0; face < FACES; face++) {
       const source = probe * FACES + face,

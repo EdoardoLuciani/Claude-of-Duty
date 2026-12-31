@@ -3,10 +3,10 @@ import { attribute, smoothstep, uniform } from 'three/tsl';
 import { MeshStandardNodeMaterial } from 'three/webgpu';
 
 import { samplePackedSurface } from '../core/packed-surface.ts';
-import type { StaticWorld } from '../physics/bvh.ts';
+import type { StaticWorld } from '../physics/static-world.ts';
 import { ATLAS_COLS } from './atlas.ts';
 
-/** World-space box-projected decals: query BVH triangles, reject steep normals, clip against
+/** World-space box-projected decals: query nearby triangles, reject steep normals, clip against
  * six planes (Sutherland-Hodgman), then fan into a preallocated vertex ring.
  * Angular rejection prevents perpendicular smears; projector depth prevents bleed-through.
  * One physical atlas material inherits world lighting/shadows; GPU lifetime fade avoids per-frame CPU work.
@@ -299,7 +299,7 @@ export class DecalSystem {
       }
     }
 
-    // Fallback: nothing in the BVH here (a dynamic body or actor), so lay a single quad on the plane.
+    // Fallback: no static surface here (a dynamic body or actor), so lay a single quad on the plane.
     if (wrote === 0) {
       const lift = 0.004 + size * 0.01;
       for (let q = 0; q < 6; q++) {

@@ -1,7 +1,7 @@
 import { clamp01, lerp } from '../../src/core/math.ts';
 import type { WorldManifest } from '../../src/core/model-metadata.ts';
-import type { StaticWorld } from '../../src/physics/bvh.ts';
 import { makeHitRecord } from '../../src/physics/math.ts';
+import type { StaticWorld } from '../../src/physics/static-world.ts';
 import { MASK, surfaceIndex } from '../../src/physics/surfaces.ts';
 import { encodePng } from '../lib/png.ts';
 

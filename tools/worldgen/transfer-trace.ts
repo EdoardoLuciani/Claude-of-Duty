@@ -14,13 +14,15 @@ import {
   SKY_AZ,
   SKY_ROWS,
 } from '../../src/core/sky-transfer.ts';
-import { firstHit, type RayTree } from './transfer-ray-tree.ts';
+import { dominantAxis, RayTracer, type RayTree } from '../../src/physics/ray-tree.ts';
+import { sharedInt32 } from './transfer-shared.ts';
 
 /** Linear response of one probe face: irradiance per unit radiance of each sky sector, then per
  * unit sun beam at each hour. */
 export const TERMS = SECTORS + HOURS;
 const NORMAL_BIAS = 0.025;
 const PATCH = 0.5;
+const RANGE = 1000;
 const CLASSIFY_RAYS = 96;
 const COARSE_RAYS = 384;
 const FINE_RAYS = 1024;
@@ -33,13 +35,14 @@ export interface Scene {
   tree: RayTree;
   normals: Float32Array;
   positions: Float32Array;
-  reflectance: Float32Array;
-  /** Level space to world, rigid. */
+  /** Diffuse reflectance already divided by PI. */
+  albedo: Float32Array;
+  /** Level-space normal per triangle (3 floats). */
+  levelNormals: Float32Array;
+  /** Level space to world, rigid 4x4 column-major. */
   transform: readonly number[];
   origin: Int32Array;
   size: Int32Array;
-  /** Where players can stand, in level space: minimum then maximum corner. */
-  playable: readonly number[];
   /** Unit directions to the sun, one per hour. */
   sun: Float32Array;
   /** Per triangle: projection axis, min U, min V, width and height in patches, first patch. */
@@ -49,12 +52,16 @@ export interface Scene {
   lit: Uint8Array;
   known: Uint8Array;
 }
+
 export interface Lattice {
   /** Sites which something visible or a character would read, then those in free space. */
   wanted: Uint8Array;
   /** The reach word of each wanted site. */
   reach: Uint32Array;
+  /** Sites within the playable bounds. */
+  viewSites: Int32Array;
 }
+
 export interface Gather {
   sites: Uint32Array;
   /** Probe of each lattice site, or -1. */
@@ -67,25 +74,11 @@ export interface Gather {
   result: Float32Array;
   /** Visible fraction of the sky above each face's plane. */
   access: Float32Array;
+  /** The order to trace the last pass in. */
+  lastOrder: Int32Array;
+  faces: Uint8Array;
 }
 
-/** Equal-solid-angle directions, sorted into octants so successive rays share tree nodes. */
-function sphere(rays: number): Float64Array {
-  const dirs = Array.from({ length: rays }, (_, i): [number, number, number] => {
-    const y = ((i + 0.5) * 2) / rays - 1,
-      a = i * Math.PI * (3 - Math.sqrt(5)),
-      r = Math.sqrt(1 - y * y);
-    return [r * Math.cos(a), y, r * Math.sin(a)];
-  });
-  const key = ([x, y, z]: number[]): number =>
-    ((Number(x < 0) * 4 + Number(y < 0) * 2 + Number(z < 0)) * 8 + Math.floor(4 * Math.abs(y))) *
-      8 +
-    Math.floor(8 * Math.abs(x));
-  return Float64Array.from(dirs.sort((a, b): number => key(a) - key(b)).flat());
-}
-function siteAxes({ transform: m }: Scene): number[] {
-  return [0, 1, 2, 4, 5, 6, 8, 9, 10].map((i): number => m[i]);
-}
 function sitePosition({
   size: [w, h],
   origin,
@@ -103,57 +96,205 @@ function sitePosition({
 }
 
 /** From world space to lattice units, where a probe is a whole number. */
-export function cellOf(
-  scene: Pick<Scene, 'transform' | 'origin'>
-): (x: number, y: number, z: number, out: Vector3) => Vector3 {
-  const inverse = new Matrix4().fromArray(scene.transform).invert(),
-    [ox, oy, oz] = scene.origin;
-  return (x, y, z, out) => {
-    out.set(x, y, z).applyMatrix4(inverse);
-    return out.set(out.x - ox - 0.5, out.y - oy - 0.5, out.z - oz - 0.5);
+export function cellOf({
+  transform,
+  origin,
+}: Pick<Scene, 'transform' | 'origin'>): (
+  x: number,
+  y: number,
+  z: number,
+  out: Vector3
+) => Vector3 {
+  const m = Float64Array.from(new Matrix4().fromArray(transform).invert().elements);
+  for (let k = 0; k < 3; k++) m[12 + k] -= origin[k] + 0.5;
+  return (x, y, z, out) =>
+    out.set(
+      m[0] * x + m[4] * y + m[8] * z + m[12],
+      m[1] * x + m[5] * y + m[9] * z + m[13],
+      m[2] * x + m[6] * y + m[10] * z + m[14]
+    );
+}
+
+function skySectorOf(dx: number, dy: number, dz: number): number {
+  if (dy <= 0) return -1;
+  let row = 0;
+  while (dy > SKY_ROWS[row + 1]) row++;
+  return row * SKY_AZ + (Math.floor((Math.atan2(dz, dx) / (2 * Math.PI) + 0.5) * SKY_AZ) % SKY_AZ);
+}
+
+interface RayDirs {
+  /** Packed unit directions `(dx, dy, dz)`. */
+  dirs: Float64Array;
+  /** The sky sector each ray points at, or -1 below the horizon. */
+  sector: Int8Array;
+}
+
+/** Equal-solid-angle directions, sorted into octants so successive rays share tree nodes. */
+function makeSphereRays(rays: number): RayDirs {
+  const golden = Math.PI * (3 - Math.sqrt(5)),
+    dirs = Array.from({ length: rays }, (_, i): [number, number, number] => {
+      const y = ((i + 0.5) * 2) / rays - 1,
+        a = i * golden,
+        r = Math.sqrt(1 - y * y);
+      return [r * Math.cos(a), y, r * Math.sin(a)];
+    }),
+    key = ([x, y, z]: number[]): number =>
+      ((Number(x < 0) * 4 + Number(y < 0) * 2 + Number(z < 0)) * 8 + Math.floor(4 * Math.abs(y))) *
+        8 +
+      Math.floor(8 * Math.abs(x));
+  dirs.sort((a, b): number => key(a) - key(b));
+  return {
+    dirs: Float64Array.from(dirs.flat()),
+    sector: Int8Array.from(dirs, ([x, y, z]): number => skySectorOf(x, y, z)),
+  };
+}
+
+interface SharedRaySet extends RayDirs {
+  /** Per ray and axis: the face it lights, and how much it counts there. */
+  face: Uint8Array;
+  gain: Float64Array;
+  /** Rays towards the sky, by the face they light. */
+  aboveCount: Int32Array;
+}
+
+/** Rays for the faces which share them, and for each which has its own. */
+interface RayBank {
+  shared: SharedRaySet;
+  half: SharedRaySet;
+}
+
+function makeSharedRaySet(rays: number, t: readonly number[]): SharedRaySet {
+  const base = makeSphereRays(rays);
+  const area = (4 * Math.PI) / rays;
+  const face = new Uint8Array(3 * rays),
+    gain = new Float64Array(3 * rays),
+    aboveCount = new Int32Array(FACES);
+  for (let i = 0; i < 3 * rays; i++) {
+    const a = i % 3,
+      o = i - a,
+      dy = base.dirs[o + 1],
+      c = base.dirs[o] * t[4 * a] + dy * t[4 * a + 1] + base.dirs[o + 2] * t[4 * a + 2];
+    face[i] = 2 * a + Number(c > 0);
+    gain[i] = area * Math.abs(c);
+    if (dy > 0) aboveCount[face[i]]++;
+  }
+  return { ...base, face, gain, aboveCount };
+}
+
+function makeRayBank(rays: number, t: readonly number[]): RayBank {
+  return { shared: makeSharedRaySet(rays, t), half: makeSharedRaySet(rays / 2, t) };
+}
+
+/** Project each triangle's bounding rectangle onto its dominant axis, in patches. */
+export function layoutPatches(
+  triBounds: Float32Array,
+  normals: Float32Array
+): [Int32Array, number] {
+  const triCount = normals.length / 3;
+  const layout = sharedInt32(triCount * 6);
+  let count = 0;
+  for (let t = 0; t < triCount; t++) {
+    const n3 = 3 * t;
+    const axis = dominantAxis(normals[n3], normals[n3 + 1], normals[n3 + 2]);
+    const a = 6 * t + ((axis + 1) % 3),
+      b = 6 * t + ((axis + 2) % 3);
+    const u0 = Math.floor(triBounds[a] / PATCH),
+      u1 = Math.floor(triBounds[a + 3] / PATCH) + 1;
+    const v0 = Math.floor(triBounds[b] / PATCH),
+      v1 = Math.floor(triBounds[b + 3] / PATCH) + 1;
+    layout.set([axis, u0, v0, u1 - u0, v1 - v0, count], 6 * t);
+    count += (u1 - u0) * (v1 - v0);
+  }
+  return [layout, count];
+}
+
+/** The probes a receiver interpolates, and their weights: the lookup of `volumeLight` in
+ * `src/render/sky-transfer.ts`, without its repeated sites or its drop through open air. */
+export function probeLookup(
+  [w, h, d]: Int32Array,
+  index: Int32Array,
+  reach: Uint32Array
+): (cell: Vector3, probes: Int32Array, weights: Float64Array) => number {
+  // One over how far a probe sees along an axis, by its stored reach.
+  const behind = Float64Array.from(
+    { length: REACH_MAX + 1 },
+    (_, bits): number => (REACH_MAX - 1) / Math.max(REACH_MAX - bits, REACH_LEAST)
+  );
+  return ({ x, y, z }, probes, weights): number => {
+    const cx = Math.floor(x),
+      cy = Math.floor(y),
+      cz = Math.floor(z);
+    let count = 0;
+    for (let k = 0; k < 8; k++) {
+      const ux = k & 1,
+        uy = (k >> 1) & 1,
+        uz = k >> 2;
+      const px = cx + ux,
+        py = cy + uy,
+        pz = cz + uz;
+      if (px < 0 || py < 0 || pz < 0 || px >= w || py >= h || pz >= d) continue;
+      const probe = index[(pz * h + py) * w + px];
+      if (probe < 0) continue;
+      const dx = Math.abs(x - cx - ux),
+        dy = Math.abs(y - cy - uy),
+        dz = Math.abs(z - cz - uz);
+      let weight = (1 - dx) * (1 - dy) * (1 - dz);
+      const word = reach[probe];
+      // Skip the power where it is 1: the probe sees no wall, or the point is not past it.
+      if (word !== 0) {
+        const past = Math.max(
+          dx * behind[(word >>> (REACH_BITS * (1 - ux))) & REACH_MAX],
+          dy * behind[(word >>> (REACH_BITS * (3 - uy))) & REACH_MAX],
+          dz * behind[(word >>> (REACH_BITS * (5 - uz))) & REACH_MAX]
+        );
+        if (past > 1) weight *= 2 ** -Math.min(PAST_FALLOFF * (past - 1), PAST_LIMIT);
+      }
+      probes[count] = probe;
+      weights[count++] = weight;
+    }
+    return count;
   };
 }
 
 /** Look around from every site at eye height above a floor, and mark the probes that lighting
  * the view, or a character standing there, would read. */
-export function viewer(scene: Scene, { wanted }: Lattice): (site: number) => void {
-  const { normals, size, origin, playable } = scene,
-    [w, h] = size,
-    intersect = firstHit(scene.tree),
-    dirs = sphere(VIEW_RAYS),
+export function makeViewer(scene: Scene, { wanted, viewSites }: Lattice): (index: number) => void {
+  const { normals, size } = scene,
+    [w, h, d] = size,
+    tracer = new RayTracer(scene.tree),
+    { dirs } = makeSphereRays(VIEW_RAYS),
     at = sitePosition(scene),
     cell = cellOf(scene),
     p = new Vector3(),
-    q = new Vector3(),
-    hit = { triangle: 0, distance: 0, back: false };
+    q = new Vector3();
   const mark = (x: number, y: number, z: number): void => {
-    if (x >= 0 && y >= 0 && z >= 0 && x < size[0] && y < size[1] && z < size[2])
-      wanted[(z * h + y) * w + x] = 1;
+    if (x < 0 || y < 0 || z < 0 || x >= w || y >= h || z >= d) return;
+    const site = (z * h + y) * w + x;
+    // Most are marked already, and a write would take the cache line from the other workers.
+    if (wanted[site] === 0) wanted[site] = 1;
   };
-  return (site): void => {
+  return (index): void => {
+    const site = viewSites[index];
+    at(site, p);
+    tracer.setOrigin(p.x, p.y, p.z);
+    if (!tracer.firstHit(0, -1, 0, 2)) return;
+    if (tracer.hitBack || tracer.hitDist < 1) return;
     const x = site % w,
       y = Math.floor(site / w) % h,
       z = Math.floor(site / (w * h));
-    if (
-      [x, y, z].some(
-        (c, k): boolean => c + origin[k] < playable[k] || c + origin[k] >= playable[k + 3]
-      )
-    )
-      return;
-    at(site, p);
-    if (!intersect(p.x, p.y, p.z, 0, -1, 0, hit, 2) || hit.back || hit.distance < 1) return;
     for (let k = 0; k < 36; k++)
       mark(x + (k % 3) - 1, y + (Math.floor(k / 3) % 4) - 2, z + Math.floor(k / 12) - 1);
-    for (let j = 0; j < dirs.length; j += 3) {
-      const dx = dirs[j],
-        dy = dirs[j + 1],
-        dz = dirs[j + 2];
-      if (!intersect(p.x, p.y, p.z, dx, dy, dz, hit) || hit.back) continue;
-      const n = 3 * hit.triangle;
+    for (let o = 0; o < dirs.length; o += 3) {
+      const dx = dirs[o],
+        dy = dirs[o + 1],
+        dz = dirs[o + 2];
+      if (!tracer.firstHit(dx, dy, dz, RANGE) || tracer.hitBack) continue;
+      const n = 3 * tracer.hitTri,
+        distance = tracer.hitDist;
       cell(
-        p.x + hit.distance * dx + LOOKUP_BIAS * normals[n],
-        p.y + hit.distance * dy + LOOKUP_BIAS * normals[n + 1],
-        p.z + hit.distance * dz + LOOKUP_BIAS * normals[n + 2],
+        p.x + distance * dx + LOOKUP_BIAS * normals[n],
+        p.y + distance * dy + LOOKUP_BIAS * normals[n + 1],
+        p.z + distance * dz + LOOKUP_BIAS * normals[n + 2],
         q
       ).floor();
       for (let k = 0; k < 8; k++) mark(q.x + (k & 1), q.y + ((k >> 1) & 1), q.z + (k >> 2));
@@ -162,156 +303,44 @@ export function viewer(scene: Scene, { wanted }: Lattice): (site: number) => voi
 }
 
 /** Keep the wanted sites in free space, and measure their reach. */
-export function classifier(scene: Scene, { wanted, reach }: Lattice): (site: number) => void {
-  const intersect = firstHit(scene.tree),
-    dirs = sphere(CLASSIFY_RAYS),
-    axes = siteAxes(scene),
+export function makeClassifier(scene: Scene, { wanted, reach }: Lattice): (site: number) => void {
+  const { transform: m } = scene,
+    tracer = new RayTracer(scene.tree),
+    { dirs } = makeSphereRays(CLASSIFY_RAYS),
     at = sitePosition(scene),
-    p = new Vector3(),
-    hit = { triangle: 0, distance: 0, back: false };
+    p = new Vector3();
   return (site): void => {
-    if (!wanted[site]) return;
+    if (wanted[site] === 0) return;
     at(site, p);
+    tracer.setOrigin(p.x, p.y, p.z);
     let back = 0;
-    for (let j = 0; j < dirs.length; j += 3)
-      if (intersect(p.x, p.y, p.z, dirs[j], dirs[j + 1], dirs[j + 2], hit) && hit.back) back++;
-    // Seeing the backs of surfaces means standing inside something.
-    if (4 * back > CLASSIFY_RAYS) {
-      wanted[site] = 0;
-      return;
+    for (let o = 0; o < dirs.length; o += 3) {
+      if (!tracer.firstHit(dirs[o], dirs[o + 1], dirs[o + 2], RANGE) || !tracer.hitBack) continue;
+      // Seeing the backs of surfaces means standing inside something.
+      if (4 * ++back > CLASSIFY_RAYS) {
+        wanted[site] = 0;
+        return;
+      }
     }
     let word = 0;
     for (let face = 0; face < FACES; face++) {
-      const a = 3 * (face >> 1),
-        s = face & 1 ? 1 : -1;
+      const col = 4 * (face >> 1),
+        s = face & 1 ? 1 : -1,
+        dx = s * m[col],
+        dy = s * m[col + 1],
+        dz = s * m[col + 2];
       // Slightly past the next probe, so as not to miss a wall which lies exactly on it.
-      if (intersect(p.x, p.y, p.z, s * axes[a], s * axes[a + 1], s * axes[a + 2], hit, 1.01))
-        word |= (REACH_MAX - Math.round((REACH_MAX - 1) * hit.distance)) << (REACH_BITS * face);
+      if (tracer.firstHit(dx, dy, dz, 1.01))
+        word |= (REACH_MAX - Math.round((REACH_MAX - 1) * tracer.hitDist)) << (REACH_BITS * face);
     }
     reach[site] = word;
   };
 }
 
-/** Find the hours of one side of a half-metre patch in `lit`, tracing its four points on first use,
- * or -1 if the sun never reaches it. */
-function patchHours(scene: Scene): (triangle: number, back: boolean, point: Vector3) => number {
-  const { patches, positions: v, normals, sun, lit, known } = scene,
-    intersect = firstHit(scene.tree),
-    hit = { triangle: 0, distance: 0, back: false },
-    corners = new Triangle(),
-    points = Array.from({ length: 4 }, (): Vector3 => new Vector3());
-  return (t, back, point): number => {
-    const o = 6 * t,
-      axis = patches[o],
-      u0 = patches[o + 1],
-      v0 = patches[o + 2],
-      width = patches[o + 3],
-      height = patches[o + 4],
-      n = 3 * t,
-      nx = normals[n],
-      ny = normals[n + 1],
-      nz = normals[n + 2],
-      a = (axis + 1) % 3,
-      b = (axis + 2) % 3,
-      pu = clamp(Math.floor(point.getComponent(a) / PATCH) - u0, 0, width - 1),
-      pv = clamp(Math.floor(point.getComponent(b) / PATCH) - v0, 0, height - 1),
-      patch = patches[o + 5] + pv * width + pu,
-      side = back ? 2 : 1,
-      flags = Atomics.load(known, patch);
-    if (flags & side) return flags & (side << 2) ? patch * HOURS : -1;
-    corners.a.fromArray(v, 9 * t);
-    corners.b.fromArray(v, 9 * t + 3);
-    corners.c.fromArray(v, 9 * t + 6);
-    for (const [k, p] of points.entries()) {
-      const u = (u0 + pu + 0.25 + 0.5 * (k & 1)) * PATCH,
-        w = (v0 + pv + 0.25 + 0.5 * (k >> 1)) * PATCH;
-      p.setComponent(a, u).setComponent(b, w);
-      p.setComponent(
-        axis,
-        corners.a.getComponent(axis) -
-          ((u - corners.a.getComponent(a)) * normals[n + a] +
-            (w - corners.a.getComponent(b)) * normals[n + b]) /
-            normals[n + axis]
-      );
-      corners.closestPointToPoint(p, p);
-    }
-    const bias = back ? -NORMAL_BIAS : NORMAL_BIAS;
-    let reached = false;
-    for (let h = 0; h < HOURS; h++) {
-      const dx = sun[3 * h],
-        dy = sun[3 * h + 1],
-        dz = sun[3 * h + 2];
-      if (bias * (nx * dx + ny * dy + nz * dz) <= 0) continue;
-      let open = 0;
-      for (const p of points)
-        if (!intersect(p.x + bias * nx, p.y + bias * ny, p.z + bias * nz, dx, dy, dz, hit)) open++;
-      lit[patch * HOURS + h] = open;
-      if (open) reached = true;
-    }
-    // Racing workers write the same bytes.
-    Atomics.or(known, patch, reached ? side | (side << 2) : side);
-    return reached ? patch * HOURS : -1;
-  };
-}
-
-/** Project each triangle's bounding rectangle onto its dominant axis, in patches. */
-export function layoutPatches(positions: Float32Array, normals: Float32Array): [number[], number] {
-  const layout: number[] = [];
-  let count = 0;
-  for (let t = 0; t < normals.length / 3; t++) {
-    const size = [0, 1, 2].map((k): number => Math.abs(normals[3 * t + k])),
-      axis = size.indexOf(Math.max(...size)),
-      [[u0, u1], [v0, v1]] = [(axis + 1) % 3, (axis + 2) % 3].map((k): number[] => {
-        const c = [0, 3, 6].map((i): number => positions[9 * t + i + k]);
-        return [Math.floor(Math.min(...c) / PATCH), Math.floor(Math.max(...c) / PATCH) + 1];
-      });
-    layout.push(axis, u0, v0, u1 - u0, v1 - v0, count);
-    count += (u1 - u0) * (v1 - v0);
-  }
-  return [layout, count];
-}
-
-/** The probes a receiver interpolates, and their weights: the lookup of `volumeLight` in
- * `src/render/sky-transfer.ts`, without its repeated sites or its drop through open air. Returns
- * how many it found. */
-export function probeLookup(
-  [w, h, d]: Int32Array,
-  index: Int32Array,
-  reach: Uint32Array
-): (cell: Vector3, probes: Int32Array, weights: Float64Array) => number {
-  const at = new Float64Array(3);
-  return ({ x, y, z }, probes, weights): number => {
-    const cx = Math.floor(x),
-      cy = Math.floor(y),
-      cz = Math.floor(z);
-    at[0] = x - cx;
-    at[1] = y - cy;
-    at[2] = z - cz;
-    let count = 0;
-    for (let k = 0; k < 8; k++) {
-      const px = cx + (k & 1),
-        py = cy + ((k >> 1) & 1),
-        pz = cz + (k >> 2);
-      if (px < 0 || py < 0 || pz < 0 || px >= w || py >= h || pz >= d) continue;
-      const probe = index[(pz * h + py) * w + px];
-      if (probe < 0) continue;
-      let weight = 1,
-        past = 0;
-      for (let a = 0; a < 3; a++) {
-        const up = (k >> a) & 1,
-          bits = (reach[probe] >>> (REACH_BITS * (2 * a + 1 - up))) & REACH_MAX,
-          distance = Math.abs(at[a] - up);
-        weight *= 1 - distance;
-        past = Math.max(
-          past,
-          (distance * (REACH_MAX - 1)) / Math.max(REACH_MAX - bits, REACH_LEAST)
-        );
-      }
-      probes[count] = probe;
-      weights[count++] = weight * 2 ** -clamp(PAST_FALLOFF * (past - 1), 0, PAST_LIMIT);
-    }
-    return count;
-  };
+interface LinkRecord {
+  probe: number;
+  sources: Int32Array;
+  received: Float32Array;
 }
 
 /** Gather the light arriving at a probe. A hit reflects the sun on its patch, plus whatever the
@@ -320,189 +349,334 @@ export function probeLookup(
  *
  * A face with a wall within reach behind it mostly lights that wall, so it gathers where that wall
  * looks up its light: across an alley, the light at the probe can be nothing like it. */
-export function gatherer(
-  scene: Scene,
-  { sites, index, reach, direct, access }: Gather
-): {
-  /** Measure direct light with coarse rays, and keep what links the probe to others. */
-  measure: (probe: number) => void;
-  /** Add a bounce to every probe which this gatherer measured. */
-  bounce: (previous: Float32Array, next: Float32Array) => void;
-  /** Add the last bounce, with fine rays. */
-  last: (probe: number, previous: Float32Array, next: Float32Array) => void;
-} {
-  const { size, normals, reflectance, sun, lit } = scene,
-    intersect = firstHit(scene.tree),
-    lookup = probeLookup(size, index, reach),
-    probes = new Int32Array(8),
-    weights = new Float64Array(8),
-    patchAt = patchHours(scene),
-    at = sitePosition(scene),
-    cell = cellOf(scene),
-    axes = siteAxes(scene),
-    // For the faces which share their rays, and for each which has its own.
-    [coarse, fine, room] = [COARSE_RAYS, FINE_RAYS, ROOM_RAYS].map((rays): Float64Array[] => [
-      sphere(rays),
-      sphere(rays / 2),
-    ]),
-    p = new Vector3(),
-    q = new Vector3(),
-    hit = { triangle: 0, distance: 0, back: false },
-    // Per face, how much one ray counts: its solid angle times the cosine.
-    gain = new Float64Array(FACES),
-    sum = new Float64Array(FACES * TERMS),
-    seen = new Float64Array(FACES),
-    above = new Float64Array(FACES),
-    // Rays land beside the same few probe faces: how much of the light at each such source every
-    // face of the probe receives. Each ray finds at most three sources.
-    slots = new Int32Array(sites.length * FACES).fill(-1),
-    sources = new Int32Array(3 * ROOM_RAYS * (1 + FACES / 2)),
-    received = new Float64Array(sources.length * FACES),
-    measured: { probe: number; sources: Int32Array; received: Float32Array }[] = [];
-  let found = 0;
-  // A random neighbour of a point, picked by its weight there.
-  const beside = (random: number): number => {
-    const count = lookup(q, probes, weights);
+export class ProbeGatherer {
+  private readonly scene: Scene;
+  private readonly gather: Gather;
+  private readonly tracer: RayTracer;
+  private readonly coarse: RayBank;
+  private readonly fine: RayBank;
+  private readonly room: RayBank;
+  private readonly at: ReturnType<typeof sitePosition>;
+  private readonly cell: ReturnType<typeof cellOf>;
+  private readonly lookup: ReturnType<typeof probeLookup>;
+
+  private readonly sum = new Float64Array(FACES * TERMS);
+  private readonly seen = new Int32Array(FACES);
+  private readonly probes = new Int32Array(8);
+  private readonly weights = new Float64Array(8);
+  private readonly tri = new Triangle();
+  private readonly pt = new Vector3();
+  private readonly patchPts = new Float64Array(12);
+
+  // Rays land beside the same few probe faces: how much of the light at each such source every
+  // face of the probe receives. Each ray finds at most three sources.
+  private readonly slot: Int32Array;
+  private readonly sources = new Int32Array(3 * ROOM_RAYS * (1 + FACES / 2));
+  private readonly received = new Float64Array(this.sources.length * FACES);
+  private found = 0;
+
+  private readonly measured: LinkRecord[] = [];
+
+  constructor(scene: Scene, gather: Gather) {
+    this.scene = scene;
+    this.gather = gather;
+    this.tracer = new RayTracer(scene.tree);
+    this.at = sitePosition(scene);
+    this.cell = cellOf(scene);
+    this.lookup = probeLookup(scene.size, gather.index, gather.reach);
+    this.slot = new Int32Array(gather.sites.length * FACES).fill(-1);
+    this.coarse = makeRayBank(COARSE_RAYS, scene.transform);
+    this.fine = makeRayBank(FINE_RAYS, scene.transform);
+    this.room = makeRayBank(ROOM_RAYS, scene.transform);
+  }
+
+  private getSlot(source: number): number {
+    let s = this.slot[source];
+    if (s >= 0) return s;
+    s = this.slot[source] = this.found++;
+    this.sources[s] = source;
+    this.received.fill(0, s * FACES, (s + 1) * FACES);
+    return s;
+  }
+
+  /** Trace the four points of one side of a half-metre patch into `lit`, and return the patch, or
+   * -1 if the sun never reaches it. */
+  private computePatch(
+    t: number,
+    back: boolean,
+    patch: number,
+    axis: number,
+    gu: number,
+    gv: number
+  ): number {
+    const { positions: v, normals, sun, lit, known } = this.scene;
+    const { tri, pt, patchPts, tracer } = this;
+    const n3 = 3 * t,
+      p9 = 9 * t;
+    const nx = normals[n3],
+      ny = normals[n3 + 1],
+      nz = normals[n3 + 2];
+    const a = (axis + 1) % 3,
+      b = (axis + 2) % 3;
+    const invNAxis = 1 / normals[n3 + axis];
+    tri.a.fromArray(v, p9);
+    tri.b.fromArray(v, p9 + 3);
+    tri.c.fromArray(v, p9 + 6);
+
+    const bias = back ? -NORMAL_BIAS : NORMAL_BIAS;
+    for (let k = 0; k < 4; k++) {
+      const u = (gu + 0.25 + 0.5 * (k & 1)) * PATCH;
+      const w = (gv + 0.25 + 0.5 * (k >> 1)) * PATCH;
+      const offset = (u - v[p9 + a]) * normals[n3 + a] + (w - v[p9 + b]) * normals[n3 + b];
+      pt.setComponent(a, u)
+        .setComponent(b, w)
+        .setComponent(axis, v[p9 + axis] - offset * invNAxis);
+      tri.closestPointToPoint(pt, pt);
+      patchPts[3 * k] = pt.x + bias * nx;
+      patchPts[3 * k + 1] = pt.y + bias * ny;
+      patchPts[3 * k + 2] = pt.z + bias * nz;
+    }
+
+    let reached = false,
+      occluder = -1;
+    const litBase = patch * HOURS;
+    for (let h = 0; h < HOURS; h++) {
+      const h3 = 3 * h;
+      const dx = sun[h3],
+        dy = sun[h3 + 1],
+        dz = sun[h3 + 2];
+      if (bias * (nx * dx + ny * dy + nz * dz) <= 0) continue;
+      let open = 0;
+      for (let k = 0; k < 12; k += 3) {
+        const px = patchPts[k],
+          py = patchPts[k + 1],
+          pz = patchPts[k + 2];
+        if (occluder < 0 || !tracer.testOccluder(occluder, px, py, pz, dx, dy, dz, RANGE)) {
+          const r = tracer.anyHit(px, py, pz, dx, dy, dz, RANGE);
+          if (r < 0) open++;
+          else occluder = r;
+        }
+      }
+      lit[litBase + h] = open;
+      if (open !== 0) reached = true;
+    }
+
+    const side = back ? 2 : 1;
+    // Racing workers write the same bytes.
+    Atomics.or(known, patch, reached ? side | (side << 2) : side);
+    return reached ? patch : -1;
+  }
+
+  private patchAt(t: number, back: boolean, x: number, y: number, z: number): number {
+    const patches = this.scene.patches;
+    const o = 6 * t;
+    const axis = patches[o],
+      u0 = patches[o + 1],
+      v0 = patches[o + 2],
+      width = patches[o + 3],
+      height = patches[o + 4];
+    const pa = axis === 0 ? y : axis === 1 ? z : x;
+    const pb = axis === 0 ? z : axis === 1 ? x : y;
+    const pu = clamp(Math.floor(pa / PATCH) - u0, 0, width - 1);
+    const pv = clamp(Math.floor(pb / PATCH) - v0, 0, height - 1);
+    const patch = patches[o + 5] + pv * width + pu;
+    const side = back ? 2 : 1;
+    const flags = Atomics.load(this.scene.known, patch);
+    if (!(flags & side)) return this.computePatch(t, back, patch, axis, u0 + pu, v0 + pv);
+    return flags & (side << 2) ? patch : -1;
+  }
+
+  /** A random neighbour of a point, picked by its weight there. */
+  private beside(hx: number, hy: number, hz: number, random: number): number {
+    const { probes, weights } = this;
+    const count = this.lookup(this.cell(hx, hy, hz, this.pt), probes, weights);
     let total = 0;
     for (let k = 0; k < count; k++) total += weights[k];
     let left = random * total;
-    for (let k = 0; k < count; k++) if ((left -= weights[k]) <= 0) return probes[k];
+    for (let k = 0; k < count; k++) {
+      left -= weights[k];
+      if (left <= 0) return probes[k];
+    }
     return -1;
-  };
-  /** Add the light arriving at `p` to the faces in a bit mask: direct light to `sum`, the rest to
-   * `received`. */
-  const trace = (probe: number, dirs: Float64Array, faces: number): void => {
-    const area = (4 * Math.PI) / (dirs.length / 3);
-    // Allocate nothing per ray: shared memory counts towards each worker's heap, so it would let
-    // hundreds of megabytes of garbage build up.
-    for (let j = 0; j < dirs.length; j += 3) {
-      const dx = dirs[j],
-        dy = dirs[j + 1],
-        dz = dirs[j + 2];
-      let facing = false;
-      gain.fill(0);
-      for (let a = 0; a < 3; a++) {
-        const c = dx * axes[3 * a] + dy * axes[3 * a + 1] + dz * axes[3 * a + 2],
-          face = 2 * a + Number(c > 0);
-        if (!((faces >> face) & 1)) continue;
-        facing = true;
-        gain[face] = area * Math.abs(c);
-        if (dy > 0) above[face]++;
-      }
-      if (!facing) continue;
-      if (!intersect(p.x, p.y, p.z, dx, dy, dz, hit)) {
-        if (dy <= 0) continue;
-        let row = 0;
-        while (dy > SKY_ROWS[row + 1]) row++;
-        const az = Math.floor((Math.atan2(dz, dx) / (2 * Math.PI) + 0.5) * SKY_AZ) % SKY_AZ,
-          sector = row * SKY_AZ + az;
-        for (let face = 0; face < FACES; face++)
-          if (gain[face] > 0) {
-            sum[face * TERMS + sector] += gain[face];
-            seen[face]++;
-          }
+  }
+
+  /** Add the light arriving at the tracer's origin to the faces in a bit mask: direct light to
+   * `sum`, the rest to `received`.
+   *
+   * Allocate nothing per ray: shared memory counts towards each worker's heap, so gigabytes of
+   * garbage would build up before it is collected. */
+  private traceShared(probe: number, faces: number, set: SharedRaySet): void {
+    const { tracer, sum, seen, received } = this;
+    const { normals, albedo: albedos, levelNormals, sun, lit } = this.scene;
+    const px = tracer.ox,
+      py = tracer.oy,
+      pz = tracer.oz;
+    const probeHash = Math.imul(probe + 1, 0x27d4eb2d);
+    const { dirs, sector, face: faceA, gain: gainA, aboveCount } = set;
+    for (let i = 0; i < sector.length; i++) {
+      const r = 3 * i,
+        end = r + 3;
+      if (!((faces >> faceA[r]) & 1 || (faces >> faceA[r + 1]) & 1 || (faces >> faceA[r + 2]) & 1))
+        continue;
+
+      const dx = dirs[r],
+        dy = dirs[r + 1],
+        dz = dirs[r + 2];
+      if (!tracer.firstHit(dx, dy, dz, RANGE)) {
+        const sec = sector[i];
+        if (sec >= 0)
+          for (let q = r; q < end; q++)
+            if ((faces >> faceA[q]) & 1) {
+              sum[faceA[q] * TERMS + sec] += gainA[q];
+              seen[faceA[q]]++;
+            }
         continue;
       }
-      const t = hit.triangle,
-        albedo = reflectance[t] / Math.PI;
-      if (!albedo) continue;
-      const side = hit.back ? -1 : 1,
-        nx = side * normals[3 * t],
-        ny = side * normals[3 * t + 1],
-        nz = side * normals[3 * t + 2],
-        x = p.x + hit.distance * dx,
-        y = p.y + hit.distance * dy,
-        z = p.z + hit.distance * dz,
-        patch = patchAt(t, hit.back, q.set(x, y, z));
-      if (patch >= 0)
+
+      const t = tracer.hitTri,
+        albedo = albedos[t];
+      if (albedo === 0) continue;
+      const back = tracer.hitBack,
+        side = back ? -1 : 1,
+        n3 = 3 * t;
+      const nx = side * normals[n3],
+        ny = side * normals[n3 + 1],
+        nz = side * normals[n3 + 2];
+      const x = px + tracer.hitDist * dx,
+        y = py + tracer.hitDist * dy,
+        z = pz + tracer.hitDist * dz;
+
+      const patch = this.patchAt(t, back, x, y, z);
+      if (patch >= 0) {
+        const litBase = patch * HOURS;
+        const albQ = albedo * 0.25;
         for (let k = 0; k < HOURS; k++) {
           const c = nx * sun[3 * k] + ny * sun[3 * k + 1] + nz * sun[3 * k + 2];
-          if (c <= 0 || !lit[patch + k]) continue;
-          const radiance = (albedo * c * lit[patch + k]) / 4;
-          for (let face = 0; face < FACES; face++)
-            sum[face * TERMS + SECTORS + k] += gain[face] * radiance;
+          if (c <= 0 || lit[litBase + k] === 0) continue;
+          const rad = albQ * c * lit[litBase + k];
+          for (let q = r; q < end; q++)
+            if ((faces >> faceA[q]) & 1) sum[faceA[q] * TERMS + SECTORS + k] += gainA[q] * rad;
         }
-      cell(x + LOOKUP_BIAS * nx, y + LOOKUP_BIAS * ny, z + LOOKUP_BIAS * nz, q);
+      }
+
       // A hash, as `Rng` slows the whole bake by a fifth.
-      const random = (Math.imul(j + 1, 0x9e3779b1) ^ Math.imul(probe + 1, 0x27d4eb2d)) >>> 0,
-        neighbour = beside(random / 2 ** 32);
+      const rnd = (Math.imul(3 * i + 1, 0x9e3779b1) ^ probeHash) >>> 0;
+      const neighbour = this.beside(
+        x + LOOKUP_BIAS * nx,
+        y + LOOKUP_BIAS * ny,
+        z + LOOKUP_BIAS * nz,
+        rnd / 4294967296
+      );
       if (neighbour < 0) continue;
+      const baseSrc = neighbour * FACES;
       for (let a = 0; a < 3; a++) {
-        const c = nx * axes[3 * a] + ny * axes[3 * a + 1] + nz * axes[3 * a + 2],
-          source = neighbour * FACES + 2 * a + Number(c > 0);
+        const c = side * levelNormals[n3 + a];
         if (c * c <= 1e-4) continue;
-        let slot = slots[source];
-        if (slot < 0) {
-          slot = slots[source] = found++;
-          sources[slot] = source;
-          received.fill(0, slot * FACES, (slot + 1) * FACES);
-        }
-        for (let face = 0; face < FACES; face++)
-          received[slot * FACES + face] += gain[face] * albedo * c * c;
+        const src = baseSrc + 2 * a + (c > 0 ? 1 : 0);
+        const off = this.getSlot(src) * FACES,
+          w = albedo * c * c;
+        for (let q = r; q < end; q++)
+          if ((faces >> faceA[q]) & 1) received[off + faceA[q]] += gainA[q] * w;
       }
     }
-  };
-  /** Trace every face of a probe. */
-  const traceFaces = (probe: number, [shared, single]: Float64Array[]): void => {
-    for (let slot = 0; slot < found; slot++) slots[sources[slot]] = -1;
-    found = 0;
-    sum.fill(0);
-    seen.fill(0);
-    above.fill(0);
+    for (let face = 0; face < FACES; face++)
+      if ((faces >> face) & 1)
+        this.gather.access[probe * FACES + face] = aboveCount[face]
+          ? seen[face] / aboveCount[face]
+          : 0;
+  }
+
+  /** Trace every face of a probe, each of them once. */
+  private traceFaces(probe: number, bank: RayBank): void {
+    for (let i = 0; i < this.found; i++) this.slot[this.sources[i]] = -1;
+    this.found = 0;
+    this.sum.fill(0);
+    this.seen.fill(0);
+
+    const m = this.scene.transform;
+    const { x, y, z } = this.at(this.gather.sites[probe], this.pt);
+    const reachWord = this.gather.reach[probe];
     let free = 0;
     for (let face = 0; face < FACES; face++) {
-      const bits = (reach[probe] >>> (REACH_BITS * (face ^ 1))) & REACH_MAX,
-        back = (REACH_MAX - bits) / (REACH_MAX - 1) - LOOKUP_BIAS;
-      if (!bits || back <= 0) {
+      const bits = (reachWord >>> (REACH_BITS * (face ^ 1))) & REACH_MAX;
+      const back = (REACH_MAX - bits) / (REACH_MAX - 1) - LOOKUP_BIAS;
+      if (bits === 0 || back <= 0) {
         free |= 1 << face;
         continue;
       }
-      q.fromArray(axes, 3 * (face >> 1));
-      at(sites[probe], p).addScaledVector(q, face & 1 ? -back : back);
-      trace(probe, single, 1 << face);
+      const col = 4 * (face >> 1),
+        scale = face & 1 ? -back : back;
+      this.tracer.setOrigin(x + m[col] * scale, y + m[col + 1] * scale, z + m[col + 2] * scale);
+      this.traceShared(probe, 1 << face, bank.half);
     }
-    at(sites[probe], p);
-    trace(probe, shared, free);
-    for (let face = 0; face < FACES; face++)
-      access[probe * FACES + face] = above[face] ? seen[face] / above[face] : 0;
-  };
+    if (free !== 0) {
+      this.tracer.setOrigin(x, y, z);
+      this.traceShared(probe, free, bank.shared);
+    }
+  }
+
   /** Add to `sum` what a probe receives of the light at its sources. */
-  const follow = (
+  private follow(
     from: Int32Array,
     share: Float32Array | Float64Array,
-    count: number,
     previous: Float32Array
-  ): void => {
-    for (let i = 0; i < count * FACES; i++) {
-      if (!share[i]) continue;
-      const source = from[Math.floor(i / FACES)] * TERMS,
-        face = (i % FACES) * TERMS;
-      for (let k = 0; k < TERMS; k++) sum[face + k] += share[i] * previous[source + k];
-    }
-  };
-  return {
-    measure: (probe): void => {
-      traceFaces(probe, coarse);
-      direct.set(sum, probe * FACES * TERMS);
-      measured.push({
-        probe,
-        sources: sources.slice(0, found),
-        received: Float32Array.from(received.subarray(0, found * FACES)),
-      });
-    },
-    bounce: (previous, next): void => {
-      for (const link of measured) {
-        const offset = link.probe * FACES * TERMS;
-        sum.set(direct.subarray(offset, offset + sum.length));
-        follow(link.sources, link.received, link.sources.length, previous);
-        next.set(sum, offset);
+  ): void {
+    const sum = this.sum;
+    for (let s = 0; s < from.length; s++) {
+      const srcOff = from[s] * TERMS,
+        rOff = s * FACES;
+      for (let f = 0; f < FACES; f++) {
+        const w = share[rOff + f];
+        if (w === 0) continue;
+        const fOff = f * TERMS;
+        for (let k = 0; k < TERMS; k++) sum[fOff + k] += w * previous[srcOff + k];
       }
-    },
-    last: (probe, previous, next): void => {
-      const dim = Math.max(...access.subarray(probe * FACES, (probe + 1) * FACES)) < ROOM_SKY;
-      traceFaces(probe, dim ? room : fine);
-      follow(sources, received, found, previous);
-      next.set(sum, probe * FACES * TERMS);
-    },
-  };
+    }
+  }
+
+  /** Measure direct light with coarse rays, and keep what links the probe to others. */
+  measure(probe: number): void {
+    this.traceFaces(probe, this.coarse);
+    this.gather.direct.set(this.sum, probe * FACES * TERMS);
+    this.measured.push({
+      probe,
+      sources: this.sources.slice(0, this.found),
+      received: Float32Array.from(this.received.subarray(0, this.found * FACES)),
+    });
+  }
+
+  /** Add a bounce to every probe which this gatherer measured. */
+  bounce(previous: Float32Array, next: Float32Array): void {
+    const direct = this.gather.direct,
+      sum = this.sum;
+    for (const link of this.measured) {
+      const off = link.probe * FACES * TERMS;
+      for (let k = 0; k < FACES * TERMS; k++) sum[k] = direct[off + k];
+      this.follow(link.sources, link.received, previous);
+      next.set(sum, off);
+    }
+  }
+
+  /** Whether a probe sees so little sky that it needs a room's rays. */
+  private inRoom(probe: number): boolean {
+    for (let f = probe * FACES; f < (probe + 1) * FACES; f++)
+      if (this.gather.access[f] >= ROOM_SKY) return false;
+    return true;
+  }
+
+  /** Put rooms first in the last pass: they take the longest, so none should start late. */
+  orderLast(): void {
+    const { lastOrder } = this.gather;
+    let lo = 0,
+      hi = lastOrder.length;
+    for (let probe = 0; probe < lastOrder.length; probe++)
+      lastOrder[this.inRoom(probe) ? lo++ : --hi] = probe;
+  }
+
+  /** Add the last bounce, with fine rays. */
+  last(probe: number, previous: Float32Array, next: Float32Array): void {
+    this.traceFaces(probe, this.inRoom(probe) ? this.room : this.fine);
+    this.follow(this.sources.subarray(0, this.found), this.received, previous);
+    next.set(this.sum, probe * FACES * TERMS);
+  }
 }

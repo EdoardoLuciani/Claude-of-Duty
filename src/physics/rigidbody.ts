@@ -5,8 +5,8 @@
 
 import * as THREE from 'three';
 
-import type { StaticWorld } from './bvh.ts';
 import { makeHitRecord } from './math.ts';
+import type { StaticWorld } from './static-world.ts';
 import { MASK, SURFACE_PROPS, surfaceIndex, surfaceName } from './surfaces.ts';
 import type { SurfaceName } from './surfaces.ts';
 

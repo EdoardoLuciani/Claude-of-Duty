@@ -96,7 +96,7 @@ function spark(
   const bounces = o.bounces ?? 0;
   if (bounces <= 0) return;
   // Where does this leg land? One raycast along the launch direction is a good
-  // enough predictor for a 0.2 s ballistic hop, and it costs one BVH walk.
+  // enough predictor for a 0.2 s ballistic hop, and it costs one ray.
   const ph = fx.physics;
   RAY_O.x = x;
   RAY_O.y = y;

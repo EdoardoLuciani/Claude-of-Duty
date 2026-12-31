@@ -111,7 +111,7 @@ export interface WorldManifest {
 export interface WorldPrefetch {
   meta: WorldManifest;
   visual: Group;
-  collision: Group;
+  collision: Group | undefined;
   skyBytes: ArrayBuffer | undefined;
   navBytes: ArrayBuffer | undefined;
   minimapPng: Promise<Blob>;

@@ -12,8 +12,8 @@ import { facadeWall } from '#worldgen/kit';
 import { BUILDINGS } from '#worldgen/level/layout';
 import { keyedRng, paintMasks } from '#worldgen/util';
 
-import { StaticWorld } from '../../src/physics/bvh.ts';
 import { makeHitRecord } from '../../src/physics/math.ts';
+import { StaticWorld } from '../../src/physics/static-world.ts';
 import { LAYER } from '../../src/physics/surfaces.ts';
 import { mergeProps } from '../../src/world/prop-merge.ts';
 
@@ -207,7 +207,7 @@ test('hard props never pass through each other', (): void => {
   mesh.matrixWorldAutoUpdate = false;
   const props: {
     id: string;
-    object: number;
+    staticObject: number;
     matrix: THREE.Matrix4;
     box: OBB;
     edges: Float32Array;
@@ -221,7 +221,7 @@ test('hard props never pass through each other', (): void => {
       mesh.matrixWorld.copy(matrix);
       const obb = new OBB().fromBox3(geo.boundingBox!).applyMatrix4(matrix);
       obb.halfSize.subScalar(DEPTH / 2);
-      props.push({ id, object: world.addMesh(mesh, 'concrete'), matrix, box: obb, edges });
+      props.push({ id, staticObject: world.addMesh(mesh, 'concrete'), matrix, box: obb, edges });
     }
   }
   world.build();
@@ -241,17 +241,7 @@ test('hard props never pass through each other', (): void => {
         .sub(from);
       const length = along.length();
       along.divideScalar(length);
-      if (
-        world.raycast(
-          ...from.toArray(),
-          ...along.toArray(),
-          length,
-          LAYER.STATIC,
-          hit,
-          -1,
-          b.object
-        )
-      )
+      if (world.raycast(...from.toArray(), ...along.toArray(), length, LAYER.STATIC, hit, b, true))
         crossing.expandByPoint(from.addScaledVector(along, hit.t));
     }
   };

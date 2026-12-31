@@ -8,9 +8,9 @@ import { buildWorld } from '#worldgen/build';
 import { Assembler } from '#worldgen/builder';
 
 import { isMesh } from '../src/core/three-guards.ts';
-import { StaticWorld } from '../src/physics/bvh.ts';
 import { makeHitRecord } from '../src/physics/math.ts';
 import { solidIds } from '../src/physics/solids.ts';
+import { StaticWorld } from '../src/physics/static-world.ts';
 import { LAYER } from '../src/physics/surfaces.ts';
 
 const { values } = parseArgs({
@@ -92,7 +92,7 @@ const buffer: THREE.Intersection[] = [];
 const props: {
   name: string;
   geometry: THREE.BufferGeometry;
-  object: number;
+  staticObject: number;
   matrix: THREE.Matrix4;
 }[] = [];
 // Give each instance its own object ID so a ray can ignore the prop under test
@@ -118,8 +118,9 @@ for (const child of canonical.children) {
   for (let i = 0; i < child.count; i++) {
     child.getMatrixAt(i, matrix);
     mesh.matrixWorld.copy(matrix);
-    const object = world.addMesh(mesh, 'concrete');
-    if (object >= 0 && candidate) props.push({ name, geometry, object, matrix: matrix.clone() });
+    const staticObject = world.addMesh(mesh, 'concrete');
+    if (staticObject >= 0 && candidate)
+      props.push({ name, geometry, staticObject, matrix: matrix.clone() });
   }
 }
 world.build();
@@ -146,7 +147,7 @@ for (const prop of props) {
       sampled = true;
       // Allow a small overlap so planted clutter does not read as hovering.
       const y = underside.point.y + overlap;
-      if (world.raycast(x, y, z, 0, -1, 0, search + overlap, LAYER.STATIC, hit, prop.object))
+      if (world.raycast(x, y, z, 0, -1, 0, search + overlap, LAYER.STATIC, hit, prop))
         nearest = Math.min(nearest, hit.t - overlap);
     }
   }

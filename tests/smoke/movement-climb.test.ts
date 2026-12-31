@@ -4,9 +4,9 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 
 import type { WorldLadder } from '../../src/core/model-metadata.ts';
-import { StaticWorld } from '../../src/physics/bvh.ts';
 import { CharacterController } from '../../src/physics/character.ts';
 import type { PhysicsSystem } from '../../src/physics/index.ts';
+import { StaticWorld } from '../../src/physics/static-world.ts';
 import { LEDGE_NONE } from '../../src/player/mantle.ts';
 import { Movement } from '../../src/player/movement.ts';
 import { MOVE } from '../../src/player/tuning.ts';

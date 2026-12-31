@@ -38,31 +38,46 @@ export function transferInputs(
     bakeSourceHash: hashFiles(root, sourceClosure(root, ['tools/worldgen/transfer-bake.ts'])),
   };
 }
-/** Quantize each face's sky and solar responses against their peaks, from the tracer's
- * probe-by-probe order into the order they are stored in. */
-export function encodeFaces(terms: Float32Array, access: Float32Array): Uint8Array {
-  const out = new Uint8Array(access.length * FACE_BYTES),
-    probes = access.length / FACES;
-  for (let face = 0; face < access.length; face++) {
-    const o = ((face % FACES) * probes + Math.floor(face / FACES)) * FACE_BYTES;
-    for (const [part, at, from, count] of [
-      [0, SKY_AT, 0, SECTORS],
-      [1, SUN_AT, SECTORS, HOURS],
-    ]) {
-      const start = face * (SECTORS + HOURS) + from,
-        row = terms.subarray(start, start + count),
-        peak = Math.max(...row);
-      const code = Math.ceil(PEAK_STEPS * (Math.log2(peak) + PEAK_OFFSET));
-      if (code < 1) continue;
-      out[o + part] = Math.min(255, code);
-      const scale = peakValue(out[o + part]);
-      for (let k = 0; k < count; k++)
-        out[o + at + (k >> 1)] |=
-          Math.min(LEVELS, Math.round(LEVELS * Math.sqrt(row[k] / scale))) << (4 * (k & 1));
-    }
+function encodeBand(
+  terms: Float32Array,
+  base: number,
+  count: number,
+  out: Uint8Array,
+  peakAt: number,
+  dataAt: number
+): void {
+  let peak = terms[base];
+  for (let k = 1; k < count; k++) {
+    const v = terms[base + k];
+    if (v > peak) peak = v;
+  }
+  const code = Math.ceil(PEAK_STEPS * (Math.log2(peak) + PEAK_OFFSET));
+  if (code < 1) return;
+  const c = code > 255 ? 255 : code;
+  out[peakAt] = c;
+  const invScale = 1 / peakValue(c);
+  for (let k = 0; k < count; k++) {
+    const level = Math.min(LEVELS, Math.round(LEVELS * Math.sqrt(terms[base + k] * invScale)));
+    out[dataAt + (k >> 1)] |= level << (4 * (k & 1));
+  }
+}
+/** Quantize a probe's sky and solar responses against their peaks, from the tracer's probe-by-probe
+ * order into the order they are stored in. `out` must start at zero, as dark responses are left out. */
+export function encodeProbe(
+  terms: Float32Array,
+  access: Float32Array,
+  out: Uint8Array,
+  probe: number
+): void {
+  const probes = access.length / FACES,
+    stride = SECTORS + HOURS;
+  for (let f = 0; f < FACES; f++) {
+    const face = probe * FACES + f,
+      o = (f * probes + probe) * FACE_BYTES;
+    encodeBand(terms, face * stride, SECTORS, out, o, o + SKY_AT);
+    encodeBand(terms, face * stride + SECTORS, HOURS, out, o + 1, o + SUN_AT);
     out[o + 2] = Math.round(255 * access[face]);
   }
-  return out;
 }
 function peakValue(code: number): number {
   return 2 ** (code / PEAK_STEPS - PEAK_OFFSET);

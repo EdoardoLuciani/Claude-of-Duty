@@ -4,11 +4,8 @@ import assert from 'node:assert/strict';
 import { Group, Matrix4, Vector3 } from 'three';
 
 import { HOURS, LOOKUP_BIAS } from '../../src/core/sky-transfer.ts';
-import { makeHitRecord } from '../../src/physics/math.ts';
-import { MASK } from '../../src/physics/surfaces.ts';
 import { decodeFace } from '../../tools/lib/transfer-format.ts';
 import { traceTransfer } from '../../tools/worldgen/transfer-bake.ts';
-import { firstHit, makeRayTree } from '../../tools/worldgen/transfer-ray-tree.ts';
 import { cellOf, probeLookup } from '../../tools/worldgen/transfer-trace.ts';
 import { physicsFor } from '../lib/nav240/fixtures.ts';
 import { boxMesh } from '../lib/static-world.ts';
@@ -17,7 +14,7 @@ test('narrow strips stay lit and a sealed interior stays dark', async (): Promis
   // A sealed building on open ground, with a plinth and a window ledge much narrower than the
   // probe lattice. Light on those strips once came from the dark room behind them.
   const scene = new Group();
-  // Overlapped rather than touching: coincident faces tie for the nearest hit.
+  // Overlapped rather than touching, so that no two faces coincide.
   scene.add(boxMesh(0, -0.1, 0, 24, 0.2, 24));
   scene.add(boxMesh(-3.05, 1.5, 0, 0.3, 3.1, 6.4));
   scene.add(boxMesh(3.05, 1.5, 0, 0.3, 3.1, 6.4));
@@ -30,27 +27,6 @@ test('narrow strips stay lit and a sealed interior stays dark', async (): Promis
   scene.add(boxMesh(-8.65, 1.5, -6.5, 0.3, 3.1, 8));
   scene.add(boxMesh(-6.85, 1.5, -6.5, 0.3, 3.1, 8));
   const world = physicsFor(scene).staticWorld;
-
-  const nearest = firstHit(makeRayTree(world)),
-    hit = makeHitRecord(),
-    result = { back: false, distance: 0, triangle: 0 };
-  let hits = 0;
-  for (let i = 0; i < 2000; i++) {
-    const y = (2 * i + 1) / 2000 - 1,
-      a = i * 2.399963,
-      r = Math.sqrt(1 - y * y),
-      dx = r * Math.cos(a),
-      dz = r * Math.sin(a),
-      x = 5 * Math.sin(i),
-      z = 5 * Math.sin(1.7 * i);
-    const blocked = world.raycast(x, 1.4, z, dx, y, dz, 1000, MASK.SIGHT, hit);
-    assert.equal(nearest(x, 1.4, z, dx, y, dz, result), blocked);
-    if (!blocked) continue;
-    hits++;
-    assert.equal(result.back, !hit.frontFace);
-    assert(Math.abs(result.distance - hit.t) < 1e-6);
-  }
-  assert(hits > 1000, 'the ray tree fixture must hit surfaces');
 
   // A quarter turn, so that level axes and world axes cannot be confused.
   const turn = new Matrix4().makeRotationY(Math.PI / 2).setPosition(5, 0, -3),

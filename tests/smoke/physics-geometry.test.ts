@@ -9,7 +9,6 @@ import { GRENADE_BODY } from '../../src/core/grenades.ts';
 import { Rng } from '../../src/core/rng.ts';
 import type { FxSystem } from '../../src/fx/index.ts';
 import { ShellSystem } from '../../src/fx/shells.ts';
-import { StaticWorld } from '../../src/physics/bvh.ts';
 import { PhysicsSystem } from '../../src/physics/index.ts';
 import {
   makeClosest,
@@ -19,6 +18,7 @@ import {
   segTriangleClosest,
 } from '../../src/physics/math.ts';
 import { RigidBody, RigidBodyWorld } from '../../src/physics/rigidbody.ts';
+import { StaticWorld } from '../../src/physics/static-world.ts';
 import { LAYER, MASK } from '../../src/physics/surfaces.ts';
 import { AX338 } from '../../src/weapons/ax338.ts';
 import { EVOLYS } from '../../src/weapons/evolys.ts';
@@ -28,7 +28,7 @@ import { MCX } from '../../src/weapons/mcx.ts';
 import { MPX } from '../../src/weapons/mpx.ts';
 import { P320 } from '../../src/weapons/p320.ts';
 import { fixture } from '../lib/fixture.ts';
-import { addTriangles, FLOOR } from '../lib/static-world.ts';
+import { addTriangles, boxMesh, FLOOR } from '../lib/static-world.ts';
 
 test('collision boundaries and the broadphase', (): void => {
   const hit = makeHitRecord();
@@ -265,4 +265,92 @@ test('collision boundaries and the broadphase', (): void => {
     resting.sleeping && Math.abs(resting.position.y - resting.radius) < 0.002,
     'body rests on a densely tiled floor'
   );
+});
+
+test('rays and box queries agree with a search of every triangle', (): void => {
+  const world = new StaticWorld(),
+    rng = new Rng(3);
+  // Whole and half coordinates, so that many faces share a plane. Few boxes touch.
+  for (let i = 0; i < 60; i++) {
+    const [x, y, z] = [0, 0, 0].map((): number => Math.round(rng.range(-10, 10)) / 2),
+      [w, h, d] = [0, 0, 0].map((): number => rng.pick([0.2, 0.5, 1, 3]));
+    world.addMesh(boxMesh(x, y, z, w, h, d), 'concrete', i % 5 ? LAYER.STATIC : LAYER.GLASS);
+  }
+  world.build();
+  const corners = new THREE.BufferAttribute(world.pos, 3),
+    triangles = Array.from({ length: world.triCount }, (_, t): THREE.Triangle =>
+      new THREE.Triangle().setFromAttributeAndIndices(corners, 3 * t, 3 * t + 1, 3 * t + 2)
+    );
+
+  const ray = new THREE.Ray(),
+    point = new THREE.Vector3(),
+    hit = makeHitRecord();
+  let hits = 0;
+  function check(mask: number): void {
+    const { origin: o, direction: d } = ray,
+      at = `from ${o.toArray().join()} towards ${d.toArray().join()}`;
+    let nearest = 20;
+    for (const [t, { a, b, c }] of triangles.entries())
+      if (world.mask[t] & mask && ray.intersectTriangle(a, b, c, false, point))
+        nearest = Math.min(nearest, point.distanceTo(o));
+    const blocked = world.raycast(o.x, o.y, o.z, d.x, d.y, d.z, 20, mask, hit);
+    assert.equal(blocked, nearest < 20, at);
+    assert.equal(world.raycastAny(o.x, o.y, o.z, d.x, d.y, d.z, 20, mask), blocked, at);
+    if (!blocked) return;
+    hits++;
+    assert(Math.abs(hit.t - nearest) < 1e-6, `${at}: ${hit.t} instead of ${nearest}`);
+    assert(hit.nx * d.x + hit.ny * d.y + hit.nz * d.z < 0, 'normals face the ray');
+    const inwards = triangles[hit.tri].getNormal(point).dot(d) < 0;
+    assert.equal(hit.frontFace, inwards, at);
+  }
+  const place = (): THREE.Vector3 =>
+    ray.origin.set(rng.range(-6, 6), rng.range(-6, 6), rng.range(-6, 6));
+  for (let i = 0; i < 1500; i++) {
+    place();
+    ray.direction.set(rng.signed(), rng.signed(), rng.signed()).normalize();
+    check(i % 2 ? MASK.ALL : LAYER.STATIC);
+  }
+  // Along an axis and within the plane of a face: the tree splits there, so both sides count.
+  for (let i = 0; i < 9 * world.triCount; i++) {
+    place().setComponent(i % 3, world.pos[i]);
+    ray.direction.set(0, 0, 0).setComponent((i + 1 + (i % 2)) % 3, i % 4 < 2 ? 1 : -1);
+    check(MASK.ALL);
+  }
+  // Towards an edge of a box, at 45 degrees to both its faces: the ray meets both splits at once.
+  for (const { a, b, c } of triangles)
+    for (const [p, q] of [
+      [a, b],
+      [b, c],
+      [c, a],
+    ]) {
+      const { direction: d } = ray;
+      d.set(Number(p.x === q.x), Number(p.y === q.y), Number(p.z === q.z));
+      if (d.lengthSq() !== 2) continue; // the diagonal of a face
+      d.set(d.x * rng.pick([-1, 1]), d.y * rng.pick([-1, 1]), d.z * rng.pick([-1, 1]));
+      ray.origin.lerpVectors(p, q, 0.5).addScaledVector(d, -0.5);
+      d.normalize();
+      check(MASK.ALL);
+    }
+  assert(hits > 1500, `the rays must hit surfaces: ${hits}`);
+
+  const box = new THREE.Box3(),
+    { min, max } = box;
+  let near = 0;
+  for (let i = 0; i < 400; i++) {
+    min.copy(place());
+    // Every other box touches the plane of a face.
+    if (i % 2) min.setComponent(i % 3, world.pos[((i * 9) % world.pos.length) + (i % 3)]);
+    max.set(rng.range(0, 3), rng.range(0, 3), rng.range(0, 3)).add(min);
+    const count = world.queryAabb(min.x, min.y, min.z, max.x, max.y, max.z, MASK.ALL),
+      found = [...world.candidates.subarray(0, count)];
+    assert.deepEqual(
+      found,
+      [...new Set(found)].sort((a, b): number => a - b),
+      'each once, in order'
+    );
+    near += count;
+    for (const [t, triangle] of triangles.entries())
+      if (box.intersectsTriangle(triangle)) assert(found.includes(t), `box ${i} misses ${t}`);
+  }
+  assert(near > 1000, `the boxes must reach surfaces: ${near}`);
 });

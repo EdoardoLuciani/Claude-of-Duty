@@ -1,26 +1,17 @@
-// Query-only collision snapshots: copy used geometry, never live buffers or
-// unused BVH capacity. Scratch remains worker-owned.
-import { overlapsBounds, StaticWorld } from './bvh.ts';
+// Capsule-only collision snapshots: copy used geometry, never live buffers. Scratch remains
+// worker-owned.
+import { StaticWorld } from './static-world.ts';
 
-type BufferKey =
-  | 'pos'
-  | 'nrm'
-  | 'surface'
-  | 'mask'
-  | 'object'
-  | 'triIndex'
-  | 'nodeBounds'
-  | 'nodeMeta'
-  | 'triBounds';
+type BufferKey = 'pos' | 'nrm' | 'surface' | 'mask' | 'object' | 'triBounds' | 'tree';
 
 /** Query-only copy of a StaticWorld, sent to the AI attachment worker. */
-export type QuerySnapshot = Pick<StaticWorld, BufferKey | 'nodeCount' | 'triCount'>;
+export type QuerySnapshot = Pick<StaticWorld, BufferKey | 'triCount'>;
 
 export async function querySnapshot(
   world: StaticWorld,
   current: () => boolean = (): boolean => true
 ): Promise<{ snapshot: QuerySnapshot; transfer: ArrayBuffer[] } | null> {
-  const { nodeCount, triCount } = world;
+  const { triCount, tree } = world;
   const transfer: ArrayBuffer[] = [];
   // Cooperative target, not a hard bound on allocation/GC or one copy chunk.
   let yieldAt = performance.now() + 2;
@@ -29,15 +20,13 @@ export async function querySnapshot(
       | Float32Array<ArrayBuffer>
       | Uint8Array<ArrayBuffer>
       | Uint16Array<ArrayBuffer>
-      | Int32Array<ArrayBuffer>
-      | Uint32Array<ArrayBuffer>,
+      | Int32Array<ArrayBuffer>,
   >(
-    source: { subarray(start: number, end: number): ArrayLike<number> },
-    ArrayType: new (length: number) => T,
-    length: number
+    source: { length: number; subarray(start: number, end: number): ArrayLike<number> },
+    ArrayType: new (length: number) => T
   ): Promise<T> {
     // Once cancelled, the remaining arrays are never used: do not allocate them.
-    const copy = new ArrayType(current() ? length : 0);
+    const copy = new ArrayType(current() ? source.length : 0);
     for (let offset = 0; offset < copy.length; offset += 65536) {
       if (!current()) break;
       copy.set(source.subarray(offset, Math.min(copy.length, offset + 65536)), offset);
@@ -50,94 +39,37 @@ export async function querySnapshot(
     return copy;
   }
 
-  const pos = await copyArray(world.pos, Float32Array, triCount * 9);
-  const nrm = await copyArray(world.nrm, Float32Array, triCount * 3);
-  const surface = await copyArray(world.surface, Uint8Array, triCount);
-  const mask = await copyArray(world.mask, Uint16Array, triCount);
-  const object = await copyArray(world.object, Int32Array, triCount);
-  const triIndex = await copyArray(world.triIndex, Uint32Array, triCount);
-  const nodeBounds = await copyArray(world.nodeBounds, Float32Array, nodeCount * 6);
-  const nodeMeta = await copyArray(world.nodeMeta, Int32Array, nodeCount * 2);
-  const triBounds = await copyArray(world.triBounds, Float32Array, triCount * 6);
+  const pos = await copyArray(world.pos, Float32Array);
+  const nrm = await copyArray(world.nrm, Float32Array);
+  const surface = await copyArray(world.surface, Uint8Array);
+  const mask = await copyArray(world.mask, Uint16Array);
+  const object = await copyArray(world.object, Int32Array);
+  const triBounds = await copyArray(world.triBounds, Float32Array);
+  const nodesI32 = await copyArray(tree.nodesI32, Int32Array);
+  const refs = await copyArray(tree.refs, Int32Array);
+  const origTri = await copyArray(tree.origTri, Int32Array);
   // Cancelled snapshots stay cancelled, so this also covers copies cut short above.
   if (!current()) return null;
 
   return {
     snapshot: {
-      nodeCount,
       triCount,
       pos,
       nrm,
       surface,
       mask,
       object,
-      triIndex,
-      nodeBounds,
-      nodeMeta,
       triBounds,
+      tree: { nodesI32, nodesF32: new Float32Array(nodesI32.buffer), refs, origTri },
     },
     transfer,
   };
 }
 
-// A motor walk issues many overlapping sweeps and ground probes. Reuse the
-// broad phase on the immutable snapshot, not the contacts or motor results.
-class SnapshotWorld extends StaticWorld {
-  private readonly nearby = new Int32Array(512);
-  private readonly bounds = new Float64Array(6);
-  private cachedMask: number | undefined;
-  private count = 0;
-
-  override queryAabb(
-    minx: number,
-    miny: number,
-    minz: number,
-    maxx: number,
-    maxy: number,
-    maxz: number,
-    mask: number
-  ): number {
-    const b = this.bounds;
-    let list: Int32Array = this.nearby;
-    if (
-      mask !== this.cachedMask ||
-      minx < b[0] ||
-      miny < b[1] ||
-      minz < b[2] ||
-      maxx > b[3] ||
-      maxy > b[4] ||
-      maxz > b[5]
-    ) {
-      // Leave room for the next few strides and their vertical step lift/drop.
-      b[0] = minx - 0.25;
-      b[1] = miny - 0.6;
-      b[2] = minz - 0.25;
-      b[3] = maxx + 0.25;
-      b[4] = maxy + 0.6;
-      b[5] = maxz + 0.25;
-      this.cachedMask = mask;
-      this.count = super.queryAabb(b[0], b[1], b[2], b[3], b[4], b[5], mask);
-      if (this.count <= this.nearby.length)
-        for (let i = 0; i < this.count; i++) this.nearby[i] = this._cand[i];
-      // Filter this traversal in place; the write index never passes the read index.
-      list = this._cand;
-    } else if (this.count > this.nearby.length) {
-      // In dense patches let the tree prune, rather than scanning a large list per probe.
-      return super.queryAabb(minx, miny, minz, maxx, maxy, maxz, mask);
-    }
-    // Filter in BVH traversal order: equal-time sweeps and contact resolution depend on it.
-    const cand = this._cand;
-    let n = 0;
-    for (let i = 0; i < this.count; i++) {
-      const tri = list[i];
-      if (overlapsBounds(this.triBounds, tri * 6, minx, miny, minz, maxx, maxy, maxz))
-        cand[n++] = tri;
-    }
-    return n;
-  }
-}
-
-/** Rebuild a query-only world from a snapshot; its traversal scratch is the caller's own. */
-export function restoreSnapshot(snapshot: QuerySnapshot): StaticWorld {
-  return Object.assign(new SnapshotWorld(), snapshot);
+/** Rebuild a query-only world from a snapshot; its traversal scratch is the caller's own. It has no
+ * ray planes, so it cannot trace rays. */
+export function restoreSnapshot(
+  snapshot: QuerySnapshot
+): Omit<StaticWorld, 'raycast' | 'raycastAny'> {
+  return Object.assign(new StaticWorld(), snapshot);
 }

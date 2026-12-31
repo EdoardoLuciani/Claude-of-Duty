@@ -8,8 +8,8 @@ import * as THREE from 'three';
 
 import { FIXED_DT } from '../core/config.ts';
 import { DEG } from '../core/math.ts';
-import type { StaticWorld, WorldAabb } from './bvh.ts';
 import { closestPtSegSeg, makeClosest } from './math.ts';
+import type { StaticWorld, WorldAabb } from './static-world.ts';
 import { MASK, SURFACE_PROPS } from './surfaces.ts';
 
 type XYZ = readonly [number, number, number];

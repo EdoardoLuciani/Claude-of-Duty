@@ -1,7 +1,7 @@
 import { Rng } from '../../src/core/rng.ts';
 import { basis } from '../../src/fx/util.ts';
-import type { StaticWorld } from '../../src/physics/bvh.ts';
 import { makeHitRecord } from '../../src/physics/math.ts';
+import type { StaticWorld } from '../../src/physics/static-world.ts';
 import { MASK } from '../../src/physics/surfaces.ts';
 import { REFLECTANCE } from '../../tools/worldgen/diffuse-reflectance.ts';
 

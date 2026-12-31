@@ -359,11 +359,12 @@ export class AiSystem {
   async _buildNav(): Promise<void> {
     const phys = this.phys,
       models = this.ctx.get('models');
-    const { navBytes } = await models.worldPrefetch;
-    if (!navBytes) throw new Error('[ai] missing cooked collision/navigation');
+    const assets = await models.worldPrefetch;
+    if (!assets.navBytes) throw new Error('[ai] missing cooked collision/navigation');
     if (phys.triangleCount <= 0) throw new Error('[ai] no collision for navigation');
     const t0 = performance.now();
-    const nav = await SurfaceNav.load(navBytes, phys);
+    const nav = await SurfaceNav.load(assets.navBytes, phys);
+    assets.navBytes = undefined;
     nav.worker = new AttachmentQueries(nav);
     await nav.worker.start();
     this.grid = nav;

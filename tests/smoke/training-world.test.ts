@@ -50,6 +50,7 @@ test('Training Grounds loads alone with a supported spawn and practice targets',
     ].sort()
   );
 
+  assert(collision);
   const physics: PhysicsSystem = physicsFor(collision);
   const queries = new WorldQueries(meta);
   const targets = meta.WORLD?.MARKERS?.RANGE_TARGETS;
