@@ -435,7 +435,7 @@ export class RayTracer {
     for (let k = 0; k < pathLen; k++) {
       const d = pathDim[k];
       const t = pathDist[k] * (d === 0 ? ix : d === 1 ? iy : iz);
-      if (t > 0 && t < max) {
+      if (t > 0 && t <= max) {
         stack[sp] = pathOther[k];
         lo[sp] = t;
         hi[sp++] = max;
@@ -453,16 +453,17 @@ export class RayTracer {
         const r = (meta >> 1) & ~1;
         const a = inv > 0 ? left : r;
         const b = inv > 0 ? r : left;
-        if (t <= min) {
-          if (dist === 0) {
-            stack[sp] = b;
-            lo[sp] = min;
-            hi[sp++] = max;
-            node = a;
-            if (Math.abs(inv) < PARALLEL) max = min; // It leaves this side at once, unless parallel.
-          } else node = b;
-        } else if (t >= max) node = a;
-        else {
+        // On a tie the ray meets two splits at once, as at the edge of a box, and faces can be on
+        // either side of each.
+        if (t < min && dist !== 0) node = b;
+        else if (t > max) node = a;
+        else if (t <= min) {
+          stack[sp] = b;
+          lo[sp] = min;
+          hi[sp++] = max;
+          node = a;
+          if (Math.abs(inv) < PARALLEL) max = min; // It leaves this side at once, unless parallel.
+        } else {
           stack[sp] = b;
           lo[sp] = t;
           hi[sp++] = max;
@@ -582,16 +583,17 @@ export class RayTracer {
           r = (meta >> 1) & ~1;
         const a = inv > 0 ? left : r,
           b = inv > 0 ? r : left;
-        if (t <= min) {
-          if (dist === 0) {
-            stack[sp] = b;
-            lo[sp] = min;
-            hi[sp++] = max;
-            node = a;
-            if (Math.abs(inv) < PARALLEL) max = min; // It leaves this side at once, unless parallel.
-          } else node = b;
-        } else if (t >= max) node = a;
-        else {
+        // On a tie the ray meets two splits at once, as at the edge of a box, and faces can be on
+        // either side of each.
+        if (t < min && dist !== 0) node = b;
+        else if (t > max) node = a;
+        else if (t <= min) {
+          stack[sp] = b;
+          lo[sp] = min;
+          hi[sp++] = max;
+          node = a;
+          if (Math.abs(inv) < PARALLEL) max = min; // It leaves this side at once, unless parallel.
+        } else {
           stack[sp] = b;
           lo[sp] = t;
           hi[sp++] = max;

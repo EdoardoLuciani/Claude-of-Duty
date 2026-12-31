@@ -316,6 +316,21 @@ test('rays and box queries agree with a search of every triangle', (): void => {
     ray.direction.set(0, 0, 0).setComponent((i + 1 + (i % 2)) % 3, i % 4 < 2 ? 1 : -1);
     check(MASK.ALL);
   }
+  // Towards an edge of a box, at 45 degrees to both its faces: the ray meets both splits at once.
+  for (const { a, b, c } of triangles)
+    for (const [p, q] of [
+      [a, b],
+      [b, c],
+      [c, a],
+    ]) {
+      const { direction: d } = ray;
+      d.set(Number(p.x === q.x), Number(p.y === q.y), Number(p.z === q.z));
+      if (d.lengthSq() !== 2) continue; // the diagonal of a face
+      d.set(d.x * rng.pick([-1, 1]), d.y * rng.pick([-1, 1]), d.z * rng.pick([-1, 1]));
+      ray.origin.lerpVectors(p, q, 0.5).addScaledVector(d, -0.5);
+      d.normalize();
+      check(MASK.ALL);
+    }
   assert(hits > 1500, `the rays must hit surfaces: ${hits}`);
 
   const box = new THREE.Box3(),
