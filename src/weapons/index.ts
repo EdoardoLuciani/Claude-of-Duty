@@ -865,7 +865,8 @@ export class WeaponSystem {
         const secondary = this.ownedIn('secondary');
         if (secondary) this.setWeapon(secondary);
       }
-      if (input.wheel) this.nextWeapon();
+      // With the radio out, the wheel moves through its requests instead.
+      if (input.wheel && !this.radioEquipped) this.nextWeapon();
       this.trigger.run(input.fire, input.firePressed, def, s);
       // Auto-reload on a dry trigger pull, like every modern shooter.
       if (input.firePressed && st.empty) this.reloader.start();
@@ -880,7 +881,7 @@ export class WeaponSystem {
     player.setAdsProgress(this.disabled ? 0 : this.viewmodel.adsT);
     player.rig.adsFovScale = def.adsFovScale;
     this.grenade.update(dt, input, live);
-    this.radio.update(input, live);
+    this.radio.update(dt, input, live);
     this.pickups.update(dt);
   }
 

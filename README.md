@@ -60,7 +60,7 @@ If you need more frame rate, lower **World Resolution** in the pause menu.
 | R, 1 / 2                  | Reload, switch weapons                  |
 | Hold T, hold H            | Collect ammo or intel, bandage          |
 | G, X                      | Grenade, field radio                    |
-| Enter, then left / right  | Aim the strike laser, launch / cancel   |
+| Radio out: left / right   | Laser on, then launch / laser off       |
 | F, L                      | Toggle mounted flashlight, toggle laser |
 | Esc                       | Pause or close the market               |
 

@@ -358,10 +358,11 @@ test('grenade and radio equip, cook, throw and send', async (): Promise<void> =>
     strikeCalls++;
     return true;
   };
-  /** Stand in for the last frame's laser hit. */
-  const launch = (action: ActionId = 'fire'): void => {
+  /** Let the laser settle, then stand in for the last frame's hit. */
+  const launch = (): void => {
+    step(0.3);
     wp.radio.marked = true;
-    tap(action);
+    tap('fire');
   };
 
   // ---- X equips the radio; the weapon key stows it for free -----------------
@@ -394,7 +395,7 @@ test('grenade and radio equip, cook, throw and send', async (): Promise<void> =>
   assert(!wp.owns('smg'));
   wp.setWeaponImmediate('smg');
   tap('radio');
-  tap('radioSend');
+  tap('fire');
   assert(
     wp.radio.markingTarget && strikeCalls === 0,
     'the request turns the laser on, launching nothing'
@@ -402,7 +403,8 @@ test('grenade and radio equip, cook, throw and send', async (): Promise<void> =>
   tap('ads');
   assert(wp.radioEquipped && !wp.radio.markingTarget, 'aim cancels back to the request list');
   assert.equal(wp.radio.strikes, 1, 'cancelling keeps the charge');
-  tap('radioSend');
+  tap('fire');
+  step(0.3);
   tap('fire');
   assert(wp.radio.markingTarget && strikeCalls === 0, 'no launch while the laser marks nothing');
   launch();
@@ -415,8 +417,8 @@ test('grenade and radio equip, cook, throw and send', async (): Promise<void> =>
   tap('radio');
   wp.radio.addStrikes(5);
   assert.equal(wp.radio.strikes, 3, 'market purchases cap at 3 charges');
-  tap('radioSend');
-  launch('radioSend');
+  tap('fire');
+  launch();
   assert.equal(wp.radio.strikes, 2, 'a strike spends a purchased charge');
   assert.equal(strikeCalls, 2);
   // The strike stowed the radio; it is not out right now.
@@ -427,7 +429,7 @@ test('grenade and radio equip, cook, throw and send', async (): Promise<void> =>
   wp.radioSys.callStrike = (): boolean => false;
   tap('radio');
   assert.equal(wp.radioEquipped, true, 'radio is out again');
-  tap('radioSend');
+  tap('fire');
   launch();
   assert.equal(wp.radio.strikes, 2, 'a refused strike keeps the charge');
   assert.equal(wp.radio.markingTarget, true, 'the laser stays on for a retry');
