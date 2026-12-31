@@ -56,14 +56,13 @@ function encodeBand(
   const c = code > 255 ? 255 : code;
   out[peakAt] = c;
   const invScale = 1 / peakValue(c);
-  for (let k = 0; k < count; k += 2) {
-    const lo = Math.min(LEVELS, Math.round(LEVELS * Math.sqrt(terms[base + k] * invScale)));
-    const hi = Math.min(LEVELS, Math.round(LEVELS * Math.sqrt(terms[base + k + 1] * invScale)));
-    out[dataAt + (k >> 1)] = lo | (hi << 4);
+  for (let k = 0; k < count; k++) {
+    const level = Math.min(LEVELS, Math.round(LEVELS * Math.sqrt(terms[base + k] * invScale)));
+    out[dataAt + (k >> 1)] |= level << (4 * (k & 1));
   }
 }
 /** Quantize a probe's sky and solar responses against their peaks, from the tracer's probe-by-probe
- * order into the order they are stored in. Dark responses are left as they are in `out`: zero. */
+ * order into the order they are stored in. `out` must start at zero, as dark responses are left out. */
 export function encodeProbe(
   terms: Float32Array,
   access: Float32Array,

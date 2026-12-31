@@ -56,7 +56,7 @@ export async function traceTransfer(
     lo = new Vector3(Infinity, Infinity, Infinity),
     hi = lo.clone().negate(),
     v = new Vector3();
-  for (let i = 0; i < 9 * w.triCount; i += 3) {
+  for (let i = 0; i < w.pos.length; i += 3) {
     v.fromArray(w.pos, i).applyMatrix4(inverse);
     lo.min(v);
     hi.max(v);
@@ -70,8 +70,8 @@ export async function traceTransfer(
   const [sx, sy, sz] = size;
 
   const { hours, directions } = sunClock();
-  const positions = share(sharedFloat32, w.pos.subarray(0, 9 * w.triCount));
-  const normals = share(sharedFloat32, w.nrm.subarray(0, 3 * w.triCount));
+  const positions = share(sharedFloat32, w.pos);
+  const normals = share(sharedFloat32, w.nrm);
   const albedo = sharedFloat32(w.triCount);
   const levelNormals = sharedFloat32(3 * w.triCount);
   const invPi = 1 / Math.PI;
@@ -119,7 +119,7 @@ export async function traceTransfer(
     reach: sharedUint32(siteCount),
     viewSites: share(sharedInt32, viewSites),
   };
-  await pool.runLattice(scene, lattice);
+  await pool.run({ scene, lattice });
 
   const kept: number[] = [],
     index = sharedInt32(siteCount).fill(-1);
@@ -145,7 +145,7 @@ export async function traceTransfer(
       lastOrder: sharedInt32(n),
       faces: sharedUint8(n * FACES * FACE_BYTES),
     };
-    await pool.runGather(gather);
+    await pool.run(gather);
     await pool.terminate();
     log('gathered light');
     return { origin, size, hours, sites, reach, faces: gather.faces };

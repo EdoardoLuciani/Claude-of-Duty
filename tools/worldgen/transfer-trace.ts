@@ -1,5 +1,6 @@
 import { Matrix4, Triangle, Vector3 } from 'three';
 
+import { clamp } from '../../src/core/math.ts';
 import {
   FACES,
   HOURS,
@@ -122,7 +123,6 @@ function skySectorOf(dx: number, dy: number, dz: number): number {
 }
 
 interface RayDirs {
-  count: number;
   /** Packed unit directions `(dx, dy, dz)`. */
   dirs: Float64Array;
   /** The sky sector each ray points at, or -1 below the horizon. */
@@ -144,7 +144,6 @@ function makeSphereRays(rays: number): RayDirs {
       Math.floor(8 * Math.abs(x));
   dirs.sort((a, b): number => key(a) - key(b));
   return {
-    count: rays,
     dirs: Float64Array.from(dirs.flat()),
     sector: Int8Array.from(dirs, ([x, y, z]): number => skySectorOf(x, y, z)),
   };
@@ -171,8 +170,8 @@ function makeSharedRaySet(rays: number, t: readonly number[]): SharedRaySet {
     gain = new Float64Array(3 * rays),
     aboveCount = new Int32Array(FACES);
   for (let i = 0; i < 3 * rays; i++) {
-    const o = 3 * Math.floor(i / 3),
-      a = i % 3,
+    const a = i % 3,
+      o = i - a,
       dy = base.dirs[o + 1],
       c = base.dirs[o] * t[4 * a] + dy * t[4 * a + 1] + base.dirs[o + 2] * t[4 * a + 2];
     face[i] = 2 * a + Number(c > 0);
@@ -263,7 +262,7 @@ export function makeViewer(scene: Scene, { wanted, viewSites }: Lattice): (index
   const { normals, size } = scene,
     [w, h, d] = size,
     tracer = new RayTracer(scene.tree),
-    { count, dirs } = makeSphereRays(VIEW_RAYS),
+    { dirs } = makeSphereRays(VIEW_RAYS),
     at = sitePosition(scene),
     cell = cellOf(scene),
     p = new Vector3(),
@@ -285,7 +284,7 @@ export function makeViewer(scene: Scene, { wanted, viewSites }: Lattice): (index
       z = Math.floor(site / (w * h));
     for (let k = 0; k < 36; k++)
       mark(x + (k % 3) - 1, y + (Math.floor(k / 3) % 4) - 2, z + Math.floor(k / 12) - 1);
-    for (let o = 0; o < 3 * count; o += 3) {
+    for (let o = 0; o < dirs.length; o += 3) {
       const dx = dirs[o],
         dy = dirs[o + 1],
         dz = dirs[o + 2];
@@ -307,7 +306,7 @@ export function makeViewer(scene: Scene, { wanted, viewSites }: Lattice): (index
 export function makeClassifier(scene: Scene, { wanted, reach }: Lattice): (site: number) => void {
   const { transform: m } = scene,
     tracer = new RayTracer(scene.tree),
-    { count, dirs } = makeSphereRays(CLASSIFY_RAYS),
+    { dirs } = makeSphereRays(CLASSIFY_RAYS),
     at = sitePosition(scene),
     p = new Vector3();
   return (site): void => {
@@ -315,7 +314,7 @@ export function makeClassifier(scene: Scene, { wanted, reach }: Lattice): (site:
     at(site, p);
     tracer.setOrigin(p.x, p.y, p.z);
     let back = 0;
-    for (let o = 0; o < 3 * count; o += 3) {
+    for (let o = 0; o < dirs.length; o += 3) {
       if (!tracer.firstHit(dirs[o], dirs[o + 1], dirs[o + 2], RANGE) || !tracer.hitBack) continue;
       // Seeing the backs of surfaces means standing inside something.
       if (4 * ++back > CLASSIFY_RAYS) {
@@ -478,8 +477,8 @@ export class ProbeGatherer {
       height = patches[o + 4];
     const pa = axis === 0 ? y : axis === 1 ? z : x;
     const pb = axis === 0 ? z : axis === 1 ? x : y;
-    const pu = Math.max(0, Math.min(width - 1, Math.floor(pa / PATCH) - u0));
-    const pv = Math.max(0, Math.min(height - 1, Math.floor(pb / PATCH) - v0));
+    const pu = clamp(Math.floor(pa / PATCH) - u0, 0, width - 1);
+    const pv = clamp(Math.floor(pb / PATCH) - v0, 0, height - 1);
     const patch = patches[o + 5] + pv * width + pu;
     const side = back ? 2 : 1;
     const flags = Atomics.load(this.scene.known, patch);
@@ -513,17 +512,16 @@ export class ProbeGatherer {
       py = tracer.oy,
       pz = tracer.oz;
     const probeHash = Math.imul(probe + 1, 0x27d4eb2d);
-    const { count, dirs, sector, face: faceA, gain: gainA, aboveCount } = set;
-    for (let i = 0; i < count; i++) {
+    const { dirs, sector, face: faceA, gain: gainA, aboveCount } = set;
+    for (let i = 0; i < sector.length; i++) {
       const r = 3 * i,
         end = r + 3;
       if (!((faces >> faceA[r]) & 1 || (faces >> faceA[r + 1]) & 1 || (faces >> faceA[r + 2]) & 1))
         continue;
 
-      const o = 3 * i,
-        dx = dirs[o],
-        dy = dirs[o + 1],
-        dz = dirs[o + 2];
+      const dx = dirs[r],
+        dy = dirs[r + 1],
+        dz = dirs[r + 2];
       if (!tracer.firstHit(dx, dy, dz, RANGE)) {
         const sec = sector[i];
         if (sec >= 0)
@@ -621,11 +619,10 @@ export class ProbeGatherer {
   private follow(
     from: Int32Array,
     share: Float32Array | Float64Array,
-    count: number,
     previous: Float32Array
   ): void {
     const sum = this.sum;
-    for (let s = 0; s < count; s++) {
+    for (let s = 0; s < from.length; s++) {
       const srcOff = from[s] * TERMS,
         rOff = s * FACES;
       for (let f = 0; f < FACES; f++) {
@@ -655,7 +652,7 @@ export class ProbeGatherer {
     for (const link of this.measured) {
       const off = link.probe * FACES * TERMS;
       for (let k = 0; k < FACES * TERMS; k++) sum[k] = direct[off + k];
-      this.follow(link.sources, link.received, link.sources.length, previous);
+      this.follow(link.sources, link.received, previous);
       next.set(sum, off);
     }
   }
@@ -679,7 +676,7 @@ export class ProbeGatherer {
   /** Add the last bounce, with fine rays. */
   last(probe: number, previous: Float32Array, next: Float32Array): void {
     this.traceFaces(probe, this.inRoom(probe) ? this.room : this.fine);
-    this.follow(this.sources, this.received, this.found, previous);
+    this.follow(this.sources.subarray(0, this.found), this.received, previous);
     next.set(this.sum, probe * FACES * TERMS);
   }
 }
