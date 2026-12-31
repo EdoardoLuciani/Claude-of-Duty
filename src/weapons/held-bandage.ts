@@ -108,14 +108,11 @@ export class HeldBandage {
   private low = 0;
   private raiseTime = RAISE_TIME;
   private beat = 0;
-  private poseL = '';
-  private poseR = '';
-  /** Roll centre in camera space, and the pad in the right hand. */
+  /** Roll centre in camera space. */
   private readonly roll: THREE.Vector3 = new THREE.Vector3();
-  private readonly padGrip: THREE.Matrix4 = new THREE.Matrix4();
-  private readonly matrix: THREE.Matrix4 = new THREE.Matrix4();
-  private readonly matrix2: THREE.Matrix4 = new THREE.Matrix4();
-  private readonly scale: THREE.Vector3 = new THREE.Vector3();
+  /** The pad in the right hand. */
+  private readonly padOffset: THREE.Vector3 = new THREE.Vector3();
+  private readonly padTurn: THREE.Quaternion = new THREE.Quaternion();
 
   constructor(private readonly vm: Viewmodel) {}
 
@@ -127,10 +124,14 @@ export class HeldBandage {
     dressing.add(asset.wrap, asset.ribbon.mesh, asset.wound);
     vm.armL.forePivot.add(dressing);
     vm.rig.add(asset.roll, asset.pad);
+    asset.pad.scale.copy(dressing.scale);
     // The pad changes hands at a fixed time, so its pose in the hand is fixed too.
     this.solve(PLACE);
-    this.matrix.compose(vm.armR.hand.position, vm.armR.hand.quaternion, _v.set(1, 1, 1)).invert();
-    this.padGrip.multiplyMatrices(this.matrix, this.armMatrix());
+    const { hand } = vm.armR;
+    const fore = vm.armL.forePivot;
+    _q.copy(hand.quaternion).invert();
+    this.padTurn.copy(_q).multiply(fore.quaternion);
+    this.padOffset.copy(fore.position).sub(hand.position).applyQuaternion(_q);
     this.undress();
   }
 
@@ -149,7 +150,6 @@ export class HeldBandage {
     this.progress = 0;
     this.beat = 0;
     this.dropping = -1;
-    this.poseL = this.poseR = '';
   }
 
   setProgress(p: number): void {
@@ -177,8 +177,17 @@ export class HeldBandage {
     this.raiseTime = HURRIED_RAISE_TIME;
   }
 
+  /** Back to a bare arm on the gun at once, for a restart. */
+  reset(): void {
+    this.state = this.low = 0;
+    this.dropping = -1;
+    this.posing = false;
+    this.undress();
+    this.vm.showGun();
+  }
+
   /** Bare arm, everything stowed. */
-  undress(): void {
+  private undress(): void {
     const { asset } = this;
     if (!asset) return;
     asset.reveal(0);
@@ -193,8 +202,6 @@ export class HeldBandage {
     if (!asset) return;
     this.solve(HEAL_SECONDS);
     for (const part of this.parts) part.visible = part === asset.wrap;
-    dressing.updateWorldMatrix(true, false);
-    asset.clip.updateWorldMatrix(true, false);
     dressing.attach(asset.clip);
   }
 
@@ -203,12 +210,7 @@ export class HeldBandage {
     this.dropping = -1;
     this.posing = false;
     this.low = 1;
-    this.showGun(true);
-  }
-
-  private showGun(visible: boolean): void {
-    const { vm } = this;
-    if (vm.active) vm.active.group.visible = visible && !vm.holdingAccessory;
+    this.vm.showGun();
   }
 
   /** Decide who has the arms this frame. */
@@ -219,15 +221,13 @@ export class HeldBandage {
       this.low = Math.max(this.low, clamp01(t / GUN_DOWN) ** 2);
       if (posing !== this.posing) {
         this.posing = posing;
-        this.showGun(!posing);
+        this.vm.showGun();
       }
       return;
     }
     if (this.dropping >= 0) {
       this.dropping += dt;
-      // Another accessory needs the hands, or the arms are out of view.
-      if (this.dropping >= DROP_TIME || this.vm.heldGrenade.state || this.vm.heldRadio.state)
-        this.returnGun();
+      if (this.dropping >= DROP_TIME) this.returnGun();
       return;
     }
     if (this.low > 0) this.low = clamp01(this.low - dt / this.raiseTime);
@@ -236,7 +236,7 @@ export class HeldBandage {
   /** Lower the gun out of view and back. Only the hold moves, so shots still follow the view. */
   carryGun(): void {
     if (this.low <= 0) return;
-    const ease = this.low * this.low * (3 - 2 * this.low);
+    const ease = smoothstep(0, 1, this.low);
     const { position } = this.vm.rig;
     position.y -= GUN_DROP * ease;
     position.z += 0.05 * ease;
@@ -265,26 +265,10 @@ export class HeldBandage {
     const { armL, armR } = this.vm;
     const t = this.progress * HEAL_SECONDS;
     const left = activePose(LEFT_POSES, t);
-    if (this.poseL !== left.pose || armL.pose !== left.pose) {
-      armL.setPose(left.pose, left.ease);
-      this.poseL = left.pose;
-    }
+    if (armL.pose !== left.pose) armL.setPose(left.pose, left.ease);
     const right = activePose(RIGHT_POSES, t);
-    if (this.poseR !== right.pose || armR.pose !== right.pose) {
-      armR.setPose(right.pose, right.ease);
-      this.poseR = right.pose;
-    }
+    if (armR.pose !== right.pose) armR.setPose(right.pose, right.ease);
     this.solve(t);
-  }
-
-  /** The left forearm's frame, scaled as the dressing is. */
-  private armMatrix(): THREE.Matrix4 {
-    const { armL } = this.vm;
-    return this.matrix2.compose(
-      armL.forePivot.position,
-      armL.forePivot.quaternion,
-      this.scale.setScalar(armL.scale)
-    );
   }
 
   /** The whole pose is a function of authored time. */
@@ -329,7 +313,7 @@ export class HeldBandage {
   private lead(t: number): THREE.Vector3 {
     const turn = LEFT_ROLL.at(t) - FEED.at(t) * BANDAGE_TURNS * TAU;
     // Quarter of a turn ahead of the contact.
-    return _v.set(0, -Math.sin(turn), Math.cos(turn)).multiplyScalar(-1);
+    return _v.set(0, Math.sin(turn), -Math.cos(turn));
   }
 
   private solveRight(t: number): void {
@@ -357,7 +341,7 @@ export class HeldBandage {
     this.roll.multiplyScalar(scale).applyQuaternion(fore.quaternion).add(fore.position);
 
     // The hand carries it round without turning: wrist straight, always at the angle of its tracks.
-    aimBone(_quat, sample(RIGHT_FINGERS, t, _finger).normalize(), sample(RIGHT_BACK, t, _back));
+    aimBone(_quat, sample(RIGHT_FINGERS, t, _finger).normalize(), RIGHT_BACK);
     _grip.copy(GRIP).applyQuaternion(_quat);
     sample(RIGHT_HAND, t, _hand).lerp(_v.copy(this.roll).sub(_grip), RIGHT_RIDE.at(t));
     if (t < PLACE) this.roll.copy(_hand).add(_grip);
@@ -403,18 +387,18 @@ export class HeldBandage {
     // The pad rides in the hand until it lands, exactly where it then stays.
     pad.visible = t < PRESS;
     if (t < PLACE) {
-      this.matrix
-        .compose(hand.position, hand.quaternion, _v.set(1, 1, 1))
-        .multiply(this.padGrip)
-        .decompose(pad.position, pad.quaternion, pad.scale);
+      pad.quaternion.copy(hand.quaternion).multiply(this.padTurn);
+      pad.position.copy(this.padOffset).applyQuaternion(hand.quaternion).add(hand.position);
     } else {
-      this.armMatrix().decompose(pad.position, pad.quaternion, pad.scale);
+      pad.quaternion.copy(fore.quaternion);
+      pad.position.copy(fore.position);
     }
 
     wound.visible = t < PRESS;
     asset.bleed.value = BLEED.at(t);
     asset.soak.value = SOAK.at(t);
-    asset.reveal(Math.floor(feed * BANDAGE_SEGMENTS));
+    const row = Math.floor(feed * BANDAGE_SEGMENTS);
+    asset.reveal(row);
     wrap.scale.set(fit, fit, 1);
     ribbon.mesh.visible = feed > 0 && t < PRESS;
     if (!ribbon.mesh.visible) return;
@@ -423,13 +407,6 @@ export class HeldBandage {
       .set(0, -1, 0)
       .applyQuaternion(_q.copy(fore.quaternion).invert())
       .multiplyScalar(reach * 0.14 * (1 - tension));
-    ribbon.stretch(
-      Math.min(BANDAGE_SEGMENTS, Math.floor(feed * BANDAGE_SEGMENTS)),
-      _end,
-      _outward,
-      _sag,
-      tension,
-      t
-    );
+    ribbon.stretch(row, _end, _outward, _sag, tension, t);
   }
 }

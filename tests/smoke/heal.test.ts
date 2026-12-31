@@ -356,10 +356,10 @@ test('the gun leaves and returns around the bandaging arms', (): void => {
   heldBandage.hold();
   bandageTo(0.5);
   heldBandage.end();
-  vm.heldRadio.state = 1;
-  heldBandage.update(1 / 60);
+  heldBandage.hurry();
+  vm.heldRadio.hold();
   check('another accessory keeps the gun stowed', !group.visible && !heldBandage.posing);
-  vm.heldRadio.state = 0;
+  vm.heldRadio.end();
 
   beats.length = 0;
   heldBandage.hold();

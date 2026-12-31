@@ -106,7 +106,8 @@ function makeHarness(): WeaponHarness {
     return addRigidBody(options);
   };
   const viewmodel = presentationViewmodel(ctx, clips);
-  for (const id of WEAPON_IDS) viewmodel.weapons.set(id, fixture<WeaponEntry>({ id }));
+  for (const id of WEAPON_IDS)
+    viewmodel.weapons.set(id, fixture<WeaponEntry>({ id, group: new THREE.Group() }));
   const play = viewmodel.play;
   viewmodel.play = (name): number => {
     clips.push(name);
@@ -1200,6 +1201,7 @@ function cadenceHarness(id: WeaponId): CadenceHarness {
   wp.viewmodel.ejectCase = (): void => {};
   wp.viewmodel.active = fixture<WeaponEntry>({
     id,
+    group: new THREE.Group(),
     laserEmitter: null,
     flashlightEmitter: null,
     animation: fixture<WeaponEntry['animation']>({}, ['ejectDelay']),

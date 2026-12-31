@@ -8,12 +8,11 @@ import {
   mx_fractal_noise_float,
   positionGeometry,
   smoothstep,
-  texture,
   uniform,
   vec3,
 } from 'three/tsl';
 
-import { adoptSurface } from '../core/packed-surface.ts';
+import { adoptSurface, samplePackedSurface } from '../core/packed-surface.ts';
 import { isSingleMaterialMesh } from '../core/three-guards.ts';
 import {
   BANDAGE_COLUMNS,
@@ -23,6 +22,7 @@ import {
   BANDAGE_WIDTH,
   BANDAGE_WOUND,
 } from './bandage-path.ts';
+import { wrapPi } from './mathx.ts';
 
 type BandageMesh = THREE.Mesh<THREE.BufferGeometry, Material>;
 
@@ -41,8 +41,7 @@ function addSoak(geometry: THREE.BufferGeometry, lap: (vertex: number) => number
   const { position } = geometry.attributes;
   const at = new Float32Array(position.count);
   for (let i = 0; i < at.length; i++) {
-    const turn = Math.atan2(position.getY(i), position.getX(i)) - angle;
-    const around = Math.atan2(Math.sin(turn), Math.cos(turn)) * radius;
+    const around = wrapPi(Math.atan2(position.getY(i), position.getX(i)) - angle) * radius;
     at[i] = Math.hypot(around, position.getZ(i) - station) / SOAK_REACH + lap(i) * SOAK_LAP;
   }
   geometry.setAttribute('soakAt', new THREE.BufferAttribute(at, 1));
@@ -56,7 +55,8 @@ class BandageRibbon {
   private readonly position: Float32Array;
   private readonly normal: Float32Array;
   private readonly uv: Float32Array;
-  private readonly laid: { position: ArrayLike<number>; uv: ArrayLike<number>; rows: Uint32Array };
+  /** The wrap's vertices, row after row. */
+  private readonly laid: { position: ArrayLike<number>; uv: ArrayLike<number> };
 
   constructor(wrap: BandageMesh) {
     const count = (RIBBON_ROWS + 1) * BANDAGE_COLUMNS;
@@ -81,39 +81,25 @@ class BandageRibbon {
     geometry.setIndex(index);
     this.mesh = new THREE.Mesh(geometry, wrap.material);
     this.mesh.frustumCulled = false;
-    this.mesh.visible = false;
-    // The export may renumber vertices, but its triangles keep the authored order.
-    const order = wrap.geometry.index!;
-    const rows = new Uint32Array((BANDAGE_SEGMENTS + 1) * BANDAGE_COLUMNS);
-    for (let i = 0; i <= BANDAGE_SEGMENTS; i++)
-      for (let j = 0; j < BANDAGE_COLUMNS; j++) {
-        const row = Math.min(i, BANDAGE_SEGMENTS - 1);
-        const quad = (row * (BANDAGE_COLUMNS - 1) + Math.min(j, BANDAGE_COLUMNS - 2)) * 6;
-        const right = j === BANDAGE_COLUMNS - 1;
-        // Quads are (v, v+1, below) and (v+1, below+1, below).
-        const corner = i === row ? (right ? 1 : 0) : right ? 4 : 2;
-        rows[i * BANDAGE_COLUMNS + j] = order.getX(quad + corner);
-      }
     this.laid = {
       position: wrap.geometry.attributes.position.array,
       uv: wrap.geometry.attributes.uv.array,
-      rows,
     };
     const { position } = this.laid;
     const last = BANDAGE_SEGMENTS * BANDAGE_COLUMNS;
     const radius = (column: number): number =>
-      Math.hypot(position[rows[last + column] * 3], position[rows[last + column] * 3 + 1]);
+      Math.hypot(position[(last + column) * 3], position[(last + column) * 3 + 1]);
     this.slope = Math.atan2(radius(1) - radius(BANDAGE_COLUMNS - 2), BANDAGE_WIDTH * 0.9);
   }
 
   /** Middle of laid row `row`, fractional, in the arm's space. */
   contact(row: number, out: THREE.Vector3): THREE.Vector3 {
-    const { position, rows } = this.laid;
+    const { position } = this.laid;
     const i = Math.min(BANDAGE_SEGMENTS - 1, Math.floor(row));
     const f = row - i;
     const middle = (BANDAGE_COLUMNS - 1) / 2;
-    const a = rows[i * BANDAGE_COLUMNS + middle] * 3;
-    const b = rows[(i + 1) * BANDAGE_COLUMNS + middle] * 3;
+    const a = (i * BANDAGE_COLUMNS + middle) * 3;
+    const b = a + BANDAGE_COLUMNS * 3;
     return out.set(
       position[a] + (position[b] - position[a]) * f,
       position[a + 1] + (position[b + 1] - position[a + 1]) * f,
@@ -133,11 +119,10 @@ class BandageRibbon {
     tension: number,
     time: number
   ): void {
-    const { position: laid, uv: laidUv, rows } = this.laid;
+    const { position: laid, uv: laidUv } = this.laid;
     const { position: p, uv, normal: n } = this;
     const C = BANDAGE_COLUMNS;
-    const flow = Math.sign(laidUv[rows[C] * 2 + 1] - laidUv[rows[0] * 2 + 1]);
-    const middle = rows[row * C + (C - 1) / 2];
+    const middle = row * C + (C - 1) / 2;
     const mx = laid[middle * 3];
     const my = laid[middle * 3 + 1];
     const mz = laid[middle * 3 + 2];
@@ -148,7 +133,7 @@ class BandageRibbon {
       const free = Math.sin(Math.PI * u);
       const neck = 1 - 0.16 * tension * free;
       for (let j = 0; j < C; j++) {
-        const from = rows[row * C + j];
+        const from = row * C + j;
         const k = (i * C + j) * 3;
         const across = laid[from * 3 + 2] - mz;
         const side = (j / (C - 1)) * 2 - 1;
@@ -164,7 +149,7 @@ class BandageRibbon {
         p[k + 1] = laid[from * 3 + 1] * seat + end.y * u + sag.y * free + outward.y * lift;
         p[k + 2] = mz + (end.z - mz) * u + across * neck + sag.z * free + outward.z * lift;
         uv[(i * C + j) * 2] = laidUv[from * 2];
-        uv[(i * C + j) * 2 + 1] = laidUv[from * 2 + 1] + (flow * u * length) / BANDAGE_TILE;
+        uv[(i * C + j) * 2 + 1] = laidUv[from * 2 + 1] - (u * length) / BANDAGE_TILE;
       }
     }
     for (let i = 0; i <= RIBBON_ROWS; i++)
@@ -221,7 +206,6 @@ export async function loadBandage(): Promise<BandageAsset> {
         `Bandage: no ${name} in the Blender export (run tools/blender/player_arms/bandage.py)`
       );
     mesh.frustumCulled = false;
-    mesh.position.set(0, 0, 0);
     return mesh;
   };
   const wrap = part('wrap');
@@ -229,13 +213,14 @@ export async function loadBandage(): Promise<BandageAsset> {
   const pad = part('pad');
   const clip = part('clip');
   const wound = part('wound');
-  if (wrap.geometry.index?.count !== BANDAGE_SEGMENTS * SEGMENT_INDICES)
+  const { index } = wrap.geometry;
+  // The ribbon reads the wrap's vertices row by row, so their order matters too.
+  if (index?.count !== BANDAGE_SEGMENTS * SEGMENT_INDICES || index.getX(2) !== BANDAGE_COLUMNS)
     throw new Error('Bandage: stale Blender export (run tools/blender/player_arms/bandage.py)');
 
   const soak = uniform(0);
   const bleed = uniform(0);
   const crepe = adoptSurface(wrap.material);
-  crepe.side = THREE.DoubleSide;
   // Blood wicks along the yarns: a wet, nearly black heart with a thin rust rim.
   const wick = mx_fractal_noise_float(positionGeometry.mul(vec3(190, 190, 130)), 3).mul(0.24);
   const front = soak
@@ -247,17 +232,11 @@ export async function loadBandage(): Promise<BandageAsset> {
   const cotton = materialColor.rgb;
   const blood = mix(vec3(0.36, 0.04, 0.028), vec3(0.105, 0.0045, 0.005), heart);
   crepe.colorNode = mix(cotton, cotton.mul(blood).mul(1.5), wet);
-  if (!crepe.roughnessMap) throw new Error('Bandage: the crepe has no packed surface');
-  const weave = texture(crepe.roughnessMap);
-  crepe.aoNode = weave.r;
-  crepe.roughnessNode = mix(weave.g, 0.42, heart.mul(0.85));
+  crepe.roughnessNode = mix(samplePackedSurface(crepe)!.g, 0.42, heart.mul(0.85));
   wrap.material = body.material = pad.material = crepe;
-  const { uv } = wrap.geometry.attributes;
-  const order = wrap.geometry.index;
-  const start = uv.getY(order.getX(0));
-  const length = uv.getY(order.getX(order.count - 2)) - start;
+  const lapsPerRow = BANDAGE_TURNS / BANDAGE_SEGMENTS;
   // The pad alone takes a while to soak, so even the first lap starts late.
-  addSoak(wrap.geometry, (i): number => ((uv.getY(i) - start) / length) * BANDAGE_TURNS + 0.35);
+  addSoak(wrap.geometry, (i): number => Math.floor(i / BANDAGE_COLUMNS) * lapsPerRow + 0.35);
   addSoak(pad.geometry, (): number => 0);
   body.geometry.setAttribute(
     'soakAt',
@@ -271,15 +250,11 @@ export async function loadBandage(): Promise<BandageAsset> {
 
   // The packed red channel holds when blood gets there, not occlusion.
   const open = adoptSurface(wound.material);
-  const { map, roughnessMap } = open;
-  if (!map || !roughnessMap) throw new Error('Bandage: the wound has no baked maps');
-  const color = texture(map);
-  const packed = texture(roughnessMap);
+  const arrival = samplePackedSurface(open)!.r;
   open.aoNode = null;
-  open.colorNode = color.rgb;
-  open.opacityNode = color.a.mul(smoothstep(packed.r.sub(0.05), packed.r.add(0.03), bleed));
-  open.transparent = true;
-  open.depthWrite = false;
+  open.opacityNode = smoothstep(arrival.sub(0.05), arrival.add(0.03), bleed);
+  // Seen from outside only; a two-sided transparent mesh is drawn twice.
+  open.side = THREE.FrontSide;
   open.polygonOffset = true;
   open.polygonOffsetFactor = -2;
   open.polygonOffsetUnits = -2;
@@ -288,7 +263,6 @@ export async function loadBandage(): Promise<BandageAsset> {
   const roll = new THREE.Group();
   roll.add(body, clip);
   const ribbon = new BandageRibbon(wrap);
-  for (const mesh of [wrap, roll, pad, wound]) mesh.visible = false;
   return {
     wrap,
     roll,

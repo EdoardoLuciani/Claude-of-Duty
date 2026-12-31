@@ -170,8 +170,12 @@ export class Viewmodel {
 
   /** A grenade, the radio or the bandage is out, and the gun is stowed. */
   get holdingAccessory(): boolean {
-    const { heldGrenade, heldRadio, heldBandage } = this;
-    return Boolean(heldGrenade.state || heldRadio.state || heldBandage.state || heldBandage.posing);
+    return Boolean(this.heldGrenade.state || this.heldRadio.state || this.heldBandage.posing);
+  }
+
+  /** Show the gun unless the hands are on something else. */
+  showGun(): void {
+    if (this.active) this.active.group.visible = !this.holdingAccessory;
   }
 
   /** Mount a required authored GLB and its weapon-local animation adapter. */
@@ -235,7 +239,7 @@ export class Viewmodel {
     }
     this.active = w;
     w.animation.reset();
-    w.group.visible = !this.holdingAccessory;
+    this.showGun();
     this.recoil.reset();
     this.armR.setPose(w.rhandPose);
     this.armL.setPose(w.lhandPose);
@@ -274,7 +278,6 @@ export class Viewmodel {
   addRecoil(rise: number, yaw: number, roll: number, travel: number): void {
     const w = this.active;
     if (!w) return;
-    this.heldBandage.hurry();
     w.animation.fire();
     this.recoil.kick(rise, yaw, roll, travel);
   }

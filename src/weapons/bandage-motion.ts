@@ -1,3 +1,5 @@
+import { Vector3 } from 'three';
+
 /**
  * The bandaging performance as tracks over authored seconds. Positions are in camera space, so the
  * framing does not depend on the weapon; `held-bandage.ts` turns them into two arms and a strip.
@@ -10,6 +12,8 @@ export const HEAL_SECONDS = 3;
 export const GUN_DOWN = 0.14;
 /** The pad has been laid on the wound, and stays there. */
 export const PLACE = 0.84;
+/** The hand sets off round the arm. */
+const WIND = 1.04;
 /** The strip is drawn tight. */
 const CINCH = 2.12;
 /** The closure bar goes down, and the hand lets go of it. */
@@ -77,7 +81,7 @@ export class Track {
 
 /** Elbow. */
 export const LEFT_ELBOW = new Track([
-  [0.14, -0.29, -0.38, -0.25],
+  [GUN_DOWN, -0.29, -0.38, -0.25],
   [0.4, -0.245, -0.134, -0.33],
   [0.54, -0.24, -0.125, -0.335],
   [0.72, -0.24, -0.125, -0.335],
@@ -93,7 +97,7 @@ export const LEFT_ELBOW = new Track([
 ]);
 /** Direction from elbow to wrist. */
 export const LEFT_AIM = new Track([
-  [0.14, 0.8, -0.2, -0.35],
+  [GUN_DOWN, 0.8, -0.2, -0.35],
   [0.4, 0.96, 0.18, 0.02],
   [0.54, 0.97, 0.14, 0.06],
   [0.72, 0.97, 0.14, 0.06],
@@ -109,7 +113,7 @@ export const LEFT_AIM = new Track([
 ]);
 /** Turn of the forearm that brings the back of the hand towards the eye. */
 export const LEFT_ROLL = new Track([
-  [0.14, 0.1],
+  [GUN_DOWN, 0.1],
   [0.54, 0.82],
   [0.74, 0.8],
   [0.88, 0.75],
@@ -122,7 +126,7 @@ export const LEFT_ROLL = new Track([
 ]);
 /** Wrist flexion; negative bends the hand back. */
 export const LEFT_WRIST = new Track([
-  [0.14, 0.35],
+  [GUN_DOWN, 0.35],
   [0.54, 0.1],
   [0.8, 0.12],
   [0.94, 0.02],
@@ -138,30 +142,24 @@ export const LEFT_WRIST = new Track([
 
 /** Up from below with the dressing, and to a stop over the wound. */
 export const RIGHT_HAND = new Track([
-  [0.14, 0.3, -0.36, -0.2],
+  [GUN_DOWN, 0.3, -0.36, -0.2],
   [0.32, 0.2, 0, -0.3],
   [0.44, 0.13, 0.06, -0.335],
   [0.6, 0.11, 0.03, -0.335],
-  [2.5, 0.086, -0.02, -0.308],
   [2.6, 0.086, -0.028, -0.308],
   [2.68, 0.086, -0.04, -0.307],
   [2.75, 0.105, -0.022, -0.3],
   [3.0, 0.23, -0.225, -0.26],
 ]);
-/** Direction of the hand and forearm, which stay in line, and of the back of the hand. Both hold
+/** Direction of the hand and forearm, which stay in line, and of the back of the hand. They hold
  * still from the first touch to the last: a bandaging hand travels around the arm, it never turns. */
 export const RIGHT_FINGERS = new Track([
-  [0.14, -0.9, 0.3, -0.35],
+  [GUN_DOWN, -0.9, 0.3, -0.35],
   [0.44, -0.97, -0.06, -0.2],
   [2.72, -0.97, -0.06, -0.2],
   [3.0, -0.92, 0.2, -0.35],
 ]);
-export const RIGHT_BACK = new Track([
-  [0.14, 0.1, 0.86, -0.5],
-  [0.44, 0, 0.86, -0.5],
-  [2.72, 0, 0.86, -0.5],
-  [3.0, 0.1, 0.86, -0.5],
-]);
+export const RIGHT_BACK = new Vector3(0, 0.86, -0.5);
 /** 0 on the free tracks, 1 riding the strip. Both ends are at rest, so the pad is laid down. */
 export const RIGHT_RIDE = new Track([
   [0.42, 0],
@@ -174,7 +172,7 @@ export const RIGHT_RIDE = new Track([
 
 /** Share of the cloth laid: quick over the far side, slower where the hand comes round and pulls. */
 export const FEED = new Track([
-  [1.04, 0],
+  [WIND, 0],
   [1.17, 0.09],
   [1.37, 0.33],
   [1.48, 0.42],
@@ -187,7 +185,7 @@ export const FEED = new Track([
 ]);
 /** Free cloth between the arm and the roll (m). */
 export const REACH = new Track([
-  [1.04, 0.004],
+  [WIND, 0.004],
   [1.16, 0.055],
   [1.28, 0.102],
   [1.36, 0.1],
@@ -209,7 +207,7 @@ export const HAUL = new Track([
 /** Pull on the cloth: straightens the strip, tugs the arm along and closes the laps. */
 export const TENSION = new Track([
   [PLACE, 0],
-  [1.04, 0.2],
+  [WIND, 0.2],
   [1.17, 0.6],
   [1.37, 0.55],
   [1.47, 0.9],
@@ -224,14 +222,14 @@ export const TENSION = new Track([
 ]);
 /** How loose the laid laps still sit, 0..1. */
 export const LOOSE = new Track([
-  [1.04, 1],
+  [WIND, 1],
   [1.47, 0.75],
   [2.08, 0.85],
   [2.28, 0],
 ]);
 
 export const BLEED = new Track([
-  [0.14, 0.12],
+  [GUN_DOWN, 0.12],
   [0.5, 0.62],
   [PLACE, 1.05],
 ]);

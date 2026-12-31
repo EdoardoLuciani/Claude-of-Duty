@@ -690,8 +690,8 @@ export class WeaponSystem {
   }
 
   _interruptHeal(reason: string): void {
-    if (!this.healing) return;
-    this.player.cancelHeal(reason);
+    if (this.healing) this.player.cancelHeal(reason);
+    // Arms still falling from an earlier cancel make way too.
     this.viewmodel.heldBandage.hurry();
   }
 
@@ -769,8 +769,7 @@ export class WeaponSystem {
     this._hands.reset();
     this.viewmodel.heldGrenade.end();
     this.viewmodel.heldRadio.end();
-    this.viewmodel.heldBandage.end();
-    this.viewmodel.heldBandage.undress();
+    this.viewmodel.heldBandage.reset();
   }
 
   /** Only the transform belongs to the caller; weapons own the shared asset. */

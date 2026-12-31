@@ -60,7 +60,11 @@ function fixture(): PlayerFixture {
   weapons.viewmodel = partialFixture<Viewmodel>({
     clipName: null,
     stopClip(): void {},
-    heldBandage: partialFixture<Viewmodel['heldBandage']>({ hold(): void {}, end(): void {} }),
+    heldBandage: partialFixture<Viewmodel['heldBandage']>({
+      hold(): void {},
+      end(): void {},
+      hurry(): void {},
+    }),
   });
   ctx.events.on('player:heal', (payload): number => events.push({ ...payload }));
   const player = initializePlayer(ctx);
