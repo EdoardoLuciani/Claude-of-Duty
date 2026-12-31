@@ -15,12 +15,7 @@ import { Rng } from '../../src/core/rng.ts';
 import { RadioSystem } from '../../src/radio/index.ts';
 import type { UiSystem } from '../../src/ui/index.ts';
 import { WeaponSystem } from '../../src/weapons/index.ts';
-import {
-  audioFixture,
-  FixtureAudioBuffer,
-  fixtureBuffer,
-  fixtureEntries,
-} from '../lib/audio-fixture.ts';
+import { audioFixture, fixtureBuffer, fixtureEntries, fixtureTakes } from '../lib/audio-fixture.ts';
 import { createTestContext } from '../lib/context.ts';
 import { fixture } from '../lib/fixture.ts';
 import { presentationViewmodel } from '../lib/player-fixture.ts';
@@ -34,10 +29,7 @@ test('radio recordings, functional tones and strike acknowledgment', (): void =>
         throw Error('replaced procedural radio noise');
       },
     });
-  for (const [key, urls] of fixtureEntries(RADIO_URLS))
-    bank.hitBuffers[key] = urls.map(
-      (_, index): FixtureAudioBuffer => new FixtureAudioBuffer({ key, index, duration: 0.3 })
-    );
+  fixtureTakes(bank.hitBuffers, RADIO_URLS, 0.3);
   for (const kind of ['radio_open', 'radio_strike', 'intel_call'] as const) {
     const before = sources.length;
     const recorded = bank.radio(kind, rng, { when: 2 });
@@ -122,10 +114,7 @@ test('radio recordings, functional tones and strike acknowledgment', (): void =>
 test('every bandaging stroke is covered by recordings until it ends', (): void => {
   const { actx, sources } = audioFixture();
   const bank = new WeaponSampleBank(actx);
-  for (const [key, urls] of [...fixtureEntries(FOLEY_URLS), ...fixtureEntries(RADIO_URLS)])
-    bank.hitBuffers[key] = urls.map(
-      (_, index): FixtureAudioBuffer => new FixtureAudioBuffer({ key, index, duration: 0.2 })
-    );
+  fixtureTakes(bank.hitBuffers, { ...FOLEY_URLS, ...RADIO_URLS }, 0.2);
   for (const [kind, strokes] of fixtureEntries<Record<HealCue, readonly HealStroke[]>>(
     HEAL_STROKES
   )) {
