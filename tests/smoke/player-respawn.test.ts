@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { AiSystem } from '../../src/ai/index.ts';
 import { OPENING_WAVE_DELAY } from '../../src/ai/tuning.ts';
 import { EventBus } from '../../src/core/registry.ts';
+import { Rng } from '../../src/core/rng.ts';
 import { PhysicsSystem } from '../../src/physics/index.ts';
 import { PlayerSystem } from '../../src/player/index.ts';
 import type { PlayerStance } from '../../src/player/tuning.ts';
@@ -53,10 +54,12 @@ function fixture(dead: boolean, stance: PlayerStance): RespawnFixture {
 
   const ai = new AiSystem();
   ai.ctx = ctx;
+  ai.rng = new Rng(1);
+  ai.grid = emptyNav();
   const placementOrigins: THREE.Vector3[] = [];
   ai.playerPosition = function (out, sample): THREE.Vector3 {
     const result = AiSystem.prototype.playerPosition.call(this, out, sample);
-    placementOrigins.push(result.clone());
+    if (!sample) placementOrigins.push(result.clone());
     return result;
   };
   // Exercise populate's actual origin selection, without constructing/rendering soldiers.

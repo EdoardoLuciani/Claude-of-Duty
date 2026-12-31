@@ -90,8 +90,8 @@ capture:
 - `damage:taken.amount` is health damage after armour. Healing applies only on `complete`.
   One player-owned heartbeat clock drives low-health audio and HUD.
 - Pausing and waiting at Start freeze the wave countdown. The opening countdown does not
-  emit `wave:complete`. A wave clear starts an ammo-looting grace period; the shop opens
-  halfway through the countdown.
+  emit `wave:complete`; the shop opens once at its start. A wave clear starts an ammo-looting
+  grace period; the shop opens halfway through the countdown.
 - `ai:bark`: `voice` is the actor's immutable ID; `position` is retained, not scratch. One
   speech slot, no queue; grenade announcements preempt. Pause, shop, death and errors stop
   speech.

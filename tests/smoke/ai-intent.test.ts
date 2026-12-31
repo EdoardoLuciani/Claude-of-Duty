@@ -4,13 +4,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 
 import type { Agent } from '../../src/ai/agent.ts';
-import {
-  clusterPeekDeaths,
-  decideIntent,
-  INTENT,
-  isBannedCover,
-  pickSquadAnchors,
-} from '../../src/ai/intent.ts';
+import { clusterPeekDeaths, decideIntent, INTENT, isBannedCover } from '../../src/ai/intent.ts';
 import { Squad } from '../../src/ai/squad.ts';
 import { WorldSystem } from '../../src/world/index.ts';
 import { makeAgent, makeAi } from '../lib/agent-fixture.ts';
@@ -130,19 +124,6 @@ test('the squad chooses its tactic against a planted shooter', (): void => {
     anyVisual: true,
   });
   assert.equal(seen.intent, INTENT.PIN, 'eyes on the shooter: deaths alone do not wrap');
-
-  const ranked = [
-    { spawn: { position: { x: 0, z: 80 } }, d: 80 },
-    { spawn: { position: { x: 0, z: 50 } }, d: 50 },
-    { spawn: { position: { x: 40, z: 20 } }, d: 45 },
-  ];
-  const anchors = pickSquadAnchors(ranked, { x: 0, z: 0 }, 2);
-  assert.equal(anchors[0].d, 80, 'first squad is the farthest');
-  assert.equal(
-    anchors[1].d,
-    45,
-    'second squad takes the off-axis spawn, not the next-farthest on the same line'
-  );
 
   const member = (id: number): Agent =>
     makeAgent({

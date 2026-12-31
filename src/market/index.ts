@@ -1,7 +1,8 @@
 /** Market credits and shop sessions.
  * Score deltas fund credits 1:1; intel credits are independent. Purchases do not alter score.
- * The session mode sets starting credits. A wave clear starts the looting grace period,
- * then opens one shop session; the market overlay owns the gameplay pause.
+ * The session mode sets starting credits. A Survival run opens one shop session before its
+ * first wave. A wave clear starts the looting grace period, then opens another; the market
+ * overlay owns the gameplay pause.
  * HUD snapshots are pooled; copy rather than retain them.
  */
 
@@ -60,6 +61,13 @@ interface HudState {
 
 /** Looting time after a wave clear, before the shop pauses the wave countdown. */
 export const MARKET_DELAY = 15;
+/** Seconds of play before the shop that precedes the first wave. */
+const OPENING_MARKET_DELAY = 3;
+
+/** Price of filling an empty reserve. A refill charges only for the missing share. */
+const FULL_AMMO_COST = 300;
+/** `level` is the percentage still carried; rounds up to ten credits. */
+const ammoCost = (level: number): number => Math.ceil((FULL_AMMO_COST * (100 - level)) / 1000) * 10;
 
 /** Catalog order is the shop layout. Kits/strikes BUY (MAX at cap);
  *  guns are bought as builds (`beginBuild`/`confirmBuild`), EQUIPPED when owned. */
@@ -67,7 +75,7 @@ const CATALOG = [
   {
     id: 'ammo',
     label: 'Ammo Refill',
-    cost: 300,
+    cost: FULL_AMMO_COST,
     step: 100,
     max: 100,
     unit: 'pct',
@@ -86,7 +94,7 @@ const CATALOG = [
   {
     id: 'armour',
     label: 'Armour Plate',
-    cost: 250,
+    cost: 150,
     step: HEALTH.plateSize,
     max: HEALTH.maxArmour,
     slot: 'kit',
@@ -164,6 +172,7 @@ export class MarketSystem {
   declare health: Health;
   declare credits: number;
   open: boolean = false;
+  /** When the shop should open (ctx.time.elapsed), 0 when not pending. */
   declare _marketAt: number;
   declare _pendingWave: number;
   _pending: { id: WeaponId; config: AttachmentConfig } | null = null;
@@ -206,10 +215,7 @@ export class MarketSystem {
     this.weapons = ctx.get('weapons');
     this.player = ctx.get('player');
     this.health = this.player.health;
-    this.credits = SESSION_MODE_POLICY[ctx.config.mode].startingCredits;
-    /** When the shop should open (ctx.time.elapsed), 0 when not pending. */
-    this._marketAt = 0;
-    this._pendingWave = 0;
+    this.reset();
 
     // Credits mirror the score's rewards 1:1 (kills, headshots, wave bonuses
     // — see score:change in ARCHITECTURE.md); spending is the only divergence.
@@ -265,8 +271,8 @@ export class MarketSystem {
   /** Buy one supply unit when the shop is open and affordable; weapons are bought as builds. */
   buy(itemId: Exclude<MarketItemId, WeaponId>): boolean {
     if (!this.open) return false;
-    const item = CATALOG.find((c): boolean => c.id === itemId);
-    if (!item || this._level(itemId) >= item.max || this.credits < item.cost) return false;
+    const item = this.getHudState().items.find((it): boolean => it.id === itemId);
+    if (!item?.affordable) return false;
     if (itemId === 'grenade') this.weapons.grenade.add(item.step);
     else if (itemId === 'armour') this.health.addArmour(item.step);
     else if (itemId === 'bandage') this.player.addBandages(item.step);
@@ -355,6 +361,7 @@ export class MarketSystem {
     for (const it of h.items) {
       const lvl = this._level(it.id);
       it.level = lvl;
+      if (it.id === 'ammo') it.cost = ammoCost(lvl);
       it.affordable = lvl < it.max && this.credits >= it.cost;
       const gun = it.slot === 'primary' || it.slot === 'secondary';
       it.action = lvl < it.max ? 'buy' : gun ? 'equipped' : 'max';
@@ -369,9 +376,12 @@ export class MarketSystem {
   }
 
   reset(): void {
-    this.credits = SESSION_MODE_POLICY[this.ctx.config.mode].startingCredits;
-    this._marketAt = 0;
+    const { config, time } = this.ctx;
+    const { startingCredits, survivalSystems } = SESSION_MODE_POLICY[config.mode];
+    this.credits = startingCredits;
     this._pendingWave = 0;
+    this._marketAt =
+      survivalSystems && !config.deterministic ? time.elapsed + OPENING_MARKET_DELAY : 0;
     this.closeShop();
   }
 }

@@ -27,11 +27,12 @@ interface BuildControl {
 }
 interface MarketCard {
   card: HTMLElement;
-  price: string;
   /** Units carried, or a weapon's price. */
   count: HTMLElement;
   /** Null for a weapon, which is bought as a build. */
   supply: {
+    /** The refill's price follows what is missing. */
+    cost: HTMLElement;
     btn: HTMLButtonElement;
     verb: HTMLElement;
     pips: HTMLElement[];
@@ -269,11 +270,10 @@ export class MarketOverlay {
     marketIcon(item.id, el('div', 'ow-market-icon', card));
     const text = el('div', null, card);
     el('div', 'ow-market-name', text, item.label);
-    const price = NUMBER.format(item.cost);
     if (isWeaponId(item.id)) {
       el('div', 'ow-market-stock', text, item.blurb);
       const count = el('div', 'ow-market-cost', card);
-      this.cards.push({ card, price, count, supply: null });
+      this.cards.push({ card, count, supply: null });
       return card;
     }
     const stock = el('div', 'ow-market-stock', text);
@@ -287,10 +287,9 @@ export class MarketOverlay {
     const count = el('span', null, stock);
     const btn = el('button', 'ow-market-buy', card);
     btn.type = 'button';
-    btn.setAttribute('aria-label', `Purchase ${item.label} for ${item.cost} credits`);
-    el('b', null, btn, price);
+    const cost = el('b', null, btn);
     const verb = el('span', null, btn, 'Buy');
-    this.cards.push({ card, price, count, supply: { btn, verb, pips, fill } });
+    this.cards.push({ card, count, supply: { btn, cost, verb, pips, fill } });
     return card;
   }
 
@@ -479,16 +478,21 @@ export class MarketOverlay {
     const affordable = pending?.affordable ?? s.build?.affordable ?? true;
     for (let i = 0; i < this.cards.length; i++) {
       const it = s.items.at(i);
-      const { price, count, supply } = this.cards[i];
+      const { count, supply } = this.cards[i];
       if (!it) continue;
       if (!supply) {
         const owned = it.action === 'equipped';
-        setText(count, owned ? 'Owned' : price);
+        setText(count, owned ? 'Owned' : NUMBER.format(it.cost));
         setClass(count, 'owned', owned);
         continue;
       }
       setText(count, stockText(it));
-      const { btn, verb, pips, fill } = supply;
+      const { btn, cost, verb, pips, fill } = supply;
+      const amount = NUMBER.format(it.cost);
+      if (cost.textContent !== amount) {
+        cost.textContent = amount;
+        btn.setAttribute('aria-label', `Purchase ${it.label} for ${amount} credits`);
+      }
       if (fill) setStyle(fill, 'transform', `scaleX(${(it.level / 100).toFixed(3)})`);
       for (let p = 0; p < pips.length; p++)
         setClass(pips[p], 'on', p < Math.floor(it.level / it.step));
