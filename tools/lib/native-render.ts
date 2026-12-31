@@ -17,16 +17,21 @@ interface NativeDevice {
 }
 
 /** Fail on the actual boot dialog, rather than spending the readiness timeout. */
-export async function waitForGame(page: ReadyPage): Promise<NativeDevice> {
+export async function waitForBoot(page: ReadyPage, timeout = 120000): Promise<void> {
   await page.waitForFunction(
     (): boolean => window.__READY__ === true || !!document.getElementById('engine-failure'),
     null,
-    { timeout: 120000 }
+    { timeout }
   );
   const error = await page.evaluate(
     (): string | null | undefined => document.getElementById('engine-failure')?.textContent
   );
   if (error) throw new Error(error);
+}
+
+/** Wait for a session on a hardware adapter. */
+export async function waitForGame(page: ReadyPage): Promise<NativeDevice> {
+  await waitForBoot(page);
   const device = await page.evaluate<NativeDevice>(`(() => {
     const r = window.__ENGINE__.ctx.get('render').renderer;
     if (!r.backend.isWebGPUBackend) throw new Error('native WebGPU required');
@@ -89,38 +94,23 @@ export async function advanceClipTo({ name, at }: { name: string; at: number }):
   }
 }
 
-/** Read the actual native final output under the normal DOM HUD. Swapchain-only
- * screenshots can be black under headless Vulkan even though rendering works. */
-export async function captureNative(
-  page: NativePage & Pick<Page, 'screenshot'>,
-  path: string
-): Promise<void> {
-  await page.evaluate(`(async () => {
-    const r = window.__ENGINE__.ctx.get('render');
-    // Use the running renderer's target class; also works in the minified build
-    // where development fixture/module URLs do not exist.
-    const w = r.screenSize.width, h = r.screenSize.height;
-    const target = new r.viewRt.constructor(w, h);
-    const previous = r.renderer.getRenderTarget();
-    const face = r.renderer.getActiveCubeFace(), mip = r.renderer.getActiveMipmapLevel();
-    let pixels;
-    try {
-      r.renderer.setRenderTarget(target); r._graph.render();
-      pixels = await r.renderer.readRenderTargetPixelsAsync(target, 0, 0, w, h);
-    } finally { r.renderer.setRenderTarget(previous, face, mip); target.dispose(); }
-    const packed = new Uint8ClampedArray(pixels);
-    let lit = 0;
-    for (let i = 0; i < packed.length; i += 4) if (Math.max(packed[i], packed[i + 1], packed[i + 2]) > 0) lit++;
-    if (lit < 32) throw new Error('blank native capture');
-    const overlay = document.createElement('canvas');
-    overlay.id = 'native-test-capture'; overlay.width = w; overlay.height = h;
-    overlay.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;z-index:1;pointer-events:none';
-    overlay.getContext('2d').putImageData(new ImageData(packed, w, h), 0, 0);
-    document.body.append(overlay);
-  })()`);
-  try {
-    await page.screenshot({ path });
-  } finally {
-    await page.evaluate((): void => document.getElementById('native-test-capture')?.remove());
-  }
+/** Screenshot the game and its HUD as PNG; rejects when the game itself came out black. */
+export async function captureFrame(page: Pick<Page, 'evaluate' | 'screenshot'>): Promise<Buffer> {
+  const png = await page.screenshot();
+  const lit = await page.evaluate(
+    async (data): Promise<number> => {
+      const image = await createImageBitmap(await (await fetch(data)).blob());
+      const context = new OffscreenCanvas(160, 90).getContext('2d')!;
+      context.drawImage(image, 0, 0, 160, 90);
+      const { data: rgba } = context.getImageData(0, 0, 160, 90);
+      let count = 0;
+      for (let i = 0; i < rgba.length; i += 4)
+        if (Math.max(rgba[i], rgba[i + 1], rgba[i + 2]) > 4) count++;
+      return count / (160 * 90);
+    },
+    `data:image/png;base64,${png.toString('base64')}`
+  );
+  // Moonlit shots stay well above this; a HUD over a black canvas stays below.
+  if (lit < 0.2) throw new Error(`black capture: only ${(lit * 100).toFixed(1)}% of it is lit`);
+  return png;
 }

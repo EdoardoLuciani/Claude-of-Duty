@@ -14,6 +14,7 @@ import { SCENE_LUX } from '../../src/sky/atmosphere.ts';
 import {
   collectBrowserErrors,
   ensureDevServer,
+  freePort,
   launchChromium,
   stopDevServer,
 } from '../../tools/lib/browser-harness.ts';
@@ -60,7 +61,7 @@ const receivers: Ray[] = [
   ['underside in open air', 0, 6, 17, 0, -1, 0],
 ];
 const training: Ray[] = [['canopy underside', 1, 2, 9, 0, 1, 0]];
-const port = Number(process.env.PORT ?? 5173),
+const port = Number(process.env.PORT ?? freePort()),
   server = await ensureDevServer({ port });
 const browser = await launchChromium(),
   errors: string[] = [],

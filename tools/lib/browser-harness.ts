@@ -22,6 +22,13 @@ function portOpen(port: number): Promise<boolean> {
   });
 }
 
+/** An unused port, so a run never picks up another worktree's server by accident. */
+export function freePort(): number {
+  const server = Bun.listen({ hostname: '127.0.0.1', port: 0, socket: { data(): void {} } });
+  server.stop(true);
+  return server.port;
+}
+
 interface DevServerOptions {
   port: number;
   root?: string;
@@ -95,7 +102,8 @@ function gpuAngleArgs(): string[] {
   if (process.platform === 'darwin') return ['--use-angle=metal'];
   if (process.platform === 'win32') return ['--use-angle=d3d11'];
   if (existsSync('/dev/dri/renderD128')) {
-    return ['--use-angle=vulkan', '--disable-vulkan-surface'];
+    // Without a Vulkan surface, headless screenshots of a WebGPU canvas come out black.
+    return ['--use-angle=vulkan'];
   }
   return [];
 }

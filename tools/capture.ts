@@ -1,14 +1,14 @@
 #!/usr/bin/env bun
 /**
- * Deterministic native-WebGPU screenshot harness.
+ * Deterministic native-WebGPU screenshot harness. Starts this checkout's own dev server;
+ * --port=<n> shares a running one. Fails on a black frame or any browser error.
  * Usage: bun tools/capture.ts --shot=hero --out=/tmp/hero.png
  *        bun tools/capture.ts --map=training-grounds --shot=canopyNoon --out=/tmp/canopy.png
  *        bun tools/capture.ts --shot=roomDay --indirect=1000 --out=/tmp/incident.png # white in lux
  *        bun tools/capture.ts --weapon=mcx --clip=reloadEmpty --at=2.5 --out=/tmp/mcx-charge.png
  *        bun tools/capture.ts --weapon=pistol --muzzle=suppressor --shot=ads --out=/tmp/p320.png
  */
-import { mkdirSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
 import {
@@ -18,12 +18,18 @@ import {
   SLOTS,
 } from '../src/weapons/attachment-rules.ts';
 import { isWeaponId } from '../src/weapons/defs.ts';
-import { ensureDevServer, launchChromium, stopDevServer } from './lib/browser-harness.ts';
-import { advanceClipTo, captureNative } from './lib/native-render.ts';
+import {
+  collectBrowserErrors,
+  ensureDevServer,
+  freePort,
+  launchChromium,
+  stopDevServer,
+} from './lib/browser-harness.ts';
+import { advanceClipTo, captureFrame, waitForBoot } from './lib/native-render.ts';
 
 const { values: args } = parseArgs({
   options: {
-    port: { type: 'string', default: '5173' },
+    port: { type: 'string' },
     w: { type: 'string', default: '1920' },
     h: { type: 'string', default: '1080' },
     map: { type: 'string' },
@@ -44,7 +50,7 @@ const { values: args } = parseArgs({
     verbose: { type: 'boolean' },
   },
 });
-const PORT = Number(args.port);
+const PORT = Number(args.port ?? freePort());
 const W = Number(args.w);
 const H = Number(args.h);
 const CLIP = args.clip;
@@ -74,6 +80,7 @@ const ATTACHMENTS: AttachmentConfig = requested;
 const server = await ensureDevServer({ port: PORT });
 let browser: Awaited<ReturnType<typeof launchChromium>> | undefined;
 const logs: string[] = [];
+const errors: string[] = [];
 let failed: Error | null = null;
 try {
   browser = await launchChromium({
@@ -94,6 +101,7 @@ try {
   page.on('console', (m): void => {
     logs.push(`[${m.type()}] ${m.text()}`);
   });
+  collectBrowserErrors(page, errors);
   page.on('pageerror', (e): void => {
     logs.push(`[pageerror] ${e.message}\n${e.stack ?? ''}`);
   });
@@ -103,7 +111,7 @@ try {
       waitUntil: 'domcontentloaded',
       timeout: TIMEOUT,
     });
-    await page.waitForFunction('window.__READY__ === true', null, { timeout: TIMEOUT });
+    await waitForBoot(page, TIMEOUT);
     if (args.weapon || SLOTS.some((slot): boolean => ATTACHMENTS[slot] !== null))
       await page.evaluate(
         ({ id, config }): void => {
@@ -151,14 +159,14 @@ try {
       await page.evaluate((frames): Promise<number> => window.__PUMP__!(frames), SETTLE);
       const clip = CLIP && (await page.evaluate(advanceClipTo, { name: CLIP, at: AT }));
       await page.evaluate((): Promise<number> => window.__PRESENT__!(2));
-      mkdirSync(dirname(OUT), { recursive: true });
       if (args.indirect !== undefined) {
         const data = await page.evaluate(
           (white): Promise<string> => window.__CAPTURE_INDIRECT__!(white),
           Number(args.indirect)
         );
         await Bun.write(OUT, Buffer.from(data, 'base64'));
-      } else await captureNative(page, OUT);
+      } else await Bun.write(OUT, await captureFrame(page));
+      if (errors.length) throw new Error(`browser errors: ${errors.join('\n')}`);
       const info: unknown = await page.evaluate('window.__RENDER_INFO__ ?? null');
       console.log(
         JSON.stringify({ ok: true, out: OUT, shot: SHOT, clip, w: W, h: H, info }, null, 2)

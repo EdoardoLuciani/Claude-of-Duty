@@ -12,13 +12,14 @@ import type { WorldSystem } from '../../src/world/index.ts';
 import {
   collectBrowserErrors,
   ensureDevServer,
+  freePort,
   launchChromium,
   stopDevServer,
 } from '../../tools/lib/browser-harness.ts';
 import { readWorldManifest } from '../../tools/lib/model-metadata-parse.ts';
 import { waitForGame } from '../../tools/lib/native-render.ts';
 
-const port = Number(process.env.PORT ?? 5173);
+const port = Number(process.env.PORT ?? freePort());
 const server = await ensureDevServer({ port });
 const browser = await launchChromium({
   headless: true,
