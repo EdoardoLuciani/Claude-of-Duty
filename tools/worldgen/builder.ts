@@ -70,7 +70,7 @@ function pack(geo: THREE.BufferGeometry, key: string): void {
 }
 
 /** Only split batches worth a draw per cell. */
-const SPLIT_TRIANGLES = 30_000;
+const SPLIT_TRIANGLES = 60_000;
 
 /** Divide a city-wide batch by map cell so that views cull what is behind them. */
 function splitCells(geo: THREE.BufferGeometry): THREE.BufferGeometry[] {

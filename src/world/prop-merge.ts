@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { deinterleaveGeometry, mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 /** Wide enough to keep draws low, small enough that most of the level still culls. */
-export const CELL_METRES = 48;
+export const CELL_METRES = 80;
 
 interface Placement<M extends THREE.Material> {
   mesh: THREE.InstancedMesh<THREE.BufferGeometry, M>;
