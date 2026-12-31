@@ -46,12 +46,13 @@ import { Viewmodel } from './viewmodel.ts';
 /** Supplies the player holds or picks up as a model. */
 export type SupplyModelId = 'ammo' | 'grenade' | 'bandage' | 'strike';
 /** View nudge of each bandaging beat: pitch, yaw and roll in degrees. */
-const HEAL_NUDGES = {
+const HEAL_NUDGES: Partial<Record<string, readonly [number, number, number]>> = {
   'heal:place': [-0.18, 0.06, 0.2],
   'heal:wrap': [0.12, 0.1, -0.3],
+  'heal:overlap': [0.12, 0.1, -0.3],
   'heal:cinch': [0.35, -0.18, -0.55],
   'heal:press': [-0.2, 0.06, 0.2],
-} as const;
+};
 const STARTING_SPARES = 2;
 const MAX_SPARES = 4;
 
@@ -699,16 +700,17 @@ export class WeaponSystem {
     this.viewmodel.heldBandage.hurry();
   }
 
-  /** Each beat of the bandaging sounds, and tugs a little at the view. */
-  _onHealBeat(name: keyof typeof HEAL_NUDGES): void {
-    this.audio.ui(name, 1);
-    const [pitch, yaw, roll] = HEAL_NUDGES[name];
-    this.player.rig.addKick(pitch * DEG, yaw * DEG, roll * DEG);
+  /** Each beat of the bandaging sounds; those that touch the arm tug a little at the view. */
+  _onHealBeat(name: string): void {
+    this.audio.play(name, null, {});
+    const nudge = HEAL_NUDGES[name];
+    if (nudge) this.player.rig.addKick(nudge[0] * DEG, nudge[1] * DEG, nudge[2] * DEG);
   }
 
   _onClipEvent(name: string, clipName: string): void {
     const isReload = clipName === 'reloadTac' || clipName === 'reloadEmpty';
     if (isReload) this.reloader.onBeat(name, clipName === 'reloadEmpty');
+    if (clipName === 'heal') this._onHealBeat(name);
     switch (name) {
       case 'pump':
         if (isReload) break;
@@ -726,12 +728,6 @@ export class WeaponSystem {
         break;
       case 'chamber':
         this.reloader.chamber();
-        break;
-      case 'heal:place':
-      case 'heal:wrap':
-      case 'heal:cinch':
-      case 'heal:press':
-        this._onHealBeat(name);
         break;
       case 'grenade:release':
         this.grenade.release();

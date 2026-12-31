@@ -1,5 +1,7 @@
 import { Vector3 } from 'three';
 
+import type { HealCue } from '../audio/healing.ts';
+
 /**
  * The bandaging performance as tracks over authored seconds. Positions are in camera space, so the
  * framing does not depend on the weapon; `held-bandage.ts` turns them into two arms and a strip.
@@ -19,14 +21,17 @@ const CINCH = 2.12;
 /** The closure bar goes down, and the hand lets go of it. */
 export const PRESS = 2.56;
 
-/** Beats with a sound and a nudge of the view, in authored seconds. */
-export const HEAL_BEATS = [
-  { at: 0.78, name: 'heal:place' },
-  { at: 1.22, name: 'heal:wrap' },
-  { at: 1.73, name: 'heal:wrap' },
-  { at: CINCH, name: 'heal:cinch' },
-  { at: PRESS, name: 'heal:press' },
-] as const;
+/** Beats with a sound, in authored seconds. Each leads its contact by the swell of its sound. */
+export const HEAL_BEATS: readonly { at: number; name: HealCue }[] = [
+  { at: 0.02, name: 'heal:stow' },
+  { at: 0.17, name: 'heal:bring' },
+  { at: 0.69, name: 'heal:place' },
+  { at: 1.12, name: 'heal:wrap' },
+  { at: 1.61, name: 'heal:overlap' },
+  { at: CINCH - 0.06, name: 'heal:cinch' },
+  { at: PRESS - 0.06, name: 'heal:press' },
+  { at: 2.74, name: 'heal:leave' },
+];
 
 /** Keyed curve through `[time, ...values]` rows. Slopes never overshoot a key, so holds stay still. */
 export class Track {

@@ -4,7 +4,7 @@ import { clamp } from '../core/math.ts';
 import type { Rng } from '../core/rng.ts';
 import { CALLOUT_MIX, CALLOUT_URLS, type CalloutBank, calloutBank } from './callouts.ts';
 import { COMBAT_URLS, type CombatKind } from './combat.ts';
-import { gain, mixLayers, series } from './dsp.ts';
+import { biquad, gain, mixLayers, series } from './dsp.ts';
 import {
   ENVIRONMENT_GAIN,
   ENVIRONMENT_URLS,
@@ -19,6 +19,7 @@ import {
   type ExplosionKind,
 } from './explosions.ts';
 import { FOLEY_URLS } from './foley-urls.ts';
+import { HEAL_LAYERS, type HealCue } from './healing.ts';
 import { type DamageSoundOptions, HIT_MIX, HIT_URLS } from './hits.ts';
 import { FALL_BANK, FOLEY_MIX, type FoleyOptions, IMPACT_BANK, STEP_BANK } from './physical.ts';
 import { RADIO_MIX, RADIO_PARTS, RADIO_URLS } from './radio.ts';
@@ -296,6 +297,33 @@ export class WeaponSampleBank {
     const voice = this.hit('cloth', rng, { when: o.when, level: (o.level ?? 1) * FOLEY_MIX.cloth });
     voice.send = FOLEY_MIX.clothSend;
     return voice;
+  }
+
+  /** Bandaging: clothing takes trimmed, slowed and filtered into each movement. */
+  heal(kind: HealCue, rng: Rng, o: CueOptions): AudioVoice {
+    const layers = HEAL_LAYERS[kind].map((layer): AudioVoice => {
+      const { only, len, swell, level, band } = layer;
+      const [from, to] = typeof layer.rate === 'number' ? [layer.rate, layer.rate] : layer.rate;
+      const takes = this.hitBuffers[layer.take];
+      const buffer = (only !== undefined && takes?.[only]) || this._nextTake(takes, rng);
+      const when = o.when + layer.at;
+      const voice = this._playRecording(buffer, 1, when, 0, from * rng.range(0.96, 1.04));
+      if (to !== from) voice.source.playbackRate.linearRampToValueAtTime(to, when + len);
+      const node = gain(this.actx, 0);
+      series(
+        voice.node,
+        biquad(this.actx, 'highpass', band[0], 0.7),
+        biquad(this.actx, 'lowpass', band[1], 0.7),
+        node
+      );
+      const end = Math.min(voice.end, when + len);
+      node.gain.setValueAtTime(0, when);
+      node.gain.linearRampToValueAtTime(level, when + swell);
+      node.gain.setValueAtTime(level, when + (end - when) * 0.5);
+      node.gain.linearRampToValueAtTime(0, end);
+      return { node, end: voice.end, send: 0 };
+    });
+    return mixLayers(this.actx, o.level ?? 1, 0, layers);
   }
 
   /** Complete recorded reports at every range; no pitch/level jitter or repair layers. */

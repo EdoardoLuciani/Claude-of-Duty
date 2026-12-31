@@ -21,17 +21,6 @@ interface Tone {
   q?: number;
 }
 
-/** One burst of filtered noise; times in seconds, band centre in Hz. */
-interface Rustle {
-  at: number;
-  dur: number;
-  level: number;
-  from: number;
-  to: number;
-  q: number;
-  attack: number;
-}
-
 /** Non-diegetic feedback. Short, dry, and deliberately synthetic. */
 export function uiSound(
   actx: BaseAudioContext,
@@ -55,16 +44,6 @@ export function uiSound(
     else ad(g.gain, at, level * lvl, attack, decay);
     source.start(at);
     source.stop(at + dur);
-  };
-  /** One band of noise moving `from` a pitch `to` another: cloth on cloth. */
-  const cloth = ({ at, dur, level, from, to, q, attack }: Rustle): void => {
-    const { node, offset } = bank.source('white', rng, 1);
-    const filter = biquad(actx, 'bandpass', from, q);
-    const g = gain(actx, 0);
-    series(node, filter, g, out);
-    sweep(filter.frequency, at, from, to, dur);
-    ad(g.gain, at, level * lvl, attack, dur * 0.7);
-    node.start(at, offset, dur * 2 + 0.05);
   };
   switch (kind) {
     case 'hitmarker': {
@@ -245,69 +224,6 @@ export function uiSound(
           decay: 0.09,
         });
       }
-      break;
-    }
-    case 'bandage': {
-      // Soft filtered swell when a bandage completes. Deliberately unpitched.
-      const { node: src, offset } = bank.source('pink', rng, 0.9);
-      const bp = biquad(actx, 'bandpass', 700, 1.1);
-      const g = gain(actx, 0);
-      series(src, bp, g, out);
-      ad(g.gain, t0, 0.3 * lvl, 0.15, 0.45);
-      src.start(t0, offset, 0.9);
-      sweep(bp.frequency, t0, 500, 1900, 0.5);
-      const o1 = osc(actx, 'sine', 420);
-      const og = gain(actx, 0);
-      series(o1, og, out);
-      sweep(o1.frequency, t0, 380, 640, 0.45);
-      ad(og.gain, t0, 0.12 * lvl, 0.14, 0.4);
-      o1.start(t0);
-      o1.stop(t0 + 0.8);
-      break;
-    }
-    case 'heal:place': {
-      // Cotton laid on the sleeve and pressed down: two soft brushes, no impact.
-      cloth({ at: t0, dur: 0.2, level: 0.26, from: 1500, to: 700, q: 0.7, attack: 0.07 });
-      cloth({ at: t0 + 0.16, dur: 0.26, level: 0.16, from: 800, to: 420, q: 0.8, attack: 0.09 });
-      break;
-    }
-    case 'heal:wrap': {
-      // Cloth paying off the roll and dragging over the sleeve.
-      cloth({ at: t0, dur: 0.3, level: 0.3, from: 700, to: 2300, q: 0.8, attack: 0.1 });
-      cloth({ at: t0 + 0.19, dur: 0.1, level: 0.24, from: 2900, to: 1300, q: 1.1, attack: 0.012 });
-      break;
-    }
-    case 'heal:cinch': {
-      // Elastic cotton hauled tight: a strained, stuttering creak.
-      cloth({ at: t0, dur: 0.12, level: 0.32, from: 1000, to: 2100, q: 0.8, attack: 0.03 });
-      for (let i = 0; i < 7; i++)
-        cloth({
-          at: t0 + 0.05 + i * 0.024,
-          dur: 0.03,
-          level: 0.24 - i * 0.02,
-          from: 1500 + i * 190,
-          to: 1700 + i * 190,
-          q: 5,
-          attack: 0.004,
-        });
-      break;
-    }
-    case 'heal:press': {
-      // The closure bar hooks on: two small clicks under a palm.
-      cloth({ at: t0, dur: 0.12, level: 0.24, from: 1100, to: 520, q: 0.7, attack: 0.03 });
-      for (const [after, hz] of [
-        [0.006, 2100],
-        [0.036, 2900],
-      ])
-        tone({
-          wave: 'triangle',
-          hz,
-          at: t0 + after,
-          dur: 0.04,
-          level: 0.12,
-          decay: 0.01,
-          lp: 6000,
-        });
       break;
     }
     case 'intel_beep': {

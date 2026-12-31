@@ -82,7 +82,7 @@ export class HealController {
     this.bandages--;
     this._stop();
     this.player.ctx.get('weapons').endHeal();
-    this._sfx('bandage', 0.9);
+    this.player.ctx.get('audio').play('bandage', null, {});
     this._emit('complete', applied, 'complete');
   }
 
