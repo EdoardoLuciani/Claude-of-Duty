@@ -112,8 +112,7 @@ export function createWorldViewPipeline(
 } {
   let full: Effects | null = null;
   let requestedScale = 1,
-    scale = 1,
-    resolveFrame = -1;
+    scale = 1;
   // Opaque geometry only: custom translucent particle fragment shaders cannot
   // produce MRT attachments. Layer 1 excludes the sky dome and soft FX.
   // Positive view metres stay in R for every depth consumer; AO's signed
@@ -260,13 +259,6 @@ export function createWorldViewPipeline(
     preGain,
     linearDepth,
     render(): void {
-      // The pass and compute nodes update once per native frame. A second
-      // presentation/readback in that frame must publish the SAME history.
-      if (full && resolveFrame === renderer.info.frame) {
-        pipeline.render();
-        return;
-      }
-      resolveFrame = renderer.info.frame;
       const { x: w, y: h } = renderer.getDrawingBufferSize(bufferSize);
       glare.setSize(w, h, camera.projectionMatrix.elements[5]);
       const nextScale = Math.max(requestedScale, 1 / Math.max(1, w), 1 / Math.max(1, h));

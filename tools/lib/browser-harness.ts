@@ -22,7 +22,6 @@ function portOpen(port: number): Promise<boolean> {
   });
 }
 
-/** An unused port, so a run never picks up another worktree's server by accident. */
 export function freePort(): number {
   const server = Bun.listen({ hostname: '127.0.0.1', port: 0, socket: { data(): void {} } });
   server.stop(true);
@@ -30,22 +29,24 @@ export function freePort(): number {
 }
 
 interface DevServerOptions {
-  port: number;
+  port?: number;
   root?: string;
   stdio?: StdioOptions;
   preview?: boolean;
 }
-/** Start one HMR-free Bun dev (or preview) server unless the requested port is already owned.
+/** Start one HMR-free Bun dev (or preview) server, or share the one already on the requested port
+ * and return no `server`. The default is PORT, else an unused port, so a run never picks up another
+ * worktree's server by accident.
  * Dev generates assets before listening, so allow minutes and show build progress.
  * OW_STARTUP_TIMEOUT_MS overrides the default 15-minute startup deadline. */
 export async function ensureDevServer({
-  port,
+  port = Number(process.env.PORT ?? freePort()),
   root = REPO_ROOT,
   // Keep capture/profile JSON on stdout; asset/server progress goes to stderr.
   stdio = ['ignore', 2, 2],
   preview = false,
-}: DevServerOptions): Promise<ChildProcess | null> {
-  if (await portOpen(port)) return null;
+}: DevServerOptions = {}): Promise<{ port: number; server: ChildProcess | null }> {
+  if (await portOpen(port)) return { port, server: null };
   const timeoutMs = Number(process.env.OW_STARTUP_TIMEOUT_MS ?? 15 * 60 * 1000);
 
   const server = spawn(
@@ -73,7 +74,7 @@ export async function ensureDevServer({
       setTimeout(resolveWait, Math.min(250, Math.max(0, deadline - performance.now())));
     });
     if (startupError) break;
-    if (performance.now() < deadline && (await portOpen(port))) return server;
+    if (performance.now() < deadline && (await portOpen(port))) return { port, server };
   }
 
   if (server.exitCode === null && server.signalCode === null) server.kill();

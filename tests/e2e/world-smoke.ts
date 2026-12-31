@@ -12,15 +12,13 @@ import type { WorldSystem } from '../../src/world/index.ts';
 import {
   collectBrowserErrors,
   ensureDevServer,
-  freePort,
   launchChromium,
   stopDevServer,
 } from '../../tools/lib/browser-harness.ts';
 import { readWorldManifest } from '../../tools/lib/model-metadata-parse.ts';
 import { waitForGame } from '../../tools/lib/native-render.ts';
 
-const port = Number(process.env.PORT ?? freePort());
-const server = await ensureDevServer({ port });
+const { port, server } = await ensureDevServer();
 const browser = await launchChromium();
 const page = await browser.newPage({ viewport: { width: 960, height: 540 } });
 const errors: string[] = [];

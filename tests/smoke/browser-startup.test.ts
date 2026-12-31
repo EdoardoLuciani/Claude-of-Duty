@@ -33,11 +33,11 @@ setTimeout(() => net.createServer(socket => socket.end()).listen(port, '127.0.0.
     const port = freePort();
     vi.stubEnv('OW_STARTUP_TIMEOUT_MS', '3000');
     delayedServer(150);
-    server = await ensureDevServer({ port, root: directory, stdio: 'ignore' });
+    ({ server } = await ensureDevServer({ port, root: directory, stdio: 'ignore' }));
     assert(server, 'slow preparation is allowed within the configured deadline');
-    assert.equal(
+    assert.deepEqual(
       await ensureDevServer({ port, root: join(directory, 'absent') }),
-      null,
+      { port, server: null },
       'reuse an existing listener without starting another process'
     );
     const exited = once(server, 'exit');

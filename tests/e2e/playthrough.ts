@@ -6,15 +6,13 @@ import assert from 'node:assert/strict';
 import {
   collectBrowserErrors,
   ensureDevServer,
-  freePort,
   launchChromium,
   stopDevServer,
 } from '../../tools/lib/browser-harness.ts';
 import { captureFrame, waitForGame } from '../../tools/lib/native-render.ts';
 
 const OUT = 'shots/e2e';
-const port = Number(process.env.PORT ?? freePort());
-const server = await ensureDevServer({ port });
+const { port, server } = await ensureDevServer();
 const browser = await launchChromium();
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });

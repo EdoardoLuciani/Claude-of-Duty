@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 /**
  * Deterministic native-WebGPU screenshot harness. Starts this checkout's own dev server;
- * --port=<n> shares a running one. Fails on a black frame or any browser error.
+ * PORT=<n> shares a running one. Fails on a black frame or any browser error.
  * Usage: bun tools/capture.ts --shot=hero --out=/tmp/hero.png
  *        bun tools/capture.ts --map=training-grounds --shot=canopyNoon --out=/tmp/canopy.png
  *        bun tools/capture.ts --shot=roomDay --indirect=1000 --out=/tmp/incident.png # white in lux
@@ -18,12 +18,16 @@ import {
   SLOTS,
 } from '../src/weapons/attachment-rules.ts';
 import { isWeaponId } from '../src/weapons/defs.ts';
-import { ensureDevServer, freePort, launchChromium, stopDevServer } from './lib/browser-harness.ts';
+import {
+  collectBrowserErrors,
+  ensureDevServer,
+  launchChromium,
+  stopDevServer,
+} from './lib/browser-harness.ts';
 import { advanceClipTo, captureFrame, waitForBoot } from './lib/native-render.ts';
 
 const { values: args } = parseArgs({
   options: {
-    port: { type: 'string' },
     w: { type: 'string', default: '1920' },
     h: { type: 'string', default: '1080' },
     map: { type: 'string' },
@@ -44,7 +48,6 @@ const { values: args } = parseArgs({
     verbose: { type: 'boolean' },
   },
 });
-const PORT = Number(args.port ?? freePort());
 const W = Number(args.w);
 const H = Number(args.h);
 const CLIP = args.clip;
@@ -71,7 +74,7 @@ if (!isAttachmentConfig(requested, WEAPON))
   throw new Error(`${WEAPON} does not accept ${JSON.stringify(requested)}.`);
 const ATTACHMENTS: AttachmentConfig = requested;
 
-const server = await ensureDevServer({ port: PORT });
+const { port, server } = await ensureDevServer();
 let browser: Awaited<ReturnType<typeof launchChromium>> | undefined;
 const logs: string[] = [];
 let failed: Error | null = null;
@@ -89,6 +92,8 @@ try {
     ],
   });
   const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
+  const errors: string[] = [];
+  collectBrowserErrors(page, errors);
   page.on('console', (m): void => {
     logs.push(`[${m.type()}] ${m.text()}`);
   });
@@ -97,7 +102,7 @@ try {
   });
   try {
     const mapQuery = args.map ? `&map=${encodeURIComponent(args.map)}` : '';
-    await page.goto(`http://127.0.0.1:${PORT}/?capture=1${mapQuery}`, {
+    await page.goto(`http://127.0.0.1:${port}/?capture=1${mapQuery}`, {
       waitUntil: 'domcontentloaded',
       timeout: TIMEOUT,
     });
@@ -156,7 +161,6 @@ try {
         );
         await Bun.write(OUT, Buffer.from(data, 'base64'));
       } else await Bun.write(OUT, await captureFrame(page));
-      const errors = logs.filter((line): boolean => /^\[(error|pageerror)\]/.test(line));
       if (errors.length) throw new Error(`browser errors: ${errors.join('\n')}`);
       const info: unknown = await page.evaluate('window.__RENDER_INFO__ ?? null');
       console.log(

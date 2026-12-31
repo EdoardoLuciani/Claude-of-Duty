@@ -52,21 +52,12 @@ export async function viewStrafeLighting(
     e.ctx.get('sky').setTimeOfDay(hour);
     move(0);
     await pump(12);
-    // Step inside rAF: three.js advances its frame per animation frame.
-    let clock = performance.now();
-    const frame = (): Promise<void> =>
-      new Promise((resolve): void => {
-        requestAnimationFrame((): void => {
-          e.step((clock += 1000 / 60));
-          resolve();
-        });
-      });
     let start = 0,
       prev = 0,
       maxStep = 0;
     for (let i = 0; i < steps; i++) {
       move(i);
-      await frame();
+      e.step();
       const value = await viewNits();
       if (i === 0) start = value;
       else {
@@ -75,7 +66,6 @@ export async function viewStrafeLighting(
       }
       prev = value;
     }
-    e.step(performance.now()); // Resync the engine clock before pumping in real time.
     await pump(60);
     return { start, maxStep, settled: await viewNits() };
   };

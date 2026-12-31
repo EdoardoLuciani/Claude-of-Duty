@@ -1,31 +1,24 @@
 #!/usr/bin/env bun
 /** `bun run test:e2e`: the browser checks that need a GPU, against one dev server of this
  * checkout. Screenshots land in shots/e2e/; `--update` accepts staged shots that changed. */
-import { ensureDevServer, freePort, stopDevServer } from '../../tools/lib/browser-harness.ts';
+import { ensureDevServer, stopDevServer } from '../../tools/lib/browser-harness.ts';
 import { checkReference } from './references.ts';
 
 const update = process.argv.includes('--update');
-const port = freePort();
-const server = await ensureDevServer({ port });
+const { port, server } = await ensureDevServer();
 const failed: string[] = [];
 
 async function run(name: string, ...command: string[]): Promise<boolean> {
   const start = performance.now();
-  const child = Bun.spawn([process.execPath, ...command], {
-    env: { ...process.env, PORT: String(port) },
-    stdout: 'pipe',
-    stderr: 'pipe',
-  });
-  const [out, err, code] = await Promise.all([
-    new Response(child.stdout).text(),
-    new Response(child.stderr).text(),
-    child.exited,
-  ]);
+  const { exitCode, stdout, stderr } = await Bun.$`${process.execPath} ${command}`
+    .env({ ...process.env, PORT: String(port) })
+    .nothrow()
+    .quiet();
   const seconds = ((performance.now() - start) / 1000).toFixed(1);
-  console.log(`${code ? 'FAIL' : 'ok  '} ${name} (${seconds}s)`);
-  if (!code) return true;
+  console.log(`${exitCode ? 'FAIL' : 'ok  '} ${name} (${seconds}s)`);
+  if (!exitCode) return true;
   failed.push(name);
-  console.log(out + err);
+  console.log(stdout.toString() + stderr.toString());
   return false;
 }
 
@@ -43,7 +36,6 @@ async function captures(): Promise<void> {
     const captured = await run(
       `capture ${name}`,
       'tools/capture.ts',
-      `--port=${port}`,
       `--out=shots/e2e/${name}.png`,
       ...args
     );

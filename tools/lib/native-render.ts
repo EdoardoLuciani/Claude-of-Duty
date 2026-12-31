@@ -1,4 +1,5 @@
 import type { Page } from 'playwright';
+import { PNG } from 'pngjs';
 
 interface ReadyPage {
   evaluate<T>(expression: string | (() => T)): Promise<T>;
@@ -94,21 +95,13 @@ export async function advanceClipTo({ name, at }: { name: string; at: number }):
 }
 
 /** Screenshot the game and its HUD as PNG; rejects when the game itself came out black. */
-export async function captureFrame(page: Pick<Page, 'evaluate' | 'screenshot'>): Promise<Buffer> {
+export async function captureFrame(page: Pick<Page, 'screenshot'>): Promise<Buffer> {
   const png = await page.screenshot();
-  const lit = await page.evaluate(
-    async (data): Promise<number> => {
-      const image = await createImageBitmap(await (await fetch(data)).blob());
-      const context = new OffscreenCanvas(160, 90).getContext('2d')!;
-      context.drawImage(image, 0, 0, 160, 90);
-      const { data: rgba } = context.getImageData(0, 0, 160, 90);
-      let count = 0;
-      for (let i = 0; i < rgba.length; i += 4)
-        if (Math.max(rgba[i], rgba[i + 1], rgba[i + 2]) > 4) count++;
-      return count / (160 * 90);
-    },
-    `data:image/png;base64,${png.toString('base64')}`
-  );
+  const { data } = PNG.sync.read(png);
+  let count = 0;
+  for (let i = 0; i < data.length; i += 4)
+    if (Math.max(data[i], data[i + 1], data[i + 2]) > 4) count++;
+  const lit = count / (data.length / 4);
   // Moonlit shots stay well above this; a HUD over a black canvas stays below.
   if (lit < 0.2) throw new Error(`black capture: only ${(lit * 100).toFixed(1)}% of it is lit`);
   return png;

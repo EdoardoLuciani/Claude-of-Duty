@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { runInThisContext } from 'node:vm';
 
 import { advanceClipTo, captureFrame, waitForGame } from '../../tools/lib/native-render.ts';
+import { encodePng } from '../../tools/lib/png.ts';
 
 test('the native harness picks a device and explains readiness failures', async (): Promise<void> => {
   let dialog: { textContent: string } | null = null;
@@ -58,15 +59,17 @@ test('the native harness picks a device and explains readiness failures', async 
   adapter.isFallbackAdapter = false;
   assert.equal((await waitForGame(page)).architecture, 'rdna-4');
   // A HUD over a black canvas must fail, not pass as a screenshot.
-  const png = Buffer.from('png');
-  let lit = 0.7;
-  const framePage = {
-    screenshot: async (): Promise<Buffer> => png,
-    evaluate: async (): Promise<number> => lit,
+  const frame = (litPixels: number): Buffer => {
+    const rgba = new Uint8Array(10 * 10 * 4);
+    rgba.fill(255, 0, litPixels * 4);
+    return encodePng(rgba, 10, 10);
   };
-  assert.equal(await captureFrame(framePage), png);
-  lit = 0.05;
-  await assert.rejects(captureFrame(framePage), /black capture/);
+  const png = frame(70);
+  assert.equal(await captureFrame({ screenshot: async (): Promise<Buffer> => png }), png);
+  await assert.rejects(
+    captureFrame({ screenshot: async (): Promise<Buffer> => frame(5) }),
+    /black capture/
+  );
 
   // Serialize the actual browser helper: varying frame deltas must not turn
   // render-frame counts into guessed simulation seconds or capture Idle at t=0.
