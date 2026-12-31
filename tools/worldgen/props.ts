@@ -16,16 +16,13 @@ const CLOTH = { surface: 'fabric', sheetThickness: 0.002 } as const;
 const LEAF = { key: 'prop_leaf', surface: 'foliage' } as const;
 const FLAG = { key: 'prop_leaf', surface: 'fabric', sheetThickness: 0.002 } as const;
 const SCATTER = { castShadow: false } as const;
-// Each draw distance adds draws per map cell, so clutter keeps to these two.
-const NEAR = 45;
-const MID = 75;
 // Merged small pieces; pebble-sized, so nothing collides with them.
-const DEBRIS = { ...CONCRETE, ...SCATTER, maxDist: MID, visualOnly: true } as const;
+const DEBRIS = { ...CONCRETE, ...SCATTER, visualOnly: true } as const;
 
 /**
  * How each prop from tools/blender/world_props behaves in the level: impact surface, dust
- * skirt radius, draw distance and shadow. Shape and finish belong to the recipe. Props sample
- * the shared atlas unless `key` names a tiling world material.
+ * skirt radius and shadow. Shape and finish belong to the recipe. Props sample the shared atlas
+ * unless `key` names a tiling world material.
  */
 const PROPS: Record<string, PropSpec> = {
   // containers
@@ -66,7 +63,7 @@ const PROPS: Record<string, PropSpec> = {
   stool: WOOD,
   cabinet: { ...WOOD, skirt: 0.42 },
   tray: WOOD,
-  produce: { ...CLOTH, maxDist: MID },
+  produce: CLOTH,
 
   // fixtures
   manhole_cover: { ...METAL, ...SCATTER },
@@ -103,7 +100,7 @@ const PROPS: Record<string, PropSpec> = {
   // Separate from the post so the diffuser can glow.
   lamp_glass: { key: 'lamp_lens', castShadow: false },
   fan: METAL,
-  conduit_box: { ...METAL, ...SCATTER, maxDist: NEAR },
+  conduit_box: { ...METAL, ...SCATTER },
   sign_board: METAL,
   sign_hang: METAL,
 
@@ -111,8 +108,8 @@ const PROPS: Record<string, PropSpec> = {
   cinder: CONCRETE,
   brick_a: { ...CONCRETE, ...SCATTER },
   brick_b: { ...CONCRETE, ...SCATTER },
-  rock_a: { ...CONCRETE, ...SCATTER, maxDist: MID },
-  rock_b: { ...CONCRETE, ...SCATTER, maxDist: MID },
+  rock_a: { ...CONCRETE, ...SCATTER },
+  rock_b: { ...CONCRETE, ...SCATTER },
   rubble_block: CONCRETE,
   gravel_a: DEBRIS,
   gravel_b: DEBRIS,
@@ -122,20 +119,20 @@ const PROPS: Record<string, PropSpec> = {
   rubble_b: DEBRIS,
   slab_shard: { ...CONCRETE, ...SCATTER },
   rebar: METAL,
-  plank_a: { ...WOOD, ...SCATTER, maxDist: MID },
-  plank_b: { ...WOOD, ...SCATTER, maxDist: MID },
-  litter: { ...WOOD, ...SCATTER, maxDist: NEAR, visualOnly: true },
-  can: { ...METAL, ...SCATTER, maxDist: NEAR },
-  bottle: { key: 'glass', ...SCATTER, maxDist: NEAR },
-  glass_shards: { key: 'glass', ...SCATTER, maxDist: NEAR },
-  /** Contact fillet dropped under grounded props with a skirt; a pixel wide past its range. */
-  dust_skirt: { key: 'dust_skirt', ...SCATTER, maxDist: NEAR, visualOnly: true },
+  plank_a: { ...WOOD, ...SCATTER },
+  plank_b: { ...WOOD, ...SCATTER },
+  litter: { ...WOOD, ...SCATTER, visualOnly: true },
+  can: { ...METAL, ...SCATTER },
+  bottle: { key: 'glass', ...SCATTER },
+  glass_shards: { key: 'glass', ...SCATTER },
+  /** Contact fillet dropped under grounded props with a skirt. */
+  dust_skirt: { key: 'dust_skirt', ...SCATTER, visualOnly: true },
 
   // vegetation
   palm_trunk: { ...WOOD, skirt: 0.57 },
   palm_frond: LEAF,
   shrub: LEAF,
-  weeds: { ...LEAF, maxDist: NEAR },
+  weeds: LEAF,
   planter: { ...CONCRETE, skirt: 0.33 },
 
   // Training Grounds

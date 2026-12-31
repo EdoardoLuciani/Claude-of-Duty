@@ -25,11 +25,7 @@ export function prefetchWorldTextures(): void {
 
 type WorldMaterial = ReturnType<EngineSystems['materials']['get']>;
 
-type WorldMesh = THREE.Mesh<THREE.BufferGeometry, THREE.Material> & {
-  userData: THREE.Mesh['userData'] & {
-    owLodDist?: number;
-  };
-};
+type WorldMesh = THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
 
 /** Runtime world loading uses committed visual/collision GLBs and manifest metadata.
  * Author map content in tools/worldgen; tools/export-world.ts owns export/collision cooking.
@@ -40,7 +36,6 @@ export class WorldSystem {
   declare ctx: EngineContext;
   declare materials: EngineSystems['materials'];
   meshes: WorldMesh[] = [];
-  lodGroups: WorldMesh[] = [];
   _v: THREE.Vector3 = new THREE.Vector3();
   declare root: THREE.Group;
   declare _xform: THREE.Matrix4;
@@ -138,7 +133,6 @@ export class WorldSystem {
       this.root.add(mesh);
       const box = mesh.geometry.boundingBox!; // props are already placed in world space
       mesh.intersectsFrustum = (frustum): boolean => frustum.intersectsBox(box);
-      if (mesh.userData.owLodDist) this.lodGroups.push(mesh);
     }
     for (const mesh of props) mesh.removeFromParent();
     props.length = 0; // the closures above share this scope and would keep every source prop
@@ -223,13 +217,6 @@ export class WorldSystem {
 
   // ---------------------------------------------------------------- runtime --
   update(dt: number, ctx: EngineContext): void {
-    // Distance LOD for the scatter clouds: one bounding-sphere test per batch.
-    for (const mesh of this.lodGroups) {
-      const { center, radius } = mesh.geometry.boundingSphere!;
-      const distance = center.distanceTo(ctx.camera.position) - radius;
-      mesh.visible = distance < mesh.userData.owLodDist!;
-    }
-
     const sky = ctx.get('sky');
     if (!ctx.config.deterministic && dt > 0 && !ctx.get('player').dead) {
       this._streetlightPower = tickStreetlightOutage(this._outage, dt, sky.hour);

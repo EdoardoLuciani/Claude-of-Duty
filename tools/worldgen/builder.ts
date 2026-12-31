@@ -23,7 +23,6 @@ export interface PrototypeSpec {
   /** Radius in metres of the dust piled against the base of every grounded instance. */
   skirt?: number;
   castShadow?: boolean;
-  maxDist?: number;
 }
 interface Prototype extends PrototypeSpec {
   matrices: THREE.Matrix4[];
@@ -70,7 +69,7 @@ function pack(geo: THREE.BufferGeometry, key: string): void {
 }
 
 /** Only split batches worth a draw per cell. */
-const SPLIT_TRIANGLES = 30_000;
+const SPLIT_TRIANGLES = 60_000;
 
 /** Divide a city-wide batch by map cell so that views cull what is behind them. */
 function splitCells(geo: THREE.BufferGeometry): THREE.BufferGeometry[] {
@@ -288,7 +287,6 @@ export class Assembler {
       }
       mesh.userData.palette = p.key;
       mesh.userData.castShadow = p.castShadow !== false;
-      if (p.maxDist) mesh.userData.owLodDist = p.maxDist;
       root.add(mesh);
       this.stats.drawCalls++;
       this.stats.instances += n;

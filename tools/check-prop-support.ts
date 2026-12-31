@@ -75,25 +75,18 @@ const candidates = new Set([
 ]);
 /** Fixed furniture that other props rest on. */
 const supports = new Set(['tray', 'wall_shelf', 'workbench', 'shop_counter']);
-const material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
 const assembler = new Assembler();
 const visible = new THREE.Group();
 const canonical = new THREE.Group();
 buildWorld(assembler);
 assembler.finalize(visible, canonical);
 const world = new StaticWorld();
-const probe = new THREE.Mesh(new THREE.BufferGeometry(), material);
-const matrix = new THREE.Matrix4();
-const ray = new THREE.Raycaster();
-ray.ray.direction.set(0, 1, 0);
-const box = new THREE.Box3();
 const hit = makeHitRecord();
-const buffer: THREE.Intersection[] = [];
 const props: {
   name: string;
-  geometry: THREE.BufferGeometry;
   staticObject: number;
-  matrix: THREE.Matrix4;
+  box: THREE.Box3;
+  position: number[];
 }[] = [];
 // Give each instance its own object ID so a ray can ignore the prop under test
 // without ignoring neighbours of the same prototype (e.g. a sandbag stack).
@@ -116,11 +109,15 @@ for (const child of canonical.children) {
   mesh.geometry = geometry;
   mesh.name = name;
   for (let i = 0; i < child.count; i++) {
-    child.getMatrixAt(i, matrix);
-    mesh.matrixWorld.copy(matrix);
+    child.getMatrixAt(i, mesh.matrixWorld);
     const staticObject = world.addMesh(mesh, 'concrete');
     if (staticObject >= 0 && candidate)
-      props.push({ name, geometry, staticObject, matrix: matrix.clone() });
+      props.push({
+        name,
+        staticObject,
+        box: geometry.boundingBox!.clone().applyMatrix4(mesh.matrixWorld),
+        position: new THREE.Vector3().setFromMatrixPosition(mesh.matrixWorld).toArray(),
+      });
   }
 }
 world.build();
@@ -128,36 +125,27 @@ const results: { name: string; position: number[]; gap: number | null }[] = [];
 const overlap = 0.22; // also accept bases deliberately sunk into the ground
 const search = Math.max(16, minGap);
 for (const prop of props) {
-  probe.geometry = prop.geometry;
-  probe.matrixWorld.copy(prop.matrix);
-  box.copy(prop.geometry.boundingBox!).applyMatrix4(prop.matrix);
+  const { name, box, position } = prop;
   const nx = Math.min(20, Math.max(8, Math.ceil((box.max.x - box.min.x) / 0.04)));
   const nz = Math.min(20, Math.max(8, Math.ceil((box.max.z - box.min.z) / 0.04)));
+  const height = box.max.y - box.min.y + 0.02;
   let sampled = false;
   let nearest = Infinity;
   for (let ix = 0; ix < nx && nearest >= minGap; ix++) {
     const x = THREE.MathUtils.lerp(box.min.x, box.max.x, (ix + 0.5) / nx);
     for (let iz = 0; iz < nz && nearest >= minGap; iz++) {
       const z = THREE.MathUtils.lerp(box.min.z, box.max.z, (iz + 0.5) / nz);
-      ray.ray.origin.set(x, box.min.y - 0.01, z);
-      buffer.length = 0;
-      ray.intersectObject(probe, false, buffer);
-      const underside = buffer[0];
-      if (!underside) continue; // outside the actual mesh, not just its bounds
+      if (!world.raycast(x, box.min.y - 0.01, z, 0, 1, 0, height, LAYER.STATIC, hit, prop, true))
+        continue; // outside the actual mesh, not just its bounds
       sampled = true;
       // Allow a small overlap so planted clutter does not read as hovering.
-      const y = underside.point.y + overlap;
+      const y = hit.py + overlap;
       if (world.raycast(x, y, z, 0, -1, 0, search + overlap, LAYER.STATIC, hit, prop))
         nearest = Math.min(nearest, hit.t - overlap);
     }
   }
   if (!sampled || nearest < minGap) continue;
-  const position = new THREE.Vector3().setFromMatrixPosition(prop.matrix).toArray();
-  results.push({
-    name: prop.name,
-    position,
-    gap: Number.isFinite(nearest) ? nearest : null,
-  });
+  results.push({ name, position, gap: Number.isFinite(nearest) ? nearest : null });
 }
 results.sort((a, b): number => (b.gap ?? Infinity) - (a.gap ?? Infinity));
 if (values.json)
