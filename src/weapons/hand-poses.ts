@@ -146,18 +146,7 @@ export const HAND_POSES = {
     thumb: [0.2, 0.15],
     thumbBase: [0.15, -0.8, -0.4],
   },
-  // The wounded hand: flung open by the hit, tested once dressed, and a clenched fist between.
-  woundSplay: {
-    fingers: [
-      [-0.05, 0.62, 0.5],
-      [-0.1, 0.7, 0.55],
-      [-0.04, 0.74, 0.55],
-      [0.05, 0.66, 0.5],
-    ],
-    fingerSpread: [-0.2, -0.07, 0.08, 0.24],
-    thumb: [0.05, 0.35],
-    thumbBase: [0.1, -0.75, -0.2],
-  },
+  // The wounded hand, clenched while it is dressed and stretched after.
   woundStretch: {
     fingers: [
       [0.04, 0.14, 0.08],

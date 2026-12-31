@@ -55,7 +55,7 @@ runtime `public/models/player/arms.glb`. Weapon builds load the arms scene for t
 Only the generated `src/weapons/bandage-path.ts` is committed.
 
 - `Bandage_wrap`, `Bandage_pad` and `Bandage_wound` sit in the left forearm's space at full arm
-  scale. `Bandage_roll`, `Bandage_clip` and `Bandage_pouch` are centred on their axle, X.
+  scale. `Bandage_roll` and `Bandage_clip` are centred on their axle, X.
 - The laid strip leads the motion: the free cloth runs along the tangent of the last laid row to
   the roll, and the right hand is placed where the roll is. Rows start on the wound, turn over the
   far side and must keep a monotonic azimuth.

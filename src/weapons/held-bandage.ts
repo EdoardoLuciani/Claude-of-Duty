@@ -4,7 +4,6 @@ import { clamp01, lerp, smoothstep, TAU } from '../core/math.ts';
 import { loadBandage } from './bandage-mesh.ts';
 import {
   BLEED,
-  CINCH,
   FEED,
   GUN_DOWN,
   HAUL,
@@ -16,6 +15,7 @@ import {
   LEFT_ROLL,
   LEFT_WRIST,
   LOOSE,
+  PLACE,
   PRESS,
   PRONATION,
   REACH,
@@ -24,18 +24,11 @@ import {
   RIGHT_HAND,
   RIGHT_POSES,
   RIGHT_RIDE,
-  RIP,
-  SLAP,
   SOAK,
   TENSION,
   type Track,
 } from './bandage-motion.ts';
-import {
-  BANDAGE_ROLL_RADIUS,
-  BANDAGE_SEGMENTS,
-  BANDAGE_TURNS,
-  BANDAGE_WOUND,
-} from './bandage-path.ts';
+import { BANDAGE_ROLL_RADIUS, BANDAGE_SEGMENTS, BANDAGE_TURNS } from './bandage-path.ts';
 import { aimBone, type Arm } from './hands.ts';
 import type { Viewmodel } from './viewmodel.ts';
 
@@ -62,12 +55,6 @@ const DROP = 0.46;
 const GUN_DROP = 0.3;
 const RAISE_TIME = 0.26;
 const HURRIED_RAISE_TIME = 0.1;
-/** Fall of the discarded pouch and of blood, m/s². */
-const GRAVITY = 6.5;
-/** Seconds after a squeeze until its last droplet is gone. */
-const SPATTER_TIME = 0.5;
-
-const WOUND_STATION = BANDAGE_WOUND[2];
 const UP = new THREE.Vector3(0, 1, 0);
 const AXLE_ALONG_ARM = new THREE.Quaternion().setFromAxisAngle(UP, Math.PI / 2);
 const AXLE_ALONG_HAND = new THREE.Quaternion().setFromAxisAngle(UP, -Math.PI / 2);
@@ -92,12 +79,6 @@ const _e = new THREE.Euler(0, 0, 0, 'XYZ');
 
 function sample(track: Track, t: number, out: THREE.Vector3): THREE.Vector3 {
   return out.set(track.at(t, 0), track.at(t, 1), track.at(t, 2));
-}
-
-/** A hit at `at` ringing through the arm, about -1..1. */
-function ring(t: number, at: number): number {
-  const since = t - at;
-  return since <= 0 ? 0 : Math.exp(-since * 15) * Math.sin(since * 74);
 }
 
 function activePose<T extends { at: number }>(poses: readonly T[], t: number): T {
@@ -139,11 +120,9 @@ export class HeldBandage {
   private beat = 0;
   private poseL = '';
   private poseR = '';
-  /** Roll centre in camera space, and the pad and pouch poses fixed by their hand-over. */
+  /** Roll centre in camera space, and the pad in the right hand. */
   private readonly roll: THREE.Vector3 = new THREE.Vector3();
   private readonly padGrip: THREE.Matrix4 = new THREE.Matrix4();
-  private readonly pouchAt: THREE.Vector3 = new THREE.Vector3();
-  private readonly pouchTurn: THREE.Quaternion = new THREE.Quaternion();
   private readonly matrix: THREE.Matrix4 = new THREE.Matrix4();
   private readonly matrix2: THREE.Matrix4 = new THREE.Matrix4();
   private readonly scale: THREE.Vector3 = new THREE.Vector3();
@@ -157,15 +136,11 @@ export class HeldBandage {
     dressing.scale.setScalar(vm.armL.scale);
     dressing.add(asset.wrap, asset.ribbon.mesh, asset.wound);
     vm.armL.forePivot.add(dressing);
-    vm.rig.add(asset.roll, asset.pad, asset.pouch, asset.drops);
-    asset.pouch.visible = false;
-    // Both hand-overs happen at fixed times, so their poses are too.
-    this.solve(SLAP);
+    vm.rig.add(asset.roll, asset.pad);
+    // The pad changes hands at a fixed time, so its pose in the hand is fixed too.
+    this.solve(PLACE);
     this.matrix.compose(vm.armR.hand.position, vm.armR.hand.quaternion, _v.set(1, 1, 1)).invert();
     this.padGrip.multiplyMatrices(this.matrix, this.armMatrix());
-    this.solve(RIP);
-    this.pouchAt.copy(asset.roll.position);
-    this.pouchTurn.copy(asset.roll.quaternion);
     this.undress();
   }
 
@@ -173,8 +148,8 @@ export class HeldBandage {
   get parts(): THREE.Object3D[] {
     const { asset } = this;
     if (!asset) return [];
-    const { wrap, ribbon, wound, roll, pad, pouch, drops } = asset;
-    return [wrap, ribbon.mesh, wound, roll, pad, pouch, drops];
+    const { wrap, ribbon, wound, roll, pad } = asset;
+    return [wrap, ribbon.mesh, wound, roll, pad];
   }
 
   hold(): void {
@@ -239,40 +214,6 @@ export class HeldBandage {
     this.posing = false;
     this.low = 1;
     this.showGun(true);
-  }
-
-  /** Droplets thrown from under the pad by the last hit or pull, falling in camera space. */
-  private spatter(t: number): void {
-    const { asset, vm } = this;
-    if (!asset) return;
-    const { drops } = asset;
-    const from = t >= CINCH ? CINCH : SLAP;
-    const age = t - from;
-    drops.visible = age > 0 && age < SPATTER_TIME;
-    if (!drops.visible) return;
-    const fore = vm.armL.forePivot;
-    const strength = from === SLAP ? 1 : 0.65;
-    for (let i = 0; i < drops.count; i++) {
-      // A fixed scatter: golden-angle directions around the wound, each with its own speed.
-      const turn = i * 2.39996;
-      const speed = (0.28 + 0.5 * ((i * 0.618) % 1)) * strength;
-      _v.set(Math.cos(turn) * 0.024, 0.043, WOUND_STATION + Math.sin(turn) * 0.03);
-      _v.multiplyScalar(vm.armL.scale).applyQuaternion(fore.quaternion).add(fore.position);
-      _hand
-        .set(Math.cos(turn) * speed, speed * 0.7, Math.sin(turn) * speed)
-        .applyQuaternion(fore.quaternion);
-      _v.addScaledVector(_hand, age);
-      _v.y -= 0.5 * GRAVITY * age * age;
-      _hand.y -= GRAVITY * age;
-      // Stretched along their flight, and gone before they would pop.
-      const size =
-        (0.0011 + 0.0016 * ((i * 0.377) % 1)) * (1 - smoothstep(0.6, 1, age / SPATTER_TIME));
-      const stretch = 1 + _hand.length() * 0.9;
-      _q.setFromUnitVectors(UP, _hand.normalize());
-      this.scale.set(size, size * stretch, size);
-      drops.setMatrixAt(i, this.matrix.compose(_v, _q, this.scale));
-    }
-    drops.instanceMatrix.needsUpdate = true;
   }
 
   private showGun(visible: boolean): void {
@@ -365,24 +306,22 @@ export class HeldBandage {
   private solveLeft(t: number): void {
     const { armL } = this.vm;
     const pull = TENSION.at(t);
-    const slap = ring(t, SLAP);
-    const press = ring(t, PRESS);
     // Held breath and pain: a fine tremor that swells with the pull.
     const shake =
-      (0.35 + 0.65 * smoothstep(SLAP, SLAP + 0.05, t) * pull) *
+      (0.2 + 0.6 * pull) *
       (Math.sin(t * 61) + 0.6 * Math.sin(t * 97 + 1) + 0.5 * Math.sin(t * 143 + 2));
     sample(LEFT_ELBOW, t, _elbow);
     sample(LEFT_AIM, t, _axis).normalize();
-    _axis.y += shake * 0.0016 - slap * 0.035 - press * 0.022;
+    _axis.y += shake * 0.0016;
     _axis.z += shake * 0.0011;
     // The arm gives a little towards the strip that hauls on it.
-    if (t > SLAP && t < PRESS) _axis.addScaledVector(this.lead(t), 0.034 * pull);
+    _axis.addScaledVector(this.lead(t), 0.034 * pull);
     _axis.normalize();
     _wrist.copy(_axis).multiplyScalar(armL.l2).add(_elbow);
     this.armFrame();
-    const roll = LEFT_ROLL.at(t) + slap * 0.09 + shake * 0.004;
+    const roll = LEFT_ROLL.at(t) + shake * 0.004;
     _back.copy(_up).multiplyScalar(Math.cos(roll)).addScaledVector(_near, Math.sin(roll));
-    const bend = LEFT_WRIST.at(t) + slap * 0.16 + shake * 0.009;
+    const bend = LEFT_WRIST.at(t) + shake * 0.009;
     _finger.copy(_axis).multiplyScalar(Math.cos(bend)).addScaledVector(_back, -Math.sin(bend));
     _back.multiplyScalar(Math.cos(bend)).addScaledVector(_axis, Math.sin(bend));
     placeArm(armL, _wrist, aimBone(_quat, _finger, _back), _elbow, SHOULDER_L);
@@ -445,7 +384,7 @@ export class HeldBandage {
     sample(RIGHT_BACK, t, _back);
     aimBone(_quat, _finger, _back).slerp(_ride, ride);
     sample(RIGHT_HAND, t, _v).lerp(_hand, ride);
-    if (t < SLAP)
+    if (t < PLACE)
       this.roll
         .set(GRIP.x, GRIP.y - thickness, GRIP.z)
         .applyQuaternion(_quat)
@@ -474,13 +413,13 @@ export class HeldBandage {
     const fore = vm.armL.forePivot;
     const { hand } = vm.armR;
     const feed = FEED.at(t);
-    const { roll, body, clip, pad, pouch, ribbon, wrap, wound } = asset;
+    const { roll, body, clip, pad, ribbon, wrap, wound } = asset;
 
     roll.visible = true;
     roll.position.copy(this.roll);
     roll.quaternion.copy(hand.quaternion).multiply(AXLE_ALONG_HAND);
     _q.copy(fore.quaternion).multiply(AXLE_ALONG_ARM);
-    roll.quaternion.slerp(_q, t < SLAP ? ride : 1);
+    roll.quaternion.slerp(_q, t < PLACE ? ride : 1);
     // It rolls over the arm like a wheel, so it turns with the lap and with the cloth it gives up.
     const spin = -(contact + (feed * 0.6) / BANDAGE_ROLL_RADIUS);
     body.rotation.x = spin;
@@ -493,11 +432,10 @@ export class HeldBandage {
     clip.position
       .set(0, Math.cos(clip.rotation.x), Math.sin(clip.rotation.x))
       .multiplyScalar(lerp(-0.002, -thickness - 0.0006, seat));
-    clip.visible = t > RIP;
 
     // The pad rides in the hand until it lands, exactly where it then stays.
-    pad.visible = t > RIP + 0.03 && t < PRESS;
-    if (t < SLAP) {
+    pad.visible = t < PRESS;
+    if (t < PLACE) {
       this.matrix
         .compose(hand.position, hand.quaternion, _v.set(1, 1, 1))
         .multiply(this.padGrip)
@@ -506,22 +444,6 @@ export class HeldBandage {
       this.armMatrix().decompose(pad.position, pad.quaternion, pad.scale);
     }
 
-    // The teeth keep the pouch for a moment, then it tumbles away.
-    const loose = Math.max(0, t - RIP - 0.06);
-    pouch.visible = loose < 0.7;
-    if (t < RIP) {
-      pouch.position.copy(roll.position);
-      pouch.quaternion.copy(roll.quaternion);
-    } else {
-      pouch.position.copy(this.pouchAt);
-      pouch.position.x -= 0.34 * loose;
-      pouch.position.y += 0.75 * loose - 0.5 * GRAVITY * loose * loose;
-      pouch.position.z -= 0.42 * loose;
-      _e.set(loose * 7, loose * -4.5, loose * 11, 'XYZ');
-      pouch.quaternion.setFromEuler(_e).multiply(this.pouchTurn);
-    }
-
-    this.spatter(t);
     wound.visible = t < PRESS;
     asset.bleed.value = BLEED.at(t);
     asset.soak.value = SOAK.at(t);

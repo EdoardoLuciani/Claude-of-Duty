@@ -1,7 +1,7 @@
 """Add the first-person dressing and the wound it covers to the editable player-arms scene.
 Run: blender -b --python-exit-code 1 --python tools/blender/player_arms/bandage.py
-The wrap, pad and wound are authored in the left forearm pivot's space; the roll, closure bar and
-pouch around their own centres, axle along X. Gameplay owns every motion and its timing.
+The wrap, pad and wound are authored in the left forearm pivot's space; the roll and
+closure bar around their own centres, axle along X. Gameplay owns every motion and its timing.
 """
 import bpy
 import json
@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path[:0] = [str(Path(__file__).resolve().parent), str(ROOT / 'tools/blender')]
 from common import active, ease
 from detail import normal_map
-from textile import crepe, ripple
+from textile import crepe
 from rig import xyz
 from sculpt import lerp
 from texture_maps import finish_image, map_textures
@@ -56,7 +56,7 @@ def surface(name, color, packed, normal):
     base = finish_image(f'Bandage_{name}_color', color, ASSET.parent, color=True)
     map_textures(mat, base, finish_image(f'Bandage_{name}_surface', packed, ASSET.parent),
                  finish_image(f'Bandage_{name}_normal', normal, ASSET.parent))
-    # Ribbon, pouch and torn cloth all show their undersides.
+    # Ribbon and torn cloth show their undersides.
     mat.use_backface_culling = False
     return mat
 
@@ -234,28 +234,8 @@ for side in (-1, 1):
            for u, a in turns for at in [wound_radius(u if r > .9 else 1)]] for r, rise in RINGS], side < 0)
 mesh('Bandage_roll', verts, faces, uv, crepe_mat)
 
-# Closure bar and pouch share one small atlas: printed foil, with a plain polymer patch in its corner.
-KIT = 256
-v, u = np.mgrid[0:KIT, 0:KIT].astype(np.float32) / KIT
-crumple = .6 * ripple((KIT, KIT), (5, 5), 21) + .4 * ripple((KIT, KIT), (15, 13), 22)
-foil = np.stack([.070 + .008 * crumple, .076 + .008 * crumple, .040 + .005 * crumple], -1)
-ink = np.zeros((KIT, KIT))
-rng = np.random.default_rng(4)
-for row, (top, tall) in enumerate([(.80, .050), (.70, .030), (.645, .022), (.60, .022), (.555, .022), (.46, .030), (.405, .022), (.36, .022)]):
-    # Lettering at this size reads only as its line, word and stroke rhythm.
-    at = .16
-    while at < (.70 if row % 3 else .84):
-        word = rng.uniform(.05, .15)
-        stroke = np.clip(.62 + .5 * np.sin((u - at) * (700 if tall < .04 else 330)), 0, 1)
-        ink = np.maximum(ink, ((np.abs(v - top) < tall / 2) & (u > at) & (u < at + word)) * stroke)
-        at += word + .022
-ink = np.maximum(ink, (np.abs(v - .285) < .006) & (u > .16) & (u < .84))
-foil = foil + (np.array((.34, .33, .26)) - foil) * ink[..., None]
-polymer = (u > .9) & (v < .1)
-foil = np.where(polymer[..., None], (.052, .055, .036), foil)
-kit = surface('kit', np.clip(foil, .01, .8).astype(np.float32),
-              np.stack([np.ones_like(u), np.where(polymer, .42, .36 + .05 * crumple), np.zeros_like(u)], -1).astype(np.float32),
-              normal_map(np.where(polymer, 0, crumple * .8), 1).astype(np.float32))
+polymer = np.ones((8, 8, 3), np.float32)
+bar_mat = surface('bar', polymer * (.052, .055, .036), polymer * (1, .42, 0), polymer * (.5, .5, 1))
 
 # The bar that hooks the strip onto itself: a slim curved bow with a lip at each end.
 bar = [(-.0080, 0), (-.0076, .0018), (-.0050, .0027), (.0050, .0027), (.0076, .0018), (.0080, 0), (.0050, .0006), (-.0050, .0006)]
@@ -264,26 +244,7 @@ verts = [(x * .0205, y * s + (.0006 if abs(x) > .84 else 0), z * s) for x, s in 
 B = len(bar)
 faces = [(k * B + j, k * B + (j + 1) % B, (k + 1) * B + (j + 1) % B, (k + 1) * B + j) for k in range(len(stations) - 1) for j in range(B)]
 faces += [tuple(range(B))[::-1], tuple(range((len(stations) - 1) * B, len(stations) * B))]
-mesh('Bandage_clip', verts, faces, [(.95, .05)] * len(verts), kit)
-
-# The torn pouch: a flattened foil sleeve, crimped shut at the far end and ripped open at the hand's.
-verts, faces, uv = [], [], []
-AROUND, LENGTHS = 40, 18
-for i in range(LENGTHS + 1):
-    s = i / LENGTHS
-    for j in range(AROUND + 1):
-        a = j / AROUND * math.tau
-        rip = .006 * math.sin(a * 5 + 1) + .004 * math.sin(a * 13) + .003 * math.sin(a * 29 + 2)
-        x = lerp(-.052, .020 + rip, s)
-        full = ease(s / .42)
-        dent = 1 + (.10 * math.sin(a * 3 + s * 9) + .07 * math.sin(a * 7 - s * 21) + .05 * math.sin(a * 11 + s * 34)) * (.35 + .65 * full)
-        wide, deep = lerp(.036, .029, full) * lerp(1, dent, .4), lerp(.0006, .0225, full) * dent
-        verts.append((x, deep * math.cos(a), wide * math.sin(a)))
-        uv.append((.02 + .86 * abs(2 * j / AROUND - 1), .04 + .9 * s))
-        if i < LENGTHS and j < AROUND:
-            k = i * (AROUND + 1) + j
-            faces.append((k, k + 1, k + AROUND + 2, k + AROUND + 1))
-mesh('Bandage_pouch', verts, faces, uv, kit)
+mesh('Bandage_clip', verts, faces, [(.5, .5)] * len(verts), bar_mat)
 
 # The wound lies on the measured cloth itself: the coarse profile above would float it off the folds.
 sleeve = bpy.data.objects['Sleeve']

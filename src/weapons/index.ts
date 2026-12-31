@@ -44,13 +44,12 @@ import { Viewmodel } from './viewmodel.ts';
 
 /** Supplies the player holds or picks up as a model. */
 export type SupplyModelId = 'ammo' | 'grenade' | 'bandage' | 'strike';
-/** View kick of each bandaging beat: pitch, yaw and roll in degrees, and punch in metres. */
-const HEAL_JOLTS = {
-  'heal:rip': [0.35, -0.5, -0.9, 0],
-  'heal:slap': [-1.5, 0.35, 1.3, 0.007],
-  'heal:wrap': [0.12, 0.1, -0.3, 0],
-  'heal:cinch': [0.9, -0.45, -1.5, 0.004],
-  'heal:press': [-0.8, 0.2, 0.7, 0.004],
+/** View nudge of each bandaging beat: pitch, yaw and roll in degrees. */
+const HEAL_NUDGES = {
+  'heal:place': [-0.18, 0.06, 0.2],
+  'heal:wrap': [0.12, 0.1, -0.3],
+  'heal:cinch': [0.35, -0.18, -0.55],
+  'heal:press': [-0.2, 0.06, 0.2],
 } as const;
 const STARTING_SPARES = 2;
 const MAX_SPARES = 4;
@@ -696,11 +695,11 @@ export class WeaponSystem {
     this.viewmodel.heldBandage.hurry();
   }
 
-  /** Each beat of the bandaging sounds, and the hits go through the body. */
-  _onHealBeat(name: keyof typeof HEAL_JOLTS): void {
+  /** Each beat of the bandaging sounds, and tugs a little at the view. */
+  _onHealBeat(name: keyof typeof HEAL_NUDGES): void {
     this.audio.ui(name, 1);
-    const [pitch, yaw, roll, punch] = HEAL_JOLTS[name];
-    this.player.rig.addKick(pitch * DEG, yaw * DEG, roll * DEG, punch);
+    const [pitch, yaw, roll] = HEAL_NUDGES[name];
+    this.player.rig.addKick(pitch * DEG, yaw * DEG, roll * DEG);
   }
 
   _onClipEvent(name: string, clipName: string): void {
@@ -724,8 +723,7 @@ export class WeaponSystem {
       case 'chamber':
         this.reloader.chamber();
         break;
-      case 'heal:rip':
-      case 'heal:slap':
+      case 'heal:place':
       case 'heal:wrap':
       case 'heal:cinch':
       case 'heal:press':

@@ -12,7 +12,6 @@ import {
   uniform,
   vec3,
 } from 'three/tsl';
-import { MeshStandardNodeMaterial } from 'three/webgpu';
 
 import { adoptSurface } from '../core/packed-surface.ts';
 import { isSingleMaterialMesh } from '../core/three-guards.ts';
@@ -33,7 +32,6 @@ const SEGMENT_INDICES = (BANDAGE_COLUMNS - 1) * 6;
 /** Blood spreads this far through the cotton (m), and each further lap holds it back. */
 const SOAK_REACH = 0.034;
 const SOAK_LAP = 0.34;
-const DROPS = 16;
 /** `soakAt` of cloth that never touches the wound. */
 const DRY = 9;
 
@@ -206,9 +204,7 @@ interface BandageAsset {
   ribbon: BandageRibbon;
   pad: BandageMesh;
   clip: BandageMesh;
-  pouch: BandageMesh;
   wound: BandageMesh;
-  drops: THREE.InstancedMesh;
   /** How far the wound has bled and how far that has come through the cotton, 0..1. */
   bleed: { value: number };
   soak: { value: number };
@@ -232,7 +228,6 @@ export async function loadBandage(): Promise<BandageAsset> {
   const body = part('roll');
   const pad = part('pad');
   const clip = part('clip');
-  const pouch = part('pouch');
   const wound = part('wound');
   if (wrap.geometry.index?.count !== BANDAGE_SEGMENTS * SEGMENT_INDICES)
     throw new Error('Bandage: stale Blender export (run tools/blender/player_arms/bandage.py)');
@@ -272,9 +267,7 @@ export async function loadBandage(): Promise<BandageAsset> {
     )
   );
 
-  const kit = adoptSurface(pouch.material);
-  kit.side = THREE.DoubleSide;
-  pouch.material = clip.material = kit;
+  clip.material = adoptSurface(clip.material);
 
   // The packed red channel holds when blood gets there, not occlusion.
   const open = adoptSurface(wound.material);
@@ -292,14 +285,10 @@ export async function loadBandage(): Promise<BandageAsset> {
   open.polygonOffsetUnits = -2;
   wound.material = open;
 
-  const fresh = new MeshStandardNodeMaterial({ color: 0x5a0304, roughness: 0.12 });
-  const drops = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), fresh, DROPS);
-  drops.frustumCulled = false;
-
   const roll = new THREE.Group();
-  roll.add(body, clip, pouch);
+  roll.add(body, clip);
   const ribbon = new BandageRibbon(wrap);
-  for (const mesh of [wrap, roll, pad, wound, drops]) mesh.visible = false;
+  for (const mesh of [wrap, roll, pad, wound]) mesh.visible = false;
   return {
     wrap,
     roll,
@@ -307,9 +296,7 @@ export async function loadBandage(): Promise<BandageAsset> {
     ribbon,
     pad,
     clip,
-    pouch,
     wound,
-    drops,
     bleed,
     soak,
     reveal(row): void {
