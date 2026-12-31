@@ -2,7 +2,7 @@
  * survive reloads and new visits.
  */
 
-import type { VolumeSettings } from '../audio/settings.ts';
+import type { VolumeKey, VolumeSettings } from '../audio/settings.ts';
 import { QUALITY_PRESETS } from './config.ts';
 import type { RuntimeConfig } from './config.ts';
 import { hasOwn } from './guards.ts';
@@ -16,17 +16,16 @@ interface SavedSettings extends Partial<Preferences> {
   volumes?: Partial<VolumeSettings>;
 }
 
-/** Settings to write, undefined where forgotten. */
-type Changes = { [K in keyof SavedSettings]: SavedSettings[K] | undefined };
+type Edit = (saved: SavedSettings) => void;
 
 const STORAGE_KEY = 'ow:preferences:v1';
-/** Changes storage has refused. They last for this page, or until it accepts a write. */
-let unsaved: Changes = {};
+/** Edits storage has refused. They last for this page, or until it accepts a write. */
+let unsaved: Edit[] = [];
 
 /** Blocked or corrupt storage gives nothing saved, so defaults apply. */
 function loadStored(): SavedSettings {
   try {
-    // oxlint-disable-next-line typescript/no-unsafe-assignment -- only savePreference writes this key.
+    // oxlint-disable-next-line typescript/no-unsafe-assignment -- only this module writes this key.
     const saved: SavedSettings = JSON.parse(globalThis.localStorage.getItem(STORAGE_KEY) ?? '{}');
     // A preset removed in a later version would otherwise reach createConfig.
     const { quality, ...rest } = saved;
@@ -37,11 +36,9 @@ function loadStored(): SavedSettings {
 }
 
 function loadSaved(): SavedSettings {
-  return Object.fromEntries(
-    Object.entries({ ...loadStored(), ...unsaved }).filter(
-      ([, value]): boolean => value !== undefined
-    )
-  );
+  const saved = loadStored();
+  for (const edit of unsaved) edit(saved);
+  return saved;
 }
 
 /** Saved config fields, ready to spread into createConfig. */
@@ -55,25 +52,33 @@ export function loadSavedVolumes(): Partial<VolumeSettings> {
 }
 
 /** Saves the one setting the player changed, so defaults and URL overrides stay unsaved. */
-export function savePreference<K extends keyof SavedSettings>(
-  key: K,
-  value: SavedSettings[K]
-): void {
-  write({ [key]: value });
+export function savePreference<K extends keyof Preferences>(key: K, value: Preferences[K]): void {
+  write((saved): void => {
+    saved[key] = value;
+  });
+}
+
+/** Saves only this volume, so the others keep following the default mix. */
+export function savePreferredVolume(key: VolumeKey, percent: number): void {
+  write((saved): void => {
+    saved.volumes = { ...saved.volumes, [key]: percent };
+  });
 }
 
 /** Resets: forgotten settings follow the defaults, including later default changes. */
 export function forgetPreferences(keys: readonly (keyof SavedSettings)[]): void {
-  write(Object.fromEntries(keys.map((key): [string, undefined] => [key, undefined])));
+  write((saved): void => {
+    for (const key of keys) delete saved[key];
+  });
 }
 
-function write(changes: Changes): void {
-  unsaved = { ...unsaved, ...changes };
+function write(edit: Edit): void {
+  unsaved.push(edit);
   try {
     globalThis.localStorage.setItem(STORAGE_KEY, JSON.stringify(loadSaved()));
-    unsaved = {};
+    unsaved = [];
   } catch {
-    // Storage blocked: the changes stay in `unsaved`.
+    // Storage blocked: the edits stay in `unsaved`.
   }
 }
 

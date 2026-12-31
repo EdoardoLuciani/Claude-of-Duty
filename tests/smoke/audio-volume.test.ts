@@ -47,6 +47,17 @@ test('volumes are saved, follow the loudness curve and apply live', (): void => 
     { foley: 40, master: 0 },
     'unchanged volumes follow the defaults'
   );
+  storage.blocked = true;
+  audio.setVolume('music', 55);
+  audio.saveVolume('music');
+  storage.blocked = false;
+  audio.setVolume('ui', 70);
+  audio.saveVolume('ui');
+  assert.deepEqual(
+    loadSavedVolumes(),
+    { foley: 40, master: 0, music: 55, ui: 70 },
+    'a refused save keeps the other volumes'
+  );
 });
 
 // Categories are independent: dry and wet follow the player, the shop dip and
