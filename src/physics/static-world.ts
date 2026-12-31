@@ -81,10 +81,9 @@ export class StaticWorld implements RayFilter {
   private tracer = new RayTracer(EMPTY_TREE);
   // What the current ray passes through.
   private rayMask = 0;
-  private ignoreObject = -1;
-  private onlyObject = -1;
-  private onlySolid = -1;
-  private ignoreSolid = -1;
+  private filterObject = -1;
+  private filterSolid = -1;
+  private filterOnly = false;
   // scratch
   private readonly stack = new Int32Array(MAX_DEPTH + 1);
   /** The last box query to find each triangle, as several leaves can hold it. */
@@ -246,16 +245,13 @@ export class StaticWorld implements RayFilter {
     maxDist: number,
     mask: number,
     out: ReturnType<typeof makeHitRecord> | null,
-    ignoreObject = -1,
-    onlyObject = -1,
-    onlySolid = -1,
-    ignoreSolid = -1
+    target?: { staticObject?: number; solid?: number } | null,
+    only = false
   ): boolean {
     this.rayMask = mask;
-    this.ignoreObject = ignoreObject;
-    this.onlyObject = onlyObject;
-    this.onlySolid = onlySolid;
-    this.ignoreSolid = ignoreSolid;
+    this.filterObject = target?.staticObject ?? -1;
+    this.filterSolid = target?.solid ?? -1;
+    this.filterOnly = only;
     const { tracer } = this,
       ix = inverse(dx),
       iy = inverse(dy),
@@ -289,15 +285,12 @@ export class StaticWorld implements RayFilter {
 
   /** Whether the current ray passes through a triangle. */
   rejects(tri: number): boolean {
-    const { ignoreObject, onlyObject, onlySolid, ignoreSolid } = this;
-    return (
-      (this.mask[tri] & this.rayMask) === 0 ||
-      (ignoreObject >= 0 &&
-        this.object[tri] === ignoreObject &&
-        (ignoreSolid < 0 || this.solid[tri] === ignoreSolid)) ||
-      (onlyObject >= 0 && this.object[tri] !== onlyObject) ||
-      (onlySolid >= 0 && this.solid[tri] !== onlySolid)
-    );
+    if ((this.mask[tri] & this.rayMask) === 0) return true;
+    if (this.filterObject < 0) return false;
+    const matches =
+      this.object[tri] === this.filterObject &&
+      (this.filterSolid < 0 || this.solid[tri] === this.filterSolid);
+    return this.filterOnly ? !matches : matches;
   }
 
   /** Any-hit shadow/visibility ray: the first triangle found ends the search. */

@@ -314,23 +314,7 @@ export class PhysicsSystem {
     let best = maxDist;
 
     const raw = this._raw;
-    if (
-      this.staticWorld.raycast(
-        ox,
-        oy,
-        oz,
-        dx,
-        dy,
-        dz,
-        best,
-        mask,
-        raw,
-        ignoreHit?.staticObject ?? -1,
-        -1,
-        -1,
-        ignoreHit?.solid ?? -1
-      )
-    ) {
+    if (this.staticWorld.raycast(ox, oy, oz, dx, dy, dz, best, mask, raw, ignoreHit)) {
       best = raw.t;
       out.hit = true;
       out.distance = raw.t;
