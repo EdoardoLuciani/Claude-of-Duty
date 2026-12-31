@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 
+import type { HealCue } from '../audio/healing.ts';
 import type { EngineContext, EngineSystems, SystemId } from '../core/context.ts';
 import { prefetchGLTFs } from '../core/gltf-loader.ts';
+import { hasOwn } from '../core/guards.ts';
 import { DEG } from '../core/math.ts';
 import type { Rng } from '../core/rng.ts';
 import { AMMO_PICKUP_URL, AmmoPickups } from './ammo-pickups.ts';
@@ -46,13 +48,13 @@ import { Viewmodel } from './viewmodel.ts';
 /** Supplies the player holds or picks up as a model. */
 export type SupplyModelId = 'ammo' | 'grenade' | 'bandage' | 'strike';
 /** View nudge of each bandaging beat: pitch, yaw and roll in degrees. */
-const HEAL_NUDGES: Partial<Record<string, readonly [number, number, number]>> = {
+const HEAL_NUDGES = {
   'heal:place': [-0.18, 0.06, 0.2],
   'heal:wrap': [0.12, 0.1, -0.3],
   'heal:overlap': [0.12, 0.1, -0.3],
   'heal:cinch': [0.35, -0.18, -0.55],
   'heal:press': [-0.2, 0.06, 0.2],
-};
+} as const satisfies Partial<Record<HealCue, readonly [number, number, number]>>;
 const STARTING_SPARES = 2;
 const MAX_SPARES = 4;
 
@@ -519,10 +521,12 @@ export class WeaponSystem {
     );
   }
 
-  /** The held weapon's mounted instance while its rail modules may emit. */
+  /** The held weapon's mounted instance while its rail modules may emit. Arms still falling from a
+   * cancelled heal hide the gun and swing its rail with them. */
   private get heldRailEntry(): WeaponEntry | null {
     const entry = this.viewmodel.active;
-    return this.canUseRailModule && entry?.id === this.activeId ? entry : null;
+    if (!this.canUseRailModule || this.viewmodel.holdingAccessory) return null;
+    return entry?.id === this.activeId ? entry : null;
   }
 
   get flashlightEmitter(): THREE.Object3D | null {
@@ -532,9 +536,7 @@ export class WeaponSystem {
   /** Recompute the beam every frame after the final viewmodel pose, like the laser. */
   _updateFlashlight(dt: number): void {
     if (dt <= 0) return;
-    // Arms still falling from a cancelled heal hide the gun and swing its rail with them.
-    const on = this.state.flashlightEnabled && !this.viewmodel.holdingAccessory;
-    const emitter = on ? this.flashlightEmitter : null;
+    const emitter = this.state.flashlightEnabled ? this.flashlightEmitter : null;
     if (emitter) this._flashlight.update(emitter);
     else this._flashlight.suppress();
   }
@@ -703,8 +705,9 @@ export class WeaponSystem {
   /** Each beat of the bandaging sounds; those that touch the arm tug a little at the view. */
   _onHealBeat(name: string): void {
     this.audio.play(name, null, {});
-    const nudge = HEAL_NUDGES[name];
-    if (nudge) this.player.rig.addKick(nudge[0] * DEG, nudge[1] * DEG, nudge[2] * DEG);
+    if (!hasOwn(HEAL_NUDGES, name)) return;
+    const [pitch, yaw, roll] = HEAL_NUDGES[name];
+    this.player.rig.addKick(pitch * DEG, yaw * DEG, roll * DEG);
   }
 
   _onClipEvent(name: string, clipName: string): void {
@@ -908,8 +911,7 @@ export class WeaponSystem {
     const emitter = this.heldRailEntry?.laserEmitter;
     laser.mesh.visible = false;
     if (this.radio.markingTarget) this.radio.updateDesignator(laser, ctx);
-    else if (emitter && this.state.laserEnabled && !vm.holdingAccessory)
-      laser.update(emitter, this.current.maxRange);
+    else if (emitter && this.state.laserEnabled) laser.update(emitter, this.current.maxRange);
   }
 
   /**

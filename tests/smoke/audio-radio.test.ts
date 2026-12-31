@@ -6,7 +6,7 @@ import { Vector3 } from 'three';
 import type { NoiseBank } from '../../src/audio/dsp.ts';
 import { FOLEY_URLS } from '../../src/audio/foley-urls.ts';
 import { uiSound } from '../../src/audio/foley.ts';
-import { HEAL_STROKES } from '../../src/audio/healing.ts';
+import { HEAL_STROKES, type HealCue, type HealStroke } from '../../src/audio/healing.ts';
 import { AudioSystem } from '../../src/audio/index.ts';
 import { RADIO_URLS, radioCue } from '../../src/audio/radio.ts';
 import { WeaponSampleBank } from '../../src/audio/samples.ts';
@@ -120,17 +120,21 @@ test('radio recordings, functional tones and strike acknowledgment', (): void =>
 });
 
 test('every bandaging stroke is covered by recordings until it ends', (): void => {
-  const { actx } = audioFixture();
+  const { actx, sources } = audioFixture();
   const bank = new WeaponSampleBank(actx);
   for (const [key, urls] of [...fixtureEntries(FOLEY_URLS), ...fixtureEntries(RADIO_URLS)])
     bank.hitBuffers[key] = urls.map(
       (_, index): FixtureAudioBuffer => new FixtureAudioBuffer({ key, index, duration: 0.2 })
     );
-  for (const [kind, strokes] of fixtureEntries(HEAL_STROKES)) {
+  for (const [kind, strokes] of fixtureEntries<Record<HealCue, readonly HealStroke[]>>(
+    HEAL_STROKES
+  )) {
+    const from = sources.length;
     const voice = bank.heal(kind, new Rng(7), { when: 2 });
-    const end = Math.max(
-      ...strokes.map(({ at, rise, hold = 0, fall }): number => 2 + at + rise + hold + fall)
+    const fastest = Math.max(...strokes.map(({ rate, rateTo = rate }): number => rateTo)) * 1.04;
+    const covered = Math.max(
+      ...sources.slice(from).map(({ when }): number => when + 0.2 / fastest)
     );
-    assert(voice.end >= end && voice.end < 3, `${kind}: ends with its movement`);
+    assert(covered >= voice.end - 0.02, `${kind}: runs out of recording`);
   }
 });

@@ -170,6 +170,7 @@ export class HeldBandage {
     if (this.progress >= 1) {
       this.wear();
       this.returnGun();
+      this.vm.onClipEvent?.('heal:raise', 'heal');
     } else if (this.posing) this.dropping = 0;
     else this.undress();
   }

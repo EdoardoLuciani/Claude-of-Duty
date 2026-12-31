@@ -379,6 +379,8 @@ test('the gun leaves and returns around the bandaging arms', (): void => {
     HEAL_BEATS.map((beat): string => beat.name),
     'each beat sounds once, in order'
   );
+  heldBandage.end();
+  assert.equal(beats.at(-1), 'heal:raise', 'the gun is heard coming back up');
 });
 
 test('cloth once laid stays on the arm', (): void => {

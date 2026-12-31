@@ -60,7 +60,7 @@ export class HealController {
 
   tryStart(): boolean {
     if (!this.canStart() || !this.player.ctx.get('weapons').beginHeal()) {
-      this._sfx('market_deny', 0.7);
+      this.player.ctx.get('audio').ui('market_deny', 0.7);
       return false;
     }
     this.active = true;
@@ -82,7 +82,6 @@ export class HealController {
     this.bandages--;
     this._stop();
     this.player.ctx.get('weapons').endHeal();
-    this.player.ctx.get('audio').play('bandage', null, {});
     this._emit('complete', applied, 'complete');
   }
 
@@ -145,10 +144,6 @@ export class HealController {
       input.actionPressed('slot2') ||
       input.wheel !== 0
     );
-  }
-
-  _sfx(id: string, gain: number): void {
-    this.player.ctx.get('audio').ui(id, gain);
   }
 
   _emit(phase: HealPayload['phase'], amount = 0, reason = ''): void {

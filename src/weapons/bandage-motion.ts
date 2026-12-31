@@ -16,8 +16,6 @@ export const GUN_DOWN = 0.14;
 export const PLACE = 0.84;
 /** The hand sets off round the arm. */
 const WIND = 1.04;
-/** The strip is drawn tight. */
-const CINCH = 2.12;
 /** The closure bar goes down, and the hand lets go of it. */
 export const PRESS = 2.56;
 
@@ -28,7 +26,7 @@ export const HEAL_BEATS: readonly { at: number; name: HealCue }[] = [
   { at: 0.72, name: 'heal:place' },
   { at: 0.98, name: 'heal:wrap' },
   { at: 1.48, name: 'heal:overlap' },
-  { at: CINCH - 0.07, name: 'heal:cinch' },
+  { at: 2.05, name: 'heal:cinch' },
   { at: 2.26, name: 'heal:lay' },
   { at: PRESS - 0.07, name: 'heal:press' },
   { at: 2.68, name: 'heal:leave' },
