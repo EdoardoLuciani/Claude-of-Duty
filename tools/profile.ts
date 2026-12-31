@@ -40,7 +40,6 @@ interface ProfileResult {
 const { values: args } = parseArgs({
   options: {
     out: { type: 'string', default: '/tmp/combat-profile.json' },
-    port: { type: 'string', default: '8080' },
     w: { type: 'string', default: '1280' },
     h: { type: 'string', default: '720' },
     dpr: { type: 'string', default: '1' },
@@ -60,15 +59,13 @@ const { values: args } = parseArgs({
 const { out, quality } = args;
 // Invalidate an old result even if validation or boot never reaches the loop.
 writeFileSync(out, JSON.stringify({ failure: 'profile incomplete', summary: null }));
-const port = Number(args.port),
-  width = Number(args.w),
+const width = Number(args.w),
   height = Number(args.h),
   dpr = Number(args.dpr),
   frames = Number(args.frames),
   warmup = Number(args.warmup),
   agents = Number(args.agents);
 assert([5, 12].includes(agents), 'agents must be 5 or 12');
-assert(Number.isInteger(port) && port > 0 && port <= 65535, 'invalid port');
 assert(
   Number.isInteger(frames) && frames >= 900 && frames <= 3600 && frames % 900 === 0,
   'frames must be 900, 1800, 2700 or 3600 (complete action cycles)'
@@ -89,33 +86,27 @@ const dirty = !!execFileSync('git', ['status', '--porcelain'], {
   encoding: 'utf8',
   cwd: REPO_ROOT,
 }).trim();
-let server: Awaited<ReturnType<typeof ensureDevServer>> | undefined;
+let server: Awaited<ReturnType<typeof ensureDevServer>>['server'] = null;
 let browser: Awaited<ReturnType<typeof launchChromium>> | undefined;
 let report:
   { revision: string; dirty: boolean; summary: unknown; failure?: string | null } | undefined;
 try {
-  server = await ensureDevServer({ port, preview: args.production });
-  assert(
-    server,
-    'profile requires its own server; choose an unused --port to bind results to this checkout'
-  );
+  const dev = await ensureDevServer({ preview: args.production });
+  ({ server } = dev);
+  assert(server, 'profile requires its own server; unset PORT to bind results to this checkout');
   browser = await launchChromium({
     headless: true,
     // Full Chromium: the default headless shell can select SwiftShader.
     channel: 'chromium',
     ...(args.executable ? { executablePath: args.executable } : {}),
-    args: [
-      '--ignore-gpu-blocklist',
-      '--mute-audio',
-      ...(args.paced ? [] : ['--disable-frame-rate-limit', '--disable-gpu-vsync']),
-    ],
+    args: args.paced ? [] : ['--disable-frame-rate-limit', '--disable-gpu-vsync'],
   });
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: dpr });
   page.setDefaultTimeout(180000);
   const errors: string[] = [];
   collectBrowserErrors(page, errors);
   const start = performance.now();
-  await page.goto(`http://127.0.0.1:${port}/?capture=1&q=${quality}`, {
+  await page.goto(`http://127.0.0.1:${dev.port}/?capture=1&q=${quality}`, {
     waitUntil: 'domcontentloaded',
   });
   await waitForGame(page);
@@ -215,6 +206,7 @@ try {
         if (realtime) {
           // Uncover the class's own step: capture mode installs a fixed 60 Hz clock over it.
           Reflect.deleteProperty(engine, 'step');
+          renderer.frameAutoUpdate = true;
           engine._last = performance.now();
         }
         if (detail) {
@@ -254,8 +246,7 @@ try {
           // Snapshot scalars: engine.step() mutates these counters through Three's
           // renderer. The deltas below are not same-value operands (DeepScan).
           const before = nodeBuilders,
-            calls = renderer.info.render.calls,
-            draws = renderer.info.render.drawCalls;
+            calls = renderer.info.render.calls;
           renderMs = 0;
           const activity = detail ? fixture.activity() : null;
           const timer = gpu && i >= 0 ? backend.beginTimer() : null;
@@ -286,7 +277,7 @@ try {
                 : {}),
               nodeBuilders: nodeBuilders - before,
               calls: renderer.info.render.calls - calls,
-              draws: renderer.info.render.drawCalls - draws,
+              draws: renderer.info.render.drawCalls, // Three resets this every frame.
               geometries: renderer.info.memory.geometries,
               textures: renderer.info.memory.textures,
             };
@@ -305,6 +296,7 @@ try {
       } catch (error) {
         failure = message(error);
       }
+      renderer.frameAutoUpdate = true; // Three collects GPU timestamps as frames advance.
       try {
         await Promise.race([
           Promise.all(gpuPending),

@@ -51,10 +51,14 @@ let readyFrame = 0;
 let failed = false;
 const startMenu = capture ? null : new StartMenu(selectMap, webGpuUnsupported());
 
-/** Captures ignore saved settings; tools pick their preset with `?q=`. */
-function captureQuality(): Partial<Preferences> {
+/** Captures ignore saved settings; tools pick their preset with `?q=`. The FPS counter reads the
+ * wall clock, so it would make identical frames differ. */
+function capturePreferences(): Partial<Preferences> {
   const quality = params.get('q');
-  return quality !== null && hasOwn(QUALITY_PRESETS, quality) ? { quality } : {};
+  return {
+    showFps: false,
+    ...(quality !== null && hasOwn(QUALITY_PRESETS, quality) ? { quality } : {}),
+  };
 }
 
 function showFailure(message: string): void {
@@ -96,7 +100,7 @@ async function bootSession(map: PlayableMap): Promise<void> {
   if (!(canvas instanceof HTMLCanvasElement)) throw new Error('Missing game canvas');
   await suggestion;
   const config = createConfig({
-    ...(capture ? captureQuality() : loadPreferences()),
+    ...(capture ? capturePreferences() : loadPreferences()),
     mode: map.mode,
     deterministic: capture,
   });

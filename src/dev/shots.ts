@@ -348,11 +348,14 @@ export function installShotApi(engine: Engine): (frames?: number) => Promise<num
   // and prewarm both assign performance.now() to it). Without that, frame 1's dt
   // was 0 whenever `_last` had been stamped with a real clock and 1/60 when it
   // had not — a boot-path-dependent one-frame difference in every accumulator.
+  const render = engine.ctx.get('render');
+  const { renderer } = render;
   let fake = 0;
   engine.step = ((orig): ((this: Engine) => void) =>
     function (this: Engine): void {
       this._last = fake;
       fake += 1000 / 60;
+      renderer.updateFrame(1 / 60);
       return orig.call(this, fake);
     })(engine.step.bind(engine));
 
@@ -368,29 +371,24 @@ export function installShotApi(engine: Engine): (frames?: number) => Promise<num
    */
   engine.start = function (): void {
     this._running = true;
+    // Three counts display frames, including however many boot took, and GTAO picks its noise by
+    // that count modulo 4 and 6. From here only step() advances it, starting at phase 0.
+    renderer.frameAutoUpdate = false;
+    while ((renderer.info.frame + 1) % 12) renderer.updateFrame();
   };
 
   /** Advance exactly `n` engine frames, one per rAF so each is presented. */
-  const pump = (n = 1): Promise<number> =>
-    new Promise((resolve, reject): void => {
-      let i = 0;
-      const tick = (): void => {
-        try {
-          engine.step();
-        } catch (err) {
-          reject(err);
-          return;
-        }
-        if (engine.error) {
-          reject(new Error(`engine failure: ${JSON.stringify(engine.error)}`));
-          return;
-        }
-        snapInfo();
-        if (++i >= n) resolve(engine.time.frame);
-        else requestAnimationFrame(tick);
-      };
-      requestAnimationFrame(tick);
-    });
+  const pump = async (n = 1): Promise<number> => {
+    for (let i = 0; i < n; i++) {
+      await new Promise(requestAnimationFrame);
+      engine.step();
+      if (engine.error) throw new Error(`engine failure: ${JSON.stringify(engine.error)}`);
+      snapInfo();
+      // A light reading must reach the same frame however long the GPU takes to return it.
+      await render._meterTask;
+    }
+    return engine.time.frame;
+  };
   window.__PUMP__ = pump;
 
   /** Yield `n` rAFs WITHOUT stepping, so the compositor picks up the last

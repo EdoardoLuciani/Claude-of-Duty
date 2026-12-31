@@ -11,6 +11,7 @@
     "verify": "bun run static && bun run build:ci && bun test --parallel",
     "static": "bun run format --check && knip && bun run typecheck && bun run lint",
     "test": "bun tools/export-world.ts && bun test --parallel",
+    "test:e2e": "bun tests/e2e/run.ts",
     "typecheck": "bun check && bun check -p tools && bun check -p build && bun check -p tests",
     "format": "bun fmt",
     "lint": "bun lint",
@@ -27,10 +28,13 @@
     "@recast-navigation/generators": "0.44.0",
     "@types/bun": "^1.5.0",
     "@types/node": "^26.6.12",
+    "@types/pngjs": "^6.0.5",
     "@types/three": "0.188.0",
     "knip": "^6.58.0",
     "meshoptimizer": "^1.3.0",
-    "playwright": "^1.66.1"
+    "pixelmatch": "^8.0.0",
+    "playwright": "^1.66.1",
+    "pngjs": "^7.0.0"
   },
   "packageManager": "bun@1.5.0"
 }

@@ -18,12 +18,8 @@ import {
 import { readWorldManifest } from '../../tools/lib/model-metadata-parse.ts';
 import { waitForGame } from '../../tools/lib/native-render.ts';
 
-const port = Number(process.env.PORT ?? 5173);
-const server = await ensureDevServer({ port });
-const browser = await launchChromium({
-  headless: true,
-  args: ['--ignore-gpu-blocklist', '--mute-audio'],
-});
+const { port, server } = await ensureDevServer();
+const browser = await launchChromium();
 const page = await browser.newPage({ viewport: { width: 960, height: 540 } });
 const errors: string[] = [];
 collectBrowserErrors(page, errors);
@@ -189,6 +185,7 @@ try {
     try {
       state.mag -= 3;
       if (!weapons.reloader.start()) throw Error('reload did not start');
+      engine.config.showFps = true;
       ui.fpsText = '179 FPS';
       ui.banner.show('Wave 1 Cleared', '+100 · WAVE BONUS');
       await pump(10);

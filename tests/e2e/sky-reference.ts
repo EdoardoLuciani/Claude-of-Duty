@@ -60,8 +60,7 @@ const receivers: Ray[] = [
   ['underside in open air', 0, 6, 17, 0, -1, 0],
 ];
 const training: Ray[] = [['canopy underside', 1, 2, 9, 0, 1, 0]];
-const port = Number(process.env.PORT ?? 5173),
-  server = await ensureDevServer({ port });
+const { port, server } = await ensureDevServer();
 const browser = await launchChromium(),
   errors: string[] = [],
   rows: {

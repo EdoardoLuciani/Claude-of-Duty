@@ -14,6 +14,11 @@ Browser FPS: **Three.js + Bun + WebGPU**. Setup: [README.md](README.md). Read [A
 ## Validation
 
 - `bun run verify` is the CI gate and must pass from a clean install.
+- CI has no GPU: run `bun run test:e2e` locally for runtime or rendering changes, and look
+  at `shots/e2e/`. For an intended visual change, check the diffs there, then commit the
+  references that `bun run test:e2e --update` rewrites. Take other screenshots with
+  `tools/capture.ts`; browser scripts launch through `launchChromium` in
+  `tools/lib/browser-harness.ts`, whose flags keep WebGPU working.
 - Run `bun tools/export-world.ts` when world or prop assets change.
 - Extend existing tests for bug fixes and invariants before adding scripts.
   Don't test types, impossible inputs, source text, or one-off migrations, or add

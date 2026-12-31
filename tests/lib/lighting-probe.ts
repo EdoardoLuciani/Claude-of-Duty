@@ -42,6 +42,7 @@ export async function measureCloth(
     scene.add(cloth, light);
     renderer.setRenderTarget(target);
     const luminance = async (): Promise<number> => {
+      renderer.updateFrame(); // The shadow map redraws once per frame.
       renderer.render(scene, camera);
       const rgb = await renderer.readRenderTargetPixelsAsync(target, 32, 32, 1, 1);
       return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];

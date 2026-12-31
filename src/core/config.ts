@@ -84,6 +84,7 @@ const DEFAULTS = {
   invertY: false,
   /** 0..1 scale on per-shot cosmetic camera vibration. 0 is off, 1 is authored. */
   firingShake: 1,
+  showFps: true,
   /** Capture mode fixes the seed and disables ambient automation; live worker AI remains asynchronous. */
   deterministic: false,
 };

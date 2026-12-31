@@ -2,25 +2,17 @@ import { test, vi } from 'bun:test';
 import assert from 'node:assert/strict';
 import { runInThisContext } from 'node:vm';
 
-import { advanceClipTo, captureNative, waitForGame } from '../../tools/lib/native-render.ts';
+import { advanceClipTo, captureFrame, waitForGame } from '../../tools/lib/native-render.ts';
+import { encodePng } from '../../tools/lib/png.ts';
 
 test('the native harness picks a device and explains readiness failures', async (): Promise<void> => {
-  type Dialog = { textContent?: string; remove?(): void } | null;
-  let dialog: Dialog = null;
-  const documentStub = {
-    getElementById: (): Dialog => dialog,
-    createElement: (): { style: object; getContext(): { putImageData(): void } } => ({
-      style: {},
-      getContext: (): { putImageData(): void } => ({ putImageData(): void {} }),
-    }),
-    body: { append(): void {} },
-  };
+  let dialog: { textContent: string } | null = null;
   const nativeWindow: {
     __READY__: boolean;
     __PUMP__?: (frames?: number) => Promise<number>;
     __ENGINE__?: { ctx: { get(): object } };
   } = { __READY__: false };
-  vi.stubGlobal('document', documentStub);
+  vi.stubGlobal('document', { getElementById: (): typeof dialog => dialog });
   vi.stubGlobal('window', nativeWindow);
   const page = {
     async waitForFunction(predicate: () => boolean): Promise<void> {
@@ -30,12 +22,7 @@ test('the native harness picks a device and explains readiness failures', async 
       // oxlint-disable-next-line typescript/no-unsafe-return -- the page's own untyped result.
       return typeof fn === 'string' ? runInThisContext(fn) : fn();
     },
-    async screenshot(): Promise<Buffer> {
-      if (shotError) throw Error('shot failure');
-      return Buffer.alloc(0);
-    },
   };
-  let shotError = false;
   dialog = { textContent: 'BOOT FAILURE: Unable to create WebGPU adapter' };
   await assert.rejects(waitForGame(page), /Unable to create WebGPU adapter/);
   nativeWindow.__READY__ = true; // A late error must not be mistaken for readiness.
@@ -71,64 +58,18 @@ test('the native harness picks a device and explains readiness failures', async 
   await assert.rejects(waitForGame(page), /hardware WebGPU/);
   adapter.isFallbackAdapter = false;
   assert.equal((await waitForGame(page)).architecture, 'rdna-4');
-  // The serialized capture works without dev module URLs. Check restoration
-  // and the blank guard, including rejected readback and screenshot.
-  let target: object | null = {},
-    face = 2,
-    mip = 3,
-    disposed = 0,
-    removed = 0;
-  let pixels = new Uint8Array(9 * 5 * 4).fill(80);
-  const saved = target;
-  class Target {
-    dispose(): void {
-      disposed++;
-    }
-  }
-  const captureRenderer = {
-    ...renderer,
-    getRenderTarget: (): object | null => target,
-    getActiveCubeFace: (): number => face,
-    getActiveMipmapLevel: (): number => mip,
-    setRenderTarget(t: object | null, f = 0, m = 0): void {
-      target = t;
-      face = f;
-      mip = m;
-    },
-    async readRenderTargetPixelsAsync(): Promise<Uint8Array> {
-      return pixels;
-    },
+  // A HUD over a black canvas must fail, not pass as a screenshot.
+  const frame = (litPixels: number): Buffer => {
+    const rgba = new Uint8Array(10 * 10 * 4);
+    rgba.fill(255, 0, litPixels * 4);
+    return encodePng(rgba, 10, 10);
   };
-  nativeWindow.__ENGINE__!.ctx.get = (): object => ({
-    renderer: captureRenderer,
-    screenSize: { width: 9, height: 5 },
-    viewRt: new Target(),
-    _graph: { render(): void {} },
-  });
-  vi.stubGlobal(
-    'ImageData',
-    class {
-      constructor(data: Uint8ClampedArray) {
-        assert.deepEqual(Array.from(data), Array.from(pixels));
-      }
-    }
+  const png = frame(70);
+  assert.equal(await captureFrame({ screenshot: async (): Promise<Buffer> => png }), png);
+  await assert.rejects(
+    captureFrame({ screenshot: async (): Promise<Buffer> => frame(5) }),
+    /black capture/
   );
-  documentStub.getElementById = (): Dialog => ({
-    remove(): void {
-      removed++;
-    },
-  });
-  await captureNative(page, '/tmp/unused.png');
-  shotError = true;
-  await assert.rejects(captureNative(page, '/tmp/unused.png'), /shot failure/);
-  shotError = false;
-  pixels = new Uint8Array(9 * 5 * 4);
-  await assert.rejects(captureNative(page, '/tmp/unused.png'), /blank native capture/);
-  assert.equal(target, saved);
-  assert.equal(face, 2);
-  assert.equal(mip, 3);
-  assert.equal(disposed, 3);
-  assert.equal(removed, 2, 'overlay removed on successful/failed screenshot');
 
   // Serialize the actual browser helper: varying frame deltas must not turn
   // render-frame counts into guessed simulation seconds or capture Idle at t=0.

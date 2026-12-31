@@ -291,9 +291,15 @@ export class UiSystem {
   }
 
   _updateFps(): void {
+    if (!this.ctx.config.showFps) {
+      this.fpsText = '';
+      this._fpsSince = null;
+      return;
+    }
     const now = performance.now();
     if (this._fpsSince === null) {
       this._fpsSince = now;
+      this._fpsFrames = 0;
       return;
     }
     this._fpsFrames++;

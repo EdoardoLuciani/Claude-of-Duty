@@ -9,7 +9,7 @@ import { hasOwn } from './guards.ts';
 
 export type Preferences = Pick<
   RuntimeConfig,
-  'quality' | 'worldScale' | 'sensitivity' | 'fov' | 'invertY' | 'firingShake'
+  'quality' | 'worldScale' | 'sensitivity' | 'fov' | 'invertY' | 'firingShake' | 'showFps'
 >;
 
 interface SavedSettings extends Partial<Preferences> {
