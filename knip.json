@@ -4,7 +4,6 @@
     "functions/**/*.ts",
     "tools/*.ts",
     "tools/blender/*/{hand-reference,reference}.ts",
-    "build/*.ts",
     "tests/e2e/*.ts"
   ],
   "project": ["src/**/*.ts", "functions/**/*.ts", "tools/**/*.ts", "build/**/*.ts", "tests/**/*.ts"]
