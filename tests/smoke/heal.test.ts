@@ -8,6 +8,8 @@
 import { test } from 'bun:test';
 import assert from 'node:assert/strict';
 
+import { Object3D } from 'three';
+
 import { AudioSystem } from '../../src/audio/index.ts';
 import { bindingLabel, DEFAULT_BINDINGS } from '../../src/core/bindings.ts';
 import type { EngineContext } from '../../src/core/context.ts';
@@ -19,8 +21,11 @@ import type { PlayerSystem } from '../../src/player/index.ts';
 import { HEALING } from '../../src/player/tuning.ts';
 import { UiSystem } from '../../src/ui/index.ts';
 import { Prompt } from '../../src/ui/prompts.ts';
+import { FEED, HEAL_BEATS, HEAL_SECONDS } from '../../src/weapons/bandage-motion.ts';
 import type { WeaponDef } from '../../src/weapons/defs.ts';
 import { WeaponSystem } from '../../src/weapons/index.ts';
+import type { WeaponEntry } from '../../src/weapons/runtime-types.ts';
+import { Viewmodel } from '../../src/weapons/viewmodel.ts';
 import { createTestContext, createTestInput } from '../lib/context.ts';
 import type { TestProviders } from '../lib/context.ts';
 import { fixture } from '../lib/fixture.ts';
@@ -317,6 +322,59 @@ test('healing stows the gun and weapon actions cancel it', (): void => {
   check('cannot start during radio', wp.canBeginHeal() === false);
   assert(wp.setWeapon(wp.activeId));
   wp.endHeal();
+});
+
+test('the gun leaves and returns around the bandaging arms', (): void => {
+  const vm = new Viewmodel(createTestContext());
+  const group = new Object3D();
+  vm.active = fixture<WeaponEntry>({ group });
+  const { heldBandage } = vm;
+  const beats: string[] = [];
+  vm.onClipEvent = (name): void => void beats.push(name);
+  const bandageTo = (progress: number): void => {
+    heldBandage.setProgress(progress);
+    heldBandage.update(1 / 60);
+  };
+
+  heldBandage.hold();
+  bandageTo(0.01);
+  check('the gun is lowered in view first', group.visible && !heldBandage.posing);
+  bandageTo(0.5);
+  check('then the arms take over', !group.visible && heldBandage.posing);
+  heldBandage.end();
+  heldBandage.update(1 / 60);
+  check('a cancel lets the arms fall before the gun shows', !group.visible && heldBandage.posing);
+  heldBandage.update(1);
+  check('the gun is back', group.visible && !heldBandage.posing);
+
+  heldBandage.hold();
+  bandageTo(0.5);
+  heldBandage.end();
+  heldBandage.hurry();
+  check('firing skips the fall', group.visible && !heldBandage.posing);
+
+  heldBandage.hold();
+  bandageTo(0.5);
+  heldBandage.end();
+  vm.heldRadio.state = 1;
+  heldBandage.update(1 / 60);
+  check('another accessory keeps the gun stowed', !group.visible && !heldBandage.posing);
+  vm.heldRadio.state = 0;
+
+  beats.length = 0;
+  heldBandage.hold();
+  for (let i = 0; i <= 90; i++) bandageTo(i / 90);
+  assert.deepEqual(
+    beats,
+    HEAL_BEATS.map((beat): string => beat.name),
+    'each beat sounds once, in order'
+  );
+});
+
+test('cloth once laid stays on the arm', (): void => {
+  for (let t = 0; t < HEAL_SECONDS; t += 1 / 240)
+    assert(FEED.at(t + 1 / 240) > FEED.at(t) - 1e-9, `the strip unwinds at ${t.toFixed(2)} s`);
+  assert.equal(FEED.at(HEAL_SECONDS), 1);
 });
 
 test('Space is swallowed only during gameplay', (): void => {

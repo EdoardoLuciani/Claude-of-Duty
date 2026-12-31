@@ -46,7 +46,7 @@ All in `tools/blender/`, cooked with `bun build/models.ts <id>`:
 - `world_architecture/`: the building kit, city gate, distant town and mountains.
 - `m67/` grenade, `agm114r/` missile, `field_radio/`, `intel_case/`, `ammo_pickup/`,
   all baked with `prop_kit/`.
-- `player_arms/`: arms and bandage.
+- `player_arms/`: arms, bandage and forearm wound.
 - `soldiers/`: `vanguard`, `irregular` and `breacher`.
 - Procedural FX textures: `bun tools/export-proc-textures.ts`.
 - Market soundtrack (`public/audio/market-music.opus`, authored in `tools/market-music/`):

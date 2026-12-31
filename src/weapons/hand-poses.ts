@@ -112,27 +112,62 @@ export const HAND_POSES = {
     thumb: [0, 0.05],
     thumbBase: [0.1, -1, -0.25],
   },
-  // Closed roll grip, softer presentation grip, and a dedicated support fist.
-  // The generic 'wrap' is too open for a clenched support hand.
-  bandage: {
+  // The dressing is held by its end like a tin: fingers along the roll, thumb against them.
+  dressing: {
     fingers: [
-      [0.85, 1.35, 0.75],
-      [0.9, 1.4, 0.8],
-      [0.95, 1.45, 0.85],
-      [1, 1.45, 0.85],
+      [0.98, 0.8, 0.58],
+      [0.2, 0.14, 0.48],
+      [0.16, 0.14, 0.3],
+      [0.86, 0.75, 0.55],
     ],
-    thumb: [0.85, 0.65],
-    thumbBase: [0.2, -0.9, -0.55],
+    fingerSpread: [0, 0, 0, 0],
+    thumb: [0.85, 0.05],
+    thumbBase: [-0.56, -0.38, -1.53],
   },
-  bandageLoose: {
+  dressingTight: {
     fingers: [
-      [0.65, 1.05, 0.65],
-      [0.75, 1.2, 0.7],
-      [0.85, 1.3, 0.75],
-      [0.9, 1.35, 0.8],
+      [0.5, 1.1, 0.8],
+      [0.48, 1.16, 0.84],
+      [0.56, 1.2, 0.84],
+      [0.7, 1.2, 0.84],
     ],
-    thumb: [0.75, 0.55],
-    thumbBase: [0.2, -0.92, -0.5],
+    fingerSpread: [0, 0, 0, 0],
+    thumb: [0.75, 0.5],
+    thumbBase: [0.25, -0.65, -0.8],
+  },
+  dressingPress: {
+    fingers: [
+      [0.24, 0.24, 0.16],
+      [0.2, 0.22, 0.14],
+      [0.22, 0.24, 0.16],
+      [0.3, 0.3, 0.2],
+    ],
+    fingerSpread: [-0.1, -0.03, 0.04, 0.12],
+    thumb: [0.2, 0.15],
+    thumbBase: [0.15, -0.8, -0.4],
+  },
+  // The wounded hand: flung open by the hit, tested once dressed, and a clenched fist between.
+  woundSplay: {
+    fingers: [
+      [-0.05, 0.62, 0.5],
+      [-0.1, 0.7, 0.55],
+      [-0.04, 0.74, 0.55],
+      [0.05, 0.66, 0.5],
+    ],
+    fingerSpread: [-0.2, -0.07, 0.08, 0.24],
+    thumb: [0.05, 0.35],
+    thumbBase: [0.1, -0.75, -0.2],
+  },
+  woundStretch: {
+    fingers: [
+      [0.04, 0.14, 0.08],
+      [0, 0.12, 0.07],
+      [0.04, 0.15, 0.08],
+      [0.1, 0.2, 0.1],
+    ],
+    fingerSpread: [-0.18, -0.06, 0.07, 0.22],
+    thumb: [0.02, 0.08],
+    thumbBase: [0.1, -0.85, -0.25],
   },
   bandageFist: {
     fingers: [

@@ -257,6 +257,9 @@ GLBs and `tools/build-assets.ts` rebuilds stale ones during dev and build.
 - `src/weapons/hand-equipment.ts` owns exclusive hand states (weapon, bandage, radio,
   grenade). Only the hand state can authorize a grenade launch. Restart discards held
   equipment without launching it.
+- The gun stays in hand while a heal lowers it and is back in hand before it is raised: hand state
+  and shots never wait for the bandaging animation. A finished bandage stays on the left arm until
+  the next heal or restart.
 - Grenades share one boot asset; AI and weapons tick their own live lists with
   `src/core/grenades.ts`. Restart clears them without detonating.
 - Weapons owns the strike charge, the designator laser and the mark; Radio owns the missile

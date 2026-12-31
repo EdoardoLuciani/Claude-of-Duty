@@ -2,6 +2,7 @@ import * as THREE from 'three';
 
 import type { EngineContext, EngineSystems, SystemId } from '../core/context.ts';
 import { prefetchGLTFs } from '../core/gltf-loader.ts';
+import { DEG } from '../core/math.ts';
 import type { Rng } from '../core/rng.ts';
 import { AMMO_PICKUP_URL, AmmoPickups } from './ammo-pickups.ts';
 import { ARMS_URL } from './arm-asset.ts';
@@ -43,6 +44,14 @@ import { Viewmodel } from './viewmodel.ts';
 
 /** Supplies the player holds or picks up as a model. */
 export type SupplyModelId = 'ammo' | 'grenade' | 'bandage' | 'strike';
+/** View kick of each bandaging beat: pitch, yaw and roll in degrees, and punch in metres. */
+const HEAL_JOLTS = {
+  'heal:rip': [0.35, -0.5, -0.9, 0],
+  'heal:slap': [-1.5, 0.35, 1.3, 0.007],
+  'heal:wrap': [0.12, 0.1, -0.3, 0],
+  'heal:cinch': [0.9, -0.45, -1.5, 0.004],
+  'heal:press': [-0.8, 0.2, 0.7, 0.004],
+} as const;
 const STARTING_SPARES = 2;
 const MAX_SPARES = 4;
 
@@ -389,6 +398,7 @@ export class WeaponSystem {
     groups.push(
       this.viewmodel.heldRadio.group,
       this.viewmodel.heldGrenade.group,
+      ...this.viewmodel.heldBandage.parts,
       this.viewmodel.sights.reticle,
       this.viewmodel.sights.reticleRing,
       this.viewmodel.sights.scopeOverlay,
@@ -683,6 +693,14 @@ export class WeaponSystem {
   _interruptHeal(reason: string): void {
     if (!this.healing) return;
     this.player.cancelHeal(reason);
+    this.viewmodel.heldBandage.hurry();
+  }
+
+  /** Each beat of the bandaging sounds, and the hits go through the body. */
+  _onHealBeat(name: keyof typeof HEAL_JOLTS): void {
+    this.audio.ui(name, 1);
+    const [pitch, yaw, roll, punch] = HEAL_JOLTS[name];
+    this.player.rig.addKick(pitch * DEG, yaw * DEG, roll * DEG, punch);
   }
 
   _onClipEvent(name: string, clipName: string): void {
@@ -705,6 +723,13 @@ export class WeaponSystem {
         break;
       case 'chamber':
         this.reloader.chamber();
+        break;
+      case 'heal:rip':
+      case 'heal:slap':
+      case 'heal:wrap':
+      case 'heal:cinch':
+      case 'heal:press':
+        this._onHealBeat(name);
         break;
       case 'grenade:release':
         this.grenade.release();
@@ -747,6 +772,7 @@ export class WeaponSystem {
     this.viewmodel.heldGrenade.end();
     this.viewmodel.heldRadio.end();
     this.viewmodel.heldBandage.end();
+    this.viewmodel.heldBandage.undress();
   }
 
   /** Only the transform belongs to the caller; weapons own the shared asset. */

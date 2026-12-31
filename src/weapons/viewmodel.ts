@@ -170,7 +170,8 @@ export class Viewmodel {
 
   /** A grenade, the radio or the bandage is out, and the gun is stowed. */
   get holdingAccessory(): boolean {
-    return Boolean(this.heldGrenade.state || this.heldRadio.state || this.heldBandage.state);
+    const { heldGrenade, heldRadio, heldBandage } = this;
+    return Boolean(heldGrenade.state || heldRadio.state || heldBandage.state || heldBandage.posing);
   }
 
   /** Mount a required authored GLB and its weapon-local animation adapter. */
@@ -273,6 +274,7 @@ export class Viewmodel {
   addRecoil(rise: number, yaw: number, roll: number, travel: number): void {
     const w = this.active;
     if (!w) return;
+    this.heldBandage.hurry();
     w.animation.fire();
     this.recoil.kick(rise, yaw, roll, travel);
   }
@@ -305,9 +307,13 @@ export class Viewmodel {
     this.recoil.add(offset);
     this.sway.addFootfalls(offset, dt);
     this.heldGrenade.update(dt);
-    if (this.heldBandage.state) this.heldBandage.placeRig();
+    this.heldBandage.update(dt);
+    if (this.heldBandage.posing) this.heldBandage.placeRig();
     else if (this.heldRadio.state) this.heldRadio.placeRig(dt);
-    else this.placeRig(w, ads, offset);
+    else {
+      this.placeRig(w, ads, offset);
+      this.heldBandage.carryGun();
+    }
     this.rig.updateMatrix();
     this.rig.updateMatrixWorld(true);
 
@@ -436,7 +442,7 @@ export class Viewmodel {
   }
 
   _solveHands(w: WeaponEntry, dt: number): void {
-    if (this.heldBandage.state) {
+    if (this.heldBandage.posing) {
       this.heldBandage.solveHands();
       return;
     }
