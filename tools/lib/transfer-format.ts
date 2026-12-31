@@ -38,58 +38,58 @@ export function transferInputs(
     bakeSourceHash: hashFiles(root, sourceClosure(root, ['tools/worldgen/transfer-bake.ts'])),
   };
 }
+function encodeBand(
+  terms: Float32Array,
+  base: number,
+  count: number,
+  out: Uint8Array,
+  peakAt: number,
+  dataAt: number
+): void {
+  let peak = terms[base];
+  for (let k = 1; k < count; k++) {
+    const v = terms[base + k];
+    if (v > peak) peak = v;
+  }
+  if (peak <= 0) return;
+  const code = Math.ceil(PEAK_STEPS * (Math.log2(peak) + PEAK_OFFSET));
+  if (code < 1) return;
+  const c = code > 255 ? 255 : code;
+  out[peakAt] = c;
+  const invScale = 1 / peakValue(c);
+  for (let k = 0; k < count; k += 2) {
+    const lo = Math.min(LEVELS, Math.round(LEVELS * Math.sqrt(terms[base + k] * invScale)));
+    const hi = Math.min(LEVELS, Math.round(LEVELS * Math.sqrt(terms[base + k + 1] * invScale)));
+    out[dataAt + (k >> 1)] = lo | (hi << 4);
+  }
+}
+/** Quantize a range of probes into face-major layout. */
+export function encodeFacesRange(
+  terms: Float32Array,
+  access: Float32Array,
+  out: Uint8Array,
+  probes: number,
+  startProbe: number,
+  endProbe: number
+): void {
+  const stride = SECTORS + HOURS;
+  for (let probe = startProbe; probe < endProbe; probe++) {
+    for (let f = 0; f < FACES; f++) {
+      const face = probe * FACES + f;
+      const o = (f * probes + probe) * FACE_BYTES;
+      const base = face * stride;
+      encodeBand(terms, base, SECTORS, out, o, o + SKY_AT);
+      encodeBand(terms, base + SECTORS, HOURS, out, o + 1, o + SUN_AT);
+      out[o + 2] = Math.round(255 * access[face]);
+    }
+  }
+}
 /** Quantize each face's sky and solar responses against their peaks, from the tracer's
  * probe-by-probe order into the order they are stored in. */
 export function encodeFaces(terms: Float32Array, access: Float32Array): Uint8Array {
-  const out = new Uint8Array(access.length * FACE_BYTES),
-    probes = access.length / FACES,
-    stride = SECTORS + HOURS;
-  for (let face = 0; face < access.length; face++) {
-    const o = ((face % FACES) * probes + Math.floor(face / FACES)) * FACE_BYTES;
-    const base = face * stride;
-    let peak = terms[base];
-    for (let k = 1; k < SECTORS; k++) {
-      const v = terms[base + k];
-      if (v > peak) peak = v;
-    }
-    if (peak > 0) {
-      const code = Math.ceil(PEAK_STEPS * (Math.log2(peak) + PEAK_OFFSET));
-      if (code >= 1) {
-        const c = code > 255 ? 255 : code;
-        out[o] = c;
-        const invScale = 1 / peakValue(c);
-        for (let k = 0; k < SECTORS; k += 2) {
-          let lo = Math.round(LEVELS * Math.sqrt(terms[base + k] * invScale));
-          if (lo > LEVELS) lo = LEVELS;
-          let hi = Math.round(LEVELS * Math.sqrt(terms[base + k + 1] * invScale));
-          if (hi > LEVELS) hi = LEVELS;
-          out[o + SKY_AT + (k >> 1)] = lo | (hi << 4);
-        }
-      }
-    }
-    const sunBase = base + SECTORS;
-    peak = terms[sunBase];
-    for (let k = 1; k < HOURS; k++) {
-      const v = terms[sunBase + k];
-      if (v > peak) peak = v;
-    }
-    if (peak > 0) {
-      const code = Math.ceil(PEAK_STEPS * (Math.log2(peak) + PEAK_OFFSET));
-      if (code >= 1) {
-        const c = code > 255 ? 255 : code;
-        out[o + 1] = c;
-        const invScale = 1 / peakValue(c);
-        for (let k = 0; k < HOURS; k += 2) {
-          let lo = Math.round(LEVELS * Math.sqrt(terms[sunBase + k] * invScale));
-          if (lo > LEVELS) lo = LEVELS;
-          let hi = Math.round(LEVELS * Math.sqrt(terms[sunBase + k + 1] * invScale));
-          if (hi > LEVELS) hi = LEVELS;
-          out[o + SUN_AT + (k >> 1)] = lo | (hi << 4);
-        }
-      }
-    }
-    out[o + 2] = Math.round(255 * access[face]);
-  }
+  const out = new Uint8Array(access.length * FACE_BYTES);
+  const probes = access.length / FACES;
+  encodeFacesRange(terms, access, out, probes, 0, probes);
   return out;
 }
 function peakValue(code: number): number {

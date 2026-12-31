@@ -1,35 +1,20 @@
 import { parentPort } from 'node:worker_threads';
 
 import { FACES } from '../../src/core/sky-transfer.ts';
-import type { WorkerRequest, WorkerResponse } from './transfer-jobs.ts';
-import { buildSubtree } from './transfer-ray-tree.ts';
-import {
-  encodeFacesRange,
-  type Gather,
-  ProbeGatherer,
-  runClassifier,
-  runViewer,
-  type Scene,
-} from './transfer-trace.ts';
-
-const STEP_VIEW = 64;
-const STEP_CLASSIFY = 64;
-const STEP_MEASURE = 16;
-const STEP_LAST = 4;
-const STEP_ENCODE = 256;
+import { encodeFacesRange } from '../lib/transfer-format.ts';
+import type { WorkerRequest } from './transfer-jobs.ts';
+import { makeClassifier, makeViewer, ProbeGatherer, type Scene } from './transfer-trace.ts';
 
 if (!parentPort) throw new Error('transfer worker needs a parent');
 const port = parentPort;
 
-interface WorkerState {
+let state: {
   tid: number;
   threads: number;
   scene: Scene;
   cursors: Int32Array;
   finished: Int32Array;
-}
-
-let state: WorkerState | null = null;
+} | null = null;
 let due = 0;
 
 function barrier(finished: Int32Array, threads: number): void {
@@ -39,97 +24,62 @@ function barrier(finished: Int32Array, threads: number): void {
   for (; done < due; done = Atomics.load(finished, 0)) Atomics.wait(finished, 0, done);
 }
 
-port.on('message', (msg: WorkerRequest): void => {
-  if (msg.kind === 'subtree') {
-    const axes = new Uint8Array(msg.axesBuf);
-    const res = buildSubtree(msg.task, axes);
-    const reply: WorkerResponse = {
-      kind: 'subtree',
-      slot: res.slot,
-      nodesI32: res.nodesI32,
-      refs: res.refs,
-    };
-    const nodesBuf = res.nodesI32.buffer;
-    const refsBuf = res.refs.buffer;
-    if (nodesBuf instanceof ArrayBuffer && refsBuf instanceof ArrayBuffer) {
-      port.postMessage(reply, [nodesBuf, refsBuf]);
-    } else {
-      port.postMessage(reply);
-    }
-    return;
+function share(
+  cursors: Int32Array,
+  slot: number,
+  step: number,
+  count: number,
+  run: (start: number, end: number) => void
+): void {
+  for (let i = Atomics.add(cursors, slot, step); i < count; i = Atomics.add(cursors, slot, step)) {
+    run(i, Math.min(count, i + step));
   }
+}
 
+port.on('message', (msg: WorkerRequest): void => {
   if (msg.kind === 'lattice') {
     const { tid, threads, scene, lattice, cursors, finished, counts } = msg;
-    const st: WorkerState = { tid, threads, scene, cursors, finished };
-    state = st;
+    state = { tid, threads, scene, cursors, finished };
 
-    const viewCount = counts[0];
-    for (
-      let i = Atomics.add(cursors, 0, STEP_VIEW);
-      i < viewCount;
-      i = Atomics.add(cursors, 0, STEP_VIEW)
-    ) {
-      runViewer(scene, lattice, i, Math.min(viewCount, i + STEP_VIEW));
-    }
+    share(cursors, 0, 64, counts[0], makeViewer(scene, lattice));
     barrier(finished, threads);
 
     if (tid === 0) {
-      const wanted = lattice.wanted;
-      const classifySites = lattice.classifySites;
       let c = 0;
-      for (let s = 0; s < wanted.length; s++) {
-        if (wanted[s] !== 0) classifySites[c++] = s;
+      for (let s = 0; s < lattice.wanted.length; s++) {
+        if (lattice.wanted[s] !== 0) lattice.classifySites[c++] = s;
       }
       counts[1] = c;
     }
     barrier(finished, threads);
 
-    const classifyCount = counts[1];
-    for (
-      let i = Atomics.add(cursors, 1, STEP_CLASSIFY);
-      i < classifyCount;
-      i = Atomics.add(cursors, 1, STEP_CLASSIFY)
-    ) {
-      runClassifier(scene, lattice, i, Math.min(classifyCount, i + STEP_CLASSIFY));
-    }
+    share(cursors, 1, 64, counts[1], makeClassifier(scene, lattice));
     barrier(finished, threads);
 
-    if (tid === 0) port.postMessage({ kind: 'lattice' } satisfies WorkerResponse);
+    if (tid === 0) port.postMessage(null);
     return;
   }
 
   if (!state) throw new Error('transfer worker received gather before lattice');
   const { tid, threads, scene, cursors, finished } = state;
-  const gather: Gather = msg.gather;
-  const count = msg.count;
+  const { gather, count } = msg;
   const gatherer = new ProbeGatherer(scene, gather);
 
-  for (
-    let i = Atomics.add(cursors, 2, STEP_MEASURE);
-    i < count;
-    i = Atomics.add(cursors, 2, STEP_MEASURE)
-  ) {
-    const end = Math.min(count, i + STEP_MEASURE);
-    for (let p = i; p < end; p++) gatherer.measure(p);
-  }
+  share(cursors, 2, 16, count, (a, b): void => {
+    for (let p = a; p < b; p++) gatherer.measure(p);
+  });
   barrier(finished, threads);
 
   // Schedule dim (8192-ray) probes ahead of fine (1024-ray) probes to minimize tail latency.
   if (tid === 0) {
-    const access = gather.access;
-    const order = gather.lastOrder;
-    let lo = 0;
-    let hi = count - 1;
+    let lo = 0,
+      hi = count - 1;
     for (let p = 0; p < count; p++) {
       const o = p * FACES;
-      let mx = access[o];
-      for (let f = 1; f < FACES; f++) {
-        const a = access[o + f];
-        if (a > mx) mx = a;
-      }
-      if (mx < 0.1) order[lo++] = p;
-      else order[hi--] = p;
+      let mx = gather.access[o];
+      for (let f = 1; f < FACES; f++) if (gather.access[o + f] > mx) mx = gather.access[o + f];
+      if (mx < 0.1) gather.lastOrder[lo++] = p;
+      else gather.lastOrder[hi--] = p;
     }
   }
 
@@ -138,30 +88,16 @@ port.on('message', (msg: WorkerRequest): void => {
   gatherer.bounce(gather.result, gather.bounced);
   barrier(finished, threads);
 
-  const order = gather.lastOrder;
-  const bounced = gather.bounced;
-  const result = gather.result;
-  for (
-    let i = Atomics.add(cursors, 3, STEP_LAST);
-    i < count;
-    i = Atomics.add(cursors, 3, STEP_LAST)
-  ) {
-    const end = Math.min(count, i + STEP_LAST);
-    for (let k = i; k < end; k++) gatherer.last(order[k], bounced, result);
-  }
+  share(cursors, 3, 4, count, (a, b): void => {
+    for (let k = a; k < b; k++) gatherer.last(gather.lastOrder[k], gather.bounced, gather.result);
+  });
   barrier(finished, threads);
 
-  const access = gather.access;
-  const faces = gather.faces;
-  for (
-    let i = Atomics.add(cursors, 4, STEP_ENCODE);
-    i < count;
-    i = Atomics.add(cursors, 4, STEP_ENCODE)
-  ) {
-    encodeFacesRange(result, access, faces, count, i, Math.min(count, i + STEP_ENCODE));
-  }
+  share(cursors, 4, 256, count, (a, b): void =>
+    encodeFacesRange(gather.result, gather.access, gather.faces, count, a, b)
+  );
   barrier(finished, threads);
 
-  if (tid === 0) port.postMessage({ kind: 'gather' } satisfies WorkerResponse);
+  if (tid === 0) port.postMessage(null);
   port.close();
 });
