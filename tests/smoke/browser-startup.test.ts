@@ -3,11 +3,10 @@ import assert from 'node:assert/strict';
 import type { ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import net from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { ensureDevServer, stopDevServer } from '../../tools/lib/browser-harness.ts';
+import { ensureDevServer, freePort, stopDevServer } from '../../tools/lib/browser-harness.ts';
 
 test('browser startup respects deadlines, reuses a server and cleans up', async (): Promise<void> => {
   const directory = mkdtempSync(join(tmpdir(), 'cod-browser-startup-'));
@@ -16,18 +15,6 @@ test('browser startup respects deadlines, reuses a server and cleans up', async 
     new Promise((resolve): void => {
       setTimeout(resolve, ms);
     });
-
-  async function unusedPort(): Promise<number> {
-    const socket = net.createServer();
-    socket.listen(0, '127.0.0.1');
-    await once(socket, 'listening');
-    const address = socket.address();
-    assert(address && typeof address !== 'string');
-    const closed = once(socket, 'close');
-    socket.close();
-    await closed;
-    return address.port;
-  }
 
   try {
     mkdirSync(join(directory, 'build'));
@@ -43,7 +30,7 @@ setTimeout(() => net.createServer(socket => socket.end()).listen(port, '127.0.0.
 `
       );
     };
-    const port = await unusedPort();
+    const port = freePort();
     vi.stubEnv('OW_STARTUP_TIMEOUT_MS', '3000');
     delayedServer(150);
     server = await ensureDevServer({ port, root: directory, stdio: 'ignore' });

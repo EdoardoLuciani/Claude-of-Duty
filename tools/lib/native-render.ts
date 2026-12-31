@@ -1,9 +1,7 @@
 import type { Page } from 'playwright';
 
-interface NativePage {
+interface ReadyPage {
   evaluate<T>(expression: string | (() => T)): Promise<T>;
-}
-interface ReadyPage extends NativePage {
   waitForFunction(
     predicate: () => boolean,
     arg: null,
@@ -16,7 +14,8 @@ interface NativeDevice {
   fallback: boolean;
 }
 
-/** Fail on the actual boot dialog, rather than spending the readiness timeout. */
+/** Wait for a session on any adapter, so captures also work without a GPU. Fails on the actual
+ * boot dialog, rather than spending the readiness timeout. */
 export async function waitForBoot(page: ReadyPage, timeout = 120000): Promise<void> {
   await page.waitForFunction(
     (): boolean => window.__READY__ === true || !!document.getElementById('engine-failure'),

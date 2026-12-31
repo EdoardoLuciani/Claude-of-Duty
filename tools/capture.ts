@@ -18,13 +18,7 @@ import {
   SLOTS,
 } from '../src/weapons/attachment-rules.ts';
 import { isWeaponId } from '../src/weapons/defs.ts';
-import {
-  collectBrowserErrors,
-  ensureDevServer,
-  freePort,
-  launchChromium,
-  stopDevServer,
-} from './lib/browser-harness.ts';
+import { ensureDevServer, freePort, launchChromium, stopDevServer } from './lib/browser-harness.ts';
 import { advanceClipTo, captureFrame, waitForBoot } from './lib/native-render.ts';
 
 const { values: args } = parseArgs({
@@ -80,28 +74,24 @@ const ATTACHMENTS: AttachmentConfig = requested;
 const server = await ensureDevServer({ port: PORT });
 let browser: Awaited<ReturnType<typeof launchChromium>> | undefined;
 const logs: string[] = [];
-const errors: string[] = [];
 let failed: Error | null = null;
 try {
   browser = await launchChromium({
     headless: true,
     ...(args.executable ? { executablePath: args.executable } : {}),
     args: [
-      '--ignore-gpu-blocklist',
       '--enable-gpu-rasterization',
       '--enable-zero-copy',
       '--disable-frame-rate-limit',
       '--force-color-profile=srgb',
       '--force-device-scale-factor=1',
       '--hide-scrollbars',
-      '--mute-audio',
     ],
   });
   const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
   page.on('console', (m): void => {
     logs.push(`[${m.type()}] ${m.text()}`);
   });
-  collectBrowserErrors(page, errors);
   page.on('pageerror', (e): void => {
     logs.push(`[pageerror] ${e.message}\n${e.stack ?? ''}`);
   });
@@ -166,6 +156,7 @@ try {
         );
         await Bun.write(OUT, Buffer.from(data, 'base64'));
       } else await Bun.write(OUT, await captureFrame(page));
+      const errors = logs.filter((line): boolean => /^\[(error|pageerror)\]/.test(line));
       if (errors.length) throw new Error(`browser errors: ${errors.join('\n')}`);
       const info: unknown = await page.evaluate('window.__RENDER_INFO__ ?? null');
       console.log(

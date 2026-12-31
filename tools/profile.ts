@@ -10,6 +10,7 @@ import { BASE_ATTACHMENTS } from '../src/weapons/attachment-rules.ts';
 import {
   collectBrowserErrors,
   ensureDevServer,
+  freePort,
   launchChromium,
   REPO_ROOT,
   stopDevServer,
@@ -40,7 +41,7 @@ interface ProfileResult {
 const { values: args } = parseArgs({
   options: {
     out: { type: 'string', default: '/tmp/combat-profile.json' },
-    port: { type: 'string', default: '8080' },
+    port: { type: 'string' },
     w: { type: 'string', default: '1280' },
     h: { type: 'string', default: '720' },
     dpr: { type: 'string', default: '1' },
@@ -60,7 +61,7 @@ const { values: args } = parseArgs({
 const { out, quality } = args;
 // Invalidate an old result even if validation or boot never reaches the loop.
 writeFileSync(out, JSON.stringify({ failure: 'profile incomplete', summary: null }));
-const port = Number(args.port),
+const port = Number(args.port ?? freePort()),
   width = Number(args.w),
   height = Number(args.h),
   dpr = Number(args.dpr),
@@ -104,11 +105,7 @@ try {
     // Full Chromium: the default headless shell can select SwiftShader.
     channel: 'chromium',
     ...(args.executable ? { executablePath: args.executable } : {}),
-    args: [
-      '--ignore-gpu-blocklist',
-      '--mute-audio',
-      ...(args.paced ? [] : ['--disable-frame-rate-limit', '--disable-gpu-vsync']),
-    ],
+    args: [...(args.paced ? [] : ['--disable-frame-rate-limit', '--disable-gpu-vsync'])],
   });
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: dpr });
   page.setDefaultTimeout(180000);

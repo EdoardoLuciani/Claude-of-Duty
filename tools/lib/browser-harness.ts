@@ -119,6 +119,8 @@ export async function launchChromium(options: LaunchOptions = {}): Promise<Brows
     args: [
       ...gpuAngleArgs(),
       '--enable-unsafe-webgpu',
+      '--ignore-gpu-blocklist',
+      '--mute-audio',
       ...(process.platform === 'linux' ? ['--enable-features=Vulkan'] : []),
       ...(options.args ?? []),
     ],

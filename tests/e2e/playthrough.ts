@@ -15,10 +15,7 @@ import { captureFrame, waitForGame } from '../../tools/lib/native-render.ts';
 const OUT = 'shots/e2e';
 const port = Number(process.env.PORT ?? freePort());
 const server = await ensureDevServer({ port });
-const browser = await launchChromium({
-  headless: true,
-  args: ['--ignore-gpu-blocklist', '--mute-audio'],
-});
+const browser = await launchChromium();
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   page.setDefaultTimeout(20000);
@@ -42,9 +39,9 @@ try {
   });
 
   // Walk forward.
-  const feet = (): Promise<number[]> =>
-    page.evaluate((): number[] => window.__ENGINE__!.ctx.get('player').movement.position.toArray());
-  const [x, , z] = await feet();
+  const [x, , z] = await page.evaluate((): number[] =>
+    window.__ENGINE__!.ctx.get('player').movement.position.toArray()
+  );
   await page.keyboard.down('KeyW');
   await page.waitForFunction(
     ([fromX, fromZ]): boolean => {
@@ -128,7 +125,8 @@ try {
     await page.mouse.up();
   }
   await page.mouse.up({ button: 'right' });
-  assert((await mag()) < loaded, 'firing used no ammunition');
+  const spent = await mag();
+  assert(spent < loaded, 'firing used no ammunition');
   const { kills, score } = await page.evaluate((): { kills: number; score: number } => {
     const game = window.__ENGINE__!.ctx.get('game');
     return { kills: game.kills, score: game.score };
@@ -138,7 +136,6 @@ try {
   await save('kill');
 
   // Reload.
-  const spent = await mag();
   await page.keyboard.press('KeyR');
   await page.waitForFunction(
     (before): boolean => window.__ENGINE__!.ctx.get('weapons').state.mag > before,

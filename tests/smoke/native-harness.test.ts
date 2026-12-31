@@ -5,22 +5,13 @@ import { runInThisContext } from 'node:vm';
 import { advanceClipTo, captureFrame, waitForGame } from '../../tools/lib/native-render.ts';
 
 test('the native harness picks a device and explains readiness failures', async (): Promise<void> => {
-  type Dialog = { textContent?: string; remove?(): void } | null;
-  let dialog: Dialog = null;
-  const documentStub = {
-    getElementById: (): Dialog => dialog,
-    createElement: (): { style: object; getContext(): { putImageData(): void } } => ({
-      style: {},
-      getContext: (): { putImageData(): void } => ({ putImageData(): void {} }),
-    }),
-    body: { append(): void {} },
-  };
+  let dialog: { textContent: string } | null = null;
   const nativeWindow: {
     __READY__: boolean;
     __PUMP__?: (frames?: number) => Promise<number>;
     __ENGINE__?: { ctx: { get(): object } };
   } = { __READY__: false };
-  vi.stubGlobal('document', documentStub);
+  vi.stubGlobal('document', { getElementById: (): typeof dialog => dialog });
   vi.stubGlobal('window', nativeWindow);
   const page = {
     async waitForFunction(predicate: () => boolean): Promise<void> {
@@ -30,11 +21,7 @@ test('the native harness picks a device and explains readiness failures', async 
       // oxlint-disable-next-line typescript/no-unsafe-return -- the page's own untyped result.
       return typeof fn === 'string' ? runInThisContext(fn) : fn();
     },
-    async screenshot(): Promise<Buffer> {
-      return Buffer.alloc(0);
-    },
   };
-
   dialog = { textContent: 'BOOT FAILURE: Unable to create WebGPU adapter' };
   await assert.rejects(waitForGame(page), /Unable to create WebGPU adapter/);
   nativeWindow.__READY__ = true; // A late error must not be mistaken for readiness.

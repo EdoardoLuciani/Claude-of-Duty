@@ -21,10 +21,7 @@ import { waitForGame } from '../../tools/lib/native-render.ts';
 
 const port = Number(process.env.PORT ?? freePort());
 const server = await ensureDevServer({ port });
-const browser = await launchChromium({
-  headless: true,
-  args: ['--ignore-gpu-blocklist', '--mute-audio'],
-});
+const browser = await launchChromium();
 const page = await browser.newPage({ viewport: { width: 960, height: 540 } });
 const errors: string[] = [];
 collectBrowserErrors(page, errors);
