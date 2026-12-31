@@ -323,7 +323,7 @@ export class PhysicsSystem {
       out.surfaceIndex = raw.surface;
       out.frontFace = raw.frontFace;
       const object = this.staticWorld.objects[raw.object];
-      out.object = object.source;
+      out.object = object;
       out.staticObject = raw.object;
       out.solid = this.staticWorld.solid[raw.tri];
       out.ballisticSurfaceIndex = object.ballisticSurface ?? raw.surface;
@@ -720,7 +720,7 @@ export class PhysicsSystem {
       out.normal.set(raw.nx, raw.ny, raw.nz);
       out.surfaceIndex = raw.surface;
       out.surface = surfaceName(raw.surface);
-      out.object = this.staticWorld.objects[raw.object].source;
+      out.object = this.staticWorld.objects[raw.object];
     } else {
       out.distance = maxDist;
       out.point.set(p0.x + dx * maxDist, p0.y + dy * maxDist, p0.z + dz * maxDist);
