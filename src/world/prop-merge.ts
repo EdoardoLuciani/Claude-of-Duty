@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { deinterleaveGeometry, mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
-/** Wide enough to keep draws low, small enough that most of the level still culls. */
+/** Wide enough to keep draws low, small enough to cull what is behind the view. */
 export const CELL_METRES = 80;
 
 interface Placement<M extends THREE.Material> {
@@ -41,15 +41,15 @@ function mergeCell<M extends THREE.Material>(
   // Place each copy within the merged buffers, rather than cloning every instance first.
   const { position, normal } = geometry.attributes,
     matrix = new THREE.Matrix4(),
-    normalMatrix = new THREE.Matrix3();
+    copy = new THREE.BufferGeometry();
   let at = 0;
   for (const { mesh, instance } of placements) {
     const end = at + 3 * mesh.geometry.attributes.position.count,
       part = ({ array, normalized }: typeof position): THREE.BufferAttribute =>
         new THREE.BufferAttribute(array.subarray(at, end), 3, normalized);
     mesh.getMatrixAt(instance, matrix);
-    part(position).applyMatrix4(matrix);
-    part(normal).applyNormalMatrix(normalMatrix.getNormalMatrix(matrix));
+    copy.setAttribute('position', part(position)).setAttribute('normal', part(normal));
+    copy.applyMatrix4(matrix);
     at = end;
   }
   geometry.computeBoundingBox();

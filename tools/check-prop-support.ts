@@ -81,7 +81,6 @@ const canonical = new THREE.Group();
 buildWorld(assembler);
 assembler.finalize(visible, canonical);
 const world = new StaticWorld();
-const matrix = new THREE.Matrix4();
 const hit = makeHitRecord();
 const props: {
   name: string;
@@ -110,15 +109,14 @@ for (const child of canonical.children) {
   mesh.geometry = geometry;
   mesh.name = name;
   for (let i = 0; i < child.count; i++) {
-    child.getMatrixAt(i, matrix);
-    mesh.matrixWorld.copy(matrix);
+    child.getMatrixAt(i, mesh.matrixWorld);
     const staticObject = world.addMesh(mesh, 'concrete');
     if (staticObject >= 0 && candidate)
       props.push({
         name,
         staticObject,
-        box: geometry.boundingBox!.clone().applyMatrix4(matrix),
-        position: new THREE.Vector3().setFromMatrixPosition(matrix).toArray(),
+        box: geometry.boundingBox!.clone().applyMatrix4(mesh.matrixWorld),
+        position: new THREE.Vector3().setFromMatrixPosition(mesh.matrixWorld).toArray(),
       });
   }
 }
