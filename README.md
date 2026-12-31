@@ -84,6 +84,8 @@ bun run dev    # http://127.0.0.1:5173/
 bun run verify # contributor checks; Blender runs only for changed world recipes
 bun test --parallel # tests only
 bun test ai-fire -t 'clear shot' # one test
+bun run test:e2e # plays the game on your GPU; screenshots in shots/e2e/
+bun tools/capture.ts --shot=hero --out=/tmp/hero.png # one staged screenshot
 bun tools/profile.ts # combat frame times on your GPU; report in /tmp/combat-profile.json
 ```
 
