@@ -43,6 +43,13 @@ export function brainPhysics(sight = true): PhysicsSystem {
   return physics;
 }
 
+/** Real physics whose hits are published on `events`. */
+export function eventPhysics(events: EventBus): PhysicsSystem {
+  const physics = new PhysicsSystem();
+  physics.ctx = createTestContext({ events });
+  return physics;
+}
+
 export function makeCombatAgent(
   defaults: AgentPatch,
   ...overrides: AgentPatch[]

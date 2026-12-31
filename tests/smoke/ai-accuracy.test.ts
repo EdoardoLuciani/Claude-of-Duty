@@ -15,8 +15,7 @@ import { Rng } from '../../src/core/rng.ts';
 import { PhysicsSystem } from '../../src/physics/index.ts';
 import type { PlayerStance } from '../../src/player/tuning.ts';
 import { type AgentPatch, makeAgent } from '../lib/agent-fixture.ts';
-import { brainAi, brainAnimator, BrainPlayer } from '../lib/ai-brain-fixture.ts';
-import { createTestContext } from '../lib/context.ts';
+import { brainAi, brainAnimator, BrainPlayer, eventPhysics } from '../lib/ai-brain-fixture.ts';
 import { addTriangles } from '../lib/static-world.ts';
 
 /**
@@ -45,11 +44,6 @@ const DT = 1 / 60;
 const SEEDS = [0x51eed01, 0xa11e5, 0xc0ffee];
 
 const events = new EventBus();
-function testPhysics(): PhysicsSystem {
-  const phys = new PhysicsSystem();
-  phys.ctx = createTestContext({ events });
-  return phys;
-}
 
 function inRange(name: string, value: number, [lo, hi]: readonly [number, number]): void {
   assert.ok(value >= lo && value <= hi, `${name}=${value.toFixed(3)} outside [${lo}, ${hi}]`);
@@ -150,7 +144,7 @@ function hitRate(shots: boolean[]): number {
 }
 
 test('automatic-fire hearing does not reset visual acquisition', (): void => {
-  const phys = testPhysics();
+  const phys = eventPhysics(events);
   const player = new BrainPlayer(phys);
   const ai = makeAi(player, phys);
   const a = makeShooter(ai, 70, new Rng(1));
@@ -170,7 +164,7 @@ test('automatic-fire hearing does not reset visual acquisition', (): void => {
 test('acquisition, spread and hit rates stay inside the tuned windows', (): void => {
   let acquire10 = 0;
   for (const dist of [10, 25, 50] as const) {
-    const phys = testPhysics();
+    const phys = eventPhysics(events);
     const player = new BrainPlayer(phys);
     const ai = makeAi(player, phys);
     const a = makeShooter(ai, dist, new Rng(1), { alertness: 1 });
@@ -195,7 +189,7 @@ test('acquisition, spread and hit rates stay inside the tuned windows', (): void
     seed: number,
     { n = 220, ...over }: AgentPatch & { n?: number } = {}
   ): number {
-    const phys = testPhysics();
+    const phys = eventPhysics(events);
     const player = new BrainPlayer(phys, stance);
     const ai = makeAi(player, phys);
     const a = makeShooter(
@@ -246,7 +240,7 @@ test('acquisition, spread and hit rates stay inside the tuned windows', (): void
     seed: number,
     over: AgentPatch = {}
   ): { ttfs: number | null; shots: number; rate: number } {
-    const phys = testPhysics();
+    const phys = eventPhysics(events);
     const player = new BrainPlayer(phys, stance);
     const ai = makeAi(player, phys);
     const rng = new Rng(seed);

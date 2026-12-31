@@ -126,8 +126,8 @@ test('boot warms the batches gameplay reuses', (): void => {
   }
 });
 
-// Stable IDs, cap evicts oldest; array order
-// remains creation order even when first, middle and last items are removed.
+// Stable IDs, cap evicts oldest; array order remains creation order even when
+// first, middle and last items are removed.
 // Surviving native slots never move; reuse changes identity, not capacity.
 test('the cap evicts the oldest pickup and keeps ids and slots stable', (): void => {
   const { pickups, ctx } = harness();

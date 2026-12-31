@@ -28,18 +28,13 @@ import {
   brainAnimator,
   BrainPlayer,
   coverPoint,
+  eventPhysics,
   makeCombatAgent,
   midpointRng,
 } from '../lib/ai-brain-fixture.ts';
-import { createTestContext } from '../lib/context.ts';
 import { synthetic } from '../lib/nav240/fixtures.ts';
 
 const events = new EventBus();
-function testPhysics(): PhysicsSystem {
-  const phys = new PhysicsSystem();
-  phys.ctx = createTestContext({ events });
-  return phys;
-}
 const rng = midpointRng();
 
 const makeAi = (player: BrainPlayer | null, phys: PhysicsSystem): AiSystem =>
@@ -101,7 +96,7 @@ for (const s of [
   { stance: 'prone', through: 0.35, above: 1.35 },
 ] as const)
   test(`${s.stance} player takes hits on the exposed body`, (): void => {
-    const phys = testPhysics();
+    const phys = eventPhysics(events);
     const player = new BrainPlayer(phys, s.stance);
     const ai = makeAi(player, phys);
     const body = ai.playerPosition(new THREE.Vector3());
@@ -323,7 +318,7 @@ test('string-pull keeps the corner-cut detour', async (): Promise<void> => {
 });
 
 test('dispose and reset release cover reservations', (): void => {
-  const cover = emptyCover(testPhysics());
+  const cover = emptyCover(eventPhysics(events));
   cover.points = [
     coverPoint({ x: 0, y: 0, z: 0, dx: 0, dz: 1, high: true, claimed: 7 }),
     coverPoint({ x: 4, y: 0, z: 0, dx: 1, dz: 0, high: false, claimed: 8 }),
@@ -332,7 +327,7 @@ test('dispose and reset release cover reservations', (): void => {
   assert.equal(cover.points[0].claimed, -1);
   assert.equal(cover.points[1].claimed, 8);
 
-  const ai = makeAi(null, testPhysics());
+  const ai = makeAi(null, eventPhysics(events));
   ai.cover = cover;
   ai.agents = [deadAgent(8, cover)];
   ai.resetForNewGame();

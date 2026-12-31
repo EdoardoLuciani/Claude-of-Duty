@@ -86,7 +86,6 @@ class FixtureAudioNode extends EventTarget implements AudioNode {
   numberOfInputs = 1;
   numberOfOutputs = 1;
   readonly context: BaseAudioContext;
-  output: AudioNode | AudioParam | undefined;
   connections: Array<AudioNode | AudioParam> = [];
   disconnected: boolean | undefined;
   constructor(context: BaseAudioContext) {
@@ -96,7 +95,6 @@ class FixtureAudioNode extends EventTarget implements AudioNode {
   connect(destinationNode: AudioNode, output?: number, input?: number): AudioNode;
   connect(destinationParam: AudioParam, output?: number): void;
   connect(destination: AudioNode | AudioParam): AudioNode | void {
-    this.output = destination;
     this.connections.push(destination);
     if ('connect' in destination) return destination;
   }

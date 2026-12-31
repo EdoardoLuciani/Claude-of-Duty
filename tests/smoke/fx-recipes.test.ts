@@ -130,10 +130,8 @@ test('decals, muzzle flashes, particle slot reuse and expiry', (): void => {
     renderOrder: 0,
   });
   const defaults = { ...resetSpawn(0) };
-  for (let i = 0; i < 18; i++) {
-    const spawn = { ...defaults, life: 0.016, delay: 0.25 };
-    assert.equal(layer.emit(spawn, 2), i % 16);
-  }
+  const spawn = { ...defaults, life: 0.016, delay: 0.25 };
+  for (let i = 0; i < 18; i++) assert.equal(layer.emit(spawn, 2), i % 16);
   layer.flush(2.25);
   assert.equal(layer.geometry.instanceCount, 16);
   assert.equal(layer.mesh.visible, true);
