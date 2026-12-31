@@ -1,4 +1,4 @@
-import { test } from 'bun:test';
+import { setDefaultTimeout, test } from 'bun:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readdirSync, statSync } from 'node:fs';
@@ -8,6 +8,9 @@ import { fileURLToPath } from 'node:url';
 import { PLAYABLE_MAPS, SESSION_MODE_POLICY } from '../../src/core/playable-maps.ts';
 import { readWorldManifest } from '../../tools/lib/model-metadata-parse.ts';
 import { worldSourceHash } from '../../tools/worldgen/source-hash.ts';
+
+// With an empty .cache/blender, the first test to need a mesh bakes it in Blender.
+setDefaultTimeout(30_000);
 
 test('every playable bundle is validated and reused', (): void => {
   const root = fileURLToPath(new URL('../../', import.meta.url));

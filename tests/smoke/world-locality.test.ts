@@ -1,5 +1,5 @@
 /** World randomness is keyed per element: editing one building never re-rolls another. */
-import { test } from 'bun:test';
+import { setDefaultTimeout, test } from 'bun:test';
 import assert from 'node:assert/strict';
 
 import * as THREE from 'three';
@@ -16,6 +16,9 @@ import { StaticWorld } from '../../src/physics/bvh.ts';
 import { makeHitRecord } from '../../src/physics/math.ts';
 import { LAYER } from '../../src/physics/surfaces.ts';
 import { mergeProps } from '../../src/world/prop-merge.ts';
+
+// With an empty .cache/blender, the first test to need a mesh bakes it in Blender.
+setDefaultTimeout(30_000);
 
 const box = new THREE.Box3();
 const identity = new THREE.Matrix4();

@@ -1,4 +1,4 @@
-import { test } from 'bun:test';
+import { setDefaultTimeout, test } from 'bun:test';
 import assert from 'node:assert/strict';
 
 import * as THREE from 'three';
@@ -8,6 +8,9 @@ import { Assembler } from '../../tools/worldgen/builder.ts';
 import { buildCollision } from '../../tools/worldgen/pack.ts';
 import { registerProps } from '../../tools/worldgen/props.ts';
 import { physicsFor } from '../lib/nav240/fixtures.ts';
+
+// With an empty .cache/blender, the first test to need a mesh bakes it in Blender.
+setDefaultTimeout(30_000);
 
 test('industrial props match their dimensions, collision and vaults', (): void => {
   const material = new THREE.MeshBasicMaterial();
