@@ -4,9 +4,9 @@ import { PNG } from 'pngjs';
 
 const WIDTH = 1280;
 const HEIGHT = 720;
-/** Pixels that may differ within any 32-pixel square. The FPS counter and another GPU's rounding
- * reach about 100; a sun 20% dimmer or a missing normal map passes 200. */
-const ALLOWED = 150;
+/** Pixels that may differ within any 32-pixel square. Repeat runs, or another GPU's rounding,
+ * reach about 40; a sun 20% dimmer or a missing normal map passes 200. */
+const ALLOWED = 75;
 
 /** Compare shots/e2e/<name>.png with its reference and return what is wrong, if anything.
  * `update` replaces a reference that is missing or no longer matches. */
