@@ -67,6 +67,9 @@ export const SURVIVAL_WAVES = [
   { squads: 3, perSquad: 4 },
 ] as const;
 
+/** Where a squad may appear, metres: from the player, from a spawn point and from other squads. */
+export const WAVE_SPAWN = { near: 25, far: 70, spread: 25, apart: 6 } as const;
+
 /** Enemy grenade launch/clearance, metres and seconds. */
 export const GRENADE = Object.freeze({
   maxSpeed: 24,

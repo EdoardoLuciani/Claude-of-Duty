@@ -33,7 +33,7 @@ import { PATH_DEFERRED, type PathCompletion, type PathResult } from './path-resu
 import { RIG } from './rig.ts';
 import { soldierLevel, type SoldierModel, VARIANT_NAMES, type VariantName } from './soldier.ts';
 import { Squad } from './squad.ts';
-import { COMBAT, GRENADE, OPENING_WAVE_DELAY, SURVIVAL_WAVES } from './tuning.ts';
+import { COMBAT, GRENADE, OPENING_WAVE_DELAY, SURVIVAL_WAVES, WAVE_SPAWN } from './tuning.ts';
 
 /** Farthest a body reaches from its hips, with an arm and the rifle stretched out (m). */
 const BODY_REACH = 1.5;
@@ -478,10 +478,14 @@ export class AiSystem {
     const { squads, perSquad: per } = opts;
     const anchors = pickSquadAnchors(ranked, player, Math.min(squads, ranked.length));
     const reachCache = new Map<THREE.Vector3, number>();
+    const taken: THREE.Vector3[] = [];
+    // Seen from the head, half a metre above the chest.
+    const eye = player.clone().setY(player.y + 0.5);
     let made = 0;
     for (let q = 0; q < anchors.length; q++) {
       let squad = null;
-      const anchor = anchors[q].spawn;
+      const anchor = this.hiddenAnchor(spawns, eye, taken) ?? anchors[q].spawn;
+      taken.push(anchor.position);
       // patrol locally around this anchor, not along the far-spawn spine
       const route = [anchor.position.clone()];
       const others = spawns
@@ -494,7 +498,9 @@ export class AiSystem {
       for (const o of others) route.push(o.position.clone());
 
       for (let m = 0; m < per; m++) {
-        const p = this._pickSpawnNear(anchor, route, reachCache);
+        let p = this._pickSpawnNear(anchor, route, reachCache);
+        for (let i = 0; i < 4 && p && this.inSight(eye, p); i++)
+          p = this._pickSpawnNear(anchor, route, reachCache);
         if (!p) continue;
         const usable = this._usablePatrol(p, route, reachCache);
         if (!usable.length) continue;
@@ -510,6 +516,40 @@ export class AiSystem {
       }
     }
     return made;
+  }
+
+  /** Somewhere at random the player cannot see, not too near and apart from the others. */
+  private hiddenAnchor(
+    spawns: readonly SpawnAnchor[],
+    eye: THREE.Vector3,
+    taken: readonly THREE.Vector3[]
+  ): SpawnAnchor | null {
+    const { rng, grid } = this,
+      p = new THREE.Vector3();
+    for (let i = 0; i < 60; i++) {
+      const { position, yaw } = spawns[rng.int(0, spawns.length - 1)];
+      const a = rng.range(0, Math.PI * 2),
+        r = rng.range(0, WAVE_SPAWN.spread);
+      const [x, z] = [position.x + Math.cos(a) * r, position.z + Math.sin(a) * r];
+      const ref = grid.sampleGround(x, z, position.y, p);
+      if (!ref) continue;
+      const d = p.distanceTo(eye);
+      if (d < WAVE_SPAWN.near || d > WAVE_SPAWN.far) continue;
+      if (taken.some((t): boolean => t.distanceTo(p) < WAVE_SPAWN.apart)) continue;
+      if (this.inSight(eye, p)) continue;
+      // Some yards are walled off from the rest of the map.
+      const home = grid.project(position, this._v2);
+      if (home && grid.components.get(ref) === grid.components.get(home))
+        return { position: p, yaw };
+    }
+    return null;
+  }
+
+  /** Whether any of a soldier standing at `p` shows. */
+  private inSight(eye: THREE.Vector3, p: THREE.Vector3): boolean {
+    return [0.3, 1, 1.7].some((h): boolean =>
+      this.phys.lineOfSight(eye, this._v2.set(p.x, p.y + h, p.z), this.phys.MASK.SIGHT)
+    );
   }
 
   /** Physically attached, connected patrol candidates. Actual solves stay budgeted. */

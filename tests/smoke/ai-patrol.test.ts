@@ -10,6 +10,7 @@ import type { AiSystem } from '../../src/ai/index.ts';
 import { SurfaceNav } from '../../src/ai/nav.ts';
 import type { PathResult } from '../../src/ai/path-result.ts';
 import { Squad } from '../../src/ai/squad.ts';
+import { Rng } from '../../src/core/rng.ts';
 import { PhysicsSystem } from '../../src/physics/index.ts';
 import { WorldSystem } from '../../src/world/index.ts';
 import { makeAgent, makeAi, makeRng } from '../lib/agent-fixture.ts';
@@ -316,6 +317,15 @@ test('spawning needs a usable patrol route, not only capsule room', (): void => 
       'usable route must keep at least one end'
     );
   }
+
+  ai.agents.length = 0;
+  ai.playerPosition = (out): THREE.Vector3 => out.set(5, 1, -30);
+  ai.phys.lineOfSight = (_from, to): boolean => to.x > 5;
+  ai.rng = new Rng(4);
+  ai.populate({ squads: 2, perSquad: 3 });
+  assert.equal(ai.agents.length, 6);
+  for (const { position } of ai.agents)
+    assert.ok(position.x <= 5, `spawned in the player's sight at x ${position.x.toFixed(1)}`);
 });
 
 test('a missing start floor is invalid, not a roof path', async (): Promise<void> => {
