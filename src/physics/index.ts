@@ -625,7 +625,9 @@ export class PhysicsSystem {
       oy = from.y + ny * pad,
       oz = from.z + nz * pad;
     const maxDist = d - pad * 2;
-    return this.staticWorld.raycast(ox, oy, oz, nx, ny, nz, maxDist, mask, out);
+    return out
+      ? this.staticWorld.raycast(ox, oy, oz, nx, ny, nz, maxDist, mask, out)
+      : this.staticWorld.raycastAny(ox, oy, oz, nx, ny, nz, maxDist, mask);
   }
 
   /** Standing-target exposure, including short detours around the first hit. */

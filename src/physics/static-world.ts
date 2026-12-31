@@ -232,8 +232,7 @@ export class StaticWorld implements RayFilter {
   /**
    * Closest-hit ray query. `out` is a hit record (see math.makeHitRecord).
    * Returns true on hit. Both faces are tested — bullet penetration needs the
-   * backface exit hit. ignoreSolid narrows ignoreObject to one authored solid.
-   * Without `out` the first triangle found ends the search, whichever is closest.
+   * backface exit hit. `target` excludes (or with `only`, selects) one object or solid.
    */
   raycast(
     ox: number,
@@ -244,7 +243,7 @@ export class StaticWorld implements RayFilter {
     dz: number,
     maxDist: number,
     mask: number,
-    out: ReturnType<typeof makeHitRecord> | null,
+    out: ReturnType<typeof makeHitRecord>,
     target?: { staticObject?: number; solid?: number } | null,
     only = false
   ): boolean {
@@ -256,7 +255,6 @@ export class StaticWorld implements RayFilter {
       ix = inverse(dx),
       iy = inverse(dy),
       iz = inverse(dz);
-    if (!out) return tracer.anyHit(ox, oy, oz, dx, dy, dz, ix, iy, iz, maxDist, this) >= 0;
     out.hit = false;
     tracer.setOrigin(ox, oy, oz);
     if (!tracer.firstHit(dx, dy, dz, ix, iy, iz, maxDist, this)) return false;
@@ -304,7 +302,23 @@ export class StaticWorld implements RayFilter {
     maxDist: number,
     mask: number
   ): boolean {
-    return this.raycast(ox, oy, oz, dx, dy, dz, maxDist, mask, null);
+    this.rayMask = mask;
+    this.filterObject = -1;
+    return (
+      this.tracer.anyHit(
+        ox,
+        oy,
+        oz,
+        dx,
+        dy,
+        dz,
+        inverse(dx),
+        inverse(dy),
+        inverse(dz),
+        maxDist,
+        this
+      ) >= 0
+    );
   }
 
   /** Gather the triangles which reach the query box into `candidates`, and perhaps others whose own
