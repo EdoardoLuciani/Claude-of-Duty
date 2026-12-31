@@ -252,8 +252,6 @@ sleeve = bpy.data.objects['Sleeve']
 cloth = BVHTree.FromPolygons([sleeve.matrix_world @ p.co for p in sleeve.data.vertices], [p.vertices for p in sleeve.data.polygons])
 color, packed, height = wound.paint()
 texel = (wound.AROUND[1] - wound.AROUND[0]) / wound.SIZE[0]
-# finish_image encodes every channel of a color tile, so alpha goes in decoded.
-color[..., 3] = np.where(color[..., 3] <= .04045, color[..., 3] / 12.92, ((color[..., 3] + .055) / 1.055) ** 2.4)
 wound_mat = surface('wound', color, packed, normal_map(height, .5 / texel))
 shader = wound_mat.node_tree.nodes['Principled BSDF']
 image = shader.inputs['Base Color'].links[0].from_node

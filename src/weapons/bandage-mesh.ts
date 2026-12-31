@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import type { Material } from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import {
   attribute,
   materialColor,
@@ -12,6 +11,7 @@ import {
   vec3,
 } from 'three/tsl';
 
+import { loadGLTF } from '../core/gltf-loader.ts';
 import { adoptSurface, samplePackedSurface } from '../core/packed-surface.ts';
 import { isSingleMaterialMesh } from '../core/three-guards.ts';
 import {
@@ -23,6 +23,8 @@ import {
   BANDAGE_WOUND,
 } from './bandage-path.ts';
 import { wrapPi } from './mathx.ts';
+
+export const BANDAGE_URL = 'models/player/bandage.glb';
 
 type BandageMesh = THREE.Mesh<THREE.BufferGeometry, Material>;
 
@@ -197,8 +199,8 @@ interface BandageAsset {
 }
 
 /** Authored with the player arms in .cache/blender/player/arms/player-arms.blend. */
-export async function loadBandage(): Promise<BandageAsset> {
-  const { scene } = await new GLTFLoader().loadAsync('models/player/bandage.glb');
+export async function loadBandage(renderer: Parameters<typeof loadGLTF>[0]): Promise<BandageAsset> {
+  const { scene } = await loadGLTF(renderer, BANDAGE_URL);
   const part = (name: string): BandageMesh => {
     const mesh = scene.getObjectByName(`Bandage_${name}`);
     if (!isSingleMaterialMesh(mesh))

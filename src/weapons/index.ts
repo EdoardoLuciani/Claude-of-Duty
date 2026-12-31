@@ -25,6 +25,7 @@ import {
 } from './attachments.ts';
 import type { AuthoredWeapon } from './authored-weapon.ts';
 import { ProjectileSim } from './ballistics.ts';
+import { BANDAGE_URL } from './bandage-mesh.ts';
 import { SWAY_MODS, WEAPON_DEFS, WEAPON_IDS } from './defs.ts';
 import type { WeaponId, WeaponMode, WeaponSlot } from './defs.ts';
 import { WeaponFlashlight } from './flashlight.ts';
@@ -76,6 +77,7 @@ interface WeaponHudState {
 export function prefetchWeaponAssets(): void {
   prefetchGLTFs([
     ARMS_URL,
+    BANDAGE_URL,
     ...WEAPON_URLS,
     ...ATTACHMENT_URLS,
     GRENADE_URL,

@@ -29,6 +29,7 @@ import {
 } from './bandage-motion.ts';
 import { BANDAGE_ROLL_RADIUS, BANDAGE_SEGMENTS, BANDAGE_TURNS } from './bandage-path.ts';
 import { aimBone, type Arm } from './hands.ts';
+import type { ViewOffset } from './sway.ts';
 import type { Viewmodel } from './viewmodel.ts';
 
 /** Middle of the roll in the right hand, axle in line with the forearm. It spins between the thumb on
@@ -116,9 +117,9 @@ export class HeldBandage {
 
   constructor(private readonly vm: Viewmodel) {}
 
-  async load(): Promise<void> {
+  async load(renderer: Parameters<typeof loadBandage>[0]): Promise<void> {
     const { vm, dressing } = this;
-    const asset = (this.asset = await loadBandage());
+    const asset = (this.asset = await loadBandage(renderer));
     // Authored on the full-size arm, like its skin.
     dressing.scale.setScalar(vm.armL.scale);
     dressing.add(asset.wrap, asset.ribbon.mesh, asset.wound);
@@ -234,12 +235,11 @@ export class HeldBandage {
   }
 
   /** Lower the gun out of view and back. Only the hold moves, so shots still follow the view. */
-  carryGun(): void {
+  carryGun(offset: ViewOffset): void {
     if (this.low <= 0) return;
     const ease = smoothstep(0, 1, this.low);
-    const { position } = this.vm.rig;
-    position.y -= GUN_DROP * ease;
-    position.z += 0.05 * ease;
+    offset.py -= GUN_DROP * ease;
+    offset.pz += 0.05 * ease;
   }
 
   /** Hang the arms from the view, with its sway and turn lag but no weapon recoil. */

@@ -284,7 +284,7 @@ export class Viewmodel {
 
   /** Load shared skins before adding weapons and their calibrated hand poses. */
   async loadArms(renderer: Parameters<typeof loadArmAsset>[0]): Promise<void> {
-    const [arms] = await Promise.all([loadArmAsset(renderer), this.heldBandage.load()]);
+    const [arms] = await Promise.all([loadArmAsset(renderer), this.heldBandage.load(renderer)]);
     this.armAsset = arms;
     this.armR.attachAsset(arms);
     this.armL.attachAsset(arms);
@@ -302,7 +302,8 @@ export class Viewmodel {
     this.sway.trackTurn(this.anchor.quaternion, dt);
     const ads = this.easeStance(w.def, s, dt);
 
-    // The order fixes how the parts add up: sway, recoil, then jumps and landings.
+    // The order fixes how the parts add up: sway, recoil, jumps and landings, then
+    // the gun lowered for a bandage.
     this.placeBase(w, ads);
     const offset = this._offset;
     this.sway.write(offset, w.def, s, ads, this.sprintT, dt);
@@ -311,12 +312,10 @@ export class Viewmodel {
     this.sway.addFootfalls(offset, dt);
     this.heldGrenade.update(dt);
     this.heldBandage.update(dt);
+    this.heldBandage.carryGun(offset);
     if (this.heldBandage.posing) this.heldBandage.placeRig();
     else if (this.heldRadio.state) this.heldRadio.placeRig(dt);
-    else {
-      this.placeRig(w, ads, offset);
-      this.heldBandage.carryGun();
-    }
+    else this.placeRig(w, ads, offset);
     this.rig.updateMatrix();
     this.rig.updateMatrixWorld(true);
 
