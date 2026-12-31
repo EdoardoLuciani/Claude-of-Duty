@@ -39,23 +39,20 @@ class Pieces {
   end: Int32Array;
   bounds: Float64Array;
   xyz: Float64Array;
-
   constructor(capacity = 8) {
     this.ids = new Int32Array(capacity);
     this.end = new Int32Array(capacity);
     this.bounds = new Float64Array(capacity * 6);
     this.xyz = new Float64Array(capacity * 9);
   }
-
   append(id: number, src: Float32Array | Float64Array, start: number, end: number): void {
-    const i = this.count++;
-    const at = i ? this.end[i - 1] : 0;
-    const next = at + end - start;
+    const i = this.count++,
+      at = i ? this.end[i - 1] : 0,
+      next = at + end - start;
     if (i === this.ids.length) {
-      const cap = i * 2;
-      const ids = new Int32Array(cap);
-      const ends = new Int32Array(cap);
-      const bounds = new Float64Array(cap * 6);
+      const ids = new Int32Array(i * 2),
+        ends = new Int32Array(i * 2),
+        bounds = new Float64Array(i * 12);
       ids.set(this.ids);
       ends.set(this.end);
       bounds.set(this.bounds);
@@ -70,37 +67,20 @@ class Pieces {
     }
     this.ids[i] = id;
     this.end[i] = next;
-    const xyz = this.xyz;
-    let xlo = Infinity,
-      ylo = Infinity,
-      zlo = Infinity;
-    let xhi = -Infinity,
-      yhi = -Infinity,
-      zhi = -Infinity;
-    for (let j = start, dst = at; j < end; j += 3, dst += 3) {
-      const x = src[j],
-        y = src[j + 1],
-        z = src[j + 2];
-      xyz[dst] = x;
-      xyz[dst + 1] = y;
-      xyz[dst + 2] = z;
-      if (x < xlo) xlo = x;
-      if (x > xhi) xhi = x;
-      if (y < ylo) ylo = y;
-      if (y > yhi) yhi = y;
-      if (z < zlo) zlo = z;
-      if (z > zhi) zhi = z;
+    for (let d = 0; d < 3; d++) {
+      let lo = Infinity,
+        hi = -Infinity;
+      for (let j = start + d; j < end; j += 3) {
+        const v = src[j];
+        this.xyz[at + j - start] = v;
+        if (v < lo) lo = v;
+        if (v > hi) hi = v;
+      }
+      this.bounds[6 * i + d] = lo;
+      this.bounds[6 * i + 3 + d] = hi;
     }
-    const bo = 6 * i;
-    this.bounds[bo] = xlo;
-    this.bounds[bo + 1] = ylo;
-    this.bounds[bo + 2] = zlo;
-    this.bounds[bo + 3] = xhi;
-    this.bounds[bo + 4] = yhi;
-    this.bounds[bo + 5] = zhi;
   }
 }
-
 function partition(
   list: Pieces,
   d: number,
@@ -110,43 +90,32 @@ function partition(
   a: Float64Array,
   b: Float64Array
 ): void {
-  left.count = 0;
-  right.count = 0;
-  const { xyz: v, bounds, ids, end: ends, count: n } = list;
-  for (let i = 0; i < n; i++) {
-    const start = i ? ends[i - 1] : 0;
-    const id = ids[i];
-    const end = ends[i];
-    const bo = 6 * i;
-    if (bounds[bo + 3 + d] < cut) {
+  left.count = right.count = 0;
+  const v = list.xyz;
+  for (let i = 0; i < list.count; i++) {
+    const start = i ? list.end[i - 1] : 0,
+      id = list.ids[i],
+      end = list.end[i];
+    if (list.bounds[6 * i + 3 + d] < cut) {
       left.append(id, v, start, end);
       continue;
     }
-    if (bounds[bo + d] >= cut) {
+    if (list.bounds[6 * i + d] >= cut) {
       right.append(id, v, start, end);
       continue;
     }
     let na = 0,
       nb = 0;
     for (let j = start, prev = end - 3; j < end; prev = j, j += 3) {
-      const x = v[prev + d] - cut;
-      const y = v[j + d] - cut;
-      if (x * y < 0) {
-        const s = x / (x - y);
-        a[na++] = b[nb++] = d === 0 ? cut : v[prev] + s * (v[j] - v[prev]);
-        a[na++] = b[nb++] = d === 1 ? cut : v[prev + 1] + s * (v[j + 1] - v[prev + 1]);
-        a[na++] = b[nb++] = d === 2 ? cut : v[prev + 2] + s * (v[j + 2] - v[prev + 2]);
-      }
-      if (y <= 0) {
-        a[na++] = v[j];
-        a[na++] = v[j + 1];
-        a[na++] = v[j + 2];
-      }
-      if (y >= 0) {
-        b[nb++] = v[j];
-        b[nb++] = v[j + 1];
-        b[nb++] = v[j + 2];
-      }
+      const x = v[prev + d] - cut,
+        y = v[j + d] - cut;
+      if (x * y < 0)
+        for (let k = 0; k < 3; k++) {
+          const value = k === d ? cut : v[prev + k] + (x / (x - y)) * (v[j + k] - v[prev + k]);
+          a[na++] = b[nb++] = value;
+        }
+      if (y <= 0) for (let k = 0; k < 3; k++) a[na++] = v[j + k];
+      if (y >= 0) for (let k = 0; k < 3; k++) b[nb++] = v[j + k];
     }
     if (na >= 9) left.append(id, a, 0, na);
     if (nb >= 9) right.append(id, b, 0, nb);
@@ -158,7 +127,7 @@ function sortEvents(evPos: Float64Array, evType: Int8Array, len: number): void {
     const p = evPos[i],
       t = evType[i];
     let j = i - 1;
-    while (j >= 0 && (evPos[j] > p || (evPos[j] === p && evType[j] > t))) {
+    while (j >= 0 && evPos[j] > p) {
       evPos[j + 1] = evPos[j];
       evType[j + 1] = evType[j];
       j--;
@@ -168,65 +137,52 @@ function sortEvents(evPos: Float64Array, evType: Int8Array, len: number): void {
   }
 }
 
+/** The axis a normal mostly points along. */
+export function dominantAxis(x: number, y: number, z: number): number {
+  const ax = Math.abs(x),
+    ay = Math.abs(y),
+    az = Math.abs(z);
+  return ax >= ay ? (ax >= az ? 0 : 2) : ay >= az ? 1 : 2;
+}
+
+/** Finite for a zero component, so that a ray within a split plane meets it at 0 rather than NaN. */
+export function inverse(d: number): number {
+  return 1 / (d || 1e-30);
+}
+
+/** Write a triangle's plane equation, then its dominant-axis 2-D barycentric transform. Returns
+ * that axis. */
+function writePlane(p: Float32Array, start: number, planes: Float64Array, at: number): number {
+  const e = [0, 1, 2].map((k): number => p[start + 3 + k] - p[start + k]),
+    f = [0, 1, 2].map((k): number => p[start + 6 + k] - p[start + k]),
+    x = e[1] * f[2] - e[2] * f[1],
+    y = e[2] * f[0] - e[0] * f[2],
+    z = e[0] * f[1] - e[1] * f[0],
+    axis = dominantAxis(x, y, z),
+    u = (axis + 1) % 3,
+    v = (axis + 2) % 3,
+    inv = 1 / [x, y, z][axis];
+  planes[at] = x;
+  planes[at + 1] = y;
+  planes[at + 2] = z;
+  planes[at + 3] = x * p[start] + y * p[start + 1] + z * p[start + 2];
+  planes[at + 4] = p[start + u];
+  planes[at + 5] = p[start + v];
+  planes[at + 6] = f[v] * inv;
+  planes[at + 7] = -f[u] * inv;
+  planes[at + 8] = -e[v] * inv;
+  planes[at + 9] = e[u] * inv;
+  return axis;
+}
+
 export function makeRayTree(w: StaticWorld): RayTree {
-  const { triCount, pos: p, mask } = w;
-  const parts = new Pieces(triCount);
-  const tmpPlanes = new Float64Array(triCount * 10);
-  const axes = new Uint8Array(triCount);
-  let sightCount = 0;
-
-  for (let t = 0; t < triCount; t++) {
-    if (!(mask[t] & MASK.SIGHT)) continue;
-    sightCount++;
-    const start = 9 * t;
-    parts.append(t, p, start, start + 9);
-    const p0x = p[start],
-      p0y = p[start + 1],
-      p0z = p[start + 2];
-    const ex = p[start + 3] - p0x,
-      ey = p[start + 4] - p0y,
-      ez = p[start + 5] - p0z;
-    const fx = p[start + 6] - p0x,
-      fy = p[start + 7] - p0y,
-      fz = p[start + 8] - p0z;
-    const nx = ey * fz - ez * fy;
-    const ny = ez * fx - ex * fz;
-    const nz = ex * fy - ey * fx;
-    const anx = Math.abs(nx),
-      any = Math.abs(ny),
-      anz = Math.abs(nz);
-    const axis = anx >= any ? (anx >= anz ? 0 : 2) : any >= anz ? 1 : 2;
-    axes[t] = axis;
-    // Plane equation followed by the dominant-axis 2-D barycentric transform.
-    const d10 = 10 * t;
-    tmpPlanes[d10] = nx;
-    tmpPlanes[d10 + 1] = ny;
-    tmpPlanes[d10 + 2] = nz;
-    tmpPlanes[d10 + 3] = nx * p0x + ny * p0y + nz * p0z;
-    const invN = 1 / (axis === 0 ? nx : axis === 1 ? ny : nz);
-    const u0 = axis === 0 ? p0y : axis === 1 ? p0z : p0x;
-    const v0 = axis === 0 ? p0z : axis === 1 ? p0x : p0y;
-    const eu = axis === 0 ? ey : axis === 1 ? ez : ex;
-    const ev = axis === 0 ? ez : axis === 1 ? ex : ey;
-    const fu = axis === 0 ? fy : axis === 1 ? fz : fx;
-    const fv = axis === 0 ? fz : axis === 1 ? fx : fy;
-    tmpPlanes[d10 + 4] = u0;
-    tmpPlanes[d10 + 5] = v0;
-    tmpPlanes[d10 + 6] = fv * invN;
-    tmpPlanes[d10 + 7] = -fu * invN;
-    tmpPlanes[d10 + 8] = -ev * invN;
-    tmpPlanes[d10 + 9] = eu * invN;
-  }
-
-  let nodeCap = Math.max(256, sightCount * 3);
-  let nodeBuf = new ArrayBuffer(nodeCap * 8);
-  let nodesI32 = new Int32Array(nodeBuf);
-  let nodesF32 = new Float32Array(nodeBuf);
-  let nodeLen = 0;
-
-  let refCap = Math.max(256, sightCount * 5);
-  let tmpRefs = new Int32Array(refCap);
-  let refLen = 0;
+  const { triCount, pos, mask } = w,
+    parts = new Pieces(triCount),
+    // As in `RayTree`, but leaves refer to original triangles.
+    nodes: number[] = [],
+    leaves: number[] = [];
+  for (let t = 0; t < triCount; t++)
+    if (mask[t] & MASK.SIGHT) parts.append(t, pos, 9 * t, 9 * t + 9);
 
   const starts = new Int32Array(BINS);
   const ends = new Int32Array(BINS);
@@ -241,18 +197,9 @@ export function makeRayTree(w: StaticWorld): RayTree {
   const hi = new Float64Array([w.nodeBounds[3], w.nodeBounds[4], w.nodeBounds[5]]);
 
   function build(list: Pieces, depth: number): void {
-    const node = nodeLen;
-    nodeLen += 2;
-    if (nodeLen > nodeCap * 2) {
-      nodeCap *= 2;
-      const nextBuf = new ArrayBuffer(nodeCap * 8);
-      new Int32Array(nextBuf).set(nodesI32);
-      nodeBuf = nextBuf;
-      nodesI32 = new Int32Array(nextBuf);
-      nodesF32 = new Float32Array(nextBuf);
-    }
-
+    const node = nodes.length;
     const n = list.count;
+    nodes.push(~n, leaves.length);
     const s0 = hi[0] - lo[0],
       s1 = hi[1] - lo[1],
       s2 = hi[2] - lo[2];
@@ -274,6 +221,24 @@ export function makeRayTree(w: StaticWorld): RayTree {
         const v = d === 0 ? s2 : d === 1 ? s0 : s1;
         const cap = u * v,
           uv = u + v;
+        /** Cut at a coordinate if that costs least so far, with `l` pieces before it and `r` after,
+         * each side as wide as given. */
+        const consider = (
+          at: number,
+          before: number,
+          after: number,
+          l: number,
+          r: number
+        ): void => {
+          const c = Math.fround(at);
+          if (c <= lod || c >= hid) return;
+          let cost = TRAVERSAL_COST * totalSA + (cap + before * uv) * l + (cap + after * uv) * r;
+          if (l === 0 || r === 0) cost *= EMPTY_BONUS;
+          if (cost >= best) return;
+          best = cost;
+          dim = d;
+          cut = c;
+        };
 
         if (n <= EXACT_N) {
           let ec = 0;
@@ -306,22 +271,8 @@ export function makeRayTree(w: StaticWorld): RayTree {
               else planarHere++;
             }
             r -= endsHere;
-            if (posC > lod && posC < hid) {
-              const c = Math.fround(posC);
-              if (c > lod && c < hid) {
-                const width = c - lod;
-                let cost =
-                  TRAVERSAL_COST * totalSA +
-                  (cap + width * uv) * l +
-                  (cap + (len - width) * uv) * r;
-                if (l === 0 || r === 0) cost *= EMPTY_BONUS;
-                if (cost < best) {
-                  best = cost;
-                  dim = d;
-                  cut = c;
-                }
-              }
-            }
+            const width = Math.fround(posC) - lod;
+            consider(posC, width, len - width, l, r);
             l += startsHere + planarHere;
             r -= planarHere;
           }
@@ -340,76 +291,35 @@ export function makeRayTree(w: StaticWorld): RayTree {
             starts[Math.min(BINS - 1, Math.max(0, Math.floor((b0 - lod) * scale)))]++;
             ends[Math.min(BINS - 1, Math.max(0, Math.floor((b1 - lod) * scale)))]++;
           }
-          if (tmin > lod + MIN_EXTENT && tmin < hid) {
-            const c = Math.fround(tmin);
-            if (c > lod && c < hid) {
-              const cost = (TRAVERSAL_COST * totalSA + (cap + (hid - c) * uv) * n) * EMPTY_BONUS;
-              if (cost < best) {
-                best = cost;
-                dim = d;
-                cut = c;
-              }
-            }
-          }
-          if (tmax < hid - MIN_EXTENT && tmax > lod) {
-            const c = Math.fround(tmax);
-            if (c > lod && c < hid) {
-              const cost = (TRAVERSAL_COST * totalSA + (cap + (c - lod) * uv) * n) * EMPTY_BONUS;
-              if (cost < best) {
-                best = cost;
-                dim = d;
-                cut = c;
-              }
-            }
-          }
+          if (tmin > lod + MIN_EXTENT) consider(tmin, 0, hid - Math.fround(tmin), 0, n);
+          if (tmax < hid - MIN_EXTENT) consider(tmax, Math.fround(tmax) - lod, 0, n, 0);
           let l = 0,
             r = n;
           for (let bi = 1; bi < BINS; bi++) {
             l += starts[bi - 1];
             r -= ends[bi - 1];
             const width = (len * bi) / BINS;
-            let cost =
-              TRAVERSAL_COST * totalSA + (cap + width * uv) * l + (cap + (len - width) * uv) * r;
-            if (l === 0 || r === 0) cost *= EMPTY_BONUS;
-            if (cost < best) {
-              const c = Math.fround(lod + width);
-              if (c > lod && c < hid) {
-                best = cost;
-                dim = d;
-                cut = c;
-              }
-            }
+            consider(lod + width, width, len - width, l, r);
           }
         }
       }
     }
 
     if (dim < 0) {
-      nodesI32[node] = ~n;
-      nodesI32[node + 1] = refLen;
-      if (refLen + n > refCap) {
-        while (refCap < refLen + n) refCap *= 2;
-        const next = new Int32Array(refCap);
-        next.set(tmpRefs);
-        tmpRefs = next;
-      }
-      for (let i = 0; i < n; i++) {
-        const orig = list.ids[i];
-        tmpRefs[refLen++] = (orig << 2) | axes[orig];
-      }
+      for (let i = 0; i < n; i++) leaves.push(list.ids[i]);
       return;
     }
 
     const l = leftPool[depth],
       r = rightPool[depth];
     partition(list, dim, cut, l, r, a, b);
-    nodesF32[node + 1] = cut;
+    nodes[node + 1] = cut;
     const prevMin = lo[dim],
       prevMax = hi[dim];
     hi[dim] = cut;
     build(l, depth + 1);
     hi[dim] = prevMax;
-    nodesI32[node] = (nodeLen << 1) | dim;
+    nodes[node] = (nodes.length << 1) | dim;
     lo[dim] = cut;
     build(r, depth + 1);
     lo[dim] = prevMin;
@@ -417,37 +327,33 @@ export function makeRayTree(w: StaticWorld): RayTree {
 
   build(parts, 0);
 
-  // Copy nodes into shared buffer and compact triangles into DFS leaf order.
-  const sharedNodeBuf = new SharedArrayBuffer(nodeLen * 4);
-  const outI32 = new Int32Array(sharedNodeBuf);
-  outI32.set(nodesI32.subarray(0, nodeLen));
-  const refs = sharedInt32(refLen);
-  const planes = sharedFloat64(sightCount * 10);
-  const origTri = sharedInt32(sightCount);
-  const remap = new Int32Array(triCount).fill(-1);
-  let compact = 0;
-  for (let i = 0; i < refLen; i++) {
-    const ref = tmpRefs[i];
-    const orig = ref >> 2;
-    let cid = remap[orig];
-    if (cid < 0) {
-      cid = compact++;
-      remap[orig] = cid;
-      origTri[cid] = orig;
-      planes.set(tmpPlanes.subarray(orig * 10, orig * 10 + 10), cid * 10);
-    }
-    refs[i] = (cid << 2) | (ref & 3);
+  const nodesI32 = sharedInt32(nodes.length),
+    nodesF32 = new Float32Array(nodesI32.buffer);
+  for (let i = 0; i < nodes.length; i += 2) {
+    nodesI32[i] = nodes[i];
+    (nodes[i] < 0 ? nodesI32 : nodesF32)[i + 1] = nodes[i + 1];
   }
-  return { nodesI32: outI32, nodesF32: new Float32Array(sharedNodeBuf), refs, planes, origTri };
+  // Number the triangles as the leaves first reach them, so near ones share cache lines.
+  const refs = sharedInt32(leaves.length),
+    planes = sharedFloat64(parts.count * 10),
+    origTri = sharedInt32(parts.count),
+    known = new Int32Array(triCount).fill(-1);
+  let compact = 0;
+  for (let i = 0; i < leaves.length; i++) {
+    const t = leaves[i];
+    if (known[t] < 0) {
+      origTri[compact] = t;
+      known[t] = (compact << 2) | writePlane(pos, 9 * t, planes, 10 * compact);
+      compact++;
+    }
+    refs[i] = known[t];
+  }
+  return { nodesI32, nodesF32, refs, planes, origTri };
 }
 
 /** Ray tracer with fixed-origin root-to-leaf path caching and shadow occlusion. */
 export class RayTracer {
-  readonly nodesI32: Int32Array;
-  readonly nodesF32: Float32Array;
-  readonly refs: Int32Array;
-  readonly planes: Float64Array;
-  readonly origTri: Int32Array;
+  private readonly tree: RayTree;
   private readonly stack = new Int32Array(MAX_DEPTH + 2);
   private readonly lo = new Float64Array(MAX_DEPTH + 2);
   private readonly hi = new Float64Array(MAX_DEPTH + 2);
@@ -466,11 +372,7 @@ export class RayTracer {
   hitBack = false;
 
   constructor(tree: RayTree) {
-    this.nodesI32 = tree.nodesI32;
-    this.nodesF32 = tree.nodesF32;
-    this.refs = tree.refs;
-    this.planes = tree.planes;
-    this.origTri = tree.origTri;
+    this.tree = tree;
   }
 
   /** Cache the root-to-leaf path for a shared ray origin. */
@@ -478,7 +380,8 @@ export class RayTracer {
     this.ox = x;
     this.oy = y;
     this.oz = z;
-    const { nodesI32, nodesF32, pathDim, pathDist, pathOther } = this;
+    const { pathDim, pathDist, pathOther } = this,
+      { nodesI32, nodesF32 } = this.tree;
     let node = 0,
       len = 0;
     for (;;) {
@@ -502,11 +405,8 @@ export class RayTracer {
     this.pathLen = len;
   }
 
-  /** General first-hit ray from arbitrary origin without disturbing cached origin. */
+  /** Find the nearest hit from the origin, given a direction and its `inverse`s. */
   firstHit(
-    x: number,
-    y: number,
-    z: number,
     dx: number,
     dy: number,
     dz: number,
@@ -515,22 +415,15 @@ export class RayTracer {
     iz: number,
     limit = RANGE
   ): boolean {
-    return this.traceFrom(x, y, z, dx, dy, dz, ix, iy, iz, 0, 0, limit, limit);
-  }
-
-  /** Trace from cached origin with precomputed inverse direction. */
-  firstHitOrigin(
-    dx: number,
-    dy: number,
-    dz: number,
-    ix: number,
-    iy: number,
-    iz: number,
-    limit = RANGE
-  ): boolean {
-    const { pathDim, pathDist, pathOther, pathLen, stack, lo, hi } = this;
-    let max = limit,
-      sp = 0;
+    const { pathDim, pathDist, pathOther, pathLen, stack, lo, hi, ox: x, oy: y, oz: z } = this,
+      { nodesI32, nodesF32, refs, planes, origTri } = this.tree;
+    let node = this.originNode,
+      sp = 0,
+      min = 0,
+      max = limit,
+      best = limit,
+      bestCid = -1,
+      back = false;
     for (let k = 0; k < pathLen; k++) {
       const d = pathDim[k];
       const t = pathDist[k] * (d === 0 ? ix : d === 1 ? iy : iz);
@@ -541,46 +434,6 @@ export class RayTracer {
         max = t;
       }
     }
-    return this.traceFrom(
-      this.ox,
-      this.oy,
-      this.oz,
-      dx,
-      dy,
-      dz,
-      ix,
-      iy,
-      iz,
-      this.originNode,
-      sp,
-      max,
-      limit
-    );
-  }
-
-  private traceFrom(
-    x: number,
-    y: number,
-    z: number,
-    dx: number,
-    dy: number,
-    dz: number,
-    ix: number,
-    iy: number,
-    iz: number,
-    startNode: number,
-    startSp: number,
-    startMax: number,
-    limit: number
-  ): boolean {
-    const { nodesI32, nodesF32, refs, planes, stack, lo, hi } = this;
-    let node = startNode,
-      sp = startSp,
-      max = startMax,
-      min = 0,
-      best = limit,
-      bestCid = -1,
-      back = false;
     for (;;) {
       let meta = nodesI32[node];
       while (meta >= 0) {
@@ -598,7 +451,7 @@ export class RayTracer {
             lo[sp] = min;
             hi[sp++] = max;
             node = a;
-            if (Math.abs(inv) < 1e12) max = min;
+            if (Math.abs(inv) < 1e12) max = min; // It leaves this side at once, unless parallel.
           } else node = b;
         } else if (t >= max) node = a;
         else {
@@ -653,7 +506,7 @@ export class RayTracer {
       max = hi[sp];
     }
     if (bestCid < 0) return false;
-    this.hitTri = this.origTri[bestCid];
+    this.hitTri = origTri[bestCid];
     this.hitDist = best;
     this.hitBack = back;
     return true;
@@ -670,7 +523,7 @@ export class RayTracer {
     dz: number
   ): boolean {
     const p = (ref >> 2) * 10,
-      planes = this.planes;
+      { planes } = this.tree;
     const X = planes[p],
       Y = planes[p + 1],
       Z = planes[p + 2];
@@ -699,7 +552,8 @@ export class RayTracer {
     iy: number,
     iz: number
   ): number {
-    const { nodesI32, nodesF32, refs, stack, lo, hi } = this;
+    const { stack, lo, hi } = this,
+      { nodesI32, nodesF32, refs } = this.tree;
     let node = 0,
       min = 0,
       max = RANGE,
@@ -721,7 +575,7 @@ export class RayTracer {
             lo[sp] = min;
             hi[sp++] = max;
             node = a;
-            if (Math.abs(inv) < 1e12) max = min;
+            if (Math.abs(inv) < 1e12) max = min; // It leaves this side at once, unless parallel.
           } else node = b;
         } else if (t >= max) node = a;
         else {

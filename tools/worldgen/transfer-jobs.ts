@@ -1,87 +1,64 @@
+import { once } from 'node:events';
 import { Worker } from 'node:worker_threads';
 
 import { sharedInt32 } from './transfer-shared.ts';
 import type { Gather, Lattice, Scene } from './transfer-trace.ts';
 
-export type WorkerRequest =
-  | {
-      kind: 'lattice';
-      tid: number;
-      threads: number;
-      scene: Scene;
-      lattice: Lattice;
-      cursors: Int32Array;
-      finished: Int32Array;
-      counts: Int32Array;
-    }
-  | { kind: 'gather'; count: number; gather: Gather };
+const MAX_PASSES = 8;
 
-/** Persistent worker pool shared across lattice view/classify and light gather. */
-export class TransferPool {
-  readonly threads = navigator.hardwareConcurrency;
-  private readonly workers: Worker[] = [];
+/** What each worker is sent first. A `Gather` follows. */
+export interface LatticeJob {
+  tid: number;
+  threads: number;
+  scene: Scene;
+  lattice: Lattice;
   /** The next item of each shared-out pass. */
-  private readonly cursors = sharedInt32(8);
+  cursors: Int32Array;
   /** How many times a worker has finished a pass. */
-  private readonly finished = sharedInt32(1);
-  /** How many items the view and classify passes have. */
-  private readonly counts = sharedInt32(4);
-  private resolvePending: (() => void) | null = null;
-  private rejectPending: ((err: Error) => void) | null = null;
-  private failure: Error | null = null;
+  finished: Int32Array;
+}
+
+/** One worker per core, kept from the lattice to the gather. */
+export class TransferPool {
+  private readonly workers: Worker[];
+  private readonly failed: Promise<never>;
 
   constructor() {
-    const url = new URL('./transfer-worker.ts', import.meta.url);
-    for (let tid = 0; tid < this.threads; tid++) {
-      const worker = new Worker(url);
-      worker.on('message', (): void => {
-        const resolve = this.resolvePending;
-        this.resolvePending = null;
-        this.rejectPending = null;
-        resolve?.();
-      });
-      worker.once('error', (err: Error): void => this.fail(err));
-      worker.once('exit', (code: number): void => {
-        if (code !== 0) this.fail(new Error(`transfer worker exit ${code}`));
-      });
-      this.workers.push(worker);
-    }
-  }
-
-  private fail(err: Error): void {
-    this.failure ??= err;
-    const reject = this.rejectPending;
-    this.resolvePending = null;
-    this.rejectPending = null;
-    reject?.(err);
-  }
-
-  private dispatch(build: (tid: number) => WorkerRequest): Promise<void> {
-    if (this.failure) return Promise.reject(this.failure);
-    return new Promise<void>((resolve, reject): void => {
-      this.resolvePending = resolve;
-      this.rejectPending = reject;
-      for (let tid = 0; tid < this.threads; tid++) this.workers[tid].postMessage(build(tid));
+    this.workers = Array.from(
+      { length: navigator.hardwareConcurrency },
+      (): Worker => new Worker(new URL('./transfer-worker.ts', import.meta.url))
+    );
+    this.failed = new Promise<never>((_, reject): void => {
+      for (const worker of this.workers) {
+        worker.once('error', reject);
+        worker.once('exit', (code: number): void => {
+          if (code) reject(new Error(`transfer worker exit ${code}`));
+        });
+      }
     });
+    this.failed.catch((): void => {}); // Whichever run is waiting, or comes next, reports it.
   }
 
   runLattice(scene: Scene, lattice: Lattice): Promise<void> {
-    this.counts[0] = lattice.viewSites.length;
-    return this.dispatch((tid): WorkerRequest => ({
-      kind: 'lattice',
-      tid,
-      threads: this.threads,
-      scene,
-      lattice,
-      cursors: this.cursors,
-      finished: this.finished,
-      counts: this.counts,
-    }));
+    const threads = this.workers.length,
+      cursors = sharedInt32(MAX_PASSES),
+      finished = sharedInt32(1);
+    return this.run((tid): LatticeJob => ({ tid, threads, scene, lattice, cursors, finished }));
   }
 
-  runGather(count: number, gather: Gather): Promise<void> {
-    const req: WorkerRequest = { kind: 'gather', count, gather };
-    return this.dispatch((): WorkerRequest => req);
+  runGather(gather: Gather): Promise<void> {
+    return this.run((): Gather => gather);
+  }
+
+  /** The first worker answers for all of them. A failure ends the pool. */
+  private async run(job: (tid: number) => LatticeJob | Gather): Promise<void> {
+    for (const [tid, worker] of this.workers.entries()) worker.postMessage(job(tid));
+    try {
+      await Promise.race([once(this.workers[0], 'message'), this.failed]);
+    } catch (error) {
+      await this.terminate();
+      throw error;
+    }
   }
 
   async terminate(): Promise<void> {

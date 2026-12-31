@@ -13,14 +13,7 @@ import { REFLECTANCE } from './diffuse-reflectance.ts';
 import { sunClock } from './transfer-clock.ts';
 import { TransferPool } from './transfer-jobs.ts';
 import { makeRayTree } from './transfer-ray-tree.ts';
-import {
-  share,
-  sharedFloat32,
-  sharedFloat64,
-  sharedInt32,
-  sharedUint8,
-  sharedUint32,
-} from './transfer-shared.ts';
+import { share, sharedFloat32, sharedInt32, sharedUint8, sharedUint32 } from './transfer-shared.ts';
 import { type Gather, type Lattice, layoutPatches, type Scene, TERMS } from './transfer-trace.ts';
 
 const ROOT = join(import.meta.dirname, '../..');
@@ -71,91 +64,71 @@ export async function traceTransfer(
     levelNormals[n3 + 1] = nx * transform[4] + ny * transform[5] + nz * transform[6];
     levelNormals[n3 + 2] = nx * transform[8] + ny * transform[9] + nz * transform[10];
   }
-  const sunInv = sharedFloat64(3 * HOURS);
-  for (let i = 0; i < 3 * HOURS; i++) sunInv[i] = 1 / (directions[i] || 1e-30);
 
-  const pool = new TransferPool();
-  try {
-    const [layout, patchCount] = layoutPatches(positions, normals);
-    const scene: Scene = {
-      tree: makeRayTree(w),
-      positions,
-      normals,
-      albedo,
-      levelNormals,
-      transform,
-      origin,
-      size,
-      sun: directions,
-      sunInv,
-      patches: share(sharedInt32, layout),
-      lit: sharedUint8(patchCount * HOURS),
-      known: sharedUint8(patchCount),
-    };
+  const pool = new TransferPool(); // Its workers start up while this thread builds the tree.
+  const [patches, patchCount] = layoutPatches(positions, normals);
+  const scene: Scene = {
+    tree: makeRayTree(w),
+    positions,
+    normals,
+    albedo,
+    levelNormals,
+    transform,
+    origin,
+    size,
+    sun: directions,
+    patches,
+    lit: sharedUint8(patchCount * HOURS),
+    known: sharedUint8(patchCount),
+  };
 
-    const siteCount = sx * sy * sz;
-    const wanted = sharedUint8(siteCount);
-    const reach = sharedUint32(siteCount);
-    const px0 = Math.max(0, Math.ceil(playable[0] - ox)),
-      py0 = Math.max(0, Math.ceil(playable[1] - oy)),
-      pz0 = Math.max(0, Math.ceil(playable[2] - oz));
-    const px1 = Math.min(sx, Math.ceil(playable[3] - ox)),
-      py1 = Math.min(sy, Math.ceil(playable[4] - oy)),
-      pz1 = Math.min(sz, Math.ceil(playable[5] - oz));
-    const viewSites = sharedInt32(
-      Math.max(0, px1 - px0) * Math.max(0, py1 - py0) * Math.max(0, pz1 - pz0)
+  const siteCount = sx * sy * sz;
+  const px0 = Math.max(0, Math.ceil(playable[0] - ox)),
+    py0 = Math.max(0, Math.ceil(playable[1] - oy)),
+    pz0 = Math.max(0, Math.ceil(playable[2] - oz));
+  const px1 = Math.min(sx, Math.ceil(playable[3] - ox)),
+    py1 = Math.min(sy, Math.ceil(playable[4] - oy)),
+    pz1 = Math.min(sz, Math.ceil(playable[5] - oz));
+  const viewSites: number[] = [];
+  for (let z = pz0; z < pz1; z++)
+    for (let y = py0; y < py1; y++)
+      for (let x = px0; x < px1; x++) viewSites.push((z * sy + y) * sx + x);
+  const lattice: Lattice = {
+    wanted: sharedUint8(siteCount),
+    reach: sharedUint32(siteCount),
+    viewSites: share(sharedInt32, viewSites),
+  };
+  await pool.runLattice(scene, lattice);
+
+  const kept: number[] = [],
+    index = sharedInt32(siteCount).fill(-1);
+  for (let site = 0; site < siteCount; site++)
+    if (lattice.wanted[site] !== 0) index[site] = kept.push(site) - 1;
+  const n = kept.length,
+    sites = share(sharedUint32, kept),
+    reach = share(
+      sharedUint32,
+      kept.map((site): number => lattice.reach[site])
     );
-    let vi = 0;
-    for (let z = pz0; z < pz1; z++)
-      for (let y = py0; y < py1; y++)
-        for (let x = px0; x < px1; x++) viewSites[vi++] = (z * sy + y) * sx + x;
-    const lattice: Lattice = { wanted, reach, viewSites, classifySites: sharedInt32(siteCount) };
+  log(`${n} probes of ${siteCount} sites, ${patchCount} patches`);
 
-    await pool.runLattice(scene, lattice);
-    let n = 0;
-    for (let s = 0; s < siteCount; s++) if (wanted[s] !== 0) n++;
-    const sites = sharedUint32(n);
-    const index = sharedInt32(siteCount).fill(-1);
-    const words = sharedUint32(n);
-    for (let s = 0, pi = 0; s < siteCount; s++) {
-      if (wanted[s] === 0) continue;
-      sites[pi] = s;
-      index[s] = pi;
-      words[pi++] = reach[s];
-    }
-    log(`${n} probes of ${siteCount} sites, ${patchCount} patches`);
-
-    return async (): Promise<TransferField> => {
-      try {
-        const gather: Gather = {
-          sites,
-          index,
-          reach: words,
-          direct: sharedFloat32(n * FACES * TERMS),
-          bounced: sharedFloat32(n * FACES * TERMS),
-          result: sharedFloat32(n * FACES * TERMS),
-          access: sharedFloat32(n * FACES),
-          lastOrder: sharedInt32(n),
-          faces: sharedUint8(n * FACES * FACE_BYTES),
-        };
-        await pool.runGather(n, gather);
-        log('gathered light');
-        return {
-          origin,
-          size,
-          hours,
-          sites: sites.slice(),
-          reach: words.slice(),
-          faces: gather.faces.slice(),
-        };
-      } finally {
-        await pool.terminate();
-      }
+  return async (): Promise<TransferField> => {
+    const gather: Gather = {
+      sites,
+      index,
+      reach,
+      direct: sharedFloat32(n * FACES * TERMS),
+      bounced: sharedFloat32(n * FACES * TERMS),
+      result: sharedFloat32(n * FACES * TERMS),
+      access: sharedFloat32(n * FACES),
+      lastOrder: sharedInt32(n),
+      faces: sharedUint8(n * FACES * FACE_BYTES),
     };
-  } catch (err) {
+    await pool.runGather(gather);
     await pool.terminate();
-    throw err;
-  }
+    log('gathered light');
+    return { origin, size, hours, sites, reach, faces: gather.faces };
+  };
 }
 
 /** Prepare the published sky product, and return its long part. It is reused while its bound inputs

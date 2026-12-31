@@ -8,7 +8,11 @@ import { makeHitRecord } from '../../src/physics/math.ts';
 import { MASK } from '../../src/physics/surfaces.ts';
 import { decodeFace } from '../../tools/lib/transfer-format.ts';
 import { traceTransfer } from '../../tools/worldgen/transfer-bake.ts';
-import { makeRayTree, RayTracer } from '../../tools/worldgen/transfer-ray-tree.ts';
+import {
+  inverse as invert,
+  makeRayTree,
+  RayTracer,
+} from '../../tools/worldgen/transfer-ray-tree.ts';
 import { cellOf, probeLookup } from '../../tools/worldgen/transfer-trace.ts';
 import { physicsFor } from '../lib/nav240/fixtures.ts';
 import { boxMesh } from '../lib/static-world.ts';
@@ -32,24 +36,15 @@ test('narrow strips stay lit and a sealed interior stays dark', async (): Promis
   const world = physicsFor(scene).staticWorld;
 
   const tracer = new RayTracer(makeRayTree(world)),
-    hit = makeHitRecord(),
-    invert = (d: number): number => 1 / (d || 1e-30);
+    hit = makeHitRecord();
   /** Trace a ray in both structures, which must agree on how far it goes. */
-  function sameHit(
-    [x, y, z]: ArrayLike<number> & Iterable<number>,
-    [dx, dy, dz]: ArrayLike<number> & Iterable<number>
-  ): boolean {
+  function sameHit([x, y, z]: number[], [dx, dy, dz]: number[]): boolean {
     const blocked = world.raycast(x, y, z, dx, dy, dz, 1000, MASK.SIGHT, hit),
       at = `from ${x},${y},${z} towards ${dx},${dy},${dz}`,
       inverses = [invert(dx), invert(dy), invert(dz)] as const;
     tracer.setOrigin(x, y, z);
-    for (const found of [
-      (): boolean => tracer.firstHit(x, y, z, dx, dy, dz, ...inverses),
-      (): boolean => tracer.firstHitOrigin(dx, dy, dz, ...inverses),
-    ]) {
-      assert.equal(found(), blocked, at);
-      if (blocked) assert(Math.abs(tracer.hitDist - hit.t) < 1e-6, at);
-    }
+    assert.equal(tracer.firstHit(dx, dy, dz, ...inverses), blocked, at);
+    if (blocked) assert(Math.abs(tracer.hitDist - hit.t) < 1e-6, at);
     assert.equal(tracer.anyHit(x, y, z, dx, dy, dz, ...inverses) >= 0, blocked, at);
     return blocked;
   }

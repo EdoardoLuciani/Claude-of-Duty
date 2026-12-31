@@ -51,7 +51,6 @@ function encodeBand(
     const v = terms[base + k];
     if (v > peak) peak = v;
   }
-  if (peak <= 0) return;
   const code = Math.ceil(PEAK_STEPS * (Math.log2(peak) + PEAK_OFFSET));
   if (code < 1) return;
   const c = code > 255 ? 255 : code;
@@ -63,34 +62,23 @@ function encodeBand(
     out[dataAt + (k >> 1)] = lo | (hi << 4);
   }
 }
-/** Quantize a range of probes into face-major layout. */
-export function encodeFacesRange(
+/** Quantize a probe's sky and solar responses against their peaks, from the tracer's probe-by-probe
+ * order into the order they are stored in. Dark responses are left as they are in `out`: zero. */
+export function encodeProbe(
   terms: Float32Array,
   access: Float32Array,
   out: Uint8Array,
-  probes: number,
-  startProbe: number,
-  endProbe: number
+  probe: number
 ): void {
-  const stride = SECTORS + HOURS;
-  for (let probe = startProbe; probe < endProbe; probe++) {
-    for (let f = 0; f < FACES; f++) {
-      const face = probe * FACES + f;
-      const o = (f * probes + probe) * FACE_BYTES;
-      const base = face * stride;
-      encodeBand(terms, base, SECTORS, out, o, o + SKY_AT);
-      encodeBand(terms, base + SECTORS, HOURS, out, o + 1, o + SUN_AT);
-      out[o + 2] = Math.round(255 * access[face]);
-    }
+  const probes = access.length / FACES,
+    stride = SECTORS + HOURS;
+  for (let f = 0; f < FACES; f++) {
+    const face = probe * FACES + f,
+      o = (f * probes + probe) * FACE_BYTES;
+    encodeBand(terms, face * stride, SECTORS, out, o, o + SKY_AT);
+    encodeBand(terms, face * stride + SECTORS, HOURS, out, o + 1, o + SUN_AT);
+    out[o + 2] = Math.round(255 * access[face]);
   }
-}
-/** Quantize each face's sky and solar responses against their peaks, from the tracer's
- * probe-by-probe order into the order they are stored in. */
-export function encodeFaces(terms: Float32Array, access: Float32Array): Uint8Array {
-  const out = new Uint8Array(access.length * FACE_BYTES);
-  const probes = access.length / FACES;
-  encodeFacesRange(terms, access, out, probes, 0, probes);
-  return out;
 }
 function peakValue(code: number): number {
   return 2 ** (code / PEAK_STEPS - PEAK_OFFSET);
