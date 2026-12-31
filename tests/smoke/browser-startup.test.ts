@@ -6,7 +6,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { ensureDevServer, freePort, stopDevServer } from '../../tools/lib/browser-harness.ts';
+import { ensureDevServer, stopDevServer } from '../../tools/lib/browser-harness.ts';
 
 test('browser startup respects deadlines, reuses a server and cleans up', async (): Promise<void> => {
   const directory = mkdtempSync(join(tmpdir(), 'cod-browser-startup-'));
@@ -30,10 +30,12 @@ setTimeout(() => net.createServer(socket => socket.end()).listen(port, '127.0.0.
 `
       );
     };
-    const port = freePort();
     vi.stubEnv('OW_STARTUP_TIMEOUT_MS', '3000');
     delayedServer(150);
-    ({ server } = await ensureDevServer({ port, root: directory, stdio: 'ignore' }));
+    vi.stubEnv('PORT', ''); // Means unset, not port 0.
+    const dev = await ensureDevServer({ root: directory, stdio: 'ignore' });
+    const { port } = dev;
+    ({ server } = dev);
     assert(server, 'slow preparation is allowed within the configured deadline');
     assert.deepEqual(
       await ensureDevServer({ port, root: join(directory, 'absent') }),

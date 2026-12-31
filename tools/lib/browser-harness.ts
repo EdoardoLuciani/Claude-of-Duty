@@ -22,7 +22,7 @@ function portOpen(port: number): Promise<boolean> {
   });
 }
 
-export function freePort(): number {
+function freePort(): number {
   const server = Bun.listen({ hostname: '127.0.0.1', port: 0, socket: { data(): void {} } });
   server.stop(true);
   return server.port;
@@ -40,7 +40,7 @@ interface DevServerOptions {
  * Dev generates assets before listening, so allow minutes and show build progress.
  * OW_STARTUP_TIMEOUT_MS overrides the default 15-minute startup deadline. */
 export async function ensureDevServer({
-  port = Number(process.env.PORT ?? freePort()),
+  port = Number(process.env.PORT) || freePort(),
   root = REPO_ROOT,
   // Keep capture/profile JSON on stdout; asset/server progress goes to stderr.
   stdio = ['ignore', 2, 2],
