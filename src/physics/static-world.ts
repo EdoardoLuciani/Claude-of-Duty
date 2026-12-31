@@ -22,7 +22,7 @@ const CA_ITERS = 48;
 
 const _m4 = new THREE.Matrix4();
 interface StaticObject {
-  mesh: THREE.Mesh | THREE.InstancedMesh;
+  source: { readonly name: string };
   surface: number;
   mask: number;
   tris: Float32Array;
@@ -124,7 +124,7 @@ export class StaticWorld implements RayFilter {
     const ballisticIndex = ballisticSurface === undefined ? null : surfaceIndex(ballisticSurface);
 
     const obj: StaticObject = {
-      mesh,
+      source: { name: mesh.name },
       surface: visibleSurface,
       mask,
       tris: baked.pos,

@@ -145,18 +145,10 @@ export class WorldSystem {
     this.root.matrixAutoUpdate = false;
     render.setStaticShadowCasters(shadowCasters);
 
-    collision.name = 'world_collision';
-    collision.visible = false;
-    this.root.add(collision);
-    const material = new THREE.MeshBasicMaterial({ visible: false });
     const physics = ctx.get('physics');
     collision.traverse((object): void => {
       if (!isSingleMaterialMesh(object)) return;
-      const surface = parseSurfaceName(object.userData.surface);
-      object.visible = false;
-      object.matrixAutoUpdate = false;
-      object.material = material;
-      physics.addStatic(object, surface);
+      physics.addStatic(object, parseSurfaceName(object.userData.surface));
     });
     physics.rebuildStatic();
     render.setSkyTransfer(assets.skyBytes!, this._inv);
