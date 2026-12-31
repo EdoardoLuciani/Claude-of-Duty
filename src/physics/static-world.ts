@@ -154,16 +154,18 @@ export class StaticWorld implements RayFilter {
     }
 
     const pos = this.pos;
+    const solid = this.solid;
     let w = 0;
     for (const [id, o] of this.objects.entries()) {
-      pos.set(o.tris.subarray(0, o.triCount * 9), w * 9);
-      for (let i = 0; i < o.triCount; i++) {
-        this.surface[w + i] = o.surface;
-        this.mask[w + i] = o.mask;
-        this.object[w + i] = id;
-        this.solid[w + i] = o.solids[i];
-      }
-      w += o.triCount;
+      const n = o.triCount;
+      pos.set(o.tris.subarray(0, n * 9), w * 9);
+      solid.set(o.solids.subarray(0, n), w);
+      o.tris = pos.subarray(w * 9, (w + n) * 9);
+      o.solids = solid.subarray(w, w + n);
+      this.surface.fill(o.surface, w, w + n);
+      this.mask.fill(o.mask, w, w + n);
+      this.object.fill(id, w, w + n);
+      w += n;
     }
     this.triCount = total;
 
