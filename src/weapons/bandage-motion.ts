@@ -23,14 +23,15 @@ export const PRESS = 2.56;
 
 /** Beats with a sound, in authored seconds. Each leads its contact by the swell of its sound. */
 export const HEAL_BEATS: readonly { at: number; name: HealCue }[] = [
-  { at: 0.02, name: 'heal:stow' },
-  { at: 0.17, name: 'heal:bring' },
-  { at: 0.69, name: 'heal:place' },
-  { at: 1.12, name: 'heal:wrap' },
-  { at: 1.61, name: 'heal:overlap' },
-  { at: CINCH - 0.06, name: 'heal:cinch' },
-  { at: PRESS - 0.06, name: 'heal:press' },
-  { at: 2.74, name: 'heal:leave' },
+  { at: 0, name: 'heal:stow' },
+  { at: 0.15, name: 'heal:bring' },
+  { at: 0.72, name: 'heal:place' },
+  { at: 0.98, name: 'heal:wrap' },
+  { at: 1.48, name: 'heal:overlap' },
+  { at: CINCH - 0.07, name: 'heal:cinch' },
+  { at: 2.26, name: 'heal:lay' },
+  { at: PRESS - 0.07, name: 'heal:press' },
+  { at: 2.68, name: 'heal:leave' },
 ];
 
 /** Keyed curve through `[time, ...values]` rows. Slopes never overshoot a key, so holds stay still. */

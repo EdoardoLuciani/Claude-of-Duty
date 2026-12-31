@@ -6,7 +6,7 @@ import { Vector3 } from 'three';
 import type { NoiseBank } from '../../src/audio/dsp.ts';
 import { FOLEY_URLS } from '../../src/audio/foley-urls.ts';
 import { uiSound } from '../../src/audio/foley.ts';
-import { HEAL_LAYERS } from '../../src/audio/healing.ts';
+import { HEAL_STROKES } from '../../src/audio/healing.ts';
 import { AudioSystem } from '../../src/audio/index.ts';
 import { RADIO_URLS, radioCue } from '../../src/audio/radio.ts';
 import { WeaponSampleBank } from '../../src/audio/samples.ts';
@@ -119,19 +119,18 @@ test('radio recordings, functional tones and strike acknowledgment', (): void =>
   assert.deepEqual(calls, ['radio_denied']);
 });
 
-test('bandaging layers swell in before they fade, inside their recording', (): void => {
+test('every bandaging stroke is covered by recordings until it ends', (): void => {
   const { actx } = audioFixture();
   const bank = new WeaponSampleBank(actx);
   for (const [key, urls] of [...fixtureEntries(FOLEY_URLS), ...fixtureEntries(RADIO_URLS)])
     bank.hitBuffers[key] = urls.map(
       (_, index): FixtureAudioBuffer => new FixtureAudioBuffer({ key, index, duration: 0.2 })
     );
-  for (const [kind, layers] of fixtureEntries(HEAL_LAYERS)) {
-    for (const { swell, len, rate } of layers) {
-      const slowest = Math.max(...[rate].flat());
-      assert(swell < Math.min(len, 0.2 / (slowest * 1.04)) / 2, `${kind}: swells into its fade`);
-    }
+  for (const [kind, strokes] of fixtureEntries(HEAL_STROKES)) {
     const voice = bank.heal(kind, new Rng(7), { when: 2 });
-    assert(voice.end > 2 && voice.end < 3, `${kind}: ends with its movement`);
+    const end = Math.max(
+      ...strokes.map(({ at, rise, hold = 0, fall }): number => 2 + at + rise + hold + fall)
+    );
+    assert(voice.end >= end && voice.end < 3, `${kind}: ends with its movement`);
   }
 });

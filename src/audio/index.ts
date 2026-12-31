@@ -19,7 +19,7 @@ import { gain as mkGain, NoiseBank } from './dsp.ts';
 import { ENVIRONMENT_KINDS, type EnvironmentKind } from './environment.ts';
 import { EXPLOSION_MIX, explosionDistanceGain } from './explosions.ts';
 import { intelSiren, uiSound } from './foley.ts';
-import { HEAL_LAYERS } from './healing.ts';
+import { HEAL_STROKES } from './healing.ts';
 import { classifySpace, type SpaceWeights } from './ir.ts';
 import { MISSILE_MIX, MissileVoice } from './missile.ts';
 import { BUS_NAMES, type BusName, Mixer } from './mixer.ts';
@@ -469,7 +469,7 @@ export class AudioSystem {
       case 'ambient':
         return this.samples!.environment(o.which!, rng, { when, level: o.level });
       default:
-        if (hasOwn(HEAL_LAYERS, kind))
+        if (hasOwn(HEAL_STROKES, kind))
           return this.samples!.heal(kind, rng, { when, level: o.level });
         return uiSound(actx, bank, rng, kind, { when, level: o.level });
     }

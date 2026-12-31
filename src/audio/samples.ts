@@ -19,7 +19,7 @@ import {
   type ExplosionKind,
 } from './explosions.ts';
 import { FOLEY_URLS } from './foley-urls.ts';
-import { HEAL_LAYERS, type HealCue } from './healing.ts';
+import { HEAL_STROKES, type HealCue } from './healing.ts';
 import { type DamageSoundOptions, HIT_MIX, HIT_URLS } from './hits.ts';
 import { FALL_BANK, FOLEY_MIX, type FoleyOptions, IMPACT_BANK, STEP_BANK } from './physical.ts';
 import { RADIO_MIX, RADIO_PARTS, RADIO_URLS } from './radio.ts';
@@ -74,6 +74,9 @@ const URLS = {
   shotgun: recordingUrls('shotgun', 3),
 } satisfies Record<SampleKind, readonly string[]>;
 
+/** Seconds two clothing takes overlap inside a stroke. Their edges are quiet, so the next is
+ * fully in before the last starts to fade. */
+const HEAL_OVERLAP = 0.1;
 const HEARTBEAT_URL = recordingUrl('heartbeat');
 
 const CONTACT_URLS = {
@@ -299,31 +302,44 @@ export class WeaponSampleBank {
     return voice;
   }
 
-  /** Bandaging: clothing takes trimmed, slowed and filtered into each movement. */
+  /** Bandaging: clothing takes run together under one swell per movement. */
   heal(kind: HealCue, rng: Rng, o: CueOptions): AudioVoice {
-    const layers = HEAL_LAYERS[kind].map((layer): AudioVoice => {
-      const { only, len, swell, level, band } = layer;
-      const [from, to] = typeof layer.rate === 'number' ? [layer.rate, layer.rate] : layer.rate;
-      const takes = this.hitBuffers[layer.take];
-      const buffer = (only !== undefined && takes?.[only]) || this._nextTake(takes, rng);
-      const when = o.when + layer.at;
-      const voice = this._playRecording(buffer, 1, when, 0, from * rng.range(0.96, 1.04));
-      if (to !== from) voice.source.playbackRate.linearRampToValueAtTime(to, when + len);
+    const strokes = HEAL_STROKES[kind].map((stroke): AudioVoice => {
+      const { only, rise, hold = 0, fall, level, band } = stroke;
+      const [from, to] = typeof stroke.rate === 'number' ? [stroke.rate, stroke.rate] : stroke.rate;
+      const takes = this.hitBuffers[stroke.take];
+      const when = o.when + stroke.at;
+      const end = when + rise + hold + fall;
+      const tone = biquad(this.actx, 'highpass', band[0], 0.7);
       const node = gain(this.actx, 0);
-      series(
-        voice.node,
-        biquad(this.actx, 'highpass', band[0], 0.7),
-        biquad(this.actx, 'lowpass', band[1], 0.7),
-        node
-      );
-      const end = Math.min(voice.end, when + len);
+      series(tone, biquad(this.actx, 'lowpass', band[1], 0.7), node);
       node.gain.setValueAtTime(0, when);
-      node.gain.linearRampToValueAtTime(level, when + swell);
-      node.gain.setValueAtTime(level, when + (end - when) * 0.5);
+      node.gain.linearRampToValueAtTime(level, when + rise);
+      node.gain.setValueAtTime(level, end - fall);
       node.gain.linearRampToValueAtTime(0, end);
-      return { node, end: voice.end, send: 0 };
+      // Recordings are shorter than some strokes: run one into the next underneath.
+      const jitter = rng.range(0.96, 1.04);
+      for (let start = when; start < end;) {
+        const buffer = (only !== undefined && takes?.[only]) || this._nextTake(takes, rng);
+        const voice = this._playRecording(buffer, start === when ? 1 : 0, start, 0, from * jitter);
+        const rate = voice.source.playbackRate;
+        rate.setValueAtTime(from * jitter, when);
+        rate.linearRampToValueAtTime(to * jitter, end);
+        voice.source.stop(end);
+        voice.node.connect(tone);
+        const next = start + buffer.duration / (Math.max(from, to) * jitter) - HEAL_OVERLAP;
+        const fade = voice.node.gain;
+        if (start !== when) {
+          fade.setValueAtTime(0, start);
+          fade.linearRampToValueAtTime(1, start + HEAL_OVERLAP / 2);
+        }
+        fade.setValueAtTime(1, next + HEAL_OVERLAP / 2);
+        fade.linearRampToValueAtTime(0, next + HEAL_OVERLAP);
+        start = next;
+      }
+      return { node, end: end + 0.02, send: 0 };
     });
-    return mixLayers(this.actx, o.level ?? 1, 0, layers);
+    return mixLayers(this.actx, o.level ?? 1, 0, strokes);
   }
 
   /** Complete recorded reports at every range; no pitch/level jitter or repair layers. */
