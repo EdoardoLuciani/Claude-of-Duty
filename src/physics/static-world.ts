@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 
 import { validateTriangleGeometry } from '../core/geometry-validation.ts';
-import { EPS, inverse, makeClosest, makeHitRecord, segTriangleClosest } from './math.ts';
+import { EPS, makeClosest, makeHitRecord, segTriangleClosest } from './math.ts';
 import { makeRayTree, MAX_DEPTH, type RayFilter, RayTracer, type RayTree } from './ray-tree.ts';
 import { solidIds } from './solids.ts';
 import { LAYER, MASK, surfaceIndex } from './surfaces.ts';
@@ -251,13 +251,10 @@ export class StaticWorld implements RayFilter {
     this.filterObject = target?.staticObject ?? -1;
     this.filterSolid = target?.solid ?? -1;
     this.filterOnly = only;
-    const { tracer } = this,
-      ix = inverse(dx),
-      iy = inverse(dy),
-      iz = inverse(dz);
+    const { tracer } = this;
     out.hit = false;
     tracer.setOrigin(ox, oy, oz);
-    if (!tracer.firstHit(dx, dy, dz, ix, iy, iz, maxDist, this)) return false;
+    if (!tracer.firstHit(dx, dy, dz, maxDist, this)) return false;
     const { hitTri: tri, hitDist: t } = tracer;
     out.hit = true;
     out.t = t;
@@ -304,21 +301,7 @@ export class StaticWorld implements RayFilter {
   ): boolean {
     this.rayMask = mask;
     this.filterObject = -1;
-    return (
-      this.tracer.anyHit(
-        ox,
-        oy,
-        oz,
-        dx,
-        dy,
-        dz,
-        inverse(dx),
-        inverse(dy),
-        inverse(dz),
-        maxDist,
-        this
-      ) >= 0
-    );
+    return this.tracer.anyHit(ox, oy, oz, dx, dy, dz, maxDist, this) >= 0;
   }
 
   /** Gather the triangles which reach the query box into `candidates`, and perhaps others whose own

@@ -1,3 +1,4 @@
+import { inverse } from './math.ts';
 import type { StaticWorld } from './static-world.ts';
 
 /** A spatial kd-tree over triangles. Bounds are implicit in the traversal interval: an interior node
@@ -412,19 +413,13 @@ export class RayTracer {
     this.pathLen = len;
   }
 
-  /** Find the nearest hit from the origin, given a direction and its `inverse`s. */
-  firstHit(
-    dx: number,
-    dy: number,
-    dz: number,
-    ix: number,
-    iy: number,
-    iz: number,
-    limit: number,
-    filter?: RayFilter
-  ): boolean {
+  /** Find the nearest hit from the origin along direction `(dx, dy, dz)`. */
+  firstHit(dx: number, dy: number, dz: number, limit: number, filter?: RayFilter): boolean {
     const { pathDim, pathDist, pathOther, pathLen, stack, lo, hi, ox: x, oy: y, oz: z } = this,
       { nodesI32, nodesF32, refs, planes, origTri } = this.tree;
+    const ix = inverse(dx),
+      iy = inverse(dy),
+      iz = inverse(dz);
     let node = this.originNode,
       sp = 0,
       min = 0,
@@ -558,14 +553,14 @@ export class RayTracer {
     dx: number,
     dy: number,
     dz: number,
-    ix: number,
-    iy: number,
-    iz: number,
     limit: number,
     filter?: RayFilter
   ): number {
     const { stack, lo, hi } = this,
       { nodesI32, nodesF32, refs, origTri } = this.tree;
+    const ix = inverse(dx),
+      iy = inverse(dy),
+      iz = inverse(dz);
     let node = 0,
       min = 0,
       max = limit,

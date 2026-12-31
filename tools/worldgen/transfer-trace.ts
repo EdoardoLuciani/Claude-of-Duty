@@ -13,7 +13,6 @@ import {
   SKY_AZ,
   SKY_ROWS,
 } from '../../src/core/sky-transfer.ts';
-import { inverse } from '../../src/physics/math.ts';
 import { dominantAxis, RayTracer, type RayTree } from '../../src/physics/ray-tree.ts';
 import { sharedInt32 } from './transfer-shared.ts';
 
@@ -124,7 +123,7 @@ function skySectorOf(dx: number, dy: number, dz: number): number {
 
 interface RayDirs {
   count: number;
-  /** Each direction, then its `inverse`s. */
+  /** Packed unit directions `(dx, dy, dz)`. */
   dirs: Float64Array;
   /** The sky sector each ray points at, or -1 below the horizon. */
   sector: Int8Array;
@@ -146,7 +145,7 @@ function makeSphereRays(rays: number): RayDirs {
   dirs.sort((a, b): number => key(a) - key(b));
   return {
     count: rays,
-    dirs: Float64Array.from(dirs.flatMap((d): number[] => [...d, ...d.map(inverse)])),
+    dirs: Float64Array.from(dirs.flat()),
     sector: Int8Array.from(dirs, ([x, y, z]): number => skySectorOf(x, y, z)),
   };
 }
@@ -172,7 +171,7 @@ function makeSharedRaySet(rays: number, t: readonly number[]): SharedRaySet {
     gain = new Float64Array(3 * rays),
     aboveCount = new Int32Array(FACES);
   for (let i = 0; i < 3 * rays; i++) {
-    const o = 6 * Math.floor(i / 3),
+    const o = 3 * Math.floor(i / 3),
       a = i % 3,
       dy = base.dirs[o + 1],
       c = base.dirs[o] * t[4 * a] + dy * t[4 * a + 1] + base.dirs[o + 2] * t[4 * a + 2];
@@ -279,22 +278,18 @@ export function makeViewer(scene: Scene, { wanted, viewSites }: Lattice): (index
     const site = viewSites[index];
     at(site, p);
     tracer.setOrigin(p.x, p.y, p.z);
-    if (!tracer.firstHit(0, -1, 0, inverse(0), -1, inverse(0), 2)) return;
+    if (!tracer.firstHit(0, -1, 0, 2)) return;
     if (tracer.hitBack || tracer.hitDist < 1) return;
     const x = site % w,
       y = Math.floor(site / w) % h,
       z = Math.floor(site / (w * h));
     for (let k = 0; k < 36; k++)
       mark(x + (k % 3) - 1, y + (Math.floor(k / 3) % 4) - 2, z + Math.floor(k / 12) - 1);
-    for (let o = 0; o < 6 * count; o += 6) {
+    for (let o = 0; o < 3 * count; o += 3) {
       const dx = dirs[o],
         dy = dirs[o + 1],
         dz = dirs[o + 2];
-      if (
-        !tracer.firstHit(dx, dy, dz, dirs[o + 3], dirs[o + 4], dirs[o + 5], RANGE) ||
-        tracer.hitBack
-      )
-        continue;
+      if (!tracer.firstHit(dx, dy, dz, RANGE) || tracer.hitBack) continue;
       const n = 3 * tracer.hitTri,
         distance = tracer.hitDist;
       cell(
@@ -320,20 +315,8 @@ export function makeClassifier(scene: Scene, { wanted, reach }: Lattice): (site:
     at(site, p);
     tracer.setOrigin(p.x, p.y, p.z);
     let back = 0;
-    for (let o = 0; o < 6 * count; o += 6) {
-      if (
-        !tracer.firstHit(
-          dirs[o],
-          dirs[o + 1],
-          dirs[o + 2],
-          dirs[o + 3],
-          dirs[o + 4],
-          dirs[o + 5],
-          RANGE
-        ) ||
-        !tracer.hitBack
-      )
-        continue;
+    for (let o = 0; o < 3 * count; o += 3) {
+      if (!tracer.firstHit(dirs[o], dirs[o + 1], dirs[o + 2], RANGE) || !tracer.hitBack) continue;
       // Seeing the backs of surfaces means standing inside something.
       if (4 * ++back > CLASSIFY_RAYS) {
         wanted[site] = 0;
@@ -348,7 +331,7 @@ export function makeClassifier(scene: Scene, { wanted, reach }: Lattice): (site:
         dy = s * m[col + 1],
         dz = s * m[col + 2];
       // Slightly past the next probe, so as not to miss a wall which lies exactly on it.
-      if (tracer.firstHit(dx, dy, dz, inverse(dx), inverse(dy), inverse(dz), 1.01))
+      if (tracer.firstHit(dx, dy, dz, 1.01))
         word |= (REACH_MAX - Math.round((REACH_MAX - 1) * tracer.hitDist)) << (REACH_BITS * face);
     }
     reach[site] = word;
@@ -464,16 +447,13 @@ export class ProbeGatherer {
         dy = sun[h3 + 1],
         dz = sun[h3 + 2];
       if (bias * (nx * dx + ny * dy + nz * dz) <= 0) continue;
-      const ix = inverse(dx),
-        iy = inverse(dy),
-        iz = inverse(dz);
       let open = 0;
       for (let k = 0; k < 12; k += 3) {
         const px = patchPts[k],
           py = patchPts[k + 1],
           pz = patchPts[k + 2];
         if (occluder < 0 || !tracer.testOccluder(occluder, px, py, pz, dx, dy, dz, RANGE)) {
-          const r = tracer.anyHit(px, py, pz, dx, dy, dz, ix, iy, iz, RANGE);
+          const r = tracer.anyHit(px, py, pz, dx, dy, dz, RANGE);
           if (r < 0) open++;
           else occluder = r;
         }
@@ -540,11 +520,11 @@ export class ProbeGatherer {
       if (!((faces >> faceA[r]) & 1 || (faces >> faceA[r + 1]) & 1 || (faces >> faceA[r + 2]) & 1))
         continue;
 
-      const o = 6 * i,
+      const o = 3 * i,
         dx = dirs[o],
         dy = dirs[o + 1],
         dz = dirs[o + 2];
-      if (!tracer.firstHit(dx, dy, dz, dirs[o + 3], dirs[o + 4], dirs[o + 5], RANGE)) {
+      if (!tracer.firstHit(dx, dy, dz, RANGE)) {
         const sec = sector[i];
         if (sec >= 0)
           for (let q = r; q < end; q++)
