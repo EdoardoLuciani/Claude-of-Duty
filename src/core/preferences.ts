@@ -16,13 +16,15 @@ interface SavedSettings extends Partial<Preferences> {
   volumes?: Partial<VolumeSettings>;
 }
 
+/** Settings to write, undefined where forgotten. */
+type Changes = { [K in keyof SavedSettings]: SavedSettings[K] | undefined };
+
 const STORAGE_KEY = 'ow:preferences:v1';
-/** Settings for this page after storage refuses a write, until it accepts one. */
-let unsaved: SavedSettings | null = null;
+/** Changes storage has refused. They last for this page, or until it accepts a write. */
+let unsaved: Changes = {};
 
 /** Blocked or corrupt storage gives nothing saved, so defaults apply. */
-function loadSaved(): SavedSettings {
-  if (unsaved) return { ...unsaved };
+function loadStored(): SavedSettings {
   try {
     // oxlint-disable-next-line typescript/no-unsafe-assignment -- only savePreference writes this key.
     const saved: SavedSettings = JSON.parse(globalThis.localStorage.getItem(STORAGE_KEY) ?? '{}');
@@ -32,6 +34,14 @@ function loadSaved(): SavedSettings {
   } catch {
     return {};
   }
+}
+
+function loadSaved(): SavedSettings {
+  return Object.fromEntries(
+    Object.entries({ ...loadStored(), ...unsaved }).filter(
+      ([, value]): boolean => value !== undefined
+    )
+  );
 }
 
 /** Saved config fields, ready to spread into createConfig. */
@@ -49,25 +59,21 @@ export function savePreference<K extends keyof SavedSettings>(
   key: K,
   value: SavedSettings[K]
 ): void {
-  const saved = loadSaved();
-  saved[key] = value;
-  write(saved);
+  write({ [key]: value });
 }
 
 /** Resets: forgotten settings follow the defaults, including later default changes. */
 export function forgetPreferences(keys: readonly (keyof SavedSettings)[]): void {
-  const forgotten = new Set<string>(keys);
-  write(
-    Object.fromEntries(Object.entries(loadSaved()).filter(([key]): boolean => !forgotten.has(key)))
-  );
+  write(Object.fromEntries(keys.map((key): [string, undefined] => [key, undefined])));
 }
 
-function write(saved: SavedSettings): void {
+function write(changes: Changes): void {
+  unsaved = { ...unsaved, ...changes };
   try {
-    globalThis.localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
-    unsaved = null;
+    globalThis.localStorage.setItem(STORAGE_KEY, JSON.stringify(loadSaved()));
+    unsaved = {};
   } catch {
-    unsaved = saved; // Storage blocked: settings last for this page.
+    // Storage blocked: the changes stay in `unsaved`.
   }
 }
 

@@ -5,6 +5,7 @@ import { AudioSystem } from '../../src/audio/index.ts';
 import { bindingLabel, bindingLabels, DEFAULT_BINDINGS } from '../../src/core/bindings.ts';
 import { createConfig } from '../../src/core/config.ts';
 import {
+  forgetPreferences,
   loadPreferences,
   rememberSuggestedQuality,
   savePreference,
@@ -103,9 +104,15 @@ test('menus show canonical labels and contextual prompts', async (): Promise<voi
   assert.deepEqual(loadPreferences(), {});
   savePreference('fov', 80);
   assert.deepEqual(loadPreferences(), { fov: 80 }, 'a refused write lasts for this page');
+  savePreference('invertY', true);
+  forgetPreferences(['invertY']);
+  assert.deepEqual(loadPreferences(), { fov: 80 }, 'and so does a refused reset');
   storage.blocked = false;
   savePreference('fov', 90);
-  assert.deepEqual(loadPreferences(), { fov: 90 }, 'storage takes over once it accepts a write');
+  const recovered = { quality: ctx.config.quality === 'ultra' ? 'low' : 'ultra', fov: 90 };
+  assert.deepEqual(loadPreferences(), recovered, 'an accepted write keeps earlier settings');
+  stored.clear();
+  assert.deepEqual(loadPreferences(), {}, 'storage takes over once it accepts a write');
   const flatten = (node: Element): Element[] => [
     node,
     ...Array.from(node.children).flatMap(flatten),
