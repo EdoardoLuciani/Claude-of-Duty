@@ -59,7 +59,7 @@ function fixture(dead: boolean, stance: PlayerStance): RespawnFixture {
   const placementOrigins: THREE.Vector3[] = [];
   ai.playerPosition = function (out, sample): THREE.Vector3 {
     const result = AiSystem.prototype.playerPosition.call(this, out, sample);
-    placementOrigins.push(result.clone());
+    if (!sample) placementOrigins.push(result.clone());
     return result;
   };
   // Exercise populate's actual origin selection, without constructing/rendering soldiers.

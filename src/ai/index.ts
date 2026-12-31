@@ -26,7 +26,6 @@ import type { AgentOptions } from './agent.ts';
 import type { FloorHit } from './animator.ts';
 import { AttachmentQueries } from './attachment-queries.ts';
 import { GroundShadows } from './grounding.ts';
-import { pickSquadAnchors } from './intent.ts';
 import type { LadderDescriptor } from './ladder.ts';
 import { CoverMap, NAV_CANCELLED, NAV_PENDING, SurfaceNav } from './nav.ts';
 import { PATH_DEFERRED, type PathCompletion, type PathResult } from './path-result.ts';
@@ -465,26 +464,18 @@ export class AiSystem {
    */
   populate(opts: WaveConfig): number {
     const spawns = this.ctx.get('world').spawnPoints;
-    const player = this.playerPosition(this._v3).clone();
-    const ranked = spawns
-      .map((spawn): { spawn: SpawnAnchor; d: number } => ({
-        spawn,
-        d: spawn.position.distanceTo(player),
-      }))
-      .filter((e): boolean => e.d > 18)
-      .sort((a, b): number => b.d - a.d);
-    if (!ranked.length) return 0;
+    const player = this.playerPosition(this._v3);
+    const far = spawns.filter((s): boolean => s.position.distanceTo(player) > 18);
+    if (!far.length) return 0;
 
     const { squads, perSquad: per } = opts;
-    const anchors = pickSquadAnchors(ranked, player, Math.min(squads, ranked.length));
     const reachCache = new Map<THREE.Vector3, number>();
     const taken: THREE.Vector3[] = [];
-    // Seen from the head, half a metre above the chest.
-    const eye = player.clone().setY(player.y + 0.5);
+    const eye = this.playerPosition(new THREE.Vector3(), 1);
     let made = 0;
-    for (let q = 0; q < anchors.length; q++) {
+    for (let q = 0; q < squads; q++) {
       let squad = null;
-      const anchor = this.hiddenAnchor(spawns, eye, taken) ?? anchors[q].spawn;
+      const anchor = this.hiddenAnchor(spawns, eye, taken) ?? this.rng.pick(far)!;
       taken.push(anchor.position);
       // patrol locally around this anchor, not along the far-spawn spine
       const route = [anchor.position.clone()];
@@ -499,7 +490,7 @@ export class AiSystem {
 
       for (let m = 0; m < per; m++) {
         let p = this._pickSpawnNear(anchor, route, reachCache);
-        for (let i = 0; i < 4 && p && this.inSight(eye, p); i++)
+        for (let i = 0; i < 12 && p && this.inSight(eye, p); i++)
           p = this._pickSpawnNear(anchor, route, reachCache);
         if (!p) continue;
         const usable = this._usablePatrol(p, route, reachCache);
@@ -527,10 +518,11 @@ export class AiSystem {
     const { rng, grid } = this,
       p = new THREE.Vector3();
     for (let i = 0; i < 60; i++) {
-      const { position, yaw } = spawns[rng.int(0, spawns.length - 1)];
+      const { position, yaw } = rng.pick(spawns)!;
       const a = rng.range(0, Math.PI * 2),
         r = rng.range(0, WAVE_SPAWN.spread);
-      const [x, z] = [position.x + Math.cos(a) * r, position.z + Math.sin(a) * r];
+      const x = position.x + Math.cos(a) * r,
+        z = position.z + Math.sin(a) * r;
       const ref = grid.sampleGround(x, z, position.y, p);
       if (!ref) continue;
       const d = p.distanceTo(eye);
