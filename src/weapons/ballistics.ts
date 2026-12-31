@@ -77,6 +77,8 @@ export class ProjectileSim {
 
   pool: Projectile[] = [];
   live: Projectile[] = [];
+  /** Shared by the pellets of one shell, which pass a listener as one shot. */
+  private _shot = 0;
   _hitDir: THREE.Vector3 = new THREE.Vector3();
 
   constructor(ctx: EngineContext) {
@@ -119,7 +121,8 @@ export class ProjectileSim {
     p.weapon = def;
     p.pellet = pellet;
     p.shooter = shooter;
-    p.shot = this.physics.nextShotId();
+    if (pellet === 0) this._shot = this.physics.nextShotId();
+    p.shot = this._shot;
     p.speed = def.muzzleVelocity;
     p.hitActors.length = 0;
     p.layers = p.materialTime = 0;

@@ -44,6 +44,19 @@ for (const pellets of [1, 8, 96])
     sim.clear();
   });
 
+test('the pellets of one shell suppress as one shot', (): void => {
+  let calls = 0;
+  const a = makeAgent({ position: v(5, 1, 1), eyeHeight: 0, suppress: (): number => calls++ });
+  const { sim } = range([a]);
+  const def = buildDef('shotgun', BASE_ATTACHMENTS);
+  for (let blast = 1; blast <= 2; blast++) {
+    for (let i = 0; i < 8; i++) sim.spawn(v(), v(1, 0), def, i, {});
+    for (let i = 0; i < 5; i++) sim.fixedUpdate(1 / 120);
+    assert.equal(calls, blast);
+    sim.clear();
+  }
+});
+
 test('suppression deduplicates per round and receiver', (): void => {
   const counts = [0, 0];
   const agents = counts.map((_, i): Agent =>
