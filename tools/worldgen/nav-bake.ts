@@ -136,7 +136,7 @@ function buildSerialNavMesh(
   return generated.navMesh;
 }
 
-// Bake from the cooked collision BVH; controller-backed smoke fixtures use the same profile.
+// Bake from the cooked collision; controller-backed smoke fixtures use the same profile.
 export async function bakePhysicsNav(
   phys: PhysicsSystem,
   bounds: THREE.Box3,

@@ -5,8 +5,8 @@
  */
 
 import { DEG } from '../core/math.ts';
-import type { StaticWorld } from './bvh.ts';
 import { makeHitRecord } from './math.ts';
+import type { StaticWorld } from './static-world.ts';
 import { MASK, SURFACE_PROPS, surfaceName } from './surfaces.ts';
 
 interface CharacterOptions {

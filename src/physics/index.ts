@@ -1,4 +1,4 @@
-/** 120 Hz physics: static BVH, character sweeps, rigid bodies, ragdolls and penetration.
+/** 120 Hz physics: static collision, character sweeps, rigid bodies, ragdolls and penetration.
  * Queries use world-space metres; directions need not be normalised. Miss floor height is -Infinity.
  * Hit records come from a 64-slot ring: read/copy immediately. Bullet results last until the next shot.
  * Targets own health; resolved paths drive feedback and damage. Full contracts: ARCHITECTURE.md.
@@ -9,7 +9,6 @@ import * as THREE from 'three';
 import { UNITS } from '../core/config.ts';
 import type { EngineContext, EngineTime, SystemId } from '../core/context.ts';
 import type { BulletSegmentEvent, EngineEventMap } from '../core/events.ts';
-import { type StaticMeshOptions, StaticWorld } from './bvh.ts';
 import { CharacterController } from './character.ts';
 import {
   closestPtSegSeg,
@@ -21,8 +20,10 @@ import {
 } from './math.ts';
 import { type ActorRegionImpact, Ballistics } from './penetration.ts';
 import { Ragdoll, specFromSkeleton } from './ragdoll.ts';
+import { inverse } from './ray-tree.ts';
 import { RigidBody, RigidBodyWorld } from './rigidbody.ts';
 import type { RigidBodyOptions } from './rigidbody.ts';
+import { type StaticMeshOptions, StaticWorld } from './static-world.ts';
 import type { SurfaceName } from './surfaces.ts';
 import { LAYER, MASK, SURFACE, surfaceIndex, surfaceName } from './surfaces.ts';
 
@@ -223,9 +224,9 @@ export class PhysicsSystem {
 
   rebuildStatic(): void {
     this.staticWorld.build();
-    const { triCount, nodeCount, buildMs, objects } = this.staticWorld;
+    const { triCount, tree, buildMs, objects } = this.staticWorld;
     console.info(
-      `[physics] ${triCount} tris / ${nodeCount} nodes · ` +
+      `[physics] ${triCount} tris / ${tree.nodesI32.length / 2} nodes · ` +
         `${buildMs.toFixed(1)}ms · ${objects.length} registered`
     );
   }
@@ -520,9 +521,9 @@ export class PhysicsSystem {
     ignoreHit: RaycastIgnore | null | undefined
   ): number {
     if ((mask & LAYER.RAGDOLL) === 0) return best;
-    const ix = 1 / (dx !== 0 ? dx : 1e-30),
-      iy = 1 / (dy !== 0 ? dy : 1e-30),
-      iz = 1 / (dz !== 0 ? dz : 1e-30);
+    const ix = inverse(dx),
+      iy = inverse(dy),
+      iz = inverse(dz);
     for (let r = 0; r < this.ragdolls.length; r++) {
       const rd = this.ragdolls[r];
       if (rd.actor && (rd.actor === ignoreOwner || ignoreActors?.includes(rd.actor))) continue;

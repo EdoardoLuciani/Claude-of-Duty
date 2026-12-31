@@ -8,9 +8,9 @@ import { buildWorld } from '#worldgen/build';
 import { Assembler } from '#worldgen/builder';
 
 import { isMesh } from '../src/core/three-guards.ts';
-import { StaticWorld } from '../src/physics/bvh.ts';
 import { makeHitRecord } from '../src/physics/math.ts';
 import { solidIds } from '../src/physics/solids.ts';
+import { StaticWorld } from '../src/physics/static-world.ts';
 import { LAYER } from '../src/physics/surfaces.ts';
 
 const { values } = parseArgs({

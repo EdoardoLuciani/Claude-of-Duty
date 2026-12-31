@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
-import type { StaticWorld } from '../../src/physics/bvh.ts';
 import type { PhysicsSystem } from '../../src/physics/index.ts';
+import type { StaticWorld } from '../../src/physics/static-world.ts';
 import type { SurfaceName } from '../../src/physics/surfaces.ts';
 
 /** 6 m square floor at y = 0 as two world-space triangles. */

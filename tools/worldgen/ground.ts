@@ -58,7 +58,7 @@ function each(
  *
  * Three surfaces, each with one job: a cambered cobbled road, subdivided so it catches grazing
  * sunlight, a flagged pavement at one height, and packed earth everywhere else. Collision is a handful of flat boxes rather than the
- * visual triangles, which keeps the BVH tiny and the character controller smooth.
+ * visual triangles, which keeps the kd-tree tiny and the character controller smooth.
  */
 export function buildGround(A: Assembler): void {
   const { halfWidth: HW, kerb: KB, walkH: WH, zMin, zMax } = STREET;

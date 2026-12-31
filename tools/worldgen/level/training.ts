@@ -241,7 +241,7 @@ function ridge(
     out[1] = mottling * 0.85;
     out[2] = mottling * 0.28;
   });
-  // All scenery is outside the physical boundary; it need not enter the BVH.
+  // All scenery is outside the physical boundary; it needs no collision.
   const frame = trs(new THREE.Matrix4(), cx, 0, cz, yaw);
   A.add(key, land, frame, { visualOnly: true });
 

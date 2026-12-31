@@ -12,8 +12,8 @@ import { facadeWall } from '#worldgen/kit';
 import { BUILDINGS } from '#worldgen/level/layout';
 import { keyedRng, paintMasks } from '#worldgen/util';
 
-import { StaticWorld } from '../../src/physics/bvh.ts';
 import { makeHitRecord } from '../../src/physics/math.ts';
+import { StaticWorld } from '../../src/physics/static-world.ts';
 import { LAYER } from '../../src/physics/surfaces.ts';
 import { mergeProps } from '../../src/world/prop-merge.ts';
 

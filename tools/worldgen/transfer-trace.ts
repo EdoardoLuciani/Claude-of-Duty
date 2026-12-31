@@ -13,7 +13,7 @@ import {
   SKY_AZ,
   SKY_ROWS,
 } from '../../src/core/sky-transfer.ts';
-import { dominantAxis, inverse, RayTracer, type RayTree } from './transfer-ray-tree.ts';
+import { dominantAxis, inverse, RayTracer, type RayTree } from '../../src/physics/ray-tree.ts';
 import { sharedInt32 } from './transfer-shared.ts';
 
 /** Linear response of one probe face: irradiance per unit radiance of each sky sector, then per
@@ -21,6 +21,7 @@ import { sharedInt32 } from './transfer-shared.ts';
 export const TERMS = SECTORS + HOURS;
 const NORMAL_BIAS = 0.025;
 const PATCH = 0.5;
+const RANGE = 1000;
 const CLASSIFY_RAYS = 96;
 const COARSE_RAYS = 384;
 const FINE_RAYS = 1024;
@@ -293,7 +294,10 @@ export function makeViewer(scene: Scene, { wanted, viewSites }: Lattice): (index
       const dx = dirs[o],
         dy = dirs[o + 1],
         dz = dirs[o + 2];
-      if (!tracer.firstHit(dx, dy, dz, dirs[o + 3], dirs[o + 4], dirs[o + 5]) || tracer.hitBack)
+      if (
+        !tracer.firstHit(dx, dy, dz, dirs[o + 3], dirs[o + 4], dirs[o + 5], RANGE) ||
+        tracer.hitBack
+      )
         continue;
       const n = 3 * tracer.hitTri,
         distance = tracer.hitDist;
@@ -328,7 +332,8 @@ export function makeClassifier(scene: Scene, { wanted, reach }: Lattice): (site:
           dirs[o + 2],
           dirs[o + 3],
           dirs[o + 4],
-          dirs[o + 5]
+          dirs[o + 5],
+          RANGE
         ) ||
         !tracer.hitBack
       )
@@ -471,8 +476,8 @@ export class ProbeGatherer {
         const px = patchPts[k],
           py = patchPts[k + 1],
           pz = patchPts[k + 2];
-        if (occluder < 0 || !tracer.testOccluder(occluder, px, py, pz, dx, dy, dz)) {
-          const r = tracer.anyHit(px, py, pz, dx, dy, dz, ix, iy, iz);
+        if (occluder < 0 || !tracer.testOccluder(occluder, px, py, pz, dx, dy, dz, RANGE)) {
+          const r = tracer.anyHit(px, py, pz, dx, dy, dz, ix, iy, iz, RANGE);
           if (r < 0) open++;
           else occluder = r;
         }
@@ -543,7 +548,7 @@ export class ProbeGatherer {
         dx = dirs[o],
         dy = dirs[o + 1],
         dz = dirs[o + 2];
-      if (!tracer.firstHit(dx, dy, dz, dirs[o + 3], dirs[o + 4], dirs[o + 5])) {
+      if (!tracer.firstHit(dx, dy, dz, dirs[o + 3], dirs[o + 4], dirs[o + 5], RANGE)) {
         const sec = sector[i];
         if (sec >= 0)
           for (let q = r; q < end; q++)

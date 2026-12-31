@@ -1,28 +1,29 @@
-/** Allocation-free queries over a world-space, binned-SAH triangle BVH.
+/** Allocation-free queries over world-space triangles, by way of one kd-tree.
  * Per triangle: 9 position floats, 3 normal floats, Uint8 surface, Uint16 mask, Int32 owner.
- * Node bounds have 6 floats; metadata is [leftFirst,count]. Positive count denotes a leaf
- * over triIndex; zero denotes children at leftFirst and leftFirst+1. Queries borrow scratch.
+ * Queries borrow scratch.
  */
 
 import * as THREE from 'three';
 
 import { validateTriangleGeometry } from '../core/geometry-validation.ts';
+import { EPS, makeClosest, makeHitRecord, segTriangleClosest } from './math.ts';
 import {
-  EPS,
-  makeClosest,
-  makeHitRecord,
-  rayAabb,
-  rayTriangle,
-  segTriangleClosest,
-} from './math.ts';
+  type BoxTree,
+  inverse,
+  makeRayTree,
+  MAX_DEPTH,
+  type RayFilter,
+  RayTracer,
+  type RayTree,
+} from './ray-tree.ts';
 import { solidIds } from './solids.ts';
-import { LAYER, surfaceIndex } from './surfaces.ts';
+import { LAYER, MASK, surfaceIndex } from './surfaces.ts';
 import type { SurfaceName } from './surfaces.ts';
 
-const BINS = 12;
-const LEAF_SIZE = 6;
-const TRAV_COST = 1.0;
-const TRI_COST = 1.35;
+/** Favours loading over ray speed, unlike the sky bake: a frame casts few rays. */
+const TRAVERSAL_COST = 12;
+/** A longer list is left to the native sort. */
+const INSERTION_SORT_MAX = 64;
 /** Conservative-advancement tolerance, metres. */
 const CA_TOL = 1e-4;
 const CA_ITERS = 48;
@@ -65,7 +66,15 @@ interface ContactBuffer {
   tri: Int32Array;
 }
 
-export class StaticWorld {
+const EMPTY_TREE: RayTree = {
+  nodesI32: Int32Array.of(~0, 0),
+  nodesF32: new Float32Array(2),
+  refs: new Int32Array(0),
+  origTri: new Int32Array(0),
+  planes: new Float64Array(0),
+};
+
+export class StaticWorld implements RayFilter {
   objects: StaticObject[] = [];
   triCount: number = 0;
   pos: Float32Array = new Float32Array(0);
@@ -74,15 +83,21 @@ export class StaticWorld {
   mask: Uint16Array = new Uint16Array(0);
   object: Int32Array = new Int32Array(0);
   solid: Int32Array = new Int32Array(0);
-  triIndex: Uint32Array = new Uint32Array(0);
-  nodeBounds: Float32Array = new Float32Array(0);
   triBounds: Float32Array = new Float32Array(0);
-  nodeMeta: Int32Array = new Int32Array(0);
-  nodeCount: number = 0;
+  tree: BoxTree = EMPTY_TREE;
   buildMs: number = 0;
-  // scratch; the build's depth limit keeps traversal under 64 entries
-  _stackNode: Int32Array = new Int32Array(128);
-  _stackT: Float32Array = new Float32Array(128);
+  private tracer = new RayTracer(EMPTY_TREE);
+  // What the current ray passes through.
+  private rayMask = 0;
+  private ignoreObject = -1;
+  private onlyObject = -1;
+  private onlySolid = -1;
+  private ignoreSolid = -1;
+  // scratch
+  private readonly stack = new Int32Array(MAX_DEPTH + 1);
+  /** The last box query to find each triangle, as several leaves can hold it. */
+  private found = new Uint32Array(0);
+  private queries = 0;
   _cl: ReturnType<typeof makeClosest> = makeClosest();
   _cand: Int32Array = new Int32Array(4096);
   // shared contact buffer for overlap queries
@@ -143,11 +158,7 @@ export class StaticWorld {
       this.mask = new Uint16Array(total);
       this.object = new Int32Array(total);
       this.solid = new Int32Array(total);
-      this.triIndex = new Uint32Array(total);
       this.triBounds = new Float32Array(total * 6);
-      const maxNodes = 2 * total + 8;
-      this.nodeBounds = new Float32Array(maxNodes * 6);
-      this.nodeMeta = new Int32Array(maxNodes * 2);
     }
 
     const pos = this.pos;
@@ -164,8 +175,7 @@ export class StaticWorld {
     }
     this.triCount = total;
 
-    // Per-triangle normals, centroids, bounds.
-    const cent = new Float32Array(total * 3);
+    // Per-triangle normals and bounds.
     const ta = this.triBounds;
     const nrm = this.nrm;
     const worldMin = new Float64Array(3).fill(Infinity);
@@ -209,11 +219,9 @@ export class StaticWorld {
         const max = Math.max(pos[p + axis], pos[p + 3 + axis], pos[p + 6 + axis]);
         ta[i * 6 + axis] = min;
         ta[i * 6 + 3 + axis] = max;
-        cent[i * 3 + axis] = (min + max) * 0.5;
         if (min < worldMin[axis]) worldMin[axis] = min;
         if (max > worldMax[axis]) worldMax[axis] = max;
       }
-      this.triIndex[i] = i;
     }
     this.aabb.minx = worldMin[0];
     this.aabb.miny = worldMin[1];
@@ -222,200 +230,10 @@ export class StaticWorld {
     this.aabb.maxy = worldMax[1];
     this.aabb.maxz = worldMax[2];
 
-    this._buildNodes(total, cent);
+    const tree = makeRayTree(this, MASK.ALL, TRAVERSAL_COST);
+    this.tree = tree;
+    this.tracer = new RayTracer(tree);
     this.buildMs = performance.now() - t0;
-  }
-
-  _buildNodes(total: number, cent: Float32Array): void {
-    const meta = this.nodeMeta;
-    const bounds = this.nodeBounds;
-    const idx = this.triIndex;
-    const ta = this.triBounds;
-
-    this.nodeCount = 1;
-    meta[0] = 0;
-    meta[1] = total;
-    this._nodeBoundsFromRange(0, 0, total);
-
-    // Explicit stack of (nodeIndex, start, count, depth)
-    const stack = new Int32Array(4 * (2 * Math.ceil(total / LEAF_SIZE) + 64));
-    let sp = 0;
-    stack[sp++] = 0;
-    stack[sp++] = 0;
-    stack[sp++] = total;
-    stack[sp++] = 0;
-
-    // Binned SAH scratch (reused every split)
-    const binCount = new Int32Array(BINS);
-    const binB = new Float32Array(BINS * 6);
-    const leftArea = new Float32Array(BINS);
-    const leftCnt = new Int32Array(BINS);
-
-    while (sp > 0) {
-      const depth = stack[--sp];
-      const count = stack[--sp];
-      const start = stack[--sp];
-      const node = stack[--sp];
-      if (count <= LEAF_SIZE || depth > 60) continue;
-
-      const nb = node * 6;
-      // Pick the widest centroid axis; strict improvement preserves X/Y/Z ties.
-      let axis = 0,
-        extent = -Infinity,
-        cmin = Infinity;
-      for (let candidate = 0; candidate < 3; candidate++) {
-        let min = Infinity,
-          max = -Infinity;
-        for (let i = start; i < start + count; i++) {
-          const value = cent[idx[i] * 3 + candidate];
-          if (value < min) min = value;
-          if (value > max) max = value;
-        }
-        const size = max - min;
-        if (candidate === 0 || size > extent) {
-          axis = candidate;
-          extent = size;
-          cmin = min;
-        }
-      }
-      if (extent < 1e-7) continue; // degenerate cluster -> leaf
-
-      const scale = BINS / extent;
-      binCount.fill(0);
-      for (let b = 0; b < BINS; b++) {
-        const o = b * 6;
-        binB[o] = binB[o + 1] = binB[o + 2] = Infinity;
-        binB[o + 3] = binB[o + 4] = binB[o + 5] = -Infinity;
-      }
-      for (let i = start; i < start + count; i++) {
-        const tri = idx[i];
-        let b = ((cent[tri * 3 + axis] - cmin) * scale) | 0;
-        if (b < 0) b = 0;
-        else if (b >= BINS) b = BINS - 1;
-        binCount[b]++;
-        const o = b * 6,
-          tb = tri * 6;
-        if (ta[tb] < binB[o]) binB[o] = ta[tb];
-        if (ta[tb + 1] < binB[o + 1]) binB[o + 1] = ta[tb + 1];
-        if (ta[tb + 2] < binB[o + 2]) binB[o + 2] = ta[tb + 2];
-        if (ta[tb + 3] > binB[o + 3]) binB[o + 3] = ta[tb + 3];
-        if (ta[tb + 4] > binB[o + 4]) binB[o + 4] = ta[tb + 4];
-        if (ta[tb + 5] > binB[o + 5]) binB[o + 5] = ta[tb + 5];
-      }
-
-      // sweep left
-      let axmin = Infinity,
-        aymin = Infinity,
-        azmin = Infinity;
-      let axmax = -Infinity,
-        aymax = -Infinity,
-        azmax = -Infinity;
-      let acc = 0;
-      for (let b = 0; b < BINS - 1; b++) {
-        const o = b * 6;
-        if (binCount[b] > 0) {
-          if (binB[o] < axmin) axmin = binB[o];
-          if (binB[o + 1] < aymin) aymin = binB[o + 1];
-          if (binB[o + 2] < azmin) azmin = binB[o + 2];
-          if (binB[o + 3] > axmax) axmax = binB[o + 3];
-          if (binB[o + 4] > aymax) aymax = binB[o + 4];
-          if (binB[o + 5] > azmax) azmax = binB[o + 5];
-        }
-        acc += binCount[b];
-        leftCnt[b] = acc;
-        leftArea[b] = acc > 0 ? surfaceArea(axmin, aymin, azmin, axmax, aymax, azmax) : 0;
-      }
-      // sweep right + pick
-      axmin = aymin = azmin = Infinity;
-      axmax = aymax = azmax = -Infinity;
-      let rAcc = 0;
-      let bestCost = TRI_COST * count; // cost of making this a leaf
-      let bestSplit = -1;
-      const parentArea = surfaceArea(
-        bounds[nb],
-        bounds[nb + 1],
-        bounds[nb + 2],
-        bounds[nb + 3],
-        bounds[nb + 4],
-        bounds[nb + 5]
-      );
-      const invParent = parentArea > 0 ? 1 / parentArea : 0;
-      for (let b = BINS - 1; b > 0; b--) {
-        const o = b * 6;
-        if (binCount[b] > 0) {
-          if (binB[o] < axmin) axmin = binB[o];
-          if (binB[o + 1] < aymin) aymin = binB[o + 1];
-          if (binB[o + 2] < azmin) azmin = binB[o + 2];
-          if (binB[o + 3] > axmax) axmax = binB[o + 3];
-          if (binB[o + 4] > aymax) aymax = binB[o + 4];
-          if (binB[o + 5] > azmax) azmax = binB[o + 5];
-        }
-        rAcc += binCount[b];
-        const lc = leftCnt[b - 1];
-        if (lc === 0 || rAcc === 0) continue;
-        const rArea = surfaceArea(axmin, aymin, azmin, axmax, aymax, azmax);
-        const cost = TRAV_COST + TRI_COST * invParent * (leftArea[b - 1] * lc + rArea * rAcc);
-        if (cost < bestCost) {
-          bestCost = cost;
-          bestSplit = b;
-        }
-      }
-      if (bestSplit < 0) continue; // leaf is cheaper
-
-      // partition in place
-      const splitPos = cmin + extent * (bestSplit / BINS);
-      let i = start,
-        j = start + count - 1;
-      while (i <= j) {
-        const tri = idx[i];
-        if (cent[tri * 3 + axis] < splitPos) i++;
-        else {
-          idx[i] = idx[j];
-          idx[j] = tri;
-          j--;
-        }
-      }
-      const leftCount = i - start;
-      if (leftCount === 0 || leftCount === count) continue;
-
-      const l = this.nodeCount;
-      this.nodeCount += 2;
-      meta[node * 2] = l;
-      meta[node * 2 + 1] = 0;
-      meta[l * 2] = start;
-      meta[l * 2 + 1] = leftCount;
-      meta[(l + 1) * 2] = i;
-      meta[(l + 1) * 2 + 1] = count - leftCount;
-      this._nodeBoundsFromRange(l, start, leftCount);
-      this._nodeBoundsFromRange(l + 1, i, count - leftCount);
-
-      stack[sp++] = l;
-      stack[sp++] = start;
-      stack[sp++] = leftCount;
-      stack[sp++] = depth + 1;
-      stack[sp++] = l + 1;
-      stack[sp++] = i;
-      stack[sp++] = count - leftCount;
-      stack[sp++] = depth + 1;
-    }
-  }
-
-  _nodeBoundsFromRange(node: number, start: number, count: number): void {
-    const ta = this.triBounds;
-    const idx = this.triIndex;
-    // Float32 storage can round a bound inwards; retain the original padding.
-    const padding = 1e-5;
-    for (let axis = 0; axis < 3; axis++) {
-      let min = Infinity,
-        max = -Infinity;
-      for (let i = start; i < start + count; i++) {
-        const b = idx[i] * 6 + axis;
-        if (ta[b] < min) min = ta[b];
-        if (ta[b + 3] > max) max = ta[b + 3];
-      }
-      this.nodeBounds[node * 6 + axis] = min - padding;
-      this.nodeBounds[node * 6 + 3 + axis] = max + padding;
-    }
   }
 
   /**
@@ -439,135 +257,21 @@ export class StaticWorld {
     onlySolid = -1,
     ignoreSolid = -1
   ): boolean {
-    if (out) out.hit = false;
-    if (this.nodeCount === 0 || this.triCount === 0) return false;
-    const ix = 1 / (dx !== 0 ? dx : 1e-30);
-    const iy = 1 / (dy !== 0 ? dy : 1e-30);
-    const iz = 1 / (dz !== 0 ? dz : 1e-30);
-    const nb = this.nodeBounds;
-    const meta = this.nodeMeta;
-    const idx = this.triIndex;
-    const pos = this.pos;
-    const stackNode = this._stackNode;
-    const stackT = this._stackT;
-
-    let best = maxDist;
-    let bestTri = -1;
-    let bestFront = true;
-
-    if (
-      rayAabb(ox, oy, oz, ix, iy, iz, nb[0], nb[1], nb[2], nb[3], nb[4], nb[5], best) === Infinity
-    )
-      return false;
-
-    let sp = 0;
-    stackNode[sp] = 0;
-    stackT[sp] = 0;
-    sp++;
-
-    while (sp > 0) {
-      sp--;
-      if (stackT[sp] >= best) continue;
-      let node = stackNode[sp];
-      for (;;) {
-        const count = meta[node * 2 + 1];
-        if (count > 0) {
-          const start = meta[node * 2];
-          for (let i = start; i < start + count; i++) {
-            const tri = idx[i];
-            if ((this.mask[tri] & mask) === 0) continue;
-            if (
-              ignoreObject >= 0 &&
-              this.object[tri] === ignoreObject &&
-              (ignoreSolid < 0 || this.solid[tri] === ignoreSolid)
-            )
-              continue;
-            if (onlyObject >= 0 && this.object[tri] !== onlyObject) continue;
-            if (onlySolid >= 0 && this.solid[tri] !== onlySolid) continue;
-            const p = tri * 9;
-            const t = rayTriangle(
-              ox,
-              oy,
-              oz,
-              dx,
-              dy,
-              dz,
-              pos[p],
-              pos[p + 1],
-              pos[p + 2],
-              pos[p + 3],
-              pos[p + 4],
-              pos[p + 5],
-              pos[p + 6],
-              pos[p + 7],
-              pos[p + 8],
-              out
-            );
-            if (t >= 0 && t < best) {
-              if (!out) return true;
-              best = t;
-              bestTri = tri;
-              bestFront = out.frontFace; // written by rayTriangle
-            }
-          }
-          break;
-        }
-        const l = meta[node * 2];
-        const r = l + 1;
-        const lo = l * 6,
-          ro = r * 6;
-        const tl = rayAabb(
-          ox,
-          oy,
-          oz,
-          ix,
-          iy,
-          iz,
-          nb[lo],
-          nb[lo + 1],
-          nb[lo + 2],
-          nb[lo + 3],
-          nb[lo + 4],
-          nb[lo + 5],
-          best
-        );
-        const tr = rayAabb(
-          ox,
-          oy,
-          oz,
-          ix,
-          iy,
-          iz,
-          nb[ro],
-          nb[ro + 1],
-          nb[ro + 2],
-          nb[ro + 3],
-          nb[ro + 4],
-          nb[ro + 5],
-          best
-        );
-        if (tl === Infinity && tr === Infinity) break;
-        if (tl <= tr) {
-          if (tr !== Infinity) {
-            stackNode[sp] = r;
-            stackT[sp] = tr;
-            sp++;
-          }
-          node = l;
-        } else {
-          if (tl !== Infinity) {
-            stackNode[sp] = l;
-            stackT[sp] = tl;
-            sp++;
-          }
-          node = r;
-        }
-      }
-    }
-
-    if (!out || bestTri < 0) return false;
-    this._fillHit(out, bestTri, best, ox, oy, oz, dx, dy, dz);
-    out.frontFace = bestFront;
+    this.rayMask = mask;
+    this.ignoreObject = ignoreObject;
+    this.onlyObject = onlyObject;
+    this.onlySolid = onlySolid;
+    this.ignoreSolid = ignoreSolid;
+    const { tracer } = this,
+      ix = inverse(dx),
+      iy = inverse(dy),
+      iz = inverse(dz);
+    if (!out) return tracer.anyHit(ox, oy, oz, dx, dy, dz, ix, iy, iz, maxDist, this) >= 0;
+    out.hit = false;
+    tracer.setOrigin(ox, oy, oz);
+    if (!tracer.firstHit(dx, dy, dz, ix, iy, iz, maxDist, this)) return false;
+    this._fillHit(out, tracer.hitTri, tracer.hitDist, ox, oy, oz, dx, dy, dz);
+    out.frontFace = !tracer.hitBack;
     // Face the normal against the incoming ray so callers can always use it
     // directly for reflection / decal orientation.
     if (out.nx * dx + out.ny * dy + out.nz * dz > 0) {
@@ -576,6 +280,19 @@ export class StaticWorld {
       out.nz = -out.nz;
     }
     return true;
+  }
+
+  /** Whether the current ray passes through a triangle. */
+  rejects(tri: number): boolean {
+    const { ignoreObject, onlyObject, onlySolid, ignoreSolid } = this;
+    return (
+      (this.mask[tri] & this.rayMask) === 0 ||
+      (ignoreObject >= 0 &&
+        this.object[tri] === ignoreObject &&
+        (ignoreSolid < 0 || this.solid[tri] === ignoreSolid)) ||
+      (onlyObject >= 0 && this.object[tri] !== onlyObject) ||
+      (onlySolid >= 0 && this.solid[tri] !== onlySolid)
+    );
   }
 
   _fillHit(
@@ -616,7 +333,9 @@ export class StaticWorld {
     return this.raycast(ox, oy, oz, dx, dy, dz, maxDist, mask, null);
   }
 
-  /** Gather triangle indices whose AABB overlaps the query box. */
+  /** Gather the triangles which reach the query box into `candidates`, and perhaps others whose own
+   * box overlaps it. They are in ascending order: equal-time sweeps and contact resolution depend on
+   * the order, and it must not depend on the tree. */
   queryAabb(
     minx: number,
     miny: number,
@@ -626,41 +345,54 @@ export class StaticWorld {
     maxz: number,
     mask: number
   ): number {
-    if (this.nodeCount === 0) return 0;
-    const nb = this.nodeBounds;
-    const meta = this.nodeMeta;
-    const idx = this.triIndex;
-    const ta = this.triBounds;
-    const stack = this._stackNode;
-    let sp = 0;
-    if (!overlapsBounds(nb, 0, minx, miny, minz, maxx, maxy, maxz)) return 0;
-    stack[sp++] = 0;
-    let n = 0;
-    let cand = this._cand;
+    const { nodesI32, nodesF32, refs, origTri } = this.tree,
+      { stack, triBounds } = this;
+    if (this.found.length < this.triCount) this.found = new Uint32Array(this.triCount);
+    const { found } = this,
+      query = ++this.queries;
+    let sp = 1,
+      n = 0,
+      cand = this._cand;
+    stack[0] = 0;
     while (sp > 0) {
-      const node = stack[--sp];
-      const count = meta[node * 2 + 1];
-      if (count > 0) {
-        const start = meta[node * 2];
-        for (let i = start; i < start + count; i++) {
-          const tri = idx[i];
-          if ((this.mask[tri] & mask) === 0) continue;
-          const b = tri * 6;
-          if (!overlapsBounds(ta, b, minx, miny, minz, maxx, maxy, maxz)) continue;
-          if (n >= cand.length) {
-            const bigger = new Int32Array(cand.length * 2);
-            bigger.set(cand);
-            this._cand = cand = bigger;
-          }
-          cand[n++] = tri;
+      let node = stack[--sp],
+        meta = nodesI32[node];
+      while (meta >= 0) {
+        const d = meta & 3,
+          split = nodesF32[node + 1],
+          right = (meta >> 1) & ~1;
+        if ((d === 0 ? maxx : d === 1 ? maxy : maxz) < split) node += 2;
+        else {
+          // Its own triangles touch the split from below, so a box which does needs both sides.
+          if ((d === 0 ? minx : d === 1 ? miny : minz) <= split) stack[sp++] = node + 2;
+          node = right;
         }
-        continue;
+        meta = nodesI32[node];
       }
-      const l = meta[node * 2];
-      for (let child = l; child <= l + 1; child++) {
-        if (overlapsBounds(nb, child * 6, minx, miny, minz, maxx, maxy, maxz)) stack[sp++] = child;
+      const start = nodesI32[node + 1],
+        end = start + ~meta;
+      for (let i = start; i < end; i++) {
+        const tri = origTri[refs[i] >> 2];
+        if (found[tri] === query) continue;
+        found[tri] = query;
+        if ((this.mask[tri] & mask) === 0) continue;
+        if (!overlapsBounds(triBounds, tri * 6, minx, miny, minz, maxx, maxy, maxz)) continue;
+        if (n >= cand.length) {
+          const bigger = new Int32Array(cand.length * 2);
+          bigger.set(cand);
+          this._cand = cand = bigger;
+        }
+        cand[n++] = tri;
       }
     }
+    if (n > INSERTION_SORT_MAX) cand.subarray(0, n).sort();
+    else
+      for (let i = 1; i < n; i++) {
+        const tri = cand[i];
+        let j = i;
+        for (; j > 0 && cand[j - 1] > tri; j--) cand[j] = cand[j - 1];
+        cand[j] = tri;
+      }
     return n;
   }
 
@@ -690,7 +422,6 @@ export class StaticWorld {
     out: ReturnType<typeof makeHitRecord>
   ): boolean {
     out.hit = false;
-    if (this.nodeCount === 0) return false;
     const ex = dx * maxDist,
       ey = dy * maxDist,
       ez = dz * maxDist;
@@ -862,7 +593,6 @@ export class StaticWorld {
     mask: number
   ): number {
     const cts = this.contacts;
-    if (this.nodeCount === 0) return 0;
     const n = this.queryAabb(
       Math.min(p0x, p1x) - radius,
       Math.min(p0y, p1y) - radius,
@@ -952,21 +682,6 @@ export function overlapsBounds(
   );
 }
 
-function surfaceArea(
-  minx: number,
-  miny: number,
-  minz: number,
-  maxx: number,
-  maxy: number,
-  maxz: number
-): number {
-  const dx = maxx - minx,
-    dy = maxy - miny,
-    dz = maxz - minz;
-  if (dx < 0 || dy < 0 || dz < 0) return 0;
-  return 2 * (dx * dy + dy * dz + dz * dx);
-}
-
 /**
  * Flatten a Mesh / InstancedMesh into world-space triangles.
  * Handles indexed and non-indexed geometry and instancing.
@@ -1026,7 +741,7 @@ function bakeMesh(mesh: THREE.Mesh | THREE.InstancedMesh): BakedMesh | null {
     }
   }
 
-  // Drop degenerate triangles (zero area) — they poison normals and SAH bins.
+  // Drop degenerate triangles (zero area) — they poison normals and planes.
   let w = 0;
   for (let t = 0; t < total; t++) {
     const p = t * 9;

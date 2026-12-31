@@ -1,26 +1,17 @@
-// Query-only collision snapshots: copy used geometry, never live buffers or
-// unused BVH capacity. Scratch remains worker-owned.
-import { overlapsBounds, StaticWorld } from './bvh.ts';
+// Capsule-only collision snapshots: copy used geometry, never live buffers. Scratch remains
+// worker-owned.
+import { overlapsBounds, StaticWorld } from './static-world.ts';
 
-type BufferKey =
-  | 'pos'
-  | 'nrm'
-  | 'surface'
-  | 'mask'
-  | 'object'
-  | 'triIndex'
-  | 'nodeBounds'
-  | 'nodeMeta'
-  | 'triBounds';
+type BufferKey = 'pos' | 'nrm' | 'surface' | 'mask' | 'object' | 'triBounds' | 'tree';
 
 /** Query-only copy of a StaticWorld, sent to the AI attachment worker. */
-export type QuerySnapshot = Pick<StaticWorld, BufferKey | 'nodeCount' | 'triCount'>;
+export type QuerySnapshot = Pick<StaticWorld, BufferKey | 'triCount'>;
 
 export async function querySnapshot(
   world: StaticWorld,
   current: () => boolean = (): boolean => true
 ): Promise<{ snapshot: QuerySnapshot; transfer: ArrayBuffer[] } | null> {
-  const { nodeCount, triCount } = world;
+  const { triCount, tree } = world;
   const transfer: ArrayBuffer[] = [];
   // Cooperative target, not a hard bound on allocation/GC or one copy chunk.
   let yieldAt = performance.now() + 2;
@@ -29,8 +20,7 @@ export async function querySnapshot(
       | Float32Array<ArrayBuffer>
       | Uint8Array<ArrayBuffer>
       | Uint16Array<ArrayBuffer>
-      | Int32Array<ArrayBuffer>
-      | Uint32Array<ArrayBuffer>,
+      | Int32Array<ArrayBuffer>,
   >(
     source: { subarray(start: number, end: number): ArrayLike<number> },
     ArrayType: new (length: number) => T,
@@ -55,26 +45,23 @@ export async function querySnapshot(
   const surface = await copyArray(world.surface, Uint8Array, triCount);
   const mask = await copyArray(world.mask, Uint16Array, triCount);
   const object = await copyArray(world.object, Int32Array, triCount);
-  const triIndex = await copyArray(world.triIndex, Uint32Array, triCount);
-  const nodeBounds = await copyArray(world.nodeBounds, Float32Array, nodeCount * 6);
-  const nodeMeta = await copyArray(world.nodeMeta, Int32Array, nodeCount * 2);
   const triBounds = await copyArray(world.triBounds, Float32Array, triCount * 6);
+  const nodesI32 = await copyArray(tree.nodesI32, Int32Array, tree.nodesI32.length);
+  const refs = await copyArray(tree.refs, Int32Array, tree.refs.length);
+  const origTri = await copyArray(tree.origTri, Int32Array, tree.origTri.length);
   // Cancelled snapshots stay cancelled, so this also covers copies cut short above.
   if (!current()) return null;
 
   return {
     snapshot: {
-      nodeCount,
       triCount,
       pos,
       nrm,
       surface,
       mask,
       object,
-      triIndex,
-      nodeBounds,
-      nodeMeta,
       triBounds,
+      tree: { nodesI32, nodesF32: new Float32Array(nodesI32.buffer), refs, origTri },
     },
     transfer,
   };
@@ -87,6 +74,10 @@ class SnapshotWorld extends StaticWorld {
   private readonly bounds = new Float64Array(6);
   private cachedMask: number | undefined;
   private count = 0;
+
+  override raycast(): never {
+    throw new Error('[physics] a collision snapshot has no rays');
+  }
 
   override queryAabb(
     minx: number,
@@ -125,7 +116,7 @@ class SnapshotWorld extends StaticWorld {
       // In dense patches let the tree prune, rather than scanning a large list per probe.
       return super.queryAabb(minx, miny, minz, maxx, maxy, maxz, mask);
     }
-    // Filter in BVH traversal order: equal-time sweeps and contact resolution depend on it.
+    // Keep the order, as the world does.
     const cand = this._cand;
     let n = 0;
     for (let i = 0; i < this.count; i++) {

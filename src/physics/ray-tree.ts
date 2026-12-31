@@ -1,35 +1,39 @@
-import type { StaticWorld } from '../../src/physics/bvh.ts';
-import { BARY_EPS } from '../../src/physics/math.ts';
-import { MASK } from '../../src/physics/surfaces.ts';
-import { sharedFloat64, sharedInt32 } from './transfer-shared.ts';
+import { BARY_EPS } from './math.ts';
+import type { StaticWorld } from './static-world.ts';
 
-/** A spatial kd-tree for many rays from each probe. Bounds are implicit in the traversal interval:
- * an interior node costs one split, not two box tests.
- * Each node is 8 bytes (2 int32 slots in one SharedArrayBuffer):
+/** A spatial kd-tree over triangles. Bounds are implicit in the traversal interval: an interior node
+ * costs one split, not two box tests. A triangle is in every leaf it reaches.
+ * Each node is 8 bytes (2 int32 slots in one buffer):
  * - Interior: nodesI32[node] = (rightNode << 1) | dim (non-negative; dim in 0..2),
  *             nodesF32[node + 1] = split coordinate. Left child is node + 2.
  * - Leaf:     nodesI32[node] = ~count (negative),
  *             nodesI32[node + 1] = start index in refs.
  * Each ref is (compactTriId << 2) | dominantAxis.
  */
-export interface RayTree {
+export interface BoxTree {
   nodesI32: Int32Array;
   nodesF32: Float32Array;
   refs: Int32Array;
-  /** Per compact triangle (10 floats): [X, Y, Z, D, pu, pv, fv/n, -fu/n, -ev/n, eu/n]. */
-  planes: Float64Array;
   /** Compact triangle index -> original StaticWorld triangle index. */
   origTri: Int32Array;
 }
+export interface RayTree extends BoxTree {
+  /** Per compact triangle (10 floats): [X, Y, Z, D, pu, pv, fv/n, -fu/n, -ev/n, eu/n]. */
+  planes: Float64Array;
+}
+/** Triangles for a ray to pass through, asked only of those it hits. */
+export interface RayFilter {
+  rejects(tri: number): boolean;
+}
 
-const RANGE = 1000;
-const MAX_DEPTH = 32;
+/** No path from the root is longer. */
+export const MAX_DEPTH = 32;
 const BINS = 16;
 const LEAF_SIZE = 4;
 const EXACT_N = 32;
-const TRAVERSAL_COST = 2;
 const EMPTY_BONUS = 0.5;
 const MIN_EXTENT = 0.001;
+const PADDING = 1e-5;
 
 // Append-only clipped polygons, pooled by tree depth. End offsets index packed coordinates;
 // leaves always refer to the original triangle.
@@ -175,14 +179,19 @@ function writePlane(p: Float32Array, start: number, planes: Float64Array, at: nu
   return axis;
 }
 
-export function makeRayTree(w: StaticWorld): RayTree {
+/** Build a tree over the triangles in a mask. `traversalCost` is the cost of a node in triangle
+ * tests: a low one gives faster rays, and a high one a faster build and a smaller tree. */
+export function makeRayTree(
+  w: Pick<StaticWorld, 'triCount' | 'pos' | 'mask' | 'aabb'>,
+  layers: number,
+  traversalCost: number
+): RayTree {
   const { triCount, pos, mask } = w,
     parts = new Pieces(triCount),
     // As in `RayTree`, but leaves refer to original triangles.
     nodes: number[] = [],
     leaves: number[] = [];
-  for (let t = 0; t < triCount; t++)
-    if (mask[t] & MASK.SIGHT) parts.append(t, pos, 9 * t, 9 * t + 9);
+  for (let t = 0; t < triCount; t++) if (mask[t] & layers) parts.append(t, pos, 9 * t, 9 * t + 9);
 
   const starts = new Int32Array(BINS);
   const ends = new Int32Array(BINS);
@@ -193,8 +202,10 @@ export function makeRayTree(w: StaticWorld): RayTree {
   const b = new Float64Array(3 * (3 + MAX_DEPTH));
   const leftPool = Array.from({ length: MAX_DEPTH }, (): Pieces => new Pieces());
   const rightPool = Array.from({ length: MAX_DEPTH }, (): Pieces => new Pieces());
-  const lo = new Float64Array([w.nodeBounds[0], w.nodeBounds[1], w.nodeBounds[2]]);
-  const hi = new Float64Array([w.nodeBounds[3], w.nodeBounds[4], w.nodeBounds[5]]);
+  const { minx, miny, minz, maxx, maxy, maxz } = w.aabb;
+  // Splits are stored as float32, so the outer bounds must be too.
+  const lo = Float64Array.of(minx, miny, minz).map((v): number => Math.fround(v - PADDING));
+  const hi = Float64Array.of(maxx, maxy, maxz).map((v): number => Math.fround(v + PADDING));
 
   function build(list: Pieces, depth: number): void {
     const node = nodes.length;
@@ -232,7 +243,7 @@ export function makeRayTree(w: StaticWorld): RayTree {
         ): void => {
           const c = Math.fround(at);
           if (c <= lod || c >= hid) return;
-          let cost = TRAVERSAL_COST * totalSA + (cap + before * uv) * l + (cap + after * uv) * r;
+          let cost = traversalCost * totalSA + (cap + before * uv) * l + (cap + after * uv) * r;
           if (l === 0 || r === 0) cost *= EMPTY_BONUS;
           if (cost >= best) return;
           best = cost;
@@ -327,16 +338,16 @@ export function makeRayTree(w: StaticWorld): RayTree {
 
   build(parts, 0);
 
-  const nodesI32 = sharedInt32(nodes.length),
+  const nodesI32 = new Int32Array(nodes.length),
     nodesF32 = new Float32Array(nodesI32.buffer);
   for (let i = 0; i < nodes.length; i += 2) {
     nodesI32[i] = nodes[i];
     (nodes[i] < 0 ? nodesI32 : nodesF32)[i + 1] = nodes[i + 1];
   }
   // Number the triangles as the leaves first reach them, so near ones share cache lines.
-  const refs = sharedInt32(leaves.length),
-    planes = sharedFloat64(parts.count * 10),
-    origTri = sharedInt32(parts.count),
+  const refs = new Int32Array(leaves.length),
+    planes = new Float64Array(parts.count * 10),
+    origTri = new Int32Array(parts.count),
     known = new Int32Array(triCount).fill(-1);
   let compact = 0;
   for (let i = 0; i < leaves.length; i++) {
@@ -413,7 +424,8 @@ export class RayTracer {
     ix: number,
     iy: number,
     iz: number,
-    limit = RANGE
+    limit: number,
+    filter: RayFilter | null = null
   ): boolean {
     const { pathDim, pathDist, pathOther, pathLen, stack, lo, hi, ox: x, oy: y, oz: z } = this,
       { nodesI32, nodesF32, refs, planes, origTri } = this.tree;
@@ -492,6 +504,7 @@ export class RayTracer {
         if (e < -BARY_EPS || e > 1 + BARY_EPS) continue;
         const f = planes[p + 8] * u + planes[p + 9] * v;
         if (f < -BARY_EPS || e + f > 1 + BARY_EPS) continue;
+        if (filter?.rejects(origTri[cid])) continue;
         best = t;
         bestCid = cid;
         back = det > 0;
@@ -520,7 +533,8 @@ export class RayTracer {
     z: number,
     dx: number,
     dy: number,
-    dz: number
+    dz: number,
+    limit: number
   ): boolean {
     const p = (ref >> 2) * 10,
       { planes } = this.tree;
@@ -530,7 +544,7 @@ export class RayTracer {
     const det = X * dx + Y * dy + Z * dz;
     if (Math.abs(det) < 1e-12) return false;
     const t = (planes[p + 3] - (X * x + Y * y + Z * z)) / det;
-    if (t < 0 || t >= RANGE) return false;
+    if (t < 0 || t >= limit) return false;
     const a = ref & 3;
     const u = (a === 0 ? y + t * dy : a === 1 ? z + t * dz : x + t * dx) - planes[p + 4];
     const v = (a === 0 ? z + t * dz : a === 1 ? x + t * dx : y + t * dy) - planes[p + 5];
@@ -550,13 +564,15 @@ export class RayTracer {
     dz: number,
     ix: number,
     iy: number,
-    iz: number
+    iz: number,
+    limit: number,
+    filter: RayFilter | null = null
   ): number {
     const { stack, lo, hi } = this,
-      { nodesI32, nodesF32, refs } = this.tree;
+      { nodesI32, nodesF32, refs, origTri } = this.tree;
     let node = 0,
       min = 0,
-      max = RANGE,
+      max = limit,
       sp = 0;
     for (;;) {
       let meta = nodesI32[node];
@@ -590,7 +606,12 @@ export class RayTracer {
       const start = nodesI32[node + 1],
         end = start + ~meta;
       for (let j = start; j < end; j++) {
-        if (this.testOccluder(refs[j], x, y, z, dx, dy, dz)) return refs[j];
+        const ref = refs[j];
+        if (
+          this.testOccluder(ref, x, y, z, dx, dy, dz, limit) &&
+          !filter?.rejects(origTri[ref >> 2])
+        )
+          return ref;
       }
       if (sp === 0) return -1;
       sp--;

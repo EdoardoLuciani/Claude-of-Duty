@@ -57,56 +57,6 @@ export function makeHitRecord(): HitRecord {
 }
 
 /**
- * Möller–Trumbore. Returns the ray parameter t (distance if dir is unit) or
- * -1 on miss. Does not cull backfaces — penetration needs exit hits.
- * `out.frontFace` is written when out is supplied.
- */
-export function rayTriangle(
-  ox: number,
-  oy: number,
-  oz: number,
-  dx: number,
-  dy: number,
-  dz: number,
-  ax: number,
-  ay: number,
-  az: number,
-  bx: number,
-  by: number,
-  bz: number,
-  cx: number,
-  cy: number,
-  cz: number,
-  out: Pick<HitRecord, 'frontFace'> | null
-): number {
-  const e1x = bx - ax,
-    e1y = by - ay,
-    e1z = bz - az;
-  const e2x = cx - ax,
-    e2y = cy - ay,
-    e2z = cz - az;
-  const px = dy * e2z - dz * e2y;
-  const py = dz * e2x - dx * e2z;
-  const pz = dx * e2y - dy * e2x;
-  const det = e1x * px + e1y * py + e1z * pz;
-  if (det > -1e-12 && det < 1e-12) return -1; // parallel
-  const inv = 1 / det;
-  const tx = ox - ax,
-    ty = oy - ay,
-    tz = oz - az;
-  const u = (tx * px + ty * py + tz * pz) * inv;
-  if (u < -BARY_EPS || u > 1 + BARY_EPS) return -1;
-  const qx = ty * e1z - tz * e1y;
-  const qy = tz * e1x - tx * e1z;
-  const qz = tx * e1y - ty * e1x;
-  const v = (dx * qx + dy * qy + dz * qz) * inv;
-  if (v < -BARY_EPS || u + v > 1 + BARY_EPS) return -1;
-  const t = (e2x * qx + e2y * qy + e2z * qz) * inv;
-  if (out) out.frontFace = det > 0;
-  return t;
-}
-
-/**
  * Slab test against an AABB using precomputed reciprocal direction.
  * Returns the entry distance, or Infinity on miss. Handles rays starting
  * inside the box (returns 0).

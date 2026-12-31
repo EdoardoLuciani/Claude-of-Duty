@@ -109,6 +109,11 @@ audio. Collision/ballistic metadata is validated, never guessed.
 Static collision is final once the world has loaded: navigation, cached AI proofs and the
 attachment worker's snapshot rely on it and never check for changes.
 
+The game and the sky bake search the same kd-tree, `src/physics/ray-tree.ts`, which each builds at
+its own `TRAVERSAL_COST`: a high one loads faster, and a low one traces faster. Box queries list
+triangles in ascending order, since contact ties go to the first, so movement does not depend on
+the tree.
+
 `physics.fireBullet()` returns a pooled result valid until the next call. Player and AI
 rounds share this resolver with no separate range dropoff curve: quadratic air drag slows
 them, and kinetic energy damage (`v^2`) and penetration (`v`) follow that speed. A wall

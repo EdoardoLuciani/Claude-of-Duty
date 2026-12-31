@@ -9,7 +9,7 @@ import type { FxSystem } from '../../src/fx/index.ts';
 import { LightPool } from '../../src/fx/lights.ts';
 import { muzzleFlash } from '../../src/fx/muzzle.ts';
 import { ParticleLayer, resetSpawn } from '../../src/fx/particles.ts';
-import { StaticWorld } from '../../src/physics/bvh.ts';
+import { StaticWorld } from '../../src/physics/static-world.ts';
 import type { RenderSystem } from '../../src/render/index-webgpu.ts';
 import { createTestContext } from '../lib/context.ts';
 import { fixture } from '../lib/fixture.ts';

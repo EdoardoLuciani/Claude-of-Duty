@@ -6,17 +6,38 @@ import { gzipSync } from 'node:zlib';
 import { Matrix4, Vector3 } from 'three';
 
 import { FACE_BYTES, FACES, HOURS, type TransferField } from '../../src/core/sky-transfer.ts';
-import type { StaticWorld } from '../../src/physics/bvh.ts';
+import { makeRayTree, type RayTree } from '../../src/physics/ray-tree.ts';
+import type { StaticWorld } from '../../src/physics/static-world.ts';
+import { MASK } from '../../src/physics/surfaces.ts';
 import { type TransferInputs, writeTransfer } from '../lib/transfer-format.ts';
 import { writeAtomic } from '../lib/write-atomic.ts';
 import { REFLECTANCE } from './diffuse-reflectance.ts';
 import { sunClock } from './transfer-clock.ts';
 import { TransferPool } from './transfer-jobs.ts';
-import { makeRayTree } from './transfer-ray-tree.ts';
-import { share, sharedFloat32, sharedInt32, sharedUint8, sharedUint32 } from './transfer-shared.ts';
+import {
+  share,
+  sharedFloat32,
+  sharedFloat64,
+  sharedInt32,
+  sharedUint8,
+  sharedUint32,
+} from './transfer-shared.ts';
 import { type Gather, type Lattice, layoutPatches, type Scene, TERMS } from './transfer-trace.ts';
 
 const ROOT = join(import.meta.dirname, '../..');
+/** Favours ray speed over the build: a bake casts billions of rays. */
+const TRAVERSAL_COST = 2;
+
+function shareTree({ nodesI32, refs, origTri, planes }: RayTree): RayTree {
+  const nodes = share(sharedInt32, nodesI32);
+  return {
+    nodesI32: nodes,
+    nodesF32: new Float32Array(nodes.buffer),
+    refs: share(sharedInt32, refs),
+    origTri: share(sharedInt32, origTri),
+    planes: share(sharedFloat64, planes),
+  };
+}
 
 /** Place a probe volume over the whole of a world, and return the long part: gathering its light.
  * The caller can then work alongside it without holding up the short stages before it. */
@@ -68,7 +89,7 @@ export async function traceTransfer(
   const pool = new TransferPool(); // Its workers start up while this thread builds the tree.
   const [patches, patchCount] = layoutPatches(positions, normals);
   const scene: Scene = {
-    tree: makeRayTree(w),
+    tree: shareTree(makeRayTree(w, MASK.SIGHT, TRAVERSAL_COST)),
     positions,
     normals,
     albedo,
