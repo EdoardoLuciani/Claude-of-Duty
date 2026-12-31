@@ -17,6 +17,7 @@ let state: {
 } | null = null;
 let due = 0;
 
+/** Wait until every worker has finished a pass, as the next one reads all of it. */
 function barrier(finished: Int32Array, threads: number): void {
   due += threads;
   let done = Atomics.add(finished, 0, 1) + 1;
@@ -24,6 +25,7 @@ function barrier(finished: Int32Array, threads: number): void {
   for (; done < due; done = Atomics.load(finished, 0)) Atomics.wait(finished, 0, done);
 }
 
+/** Share the items of a pass out between the workers, by one of the cursors. */
 function share(
   cursors: Int32Array,
   slot: number,

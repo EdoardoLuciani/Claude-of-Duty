@@ -1,6 +1,5 @@
 import { Matrix4, Triangle, Vector3 } from 'three';
 
-import { clamp } from '../../src/core/math.ts';
 import {
   FACES,
   HOURS,
@@ -28,7 +27,6 @@ const FINE_RAYS = 1024;
 const ROOM_RAYS = 8192;
 const ROOM_SKY = 0.1;
 const VIEW_RAYS = 1500;
-const PAST_FLOOR = 2 ** -PAST_LIMIT;
 
 export interface Scene {
   tree: RayTree;
@@ -48,28 +46,36 @@ export interface Scene {
   sunInv: Float64Array;
   /** Per triangle: projection axis, min U, min V, width and height in patches, first patch. */
   patches: Int32Array;
-  /** How many of its four points are lit, for each patch and hour. */
+  /** How many of its four points are lit, for each patch and hour. Each side is filled in on first
+   * use, for the hours it faces the sun. `known` flags those sides, then those the sun reaches. */
   lit: Uint8Array;
-  /** Per patch, 2 uint32 bitmasks of lit hours: [frontMask, backMask]. */
-  litMask: Uint32Array;
   known: Uint8Array;
 }
 
 export interface Lattice {
+  /** Sites which something visible or a character would read, then those in free space. */
   wanted: Uint8Array;
+  /** The reach word of each wanted site. */
   reach: Uint32Array;
+  /** Sites within the playable bounds. */
   viewSites: Int32Array;
+  /** The wanted sites, listed once they have all been viewed. */
   classifySites: Int32Array;
 }
 
 export interface Gather {
   sites: Uint32Array;
+  /** Probe of each lattice site, or -1. */
   index: Int32Array;
   reach: Uint32Array;
+  /** What each probe face measures: direct light, then with one more bounce per pass. The last
+   * pass overwrites the first in `result`. */
   direct: Float32Array;
   bounced: Float32Array;
   result: Float32Array;
+  /** Visible fraction of the sky above each face's plane. */
   access: Float32Array;
+  /** The order to trace the last pass in. */
   lastOrder: Int32Array;
   faces: Uint8Array;
 }
@@ -161,15 +167,13 @@ function makeSphereRays(rays: number): RayDirs {
 }
 
 interface SharedRaySet extends RayDirs {
-  f0: Uint8Array;
-  f1: Uint8Array;
-  f2: Uint8Array;
-  g0: Float64Array;
-  g1: Float64Array;
-  g2: Float64Array;
+  /** Per ray and axis: the face it lights, and how much it counts there. */
+  face: Uint8Array;
+  gain: Float64Array;
   aboveCount: Int32Array;
 }
 
+/** Rays for the faces which share them, and for each which has its own. */
 interface RayBank {
   shared: SharedRaySet;
   half: SharedRaySet;
@@ -178,33 +182,18 @@ interface RayBank {
 function makeSharedRaySet(rays: number, t: readonly number[]): SharedRaySet {
   const base = makeSphereRays(rays);
   const area = (4 * Math.PI) / rays;
-  const f0 = new Uint8Array(rays),
-    f1 = new Uint8Array(rays),
-    f2 = new Uint8Array(rays);
-  const g0 = new Float64Array(rays),
-    g1 = new Float64Array(rays),
-    g2 = new Float64Array(rays);
-  const aboveCount = new Int32Array(FACES);
-  for (let i = 0; i < rays; i++) {
-    const x = base.dx[i],
-      y = base.dy[i],
-      z = base.dz[i];
-    const c0 = x * t[0] + y * t[1] + z * t[2];
-    const c1 = x * t[4] + y * t[5] + z * t[6];
-    const c2 = x * t[8] + y * t[9] + z * t[10];
-    f0[i] = c0 > 0 ? 1 : 0;
-    f1[i] = c1 > 0 ? 3 : 2;
-    f2[i] = c2 > 0 ? 5 : 4;
-    g0[i] = area * Math.abs(c0);
-    g1[i] = area * Math.abs(c1);
-    g2[i] = area * Math.abs(c2);
-    if (y > 0) {
-      aboveCount[f0[i]]++;
-      aboveCount[f1[i]]++;
-      aboveCount[f2[i]]++;
-    }
+  const face = new Uint8Array(3 * rays),
+    gain = new Float64Array(3 * rays),
+    aboveCount = new Int32Array(FACES);
+  for (let i = 0; i < 3 * rays; i++) {
+    const r = Math.floor(i / 3),
+      a = i % 3;
+    const c = base.dx[r] * t[4 * a] + base.dy[r] * t[4 * a + 1] + base.dz[r] * t[4 * a + 2];
+    face[i] = 2 * a + Number(c > 0);
+    gain[i] = area * Math.abs(c);
+    if (base.dy[r] > 0) aboveCount[face[i]]++;
   }
-  return { ...base, f0, f1, f2, g0, g1, g2, aboveCount };
+  return { ...base, face, gain, aboveCount };
 }
 
 function makeRayBank(rays: number, t: readonly number[]): RayBank {
@@ -249,36 +238,42 @@ export function probeLookup(
   index: Int32Array,
   reach: Uint32Array
 ): (cell: Vector3, probes: Int32Array, weights: Float64Array) => number {
-  const at = new Float64Array(3);
+  // One over how far a probe sees along an axis, by its stored reach.
+  const behind = Float64Array.from(
+    { length: REACH_MAX + 1 },
+    (_, bits): number => (REACH_MAX - 1) / Math.max(REACH_MAX - bits, REACH_LEAST)
+  );
   return ({ x, y, z }, probes, weights): number => {
     const cx = Math.floor(x),
       cy = Math.floor(y),
       cz = Math.floor(z);
-    at[0] = x - cx;
-    at[1] = y - cy;
-    at[2] = z - cz;
     let count = 0;
     for (let k = 0; k < 8; k++) {
-      const px = cx + (k & 1),
-        py = cy + ((k >> 1) & 1),
-        pz = cz + (k >> 2);
+      const ux = k & 1,
+        uy = (k >> 1) & 1,
+        uz = k >> 2;
+      const px = cx + ux,
+        py = cy + uy,
+        pz = cz + uz;
       if (px < 0 || py < 0 || pz < 0 || px >= w || py >= h || pz >= d) continue;
       const probe = index[(pz * h + py) * w + px];
       if (probe < 0) continue;
-      let weight = 1,
-        past = 0;
-      for (let a = 0; a < 3; a++) {
-        const up = (k >> a) & 1,
-          bits = (reach[probe] >>> (REACH_BITS * (2 * a + 1 - up))) & REACH_MAX,
-          distance = Math.abs(at[a] - up);
-        weight *= 1 - distance;
-        past = Math.max(
-          past,
-          (distance * (REACH_MAX - 1)) / Math.max(REACH_MAX - bits, REACH_LEAST)
+      const dx = Math.abs(x - cx - ux),
+        dy = Math.abs(y - cy - uy),
+        dz = Math.abs(z - cz - uz);
+      let weight = (1 - dx) * (1 - dy) * (1 - dz);
+      const word = reach[probe];
+      // Skip the power where it is 1: the probe sees no wall, or the point is not past it.
+      if (word !== 0) {
+        const past = Math.max(
+          dx * behind[(word >>> (REACH_BITS * (1 - ux))) & REACH_MAX],
+          dy * behind[(word >>> (REACH_BITS * (3 - uy))) & REACH_MAX],
+          dz * behind[(word >>> (REACH_BITS * (5 - uz))) & REACH_MAX]
         );
+        if (past > 1) weight *= 2 ** -Math.min(PAST_FALLOFF * (past - 1), PAST_LIMIT);
       }
       probes[count] = probe;
-      weights[count++] = weight * 2 ** -clamp(PAST_FALLOFF * (past - 1), 0, PAST_LIMIT);
+      weights[count++] = weight;
     }
     return count;
   };
@@ -419,6 +414,7 @@ export function makeClassifier(
         )
           break;
       }
+      // Seeing the backs of surfaces means standing inside something.
       if (back > backLimit) {
         wanted[site] = 0;
         continue;
@@ -433,7 +429,7 @@ export function makeClassifier(
             fix[face],
             fiy[face],
             fiz[face],
-            1.01
+            1.01 // Slightly past the next probe, so as not to miss a wall which lies exactly on it.
           )
         ) {
           word |= (REACH_MAX - Math.round((REACH_MAX - 1) * tracer.hitDist)) << (REACH_BITS * face);
@@ -452,7 +448,10 @@ interface LinkRecord {
 
 /** Gather the light arriving at a probe. A hit reflects the sun on its patch, plus whatever the
  * previous pass measured at a probe beside it: each pass adds one bounce. The first passes share
- * their rays, so only `measure` traces them. */
+ * their rays, so only `measure` traces them.
+ *
+ * A face with a wall within reach behind it mostly lights that wall, so it gathers where that wall
+ * looks up its light: across an alley, the light at the probe can be nothing like it. */
 export class ProbeGatherer {
   private readonly scene: Scene;
   private readonly gather: Gather;
@@ -460,10 +459,8 @@ export class ProbeGatherer {
   private readonly coarse: RayBank;
   private readonly fine: RayBank;
   private readonly room: RayBank;
-  private readonly inv: Float64Array;
-  private readonly w: number;
-  private readonly h: number;
-  private readonly d: number;
+  private readonly cell: ReturnType<typeof cellOf>;
+  private readonly lookup: ReturnType<typeof probeLookup>;
 
   private readonly sum = new Float64Array(FACES * TERMS);
   private readonly seen = new Int32Array(FACES);
@@ -474,6 +471,8 @@ export class ProbeGatherer {
   private readonly pt = new Vector3();
   private readonly patchPts = new Float64Array(12);
 
+  // Rays land beside the same few probe faces: how much of the light at each such source every
+  // face of the probe receives.
   private readonly slot: Int32Array;
   private sources = new Int32Array(4096);
   private received = new Float64Array(4096 * FACES);
@@ -485,10 +484,8 @@ export class ProbeGatherer {
     this.scene = scene;
     this.gather = gather;
     this.tracer = new RayTracer(scene.tree);
-    this.inv = worldToCellMatrix(scene.transform, scene.origin);
-    this.w = scene.size[0];
-    this.h = scene.size[1];
-    this.d = scene.size[2];
+    this.cell = cellOf(scene);
+    this.lookup = probeLookup(scene.size, gather.index, gather.reach);
     this.slot = new Int32Array(gather.sites.length * FACES).fill(-1);
     this.coarse = makeRayBank(COARSE_RAYS, scene.transform);
     this.fine = makeRayBank(FINE_RAYS, scene.transform);
@@ -516,6 +513,8 @@ export class ProbeGatherer {
     return s;
   }
 
+  /** Trace the four points of one side of a half-metre patch into `lit`, and return the patch, or
+   * -1 if the sun never reaches it. */
   private computePatch(
     t: number,
     back: boolean,
@@ -524,7 +523,7 @@ export class ProbeGatherer {
     gu: number,
     gv: number
   ): number {
-    const { positions: v, normals, sun, sunInv, lit, litMask, known } = this.scene;
+    const { positions: v, normals, sun, sunInv, lit, known } = this.scene;
     const { tri, pt, patchPts, tracer } = this;
     const n3 = 3 * t,
       p9 = 9 * t;
@@ -557,7 +556,7 @@ export class ProbeGatherer {
       patchPts[3 * k + 2] = pt.z + bias * nz;
     }
 
-    let mask = 0,
+    let reached = false,
       occluder = -1;
     const litBase = patch * HOURS;
     for (let h = 0; h < HOURS; h++) {
@@ -581,13 +580,13 @@ export class ProbeGatherer {
         }
       }
       lit[litBase + h] = open;
-      if (open !== 0) mask |= 1 << h;
+      if (open !== 0) reached = true;
     }
 
-    litMask[patch * 2 + (back ? 1 : 0)] = mask;
     const side = back ? 2 : 1;
-    Atomics.or(known, patch, mask !== 0 ? side | (side << 2) : side);
-    return mask !== 0 ? patch : -1;
+    // Racing workers write the same bytes.
+    Atomics.or(known, patch, reached ? side | (side << 2) : side);
+    return reached ? patch : -1;
   }
 
   private patchAt(t: number, back: boolean, x: number, y: number, z: number): number {
@@ -612,70 +611,12 @@ export class ProbeGatherer {
     return flags & (side << 2) ? patch : -1;
   }
 
-  /** Pick a random neighbour weighted identically to `probeLookup` / `volumeLight`. */
+  /** A random neighbour of a point, picked by its weight there. */
   private beside(hx: number, hy: number, hz: number, random: number): number {
-    const inv = this.inv;
-    const qx = inv[0] * hx + inv[4] * hy + inv[8] * hz + inv[12];
-    const qy = inv[1] * hx + inv[5] * hy + inv[9] * hz + inv[13];
-    const qz = inv[2] * hx + inv[6] * hy + inv[10] * hz + inv[14];
-    const cx = Math.floor(qx),
-      cy = Math.floor(qy),
-      cz = Math.floor(qz);
-    const fx = qx - cx,
-      fy = qy - cy,
-      fz = qz - cz;
-    const w = this.w,
-      h = this.h,
-      d = this.d;
-    const { index, reach } = this.gather;
-    const interior = cx >= 0 && cy >= 0 && cz >= 0 && cx + 1 < w && cy + 1 < h && cz + 1 < d;
     const { probes, weights } = this;
-    let count = 0,
-      total = 0;
-    for (let k = 0; k < 8; k++) {
-      const ux = k & 1,
-        uy = (k >> 1) & 1,
-        uz = k >> 2;
-      const px = cx + ux,
-        py = cy + uy,
-        pz = cz + uz;
-      if (!interior && (px < 0 || py < 0 || pz < 0 || px >= w || py >= h || pz >= d)) continue;
-      const probe = index[(pz * h + py) * w + px];
-      if (probe < 0) continue;
-      const dx = ux ? 1 - fx : fx,
-        dy = uy ? 1 - fy : fy,
-        dz = uz ? 1 - fz : fz;
-      let weight = (1 - dx) * (1 - dy) * (1 - dz);
-      const word = reach[probe];
-      if (word !== 0) {
-        let past = 0;
-        const bx = (word >>> (REACH_BITS * (1 - ux))) & REACH_MAX;
-        if (bx !== 0)
-          past = Math.max(
-            past,
-            (dx * (REACH_MAX - 1)) / (bx === REACH_MAX ? REACH_LEAST : REACH_MAX - bx)
-          );
-        const by = (word >>> (REACH_BITS * (3 - uy))) & REACH_MAX;
-        if (by !== 0)
-          past = Math.max(
-            past,
-            (dy * (REACH_MAX - 1)) / (by === REACH_MAX ? REACH_LEAST : REACH_MAX - by)
-          );
-        const bz = (word >>> (REACH_BITS * (5 - uz))) & REACH_MAX;
-        if (bz !== 0)
-          past = Math.max(
-            past,
-            (dz * (REACH_MAX - 1)) / (bz === REACH_MAX ? REACH_LEAST : REACH_MAX - bz)
-          );
-        if (past > 1) {
-          const drop = PAST_FALLOFF * (past - 1);
-          weight *= drop >= PAST_LIMIT ? PAST_FLOOR : 2 ** -drop;
-        }
-      }
-      probes[count] = probe;
-      weights[count++] = weight;
-      total += weight;
-    }
+    const count = this.lookup(this.cell(hx, hy, hz, this.pt), probes, weights);
+    let total = 0;
+    for (let k = 0; k < count; k++) total += weights[k];
     let left = random * total;
     for (let k = 0; k < count; k++) {
       left -= weights[k];
@@ -684,14 +625,18 @@ export class ProbeGatherer {
     return -1;
   }
 
+  /** Add the light arriving at the tracer's origin to the faces in a bit mask: direct light to
+   * `sum`, the rest to `received`.
+   *
+   * Allocate nothing per ray: shared memory counts towards each worker's heap, so gigabytes of
+   * garbage would build up before it is collected. */
   private traceShared(probe: number, faces: number, set: SharedRaySet): void {
     const { tracer, sum, seen } = this;
-    const { normals, albedo: albedos, levelNormals, sun, lit, litMask } = this.scene;
+    const { normals, albedo: albedos, levelNormals, sun, lit } = this.scene;
     const px = tracer.ox,
       py = tracer.oy,
       pz = tracer.oz;
     const probeHash = Math.imul(probe + 1, 0x27d4eb2d);
-    const allSix = faces === 63;
     for (let f = 0; f < FACES; f++) if ((faces >> f) & 1) this.above[f] += set.aboveCount[f];
 
     const {
@@ -701,45 +646,30 @@ export class ProbeGatherer {
       ix: ixA,
       iy: iyA,
       iz: izA,
-      f0: f0A,
-      f1: f1A,
-      f2: f2A,
-      g0: g0A,
-      g1: g1A,
-      g2: g2A,
+      face: faceA,
+      gain: gainA,
       sector: secA,
       count,
     } = set;
     let prevSrc = -1,
       prevSlot = 0;
     for (let i = 0; i < count; i++) {
-      const f0 = f0A[i],
-        f1 = f1A[i],
-        f2 = f2A[i];
-      const g0 = allSix || (faces >> f0) & 1 ? g0A[i] : 0;
-      const g1 = allSix || (faces >> f1) & 1 ? g1A[i] : 0;
-      const g2 = allSix || (faces >> f2) & 1 ? g2A[i] : 0;
-      if (g0 === 0 && g1 === 0 && g2 === 0) continue;
+      const r = 3 * i,
+        end = r + 3;
+      if (!((faces >> faceA[r]) & 1 || (faces >> faceA[r + 1]) & 1 || (faces >> faceA[r + 2]) & 1))
+        continue;
 
       const dx = dxA[i],
         dy = dyA[i],
         dz = dzA[i];
       if (!tracer.firstHitOrigin(dx, dy, dz, ixA[i], iyA[i], izA[i])) {
         const sec = secA[i];
-        if (sec >= 0) {
-          if (g0 > 0) {
-            sum[f0 * TERMS + sec] += g0;
-            seen[f0]++;
-          }
-          if (g1 > 0) {
-            sum[f1 * TERMS + sec] += g1;
-            seen[f1]++;
-          }
-          if (g2 > 0) {
-            sum[f2 * TERMS + sec] += g2;
-            seen[f2]++;
-          }
-        }
+        if (sec >= 0)
+          for (let q = r; q < end; q++)
+            if ((faces >> faceA[q]) & 1) {
+              sum[faceA[q] * TERMS + sec] += gainA[q];
+              seen[faceA[q]]++;
+            }
         continue;
       }
 
@@ -758,21 +688,18 @@ export class ProbeGatherer {
 
       const patch = this.patchAt(t, back, x, y, z);
       if (patch >= 0) {
-        let m = litMask[patch * 2 + (back ? 1 : 0)];
         const litBase = patch * HOURS;
         const albQ = albedo * 0.25;
-        while (m !== 0) {
-          const low = m & -m,
-            k = 31 - Math.clz32(low);
-          m ^= low;
-          const rad =
-            albQ * (nx * sun[3 * k] + ny * sun[3 * k + 1] + nz * sun[3 * k + 2]) * lit[litBase + k];
-          if (g0 > 0) sum[f0 * TERMS + SECTORS + k] += g0 * rad;
-          if (g1 > 0) sum[f1 * TERMS + SECTORS + k] += g1 * rad;
-          if (g2 > 0) sum[f2 * TERMS + SECTORS + k] += g2 * rad;
+        for (let k = 0; k < HOURS; k++) {
+          const c = nx * sun[3 * k] + ny * sun[3 * k + 1] + nz * sun[3 * k + 2];
+          if (c <= 0 || lit[litBase + k] === 0) continue;
+          const rad = albQ * c * lit[litBase + k];
+          for (let q = r; q < end; q++)
+            if ((faces >> faceA[q]) & 1) sum[faceA[q] * TERMS + SECTORS + k] += gainA[q] * rad;
         }
       }
 
+      // A hash, as `Rng` slows the whole bake by a fifth.
       const rnd = (Math.imul(3 * i + 1, 0x9e3779b1) ^ probeHash) >>> 0;
       const neighbour = this.beside(
         x + LOOKUP_BIAS * nx,
@@ -793,13 +720,13 @@ export class ProbeGatherer {
         const rec = this.received,
           off = prevSlot * FACES,
           w = albedo * c * c;
-        if (g0 > 0) rec[off + f0] += g0 * w;
-        if (g1 > 0) rec[off + f1] += g1 * w;
-        if (g2 > 0) rec[off + f2] += g2 * w;
+        for (let q = r; q < end; q++)
+          if ((faces >> faceA[q]) & 1) rec[off + faceA[q]] += gainA[q] * w;
       }
     }
   }
 
+  /** Trace every face of a probe. */
   private traceFaces(probe: number, bank: RayBank): void {
     for (let i = 0; i < this.found; i++) this.slot[this.sources[i]] = -1;
     this.found = 0;
@@ -847,6 +774,7 @@ export class ProbeGatherer {
     }
   }
 
+  /** Add to `sum` what a probe receives of the light at its sources. */
   private follow(
     from: Int32Array,
     share: Float32Array | Float64Array,
@@ -866,6 +794,7 @@ export class ProbeGatherer {
     }
   }
 
+  /** Measure direct light with coarse rays, and keep what links the probe to others. */
   measure(probe: number): void {
     this.traceFaces(probe, this.coarse);
     this.gather.direct.set(this.sum, probe * FACES * TERMS);
@@ -876,6 +805,7 @@ export class ProbeGatherer {
     });
   }
 
+  /** Add a bounce to every probe which this gatherer measured. */
   bounce(previous: Float32Array, next: Float32Array): void {
     const direct = this.gather.direct,
       sum = this.sum;
@@ -887,6 +817,7 @@ export class ProbeGatherer {
     }
   }
 
+  /** Add the last bounce, with fine rays. */
   last(probe: number, previous: Float32Array, next: Float32Array): void {
     const aOff = probe * FACES;
     let maxAccess = this.gather.access[aOff];

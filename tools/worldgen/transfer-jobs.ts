@@ -20,8 +20,11 @@ export type WorkerRequest =
 export class TransferPool {
   readonly threads = navigator.hardwareConcurrency;
   private readonly workers: Worker[] = [];
+  /** The next item of each shared-out pass. */
   private readonly cursors = sharedInt32(8);
+  /** How many times a worker has finished a pass. */
   private readonly finished = sharedInt32(1);
+  /** How many items the view and classify passes have. */
   private readonly counts = sharedInt32(4);
   private resolvePending: (() => void) | null = null;
   private rejectPending: ((err: Error) => void) | null = null;

@@ -90,7 +90,6 @@ export async function traceTransfer(
       sunInv,
       patches: share(sharedInt32, layout),
       lit: sharedUint8(patchCount * HOURS),
-      litMask: sharedUint32(patchCount * 2),
       known: sharedUint8(patchCount),
     };
 
