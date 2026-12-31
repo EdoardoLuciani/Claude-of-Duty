@@ -14,7 +14,7 @@ test('the baked market soundtrack exists', (): void => {
 });
 
 test('audio stays disabled without the Web Audio API', async (): Promise<void> => {
-  assert.equal(globalThis.AudioContext, undefined);
+  vi.stubGlobal('AudioContext', undefined);
   spyOn(console, 'warn').mockImplementation((): void => {});
   const audio = new AudioSystem();
   await audio.start();

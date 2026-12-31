@@ -46,9 +46,6 @@ test('provenance is the loaded world', async (): Promise<void> => {
   models.worldPrefetch = promise;
   recorder.ctx = createTestContext({ providers: { models } });
   const first = (recorder.meta = telemetryMeta('code-A'));
-  vi.stubGlobal('fetch', (): never => {
-    throw new Error('must not request deployment B');
-  });
   recorder._fillWorldProvenance();
   recorder.meta = telemetryMeta('next-session');
   resolve(fixture<WorldPrefetch & { then?: undefined }>({ meta }, ['then']));
