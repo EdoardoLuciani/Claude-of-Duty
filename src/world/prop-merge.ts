@@ -35,13 +35,23 @@ function mergeCell<M extends THREE.Material>(
   placements: readonly Placement<M>[]
 ): THREE.Mesh<THREE.BufferGeometry, M> {
   const [{ mesh: source }] = placements;
-  const matrix = new THREE.Matrix4();
   const geometry = mergeGeometries(
-    placements.map(({ mesh, instance }): THREE.BufferGeometry => {
-      mesh.getMatrixAt(instance, matrix);
-      return mesh.geometry.clone().applyMatrix4(matrix);
-    })
+    placements.map(({ mesh }): THREE.BufferGeometry => mesh.geometry)
   );
+  // Place each copy within the merged buffers, rather than cloning every instance first.
+  const { position, normal } = geometry.attributes,
+    matrix = new THREE.Matrix4(),
+    normalMatrix = new THREE.Matrix3();
+  let at = 0;
+  for (const { mesh, instance } of placements) {
+    const end = at + 3 * mesh.geometry.attributes.position.count,
+      part = ({ array, normalized }: typeof position): THREE.BufferAttribute =>
+        new THREE.BufferAttribute(array.subarray(at, end), 3, normalized);
+    mesh.getMatrixAt(instance, matrix);
+    part(position).applyMatrix4(matrix);
+    part(normal).applyNormalMatrix(normalMatrix.getNormalMatrix(matrix));
+    at = end;
+  }
   geometry.computeBoundingBox();
   geometry.computeBoundingSphere();
   const merged = new THREE.Mesh(geometry, source.material);
