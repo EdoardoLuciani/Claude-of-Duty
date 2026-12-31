@@ -550,7 +550,8 @@ export class RayTracer {
     return f >= -BARY_EPS && e + f <= 1 + BARY_EPS;
   }
 
-  /** Shadow occlusion ray: returns hitting ref >= 0 immediately on any hit, else -1. */
+  /** Shadow occlusion ray: returns hitting ref >= 0 immediately on any hit, else -1. It repeats code
+   * of `firstHit` for speed: one loop for both slows the bake by 4%, and one triangle test by 19%. */
   anyHit(
     x: number,
     y: number,
