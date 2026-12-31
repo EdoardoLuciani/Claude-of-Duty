@@ -215,7 +215,7 @@ export class MarketSystem {
     this.weapons = ctx.get('weapons');
     this.player = ctx.get('player');
     this.health = this.player.health;
-    this._startRun();
+    this.reset();
 
     // Credits mirror the score's rewards 1:1 (kills, headshots, wave bonuses
     // — see score:change in ARCHITECTURE.md); spending is the only divergence.
@@ -271,17 +271,14 @@ export class MarketSystem {
   /** Buy one supply unit when the shop is open and affordable; weapons are bought as builds. */
   buy(itemId: Exclude<MarketItemId, WeaponId>): boolean {
     if (!this.open) return false;
-    const item = CATALOG.find((c): boolean => c.id === itemId);
-    if (!item) return false;
-    const level = this._level(itemId);
-    const cost = itemId === 'ammo' ? ammoCost(level) : item.cost;
-    if (level >= item.max || this.credits < cost) return false;
+    const item = this.getHudState().items.find((it): boolean => it.id === itemId);
+    if (!item?.affordable) return false;
     if (itemId === 'grenade') this.weapons.grenade.add(item.step);
     else if (itemId === 'armour') this.health.addArmour(item.step);
     else if (itemId === 'bandage') this.player.addBandages(item.step);
     else if (itemId === 'ammo') this.weapons.refillAmmo();
     else this.weapons.radio.addStrikes(item.step);
-    this.credits -= cost;
+    this.credits -= item.cost;
     return true;
   }
 
@@ -379,16 +376,12 @@ export class MarketSystem {
   }
 
   reset(): void {
-    this._startRun();
-    this.closeShop();
-  }
-
-  private _startRun(): void {
     const { config, time } = this.ctx;
     const { startingCredits, survivalSystems } = SESSION_MODE_POLICY[config.mode];
     this.credits = startingCredits;
     this._pendingWave = 0;
     this._marketAt =
       survivalSystems && !config.deterministic ? time.elapsed + OPENING_MARKET_DELAY : 0;
+    this.closeShop();
   }
 }

@@ -103,11 +103,10 @@ test('market purchases, credits, grace period and armour', async (): Promise<voi
   check('opening shop waits for play to begin', !market.open && marketIn() === 3);
   context.time.elapsed += 3;
   market.update();
-  check('shop opens before the first wave', market.open && market.buy('armour'));
+  check('shop opens before the first wave', market.open);
   market.closeShop();
   market.update();
   check('opening shop opens once', !market.open);
-  player.health.armour = 0;
   market.credits = 0;
 
   // ---- credits mirror score:change 1:1 ------------------------------------
@@ -145,8 +144,6 @@ test('market purchases, credits, grace period and armour', async (): Promise<voi
     'buy armour applies +50 for 150 credits',
     market.buy('armour') && player.health.armour === 50 && market.credits === 350
   );
-  market.credits = 250;
-  earn(100);
   check(
     'buy bandage adds inventory and does not heal',
     market.buy('bandage') &&

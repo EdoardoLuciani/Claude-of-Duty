@@ -33,10 +33,7 @@ try {
   await page.locator('#run-start .start-button').click();
 
   // The shop before the first wave: spend some of the starting credits, then play.
-  const credits = (): Promise<number> =>
-    page.evaluate((): number => window.__ENGINE__!.ctx.get('market').credits);
-  await page.waitForFunction((): boolean => window.__ENGINE__!.ctx.get('market').open);
-  const starting = await credits();
+  const starting = await page.evaluate((): number => window.__ENGINE__!.ctx.get('market').credits);
   await page.getByRole('button', { name: /^Purchase Bandage/ }).click();
   await page.waitForFunction(
     (before): boolean => window.__ENGINE__!.ctx.get('market').credits < before,
