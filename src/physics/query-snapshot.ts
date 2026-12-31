@@ -1,6 +1,6 @@
 // Capsule-only collision snapshots: copy used geometry, never live buffers. Scratch remains
 // worker-owned.
-import { overlapsBounds, StaticWorld } from './static-world.ts';
+import { StaticWorld } from './static-world.ts';
 
 type BufferKey = 'pos' | 'nrm' | 'surface' | 'mask' | 'object' | 'triBounds' | 'tree';
 
@@ -67,66 +67,10 @@ export async function querySnapshot(
   };
 }
 
-// A motor walk issues many overlapping sweeps and ground probes. Reuse the
-// broad phase on the immutable snapshot, not the contacts or motor results.
-class SnapshotWorld extends StaticWorld {
-  private readonly nearby = new Int32Array(512);
-  private readonly bounds = new Float64Array(6);
-  private cachedMask: number | undefined;
-  private count = 0;
-
-  override queryAabb(
-    minx: number,
-    miny: number,
-    minz: number,
-    maxx: number,
-    maxy: number,
-    maxz: number,
-    mask: number
-  ): number {
-    const b = this.bounds;
-    let list: Int32Array = this.nearby;
-    if (
-      mask !== this.cachedMask ||
-      minx < b[0] ||
-      miny < b[1] ||
-      minz < b[2] ||
-      maxx > b[3] ||
-      maxy > b[4] ||
-      maxz > b[5]
-    ) {
-      // Leave room for the next few strides and their vertical step lift/drop.
-      b[0] = minx - 0.25;
-      b[1] = miny - 0.6;
-      b[2] = minz - 0.25;
-      b[3] = maxx + 0.25;
-      b[4] = maxy + 0.6;
-      b[5] = maxz + 0.25;
-      this.cachedMask = mask;
-      this.count = super.queryAabb(b[0], b[1], b[2], b[3], b[4], b[5], mask);
-      if (this.count <= this.nearby.length)
-        for (let i = 0; i < this.count; i++) this.nearby[i] = this._cand[i];
-      // Filter this traversal in place; the write index never passes the read index.
-      list = this._cand;
-    } else if (this.count > this.nearby.length) {
-      // In dense patches let the tree prune, rather than scanning a large list per probe.
-      return super.queryAabb(minx, miny, minz, maxx, maxy, maxz, mask);
-    }
-    // Keep the order, as the world does.
-    const cand = this._cand;
-    let n = 0;
-    for (let i = 0; i < this.count; i++) {
-      const tri = list[i];
-      if (overlapsBounds(this.triBounds, tri, minx, miny, minz, maxx, maxy, maxz)) cand[n++] = tri;
-    }
-    return n;
-  }
-}
-
 /** Rebuild a query-only world from a snapshot; its traversal scratch is the caller's own. It has no
  * ray planes, so it cannot trace rays. */
 export function restoreSnapshot(
   snapshot: QuerySnapshot
 ): Omit<StaticWorld, 'raycast' | 'raycastAny'> {
-  return Object.assign(new SnapshotWorld(), snapshot);
+  return Object.assign(new StaticWorld(), snapshot);
 }

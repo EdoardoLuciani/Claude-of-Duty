@@ -476,12 +476,12 @@ export class StaticWorld implements RayFilter {
           cz,
           cl
         );
-        const dist = Math.sqrt(cl.d2) - radius;
+        const sl = Math.sqrt(cl.d2);
+        const dist = sl - radius;
         // separating axis: capsule axis point -> triangle point
         let sx = cl.bx - cl.ax,
           sy = cl.by - cl.ay,
           sz = cl.bz - cl.az;
-        const sl = Math.hypot(sx, sy, sz);
         if (sl < 1e-12) {
           hitT = t;
           break;
@@ -591,6 +591,12 @@ export class StaticWorld implements RayFilter {
     for (let c = 0; c < n && k < cts.capacity; c++) {
       const tri = cand[c];
       const p = tri * 9;
+      const tnx = nrm[tri * 3],
+        tny = nrm[tri * 3 + 1],
+        tnz = nrm[tri * 3 + 2];
+      const sdA = (p0x - pos[p]) * tnx + (p0y - pos[p + 1]) * tny + (p0z - pos[p + 2]) * tnz;
+      const sdB = (p1x - pos[p]) * tnx + (p1y - pos[p + 1]) * tny + (p1z - pos[p + 2]) * tnz;
+      if ((sdA > radius && sdB > radius) || (sdA < -radius && sdB < -radius)) continue;
       const d2 = segTriangleClosest(
         p0x,
         p0y,
@@ -641,7 +647,7 @@ export class StaticWorld implements RayFilter {
   }
 }
 
-export function overlapsBounds(
+function overlapsBounds(
   triBounds: Float32Array,
   tri: number,
   minx: number,
