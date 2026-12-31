@@ -8,9 +8,9 @@
     "#worldgen/*": "./tools/worldgen/*.ts"
   },
   "scripts": {
-    "verify": "bun run static && bun run build:ci && bun test --parallel --timeout=30000",
+    "verify": "bun run static && bun run build:ci && bun test --parallel",
     "static": "bun run format --check && knip && bun run typecheck && bun run lint",
-    "test": "bun tools/export-world.ts && bun test --parallel --timeout=30000",
+    "test": "bun tools/export-world.ts && bun test --parallel",
     "typecheck": "bun check && bun check -p tools && bun check -p build && bun check -p tests",
     "format": "bun fmt",
     "lint": "bun lint --no-script",

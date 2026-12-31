@@ -131,4 +131,4 @@ test('narrow strips stay lit and a sealed interior stays dark', async (): Promis
         `sealed room at ${position.join()}: ${inside.sky}, ${inside.sun}`
       );
     }
-});
+}, 15000); // Traces a whole scene: near Bun's 5 s default on a busy two-core machine.
