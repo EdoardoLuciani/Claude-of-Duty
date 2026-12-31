@@ -112,27 +112,52 @@ export const HAND_POSES = {
     thumb: [0, 0.05],
     thumbBase: [0.1, -1, -0.25],
   },
-  // Closed roll grip, softer presentation grip, and a dedicated support fist.
-  // The generic 'wrap' is too open for a clenched support hand.
-  bandage: {
+  // The roll spins between the thumb on its near end and the first two fingers on its far end; the
+  // others trail loosely above the cloth.
+  dressing: {
     fingers: [
-      [0.85, 1.35, 0.75],
-      [0.9, 1.4, 0.8],
-      [0.95, 1.45, 0.85],
-      [1, 1.45, 0.85],
+      [0.08, 0.86, 0.63],
+      [0.01, 0.96, 0.88],
+      [-0.08, 0.5, 0.34],
+      [0, 0.52, 0.34],
     ],
-    thumb: [0.85, 0.65],
-    thumbBase: [0.2, -0.9, -0.55],
+    fingerSpread: [0.059, 0.006, -0.01, 0.02],
+    thumb: [0.4, 0.8],
+    thumbBase: [-0.55, -0.36, -1.33],
   },
-  bandageLoose: {
+  dressingThin: {
     fingers: [
-      [0.65, 1.05, 0.65],
-      [0.75, 1.2, 0.7],
-      [0.85, 1.3, 0.75],
-      [0.9, 1.35, 0.8],
+      [0.15, 1, 0.15],
+      [0.1, 0.94, 0.82],
+      [-0.06, 0.62, 0.4],
+      [0.02, 0.66, 0.42],
     ],
-    thumb: [0.75, 0.55],
-    thumbBase: [0.2, -0.92, -0.5],
+    fingerSpread: [0.09, -0.02, -0.02, 0.01],
+    thumb: [0.35, 0.46],
+    thumbBase: [-0.62, -0.23, -1.41],
+  },
+  dressingPress: {
+    fingers: [
+      [0.26, 0.6, 0.32],
+      [0.3, 0.62, 0.34],
+      [0.38, 0.68, 0.38],
+      [0.48, 0.74, 0.42],
+    ],
+    fingerSpread: [-0.04, -0.01, 0.01, 0.04],
+    thumb: [0.1, 0.2],
+    thumbBase: [0, -0.75, -0.6],
+  },
+  // The dressed hand lets go of its fist, ready for the gun.
+  woundRelease: {
+    fingers: [
+      [0.4, 0.5, 0.28],
+      [0.46, 0.56, 0.3],
+      [0.54, 0.62, 0.32],
+      [0.62, 0.66, 0.34],
+    ],
+    fingerSpread: [-0.06, -0.02, 0.02, 0.07],
+    thumb: [0.3, 0.3],
+    thumbBase: [0.1, -0.95, -0.3],
   },
   bandageFist: {
     fingers: [

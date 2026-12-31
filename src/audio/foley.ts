@@ -226,24 +226,6 @@ export function uiSound(
       }
       break;
     }
-    case 'bandage': {
-      // Soft filtered swell when a bandage completes. Deliberately unpitched.
-      const { node: src, offset } = bank.source('pink', rng, 0.9);
-      const bp = biquad(actx, 'bandpass', 700, 1.1);
-      const g = gain(actx, 0);
-      series(src, bp, g, out);
-      ad(g.gain, t0, 0.3 * lvl, 0.15, 0.45);
-      src.start(t0, offset, 0.9);
-      sweep(bp.frequency, t0, 500, 1900, 0.5);
-      const o1 = osc(actx, 'sine', 420);
-      const og = gain(actx, 0);
-      series(o1, og, out);
-      sweep(o1.frequency, t0, 380, 640, 0.45);
-      ad(og.gain, t0, 0.12 * lvl, 0.14, 0.4);
-      o1.start(t0);
-      o1.stop(t0 + 0.8);
-      break;
-    }
     case 'intel_beep': {
       // Short detector ping. One spatial voice, not a doubled UI alarm.
       const o1 = osc(actx, 'square', 740);

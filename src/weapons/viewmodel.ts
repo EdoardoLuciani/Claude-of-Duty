@@ -170,7 +170,12 @@ export class Viewmodel {
 
   /** A grenade, the radio or the bandage is out, and the gun is stowed. */
   get holdingAccessory(): boolean {
-    return Boolean(this.heldGrenade.state || this.heldRadio.state || this.heldBandage.state);
+    return Boolean(this.heldGrenade.state || this.heldRadio.state || this.heldBandage.posing);
+  }
+
+  /** Show the gun unless the hands are on something else. */
+  showGun(): void {
+    if (this.active) this.active.group.visible = !this.holdingAccessory;
   }
 
   /** Mount a required authored GLB and its weapon-local animation adapter. */
@@ -234,7 +239,7 @@ export class Viewmodel {
     }
     this.active = w;
     w.animation.reset();
-    w.group.visible = !this.holdingAccessory;
+    this.showGun();
     this.recoil.reset();
     this.armR.setPose(w.rhandPose);
     this.armL.setPose(w.lhandPose);
@@ -279,7 +284,7 @@ export class Viewmodel {
 
   /** Load shared skins before adding weapons and their calibrated hand poses. */
   async loadArms(renderer: Parameters<typeof loadArmAsset>[0]): Promise<void> {
-    const [arms] = await Promise.all([loadArmAsset(renderer), this.heldBandage.load()]);
+    const [arms] = await Promise.all([loadArmAsset(renderer), this.heldBandage.load(renderer)]);
     this.armAsset = arms;
     this.armR.attachAsset(arms);
     this.armL.attachAsset(arms);
@@ -297,7 +302,8 @@ export class Viewmodel {
     this.sway.trackTurn(this.anchor.quaternion, dt);
     const ads = this.easeStance(w.def, s, dt);
 
-    // The order fixes how the parts add up: sway, recoil, then jumps and landings.
+    // The order fixes how the parts add up: sway, recoil, jumps and landings, then
+    // the gun lowered for a bandage.
     this.placeBase(w, ads);
     const offset = this._offset;
     this.sway.write(offset, w.def, s, ads, this.sprintT, dt);
@@ -305,7 +311,9 @@ export class Viewmodel {
     this.recoil.add(offset);
     this.sway.addFootfalls(offset, dt);
     this.heldGrenade.update(dt);
-    if (this.heldBandage.state) this.heldBandage.placeRig();
+    this.heldBandage.update(dt);
+    this.heldBandage.carryGun(offset);
+    if (this.heldBandage.posing) this.heldBandage.placeRig();
     else if (this.heldRadio.state) this.heldRadio.placeRig(dt);
     else this.placeRig(w, ads, offset);
     this.rig.updateMatrix();
@@ -436,7 +444,7 @@ export class Viewmodel {
   }
 
   _solveHands(w: WeaponEntry, dt: number): void {
-    if (this.heldBandage.state) {
+    if (this.heldBandage.posing) {
       this.heldBandage.solveHands();
       return;
     }

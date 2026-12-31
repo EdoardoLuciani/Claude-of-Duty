@@ -15,11 +15,11 @@ import type { SpatialField } from '../../src/audio/spatial.ts';
 import { Rng } from '../../src/core/rng.ts';
 import {
   audioFixture,
-  FixtureAudioBuffer,
   fixtureBuffer,
   fixtureEntries,
   fixtureKeys,
   fixtureMixer,
+  fixtureTakes,
 } from '../lib/audio-fixture.ts';
 import { fixture } from '../lib/fixture.ts';
 
@@ -56,10 +56,7 @@ test('explosions play full recorded takes without repeats', (): void => {
   const { actx, sources } = audioFixture(2);
   const gains = actx.gains;
   const bank = new WeaponSampleBank(actx);
-  for (const [key, urls] of fixtureEntries(EXPLOSION_URLS))
-    bank.hitBuffers[key] = urls.map(
-      (_, index): FixtureAudioBuffer => new FixtureAudioBuffer({ key, index, duration: 3 + index })
-    );
+  fixtureTakes(bank.hitBuffers, EXPLOSION_URLS, 3, 1);
   const rng = new Rng(112);
   for (const kind of ['grenade', 'bomb'] as const) {
     for (const distance of [0, 42.5, 65, 135, 180, 330]) {

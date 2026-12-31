@@ -225,6 +225,19 @@ export function fixtureBuffer(buffer: AudioBuffer | null): FixtureAudioBuffer {
   if (!(buffer instanceof FixtureAudioBuffer)) throw Error('expected fixture buffer');
   return buffer;
 }
+/** Fill a bank as loading would, one buffer per recording; each take is `step` s longer. */
+export function fixtureTakes<K extends string>(
+  buffers: Partial<Record<NoInfer<K>, AudioBuffer[]>>,
+  banks: Record<K, readonly string[]>,
+  duration: number,
+  step = 0
+): void {
+  for (const key of fixtureKeys(banks))
+    buffers[key] = banks[key].map(
+      (_, index): FixtureAudioBuffer =>
+        new FixtureAudioBuffer({ key, index, duration: duration + index * step })
+    );
+}
 export function fixtureMixer(
   actx: BaseAudioContext,
   rng = new Rng(1),

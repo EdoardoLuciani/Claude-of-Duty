@@ -4,7 +4,7 @@ import { clamp } from '../core/math.ts';
 import type { Rng } from '../core/rng.ts';
 import { CALLOUT_MIX, CALLOUT_URLS, type CalloutBank, calloutBank } from './callouts.ts';
 import { COMBAT_URLS, type CombatKind } from './combat.ts';
-import { gain, mixLayers, series } from './dsp.ts';
+import { biquad, gain, mixLayers, series, sweep } from './dsp.ts';
 import {
   ENVIRONMENT_GAIN,
   ENVIRONMENT_URLS,
@@ -19,6 +19,7 @@ import {
   type ExplosionKind,
 } from './explosions.ts';
 import { FOLEY_URLS } from './foley-urls.ts';
+import { HEAL_OVERLAP, HEAL_STROKES, type HealCue, type HealStroke } from './healing.ts';
 import { type DamageSoundOptions, HIT_MIX, HIT_URLS } from './hits.ts';
 import { FALL_BANK, FOLEY_MIX, type FoleyOptions, IMPACT_BANK, STEP_BANK } from './physical.ts';
 import { RADIO_MIX, RADIO_PARTS, RADIO_URLS } from './radio.ts';
@@ -296,6 +297,48 @@ export class WeaponSampleBank {
     const voice = this.hit('cloth', rng, { when: o.when, level: (o.level ?? 1) * FOLEY_MIX.cloth });
     voice.send = FOLEY_MIX.clothSend;
     return voice;
+  }
+
+  /** Bandaging: clothing takes run together under one swell per movement. */
+  heal(kind: HealCue, rng: Rng, o: CueOptions): AudioVoice {
+    const strokes: readonly HealStroke[] = HEAL_STROKES[kind];
+    const voices = strokes.map((stroke): AudioVoice => {
+      const { take = 'cloth', only, at = 0, rise, hold = 0, fall, level, band } = stroke;
+      const takes = this.hitBuffers[take];
+      const when = o.when + at;
+      const end = when + rise + hold + fall;
+      const tone = biquad(this.actx, 'highpass', band[0], 0.7);
+      const node = gain(this.actx, 0);
+      series(tone, biquad(this.actx, 'lowpass', band[1], 0.7), node);
+      node.gain.setValueAtTime(0, when);
+      node.gain.linearRampToValueAtTime(level, when + rise);
+      node.gain.setValueAtTime(level, end - fall);
+      node.gain.linearRampToValueAtTime(0, end);
+      // Recordings are shorter than some strokes: run one into the next underneath.
+      const jitter = rng.range(0.96, 1.04);
+      const from = stroke.rate * jitter;
+      const to = (stroke.rateTo ?? stroke.rate) * jitter;
+      let start = when;
+      do {
+        const buffer = only === undefined ? this._nextTake(takes, rng) : takes![only];
+        const voice = this._playRecording(buffer, start === when ? 1 : 0, start, 0, from);
+        sweep(voice.source.playbackRate, when, from, to, end - when);
+        voice.source.stop(end);
+        voice.node.connect(tone);
+        const next = start + buffer.duration / Math.max(from, to) - HEAL_OVERLAP;
+        const fade = voice.node.gain;
+        if (start !== when) {
+          fade.setValueAtTime(0, start);
+          fade.linearRampToValueAtTime(1, start + HEAL_OVERLAP / 2);
+        }
+        fade.setValueAtTime(1, next + HEAL_OVERLAP / 2);
+        fade.linearRampToValueAtTime(0, next + HEAL_OVERLAP);
+        start = next;
+        // The last recording holds until its fade, so the stroke may end inside that.
+      } while (start < end - HEAL_OVERLAP / 2);
+      return { node, end: end + 0.02, send: 0 };
+    });
+    return mixLayers(this.actx, o.level ?? 1, 0, voices);
   }
 
   /** Complete recorded reports at every range; no pitch/level jitter or repair layers. */

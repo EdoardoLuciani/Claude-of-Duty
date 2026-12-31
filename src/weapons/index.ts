@@ -1,7 +1,10 @@
 import * as THREE from 'three';
 
+import type { HealCue } from '../audio/healing.ts';
 import type { EngineContext, EngineSystems, SystemId } from '../core/context.ts';
 import { prefetchGLTFs } from '../core/gltf-loader.ts';
+import { hasOwn } from '../core/guards.ts';
+import { DEG } from '../core/math.ts';
 import type { Rng } from '../core/rng.ts';
 import { AMMO_PICKUP_URL, AmmoPickups } from './ammo-pickups.ts';
 import { ARMS_URL } from './arm-asset.ts';
@@ -24,6 +27,7 @@ import {
 } from './attachments.ts';
 import type { AuthoredWeapon } from './authored-weapon.ts';
 import { ProjectileSim } from './ballistics.ts';
+import { BANDAGE_URL } from './bandage-mesh.ts';
 import { SWAY_MODS, WEAPON_DEFS, WEAPON_IDS } from './defs.ts';
 import type { WeaponId, WeaponMode, WeaponSlot } from './defs.ts';
 import { WeaponFlashlight } from './flashlight.ts';
@@ -43,6 +47,14 @@ import { Viewmodel } from './viewmodel.ts';
 
 /** Supplies the player holds or picks up as a model. */
 export type SupplyModelId = 'ammo' | 'grenade' | 'bandage' | 'strike';
+/** View nudge of each bandaging beat: pitch, yaw and roll in degrees. */
+const HEAL_NUDGES = {
+  'heal:place': [-0.18, 0.06, 0.2],
+  'heal:wrap': [0.12, 0.1, -0.3],
+  'heal:overlap': [0.12, 0.1, -0.3],
+  'heal:cinch': [0.35, -0.18, -0.55],
+  'heal:press': [-0.2, 0.06, 0.2],
+} as const satisfies Partial<Record<HealCue, readonly [number, number, number]>>;
 const STARTING_SPARES = 2;
 const MAX_SPARES = 4;
 
@@ -68,6 +80,7 @@ interface WeaponHudState {
 export function prefetchWeaponAssets(): void {
   prefetchGLTFs([
     ARMS_URL,
+    BANDAGE_URL,
     ...WEAPON_URLS,
     ...ATTACHMENT_URLS,
     GRENADE_URL,
@@ -389,6 +402,7 @@ export class WeaponSystem {
     groups.push(
       this.viewmodel.heldRadio.group,
       this.viewmodel.heldGrenade.group,
+      ...this.viewmodel.heldBandage.parts,
       this.viewmodel.sights.reticle,
       this.viewmodel.sights.reticleRing,
       this.viewmodel.sights.scopeOverlay,
@@ -507,10 +521,12 @@ export class WeaponSystem {
     );
   }
 
-  /** The held weapon's mounted instance while its rail modules may emit. */
+  /** The held weapon's mounted instance while its rail modules may emit. Arms still falling from a
+   * cancelled heal hide the gun and swing its rail with them. */
   private get heldRailEntry(): WeaponEntry | null {
     const entry = this.viewmodel.active;
-    return this.canUseRailModule && entry?.id === this.activeId ? entry : null;
+    if (!this.canUseRailModule || this.viewmodel.holdingAccessory) return null;
+    return entry?.id === this.activeId ? entry : null;
   }
 
   get flashlightEmitter(): THREE.Object3D | null {
@@ -681,13 +697,23 @@ export class WeaponSystem {
   }
 
   _interruptHeal(reason: string): void {
-    if (!this.healing) return;
-    this.player.cancelHeal(reason);
+    if (this.healing) this.player.cancelHeal(reason);
+    // Arms still falling from an earlier cancel make way too.
+    this.viewmodel.heldBandage.hurry();
+  }
+
+  /** Each beat of the bandaging sounds; those that touch the arm tug a little at the view. */
+  _onHealBeat(name: string): void {
+    this.audio.play(name, null, {});
+    if (!hasOwn(HEAL_NUDGES, name)) return;
+    const [pitch, yaw, roll] = HEAL_NUDGES[name];
+    this.player.rig.addKick(pitch * DEG, yaw * DEG, roll * DEG);
   }
 
   _onClipEvent(name: string, clipName: string): void {
     const isReload = clipName === 'reloadTac' || clipName === 'reloadEmpty';
     if (isReload) this.reloader.onBeat(name, clipName === 'reloadEmpty');
+    if (clipName === 'heal') this._onHealBeat(name);
     switch (name) {
       case 'pump':
         if (isReload) break;
@@ -746,7 +772,7 @@ export class WeaponSystem {
     this._hands.reset();
     this.viewmodel.heldGrenade.end();
     this.viewmodel.heldRadio.end();
-    this.viewmodel.heldBandage.end();
+    this.viewmodel.heldBandage.reset();
   }
 
   /** Only the transform belongs to the caller; weapons own the shared asset. */
@@ -801,7 +827,8 @@ export class WeaponSystem {
     // frame must break the pull instead of leaving the next press dead
     // behind a latch that no edge can clear.
     if (!live) this.trigger.latched = false;
-    if (this.healing && live && (input.ads || input.fire || input.firePressed)) {
+    // Aiming also hurries the gun back after a heal, while the arms fall or it rises.
+    if (live && (input.ads || (this.healing && (input.fire || input.firePressed)))) {
       this._interruptHeal(input.ads ? 'ads' : 'fire');
     }
     st.ads = live ? input.ads && this._hands.state === 'weapon' : this.debugMode === 'ads';

@@ -69,8 +69,7 @@ export class HeldRadio {
     this.marking = false;
     this.mark = 0;
     this.group.visible = true;
-    const w = vm.active;
-    if (w) w.group.visible = false;
+    vm.showGun();
   }
 
   end(): void {
@@ -78,8 +77,7 @@ export class HeldRadio {
     if (this.state === 0) return;
     this.state = 0;
     this.group.visible = false;
-    const w = vm.active;
-    if (w) w.group.visible = true;
+    vm.showGun();
   }
 
   setScreen(count: number, cursor: number, marking: boolean): void {

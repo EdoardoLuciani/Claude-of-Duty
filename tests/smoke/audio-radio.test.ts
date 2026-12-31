@@ -4,7 +4,9 @@ import assert from 'node:assert/strict';
 import { Vector3 } from 'three';
 
 import type { NoiseBank } from '../../src/audio/dsp.ts';
+import { FOLEY_URLS } from '../../src/audio/foley-urls.ts';
 import { uiSound } from '../../src/audio/foley.ts';
+import { HEAL_STROKES, type HealCue, type HealStroke } from '../../src/audio/healing.ts';
 import { AudioSystem } from '../../src/audio/index.ts';
 import { RADIO_URLS, radioCue } from '../../src/audio/radio.ts';
 import { WeaponSampleBank } from '../../src/audio/samples.ts';
@@ -13,12 +15,7 @@ import { Rng } from '../../src/core/rng.ts';
 import { RadioSystem } from '../../src/radio/index.ts';
 import type { UiSystem } from '../../src/ui/index.ts';
 import { WeaponSystem } from '../../src/weapons/index.ts';
-import {
-  audioFixture,
-  FixtureAudioBuffer,
-  fixtureBuffer,
-  fixtureEntries,
-} from '../lib/audio-fixture.ts';
+import { audioFixture, fixtureBuffer, fixtureEntries, fixtureTakes } from '../lib/audio-fixture.ts';
 import { createTestContext } from '../lib/context.ts';
 import { fixture } from '../lib/fixture.ts';
 import { presentationViewmodel } from '../lib/player-fixture.ts';
@@ -32,10 +29,7 @@ test('radio recordings, functional tones and strike acknowledgment', (): void =>
         throw Error('replaced procedural radio noise');
       },
     });
-  for (const [key, urls] of fixtureEntries(RADIO_URLS))
-    bank.hitBuffers[key] = urls.map(
-      (_, index): FixtureAudioBuffer => new FixtureAudioBuffer({ key, index, duration: 0.3 })
-    );
+  fixtureTakes(bank.hitBuffers, RADIO_URLS, 0.3);
   for (const kind of ['radio_open', 'radio_strike', 'intel_call'] as const) {
     const before = sources.length;
     const recorded = bank.radio(kind, rng, { when: 2 });
@@ -115,4 +109,21 @@ test('radio recordings, functional tones and strike acknowledgment', (): void =>
   calls.length = 0;
   w.radio.send();
   assert.deepEqual(calls, ['radio_denied']);
+});
+
+test('every bandaging stroke is covered by recordings until it ends', (): void => {
+  const { actx, sources } = audioFixture();
+  const bank = new WeaponSampleBank(actx);
+  fixtureTakes(bank.hitBuffers, { ...FOLEY_URLS, ...RADIO_URLS }, 0.2);
+  for (const [kind, strokes] of fixtureEntries<Record<HealCue, readonly HealStroke[]>>(
+    HEAL_STROKES
+  )) {
+    const from = sources.length;
+    const voice = bank.heal(kind, new Rng(7), { when: 2 });
+    const fastest = Math.max(...strokes.map(({ rate, rateTo = rate }): number => rateTo)) * 1.04;
+    const covered = Math.max(
+      ...sources.slice(from).map(({ when }): number => when + 0.2 / fastest)
+    );
+    assert(covered >= voice.end - 0.02, `${kind}: runs out of recording`);
+  }
 });

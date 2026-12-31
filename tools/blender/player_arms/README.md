@@ -1,4 +1,4 @@
-# Player arms and bandage
+# Player arms, bandage and wound
 
 Blender owns the gloves, sleeves and maps; gameplay owns finger poses
 (`src/weapons/hand-poses.ts`), trajectories, IK, healing and events.
@@ -10,8 +10,8 @@ bun build/models.ts arms
 ```
 
 Build arms before the bandage: it measures the finished `Glove` and `Sleeve`. `textile.py`
-weaves the bandage's crepe. Its GLB skips the cook, which would reorder the strip's triangles;
-the runtime reveals them in winding order. The native
+weaves the bandage's crepe and `wound.py` paints the torn sleeve and gash. The GLB skips the cook,
+which would reorder the strip's triangles; the runtime reveals them in winding order. The native
 export stays in `.cache/blender/player/arms/arms.glb`; the gltfpack cook writes the KTX2
 runtime `public/models/player/arms.glb`. Weapon builds load the arms scene for their grips.
 
@@ -50,4 +50,15 @@ runtime `public/models/player/arms.glb`. Weapon builds load the arms scene for t
 - `pinHook` threads the M67 pull ring; the left wrist in `GRENADE_HOLD` is solved from it.
   `grenade` closes the right hand on the ball at the held scale.
 
-Only the generated `src/weapons/bandage-path.ts` is committed. Keep the bandage's support joints, helix timing, clearance and cancellation.
+### Bandage
+
+Only the generated `src/weapons/bandage-path.ts` is committed.
+
+- `Bandage_wrap`, `Bandage_pad` and `Bandage_wound` sit in the left forearm's space at full arm
+  scale. `Bandage_roll` and `Bandage_clip` are centred on their axle, X.
+- The laid strip leads the motion: the free cloth runs along the tangent of the last laid row to
+  the roll, and the right hand is placed where the roll is. Rows start on the wound, turn over the
+  far side and must keep a monotonic azimuth.
+- The wound's packed map stores when blood reaches each texel in its red channel, not occlusion.
+- `src/weapons/bandage-motion.ts` keys the performance. After changing it or the grip poses, check
+  that the right forearm still passes around the left fist, not through it.

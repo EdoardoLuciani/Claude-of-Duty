@@ -106,7 +106,8 @@ function makeHarness(): WeaponHarness {
     return addRigidBody(options);
   };
   const viewmodel = presentationViewmodel(ctx, clips);
-  for (const id of WEAPON_IDS) viewmodel.weapons.set(id, fixture<WeaponEntry>({ id }));
+  for (const id of WEAPON_IDS)
+    viewmodel.weapons.set(id, fixture<WeaponEntry>({ id, group: new THREE.Group() }));
   const play = viewmodel.play;
   viewmodel.play = (name): number => {
     clips.push(name);
@@ -371,6 +372,10 @@ test('the laser switch belongs to its gun', (): void => {
   tap('KeyF');
   assert(wp.state.flashlightEnabled, 'healing blocks the flashlight switch');
   wp.endHeal();
+  wp.viewmodel.heldBandage.posing = true;
+  assert(!lit(), 'the beam waits for the arms of a cancelled heal to fall');
+  wp.viewmodel.heldBandage.posing = false;
+  assert(lit(), 'and returns with the gun');
   assert(wp.applyBuild('rifle', BASE_ATTACHMENTS));
   assert(!wp.state.flashlightEnabled && wp.applyBuild('rifle', combo), 'removal discards it');
   tap('KeyF');
@@ -1074,6 +1079,18 @@ for (const [code, reason] of [
     assert(!wp.healing, `${reason} unwinds the bandage hand`);
   });
 
+test('aiming after a heal hurries the gun back', (): void => {
+  const { wp, frame } = makeHarness();
+  let hurried = 0;
+  wp.viewmodel.heldBandage.hurry = (): void => void hurried++;
+  assert(wp.beginHeal());
+  wp.endHeal();
+  frame();
+  assert.equal(hurried, 0, 'the gun returns at its own pace');
+  frame({ down: ['Mouse2'] });
+  assert.equal(hurried, 1);
+});
+
 test('the wheel interrupts healing', (): void => {
   const { wp, frame, cancellations } = makeHarness();
   assert(wp.beginHeal());
@@ -1200,6 +1217,7 @@ function cadenceHarness(id: WeaponId): CadenceHarness {
   wp.viewmodel.ejectCase = (): void => {};
   wp.viewmodel.active = fixture<WeaponEntry>({
     id,
+    group: new THREE.Group(),
     laserEmitter: null,
     flashlightEmitter: null,
     animation: fixture<WeaponEntry['animation']>({}, ['ejectDelay']),

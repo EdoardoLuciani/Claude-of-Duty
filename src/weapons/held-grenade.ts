@@ -181,8 +181,7 @@ export class HeldGrenade {
     this.cookType = null;
     this.cookBlend = 0;
     this.group.visible = true;
-    const w = vm.active;
-    if (w) w.group.visible = false;
+    vm.showGun();
   }
 
   /** Pin pulled: blend from the idle hold into the cook pose for `type`. */
@@ -229,8 +228,7 @@ export class HeldGrenade {
     this.cookBlend = 0;
     this.group.visible = false;
     if (this.pin) this.seatPin(this.pin);
-    const w = vm.active;
-    if (w) w.group.visible = true;
+    vm.showGun();
   }
 
   /**

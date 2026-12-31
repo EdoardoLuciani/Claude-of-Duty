@@ -9,13 +9,7 @@ import { WeaponSampleBank } from '../../src/audio/samples.ts';
 import type { SpatialField } from '../../src/audio/spatial.ts';
 import { EventBus } from '../../src/core/registry.ts';
 import { Rng } from '../../src/core/rng.ts';
-import {
-  at,
-  audioFixture,
-  FixtureAudioBuffer,
-  fixtureBuffer,
-  fixtureEntries,
-} from '../lib/audio-fixture.ts';
+import { at, audioFixture, fixtureBuffer, fixtureTakes } from '../lib/audio-fixture.ts';
 import { createTestContext } from '../lib/context.ts';
 import { fixture } from '../lib/fixture.ts';
 
@@ -24,12 +18,8 @@ test('four stable voices speak with duration and priority gates', (): void => {
   const rng = new Rng(497),
     bank = new WeaponSampleBank(actx);
   const voices = ['orus', 'algenib', 'alnilam', 'iapetus'];
-  for (const [key, urls] of fixtureEntries(CALLOUT_URLS)) {
-    assert.equal(urls.length, 3);
-    bank.hitBuffers[key] = urls.map(
-      (_, i): FixtureAudioBuffer => new FixtureAudioBuffer({ key, index: i, duration: 1.5 })
-    );
-  }
+  for (const urls of Object.values(CALLOUT_URLS)) assert.equal(urls.length, 3);
+  fixtureTakes(bank.hitBuffers, CALLOUT_URLS, 1.5);
   for (let actor = 0; actor < 20; actor++) {
     const voice = voices[actor % voices.length];
     for (const kind of ['spot', 'reload', 'grenade'] as const) {

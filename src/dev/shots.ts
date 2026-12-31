@@ -195,7 +195,7 @@ const SHOTS: Record<string, ShotDefinition> = {
   }),
   bandage: grenadeShot((vm): void => {
     vm.heldBandage.hold();
-    vm.heldBandage.setProgress(0.64);
+    vm.heldBandage.setProgress(0.71);
   }),
   pickups: {
     pos: [12, 1.35, 18],

@@ -10,13 +10,7 @@ import { WeaponSampleBank } from '../../src/audio/samples.ts';
 import type { SpatialField } from '../../src/audio/spatial.ts';
 import { Rng } from '../../src/core/rng.ts';
 import { PhysicsSystem } from '../../src/physics/index.ts';
-import {
-  at,
-  audioFixture,
-  FixtureAudioBuffer,
-  fixtureBuffer,
-  fixtureEntries,
-} from '../lib/audio-fixture.ts';
+import { at, audioFixture, fixtureBuffer, fixtureTakes } from '../lib/audio-fixture.ts';
 import { createTestContext } from '../lib/context.ts';
 import { fixture } from '../lib/fixture.ts';
 
@@ -24,10 +18,7 @@ test('pain and death reactions play recorded variants once', (): void => {
   const { actx, sources } = audioFixture(0);
   const bank = new WeaponSampleBank(actx),
     rng = new Rng(474);
-  for (const [key, urls] of fixtureEntries(REACTION_URLS))
-    bank.hitBuffers[key] = urls.map(
-      (_, i): FixtureAudioBuffer => new FixtureAudioBuffer({ key, index: i, duration: 0.5 })
-    );
+  fixtureTakes(bank.hitBuffers, REACTION_URLS, 0.5);
   for (const id of [0, 1, 2, 3])
     for (const kind of ['hurt', 'death'] as const) {
       const voice = bank.reaction(kind, id, rng, { when: 2 });

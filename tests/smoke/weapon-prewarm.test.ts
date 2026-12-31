@@ -41,9 +41,11 @@ test('weapon prewarm restores its staging after a failure', async (): Promise<vo
   const heldGrenade = new THREE.Mesh(geometry, material);
   grenade.add(heldGrenade);
   grenade.visible = false;
+  const bandage = new THREE.Mesh(geometry, material);
+  bandage.visible = false;
   const scene = new THREE.Scene(),
     viewScene = new THREE.Scene();
-  viewScene.add(group, radio, scopeOverlay, reticle, grenade);
+  viewScene.add(group, radio, scopeOverlay, reticle, grenade, bandage);
   const weapon = fixture<WeaponEntry>({
     group,
     model: fixture<WeaponEntry['model']>({ id: 'rifle', scene: group }),
@@ -55,6 +57,7 @@ test('weapon prewarm restores its staging after a failure', async (): Promise<vo
   system.viewmodel = fixture<WeaponSystem['viewmodel']>({
     weapons: new Map([['rifle', weapon]]),
     heldRadio: fixture<WeaponSystem['viewmodel']['heldRadio']>({ group: radio }),
+    heldBandage: fixture<WeaponSystem['viewmodel']['heldBandage']>({ parts: [bandage] }),
     sights: fixture<WeaponSystem['viewmodel']['sights']>({ scopeOverlay, reticle, reticleRing }),
     heldGrenade: fixture<WeaponSystem['viewmodel']['heldGrenade']>({ group: grenade }),
   });
@@ -70,6 +73,7 @@ test('weapon prewarm restores its staging after a failure', async (): Promise<vo
     assert.equal(system.pickups.items.length, 0);
     assert.equal(system.pickups._nextId, 1);
     assert(scene.children.every((o): boolean => o.visible));
+    assert(bandage.visible, 'warm the dressing before the first heal');
     assert(
       scopeOverlay.visible && reticle.visible && reticleRing.visible && grenade.visible,
       'hidden optics/grenade ancestors must be warmed'
@@ -84,6 +88,7 @@ test('weapon prewarm restores its staging after a failure', async (): Promise<vo
     assert.equal(muzzleAdapter.visible, false, 'restore the base muzzle after warmup');
     assert.equal(scopeOverlay.visible || reticle.visible, false);
     assert.equal(grenade.visible, false);
+    assert.equal(bandage.visible, false);
     assert.equal(reticleRing.visible, false);
     assert.equal(scene.children.length, 0, 'temporary world visuals were removed');
     assert.equal(system.pickups.items.length, 0);

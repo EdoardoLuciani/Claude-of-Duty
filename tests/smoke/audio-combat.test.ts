@@ -28,6 +28,7 @@ import {
   FixtureAudioBuffer,
   fixtureBuffer,
   fixtureEntries,
+  fixtureTakes,
 } from '../lib/audio-fixture.ts';
 import { createTestContext, createTestInput } from '../lib/context.ts';
 import { fixture } from '../lib/fixture.ts';
@@ -38,12 +39,7 @@ test('recorded combat foley routes by material, family and timing', (): void => 
   const gains = actx.gains;
   const bank = new WeaponSampleBank(actx),
     rng = new Rng(535);
-  for (const [key, urls] of fixtureEntries(COMBAT_URLS)) {
-    bank.hitBuffers[key] = urls.map(
-      (_, index): FixtureAudioBuffer =>
-        new FixtureAudioBuffer({ key, index, duration: 0.2 + index * 0.01 })
-    );
-  }
+  fixtureTakes(bank.hitBuffers, COMBAT_URLS, 0.2, 0.01);
 
   const audio = new AudioSystem();
   audio.actx = actx;
