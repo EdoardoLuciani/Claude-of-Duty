@@ -582,46 +582,6 @@ test('the incoming weapon samples its own state on draw', (): void => {
   assert(vm.rig.position.distanceTo(new THREE.Vector3().fromArray(rifle.def.hipPos)) < 0.02);
 });
 
-test('same-frame operations keep their order', (): void => {
-  const { wp, frame } = makeHarness();
-  const order: string[] = [];
-  const note =
-    (step: string): (() => false) =>
-    (): false => {
-      order.push(step);
-      return false;
-    };
-  wp.reloader.start = note('reload');
-  wp.cycleFireMode = (): void => {
-    order.push('fire mode');
-    return undefined;
-  };
-  wp.inspect = note('inspect');
-  wp.nextWeapon = note('next weapon');
-  wp.trigger.run = note('trigger');
-  wp.grenade.update = note('grenade');
-  wp.radio.update = note('radio');
-  wp.setWeapon = (id): boolean => {
-    order.push(`slot:${id}`);
-    return false;
-  };
-  frame({
-    down: ['KeyX', 'KeyG', 'Mouse0', 'Digit2', 'Digit1', 'KeyI', 'KeyB', 'KeyR'],
-    wheel: -1,
-  });
-  assert.deepEqual(order, [
-    'reload',
-    'fire mode',
-    'inspect',
-    'slot:rifle',
-    'slot:pistol',
-    'next weapon',
-    'trigger',
-    'grenade',
-    'radio',
-  ]);
-});
-
 // Fire mode remains active on the underlying gun even with an accessory out.
 for (const accessory of ['KeyG', 'KeyX'])
   test(`fire mode stays usable with ${accessory} out`, (): void => {

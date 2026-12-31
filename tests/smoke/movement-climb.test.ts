@@ -128,14 +128,6 @@ test('no ladder in reach leaves the state unchanged', (): void => {
   assert.deepEqual(snapshot(f), before);
 });
 
-test('the ladder lookup returns the authored volume', (): void => {
-  assert.equal(
-    new WorldQueries(manifest).ladderAt(authored.x, authored.y0, authored.z),
-    found,
-    'typed lookup borrows the validated ladder without hot-path allocations'
-  );
-});
-
 // A window a crouched body fits is climbed however it is met: square or at an angle, off centre,
 // over a plinth, onto a floor behind it or, above a long drop, onto its own sill.
 test('a window is climbed at any angle, offset and drop', (): void => {

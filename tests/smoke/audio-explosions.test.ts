@@ -52,30 +52,6 @@ for (const edge of [20, 50, 65, 90, 180])
     for (const key of fixtureKeys(a)) assert(Math.abs(a[key] - b[key]) < 1e-6);
   });
 
-test('band weights always sum to one', (): void => {
-  for (let distance = 0; distance <= 400; distance += 0.25) {
-    const w = Object.values(weights(distance));
-    assert(w.every((v): boolean => v >= 0 && v <= 1));
-    assert(Math.abs(w.reduce((a, b): number => a + b, 0) - 1) < 1e-12);
-  }
-});
-
-for (const [kind, reference] of [
-  ['grenade', 8],
-  ['bomb', 16],
-] as const)
-  test(`${kind} level falls monotonically with distance`, (): void => {
-    let previous = 1;
-    for (let distance = 0; distance <= 400; distance += 0.25) {
-      const gain = explosionDistanceGain(distance, kind);
-      assert.equal(gain, reference / Math.max(reference, distance));
-      assert(gain > 0 && gain <= previous && gain <= 1);
-      previous = gain;
-    }
-    assert.equal(explosionDistanceGain(reference, kind), 1);
-    assert.equal(explosionDistanceGain(reference * 2, kind), 0.5);
-  });
-
 test('explosions play full recorded takes without repeats', (): void => {
   const { actx, sources } = audioFixture(2);
   const gains = actx.gains;

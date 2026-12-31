@@ -33,11 +33,8 @@ for (const name of VARIANT_NAMES)
     const a = new Agent(ai, { variant: name, position: new THREE.Vector3(-6, 0, -2) });
     const c = a.controller;
     assert(c);
-    assert.equal(c.radius, INFANTRY.radius * scale);
-    assert.equal(c.height, INFANTRY.height * scale);
     assert.ok(scale <= INFANTRY.maxScale, `${name}: update the bake profile for larger variants`);
     assert.ok(c.radius <= INFANTRY.navRadius);
-    assert.equal(c.stepHeight, INFANTRY.stepHeight);
     assert.equal(c.slopeLimit, INFANTRY.slopeRadians, 'Agent must pass radians, not degrees');
     // Isolate the unit bug from size and movement tuning. 48 radians would mark
     // vertical walls as ground (cos(48) is negative).

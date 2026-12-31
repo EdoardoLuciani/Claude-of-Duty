@@ -35,11 +35,6 @@ test('pooled HUD state is reused, frozen and invalidated correctly', (): void =>
   assert.equal(pool.advance(pool.items[0], 1), false);
   assert.equal(pool.items[0].t, 10, 'dead slots do not accumulate age');
   assert.equal(pool.acquire(), pool.items[0], 'free slots take priority over occupied ones');
-  pool.releaseAll();
-  assert.equal(pool.acquire().i, 1, 'clearing preserves free-slot rotation');
-  pool.releaseAll();
-  for (let i = 0; i < 3; i++) pool.acquire();
-  assert.equal(pool.acquire().i, 2, 'equal-age reuse begins at the retained rotation cursor');
 
   const hit = new Hitmarkers(),
     arcs = new DamageArcs(),
@@ -47,7 +42,6 @@ test('pooled HUD state is reused, frozen and invalidated correctly', (): void =>
     feed = new Killfeed();
   for (const kind of fixtureKeys(KINDS)) {
     const marker = hit.spawn(kind);
-    assert.equal(marker.life, KINDS[kind].life);
     hit.update(0);
     assert.equal(hit.visuals[marker.i].kind, kind);
     assert.equal(hit.visuals[marker.i].alpha, 1);

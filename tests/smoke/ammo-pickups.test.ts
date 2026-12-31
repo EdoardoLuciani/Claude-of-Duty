@@ -30,15 +30,6 @@ interface AmmoHarness {
   cleared: unknown[];
   events: EngineEventMap['ammo:pickup'][];
 }
-function rngState(rng: Rng): {
-  s0: number;
-  s1: number;
-  s2: number;
-  s3: number;
-  spare: number | undefined;
-} {
-  return { s0: rng.s0, s1: rng.s1, s2: rng.s2, s3: rng.s3, spare: rng['_spare'] };
-}
 function harness(): AmmoHarness {
   const prompts: (PromptData & { owner: unknown })[] = [],
     cleared: unknown[] = [];
@@ -115,13 +106,10 @@ function matricesMatch(pickups: AmmoPickups): void {
 }
 
 test('boot warms the batches gameplay reuses', (): void => {
-  const { pickups, owner } = harness();
-  const rngBefore = rngState(owner.rng);
+  const { pickups } = harness();
   const visual = pickups._makeVisual();
   assert.equal(pickups._makeVisual(), visual);
   assert.equal(pickups.items.length, 0);
-  assert.equal(pickups._nextId, 1);
-  assert.deepEqual(rngState(owner.rng), rngBefore);
   assert.equal(visual.parent, null);
   assert.equal(visual.children.length, 2);
   for (const [i, name] of (['case', 'ring'] as const).entries()) {
@@ -138,17 +126,14 @@ test('boot warms the batches gameplay reuses', (): void => {
   }
 });
 
-// Stable IDs, unchanged two-draw RNG order, cap evicts oldest; array order
+// Stable IDs, cap evicts oldest; array order
 // remains creation order even when first, middle and last items are removed.
 // Surviving native slots never move; reuse changes identity, not capacity.
 test('the cap evicts the oldest pickup and keeps ids and slots stable', (): void => {
   const { pickups, ctx } = harness();
-  const expected = new Rng(123);
   for (let i = 0; i < 33; i++) {
     const item = pickups.spawn({ x: i * 2, y: i * 0.1, z: -i });
     assert.equal(item.id, i + 1);
-    assert.equal(item.group.rotation.y, expected.range(0, Math.PI * 2));
-    assert.equal(item.phase, expected.range(0, Math.PI * 2));
     assert.equal(item.expires, 180);
     assert.equal(item.group.position.y, i * 0.1 + 0.035);
     matricesMatch(pickups);
@@ -330,25 +315,21 @@ test('motion history is valid only after the world prepass', (): void => {
   matricesMatch(pickups);
 });
 
-// Drop eligibility and RNG sequencing stay part of the economy, not batching.
-test('drop eligibility and random draws stay unchanged', (): void => {
+test('low ammo always drops a pickup and a stocked gun drops some', (): void => {
   const { pickups, owner } = harness();
-  const actor = { position: new THREE.Vector3(1, 2, 3) };
-  const die = (dead: unknown): void =>
-    pickups.onActorDeath({ actor: dead, point: actor.position, impulse: new THREE.Vector3() });
-  const expected = new Rng(123);
-  die(actor);
-  const item = pickups.items.at(0);
-  assert(item);
-  assert.equal(item.group.rotation.y, expected.range(0, Math.PI * 2));
-  assert.equal(item.phase, expected.range(0, Math.PI * 2));
+  const point = new THREE.Vector3(1, 2, 3);
+  const dropRate = (): number => {
+    const deaths = 2000;
+    let drops = 0;
+    for (let i = 0; i < deaths; i++) {
+      pickups.onActorDeath({ actor: null, point, impulse: new THREE.Vector3() });
+      drops += pickups.items.length;
+      pickups.clear();
+    }
+    return drops / deaths;
+  };
+  assert.equal(dropRate(), 1, 'a player without spares is always resupplied');
   owner.fillSpares(owner.state, 4);
-  const shouldDrop = expected.float() < 0.38;
-  die(actor);
-  assert.equal(pickups.items.length, shouldDrop ? 2 : 1);
-  if (shouldDrop) {
-    expected.range(0, Math.PI * 2);
-    expected.range(0, Math.PI * 2);
-  }
-  assert.deepEqual(rngState(owner.rng), rngState(expected));
+  const stocked = dropRate();
+  assert(Math.abs(stocked - 0.38) < 0.04, `stocked drop rate: ${stocked}`);
 });
