@@ -87,7 +87,7 @@ export class WorldSystem {
         depth: 0,
       },
     ]);
-    const { meta, visual, collision } = assets;
+    const { meta, visual } = assets;
 
     this.root = visual;
     this.root.name = 'world';
@@ -146,10 +146,11 @@ export class WorldSystem {
     render.setStaticShadowCasters(shadowCasters);
 
     const physics = ctx.get('physics');
-    collision.traverse((object): void => {
+    assets.collision!.traverse((object): void => {
       if (!isSingleMaterialMesh(object)) return;
       physics.addStatic(object, parseSurfaceName(object.userData.surface));
     });
+    assets.collision = undefined;
     physics.rebuildStatic();
     render.setSkyTransfer(assets.skyBytes!, this._inv);
     assets.skyBytes = undefined;
