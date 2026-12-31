@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 import type { EngineContext, EngineSystems } from '../core/context.ts';
 import { STANCE } from '../player/tuning.ts';
-import { field, n3, type RecordedVector, stringField, vec } from './diagnostic-values.ts';
+import { field, n3, type RecordedVector, vec } from './diagnostic-values.ts';
 
 type Physics = EngineSystems['physics'];
 type World = EngineSystems['world'];
@@ -29,7 +29,7 @@ export function probeMap(ctx: EngineContext): Record<string, unknown> {
   // Hits are pooled; copy before the probes below reuse them.
   const physical = hit.hit
     ? {
-        mesh: stringField(hit.object, 'name'),
+        mesh: physics.staticWorld.objects[hit.staticObject].name,
         surface: hit.surface,
         distance: hit.distance,
         point: hit.point.clone(),

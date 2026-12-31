@@ -55,7 +55,7 @@ test('nav data round-trips byte for byte and is bound to its mesh', async (): Pr
 
   // Tiles built by workers must match Recast's serial generator, whatever order they finish in.
   const { physics } = synthetic();
-  const corners = physics.staticWorld.pos.subarray(0, physics.triangleCount * 9);
+  const corners = physics.staticWorld.pos;
   const serial = generateTiledNavMesh(
     corners,
     Array.from({ length: corners.length / 3 }, (_, i): number => i),

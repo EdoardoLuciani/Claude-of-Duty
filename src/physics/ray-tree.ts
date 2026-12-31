@@ -1,4 +1,3 @@
-import { inverse } from './math.ts';
 import type { StaticWorld } from './static-world.ts';
 
 /** A spatial kd-tree over triangles. Bounds are implicit in the traversal interval: an interior node
@@ -38,6 +37,11 @@ const BARY_EPS = 1e-6;
  * exactly 0. */
 const PARALLEL = 1e12;
 
+/** Finite for a zero component, so that a ray within a plane meets it at 0 rather than NaN. */
+export function inverse(d: number): number {
+  return 1 / (d || 1e-30);
+}
+
 // The triangles, then the polygons cut from them for the nodes being built. Nodes list them by index,
 // so only a cut copies coordinates. End offsets index packed coordinates.
 class Pieces {
@@ -57,8 +61,8 @@ class Pieces {
     this.end = new Int32Array(capacity);
     this.bounds = new Float64Array(capacity * 6);
     this.xyz = new Float64Array(capacity * 9);
-    this.bounds.set(triBounds.subarray(0, 6 * triCount));
-    this.xyz.set(pos.subarray(0, 9 * triCount));
+    this.bounds.set(triBounds);
+    this.xyz.set(pos);
     for (let t = 0; t < triCount; t++) {
       this.ids[t] = t;
       this.end[t] = 9 * t + 9;
@@ -95,9 +99,10 @@ class Pieces {
     return i;
   }
 
-  /** Keep what is left of a cut in the list, and add the rest to `right`. */
-  partition(list: number[], d: number, cut: number, right: number[]): void {
-    const { a, b } = this;
+  /** Keep what is left of a cut in the list, and return the rest. */
+  partition(list: number[], d: number, cut: number): number[] {
+    const { a, b } = this,
+      right: number[] = [];
     let left = 0;
     for (let i = 0; i < list.length; i++) {
       const piece = list[i];
@@ -130,6 +135,7 @@ class Pieces {
       if (nb >= 9) right.push(this.append(id, b, nb));
     }
     list.length = left;
+    return right;
   }
 }
 
@@ -317,9 +323,8 @@ export function makeRayTree(w: StaticWorld, layers: number, traversalCost: numbe
       return;
     }
 
-    const right: number[] = [],
-      kept = pieces.count;
-    pieces.partition(list, dim, cut, right);
+    const kept = pieces.count,
+      right = pieces.partition(list, dim, cut);
     nodes[node + 1] = cut;
     const prevMin = lo[dim],
       prevMax = hi[dim];

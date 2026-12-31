@@ -55,11 +55,6 @@ export function makeHitRecord(): HitRecord {
   };
 }
 
-/** Finite for a zero component, so that a ray within a plane meets it at 0 rather than NaN. */
-export function inverse(d: number): number {
-  return 1 / (d || 1e-30);
-}
-
 /**
  * Slab test against an AABB using precomputed reciprocal direction.
  * Returns the entry distance, or Infinity on miss. Handles rays starting

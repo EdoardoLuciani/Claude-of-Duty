@@ -26,15 +26,9 @@ interface StaticObject {
   surface: number;
   mask: number;
   tris: Float32Array;
-  triCount: number;
   solids: Int32Array;
   ballisticSurface: number | null;
   sheetThickness: number;
-}
-interface BakedMesh {
-  pos: Float32Array;
-  solids: Int32Array;
-  count: number;
 }
 export interface StaticMeshOptions {
   ballisticSurface?: SurfaceName;
@@ -90,7 +84,8 @@ export class StaticWorld implements RayFilter {
   private found = new Uint32Array(0);
   private queries = 0;
   _cl: ReturnType<typeof makeClosest> = makeClosest();
-  _cand: Int32Array = new Int32Array(4096);
+  /** What the last box query found. */
+  candidates: Int32Array = new Int32Array(4096);
   // shared contact buffer for overlap queries
   contacts: ContactBuffer = {
     capacity: 256,
@@ -116,7 +111,7 @@ export class StaticWorld implements RayFilter {
   ): number {
     const visibleSurface = surfaceIndex(surface);
     const baked = bakeMesh(mesh);
-    if (!baked || baked.count === 0) return -1;
+    if (!baked) return -1;
     const ballisticSurface: unknown =
       opts.ballisticSurface === undefined ? mesh.userData.ballisticSurface : opts.ballisticSurface;
     const sheetThickness: unknown = opts.sheetThickness ?? mesh.userData.sheetThickness;
@@ -126,9 +121,7 @@ export class StaticWorld implements RayFilter {
       name: mesh.name,
       surface: visibleSurface,
       mask,
-      tris: baked.pos,
-      triCount: baked.count,
-      solids: baked.solids,
+      ...baked,
       ballisticSurface: ballisticIndex,
       sheetThickness: typeof sheetThickness === 'number' ? sheetThickness : 0,
     };
@@ -138,27 +131,25 @@ export class StaticWorld implements RayFilter {
   build(): void {
     const t0 = performance.now();
     let total = 0;
-    for (const o of this.objects) total += o.triCount;
+    for (const o of this.objects) total += o.solids.length;
 
     if (total === 0) return;
 
-    if (this.pos.length < total * 9) {
-      this.pos = new Float32Array(total * 9);
-      this.nrm = new Float32Array(total * 3);
-      this.surface = new Uint8Array(total);
-      this.mask = new Uint16Array(total);
-      this.object = new Int32Array(total);
-      this.solid = new Int32Array(total);
-      this.triBounds = new Float32Array(total * 6);
-    }
+    const pos = new Float32Array(total * 9);
+    const solid = new Int32Array(total);
+    this.pos = pos;
+    this.solid = solid;
+    this.nrm = new Float32Array(total * 3);
+    this.surface = new Uint8Array(total);
+    this.mask = new Uint16Array(total);
+    this.object = new Int32Array(total);
+    this.triBounds = new Float32Array(total * 6);
 
-    const pos = this.pos;
-    const solid = this.solid;
     let w = 0;
     for (const [id, o] of this.objects.entries()) {
-      const n = o.triCount;
-      pos.set(o.tris.subarray(0, n * 9), w * 9);
-      solid.set(o.solids.subarray(0, n), w);
+      const n = o.solids.length;
+      pos.set(o.tris, w * 9);
+      solid.set(o.solids, w);
       o.tris = pos.subarray(w * 9, (w + n) * 9);
       o.solids = solid.subarray(w, w + n);
       this.surface.fill(o.surface, w, w + n);
@@ -323,7 +314,7 @@ export class StaticWorld implements RayFilter {
       query = ++this.queries;
     let sp = 1,
       n = 0,
-      cand = this._cand;
+      cand = this.candidates;
     stack[0] = 0;
     while (sp > 0) {
       let node = stack[--sp],
@@ -351,7 +342,7 @@ export class StaticWorld implements RayFilter {
         if (n >= cand.length) {
           const bigger = new Int32Array(cand.length * 2);
           bigger.set(cand);
-          this._cand = cand = bigger;
+          this.candidates = cand = bigger;
         }
         cand[n++] = tri;
       }
@@ -365,10 +356,6 @@ export class StaticWorld implements RayFilter {
         cand[j] = tri;
       }
     return n;
-  }
-
-  get candidates(): Int32Array {
-    return this._cand;
   }
 
   /**
@@ -406,7 +393,7 @@ export class StaticWorld implements RayFilter {
     const n = this.queryAabb(minx, miny, minz, maxx, maxy, maxz, mask);
     if (n === 0) return false;
 
-    const cand = this._cand;
+    const cand = this.candidates;
     const pos = this.pos;
     const nrm = this.nrm;
     const cl = this._cl;
@@ -470,17 +457,14 @@ export class StaticWorld implements RayFilter {
         );
         const sl = Math.sqrt(cl.d2);
         const dist = sl - radius;
-        // separating axis: capsule axis point -> triangle point
-        let sx = cl.bx - cl.ax,
-          sy = cl.by - cl.ay,
-          sz = cl.bz - cl.az;
         if (sl < 1e-12) {
           hitT = t;
           break;
         } // axis passes through the face
-        sx /= sl;
-        sy /= sl;
-        sz /= sl;
+        // separating axis: capsule axis point -> triangle point
+        const sx = (cl.bx - cl.ax) / sl,
+          sy = (cl.by - cl.ay) / sl,
+          sz = (cl.bz - cl.az) / sl;
         const closing = dx * sx + dy * sy + dz * sz;
         if (dist <= CA_TOL) {
           // Already touching. Only a *blocking* contact counts — a capsule
@@ -574,7 +558,7 @@ export class StaticWorld implements RayFilter {
       mask
     );
     if (n === 0) return 0;
-    const cand = this._cand;
+    const cand = this.candidates;
     const pos = this.pos;
     const nrm = this.nrm;
     const cl = this._cl;
@@ -609,23 +593,19 @@ export class StaticWorld implements RayFilter {
       );
       if (d2 >= r2) continue;
       const d = Math.sqrt(d2);
-      let nx, ny, nz;
+      let nx = tnx,
+        ny = tny,
+        nz = tnz;
       if (d > 1e-6) {
-        nx = (cl.ax - cl.bx) / d;
-        ny = (cl.ay - cl.by) / d;
-        nz = (cl.az - cl.bz) / d;
-        // Deep contacts can pick a normal pointing into the solid; fall back to
-        // the face normal when the closest-point direction disagrees with it.
-        const fn = nx * nrm[tri * 3] + ny * nrm[tri * 3 + 1] + nz * nrm[tri * 3 + 2];
-        if (fn < 0.05) {
-          nx = nrm[tri * 3];
-          ny = nrm[tri * 3 + 1];
-          nz = nrm[tri * 3 + 2];
+        const cx = (cl.ax - cl.bx) / d,
+          cy = (cl.ay - cl.by) / d,
+          cz = (cl.az - cl.bz) / d;
+        // The closest-point direction of a deep contact can point into the solid.
+        if (cx * tnx + cy * tny + cz * tnz >= 0.05) {
+          nx = cx;
+          ny = cy;
+          nz = cz;
         }
-      } else {
-        nx = nrm[tri * 3];
-        ny = nrm[tri * 3 + 1];
-        nz = nrm[tri * 3 + 2];
       }
       cts.nx[k] = nx;
       cts.ny[k] = ny;
@@ -664,7 +644,9 @@ function overlapsBounds(
  * Flatten a Mesh / InstancedMesh into world-space triangles.
  * Handles indexed and non-indexed geometry and instancing.
  */
-function bakeMesh(mesh: THREE.Mesh | THREE.InstancedMesh): BakedMesh | null {
+function bakeMesh(
+  mesh: THREE.Mesh | THREE.InstancedMesh
+): Pick<StaticObject, 'tris' | 'solids'> | null {
   const geo = mesh.geometry;
   if (!geo.hasAttribute('position')) return null;
   validateTriangleGeometry(geo, '[physics] bakeMesh');
@@ -740,5 +722,5 @@ function bakeMesh(mesh: THREE.Mesh | THREE.InstancedMesh): BakedMesh | null {
     w++;
   }
 
-  return { pos: out, count: w, solids };
+  return w ? { tris: out.subarray(0, w * 9), solids: solids.subarray(0, w) } : null;
 }

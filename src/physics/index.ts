@@ -12,7 +12,6 @@ import type { BulletSegmentEvent, EngineEventMap } from '../core/events.ts';
 import { CharacterController } from './character.ts';
 import {
   closestPtSegSeg,
-  inverse,
   makeClosest,
   makeHitRecord,
   rayAabb,
@@ -21,6 +20,7 @@ import {
 } from './math.ts';
 import { type ActorRegionImpact, Ballistics } from './penetration.ts';
 import { Ragdoll, specFromSkeleton } from './ragdoll.ts';
+import { inverse } from './ray-tree.ts';
 import { RigidBody, RigidBodyWorld } from './rigidbody.ts';
 import type { RigidBodyOptions } from './rigidbody.ts';
 import { type StaticMeshOptions, StaticWorld } from './static-world.ts';
@@ -49,7 +49,6 @@ export interface PhysicsHit {
   solid: number;
   sheetThickness: number;
   ragdollBone: number;
-  object: unknown;
   collider: Collider | null;
   body: RigidBody | null;
   ragdoll: Ragdoll | null;
@@ -79,7 +78,6 @@ function makePublicHit(): PhysicsHit {
     solid: -1,
     sheetThickness: 0,
     ragdollBone: -1,
-    object: null,
     collider: null,
     body: null,
     ragdoll: null,
@@ -241,7 +239,6 @@ export class PhysicsSystem {
     h.hit = false;
     h.distance = Infinity;
     h.fraction = 1;
-    h.object = null;
     h.collider = null;
     h.body = null;
     h.ragdoll = null;
@@ -323,7 +320,6 @@ export class PhysicsSystem {
       out.surfaceIndex = raw.surface;
       out.frontFace = raw.frontFace;
       const object = this.staticWorld.objects[raw.object];
-      out.object = object;
       out.staticObject = raw.object;
       out.solid = this.staticWorld.solid[raw.tri];
       out.ballisticSurfaceIndex = object.ballisticSurface ?? raw.surface;
@@ -382,8 +378,7 @@ export class PhysicsSystem {
     dx: number,
     dy: number,
     dz: number,
-    surface: number,
-    object: unknown
+    surface: number
   ): void {
     out.hit = true;
     out.distance = t;
@@ -395,7 +390,6 @@ export class PhysicsSystem {
     out.frontFace = true;
     out.surfaceIndex = out.ballisticSurfaceIndex = surface;
     out.sheetThickness = 0;
-    out.object = object;
     const { x, y, z } = out.point.set(ox + dx * t, oy + dy * t, oz + dz * t);
     const c = out.capsule;
     closestPtSegSeg(x, y, z, x, y, z, c.ax, c.ay, c.az, c.bx, c.by, c.bz, this._cl);
@@ -441,7 +435,7 @@ export class PhysicsSystem {
       if (t < 0 || t >= best) continue;
       best = t;
       setCapsule(out.capsule, c.ax, c.ay, c.az, c.bx, c.by, c.bz, c.radius);
-      this._setDynamicHit(out, t, ox, oy, oz, dx, dy, dz, c.surfaceIndex, c.owner);
+      this._setDynamicHit(out, t, ox, oy, oz, dx, dy, dz, c.surfaceIndex);
       if (out.normal.x * dx + out.normal.y * dy + out.normal.z * dz > 0) out.normal.negate();
       out.collider = c;
       out.actor = c.owner;
@@ -484,7 +478,7 @@ export class PhysicsSystem {
       best = t;
       const { x, y, z } = b.position;
       setCapsule(out.capsule, x, y, z, x, y, z, b.radius);
-      this._setDynamicHit(out, t, ox, oy, oz, dx, dy, dz, b.surface, b.object3D);
+      this._setDynamicHit(out, t, ox, oy, oz, dx, dy, dz, b.surface);
       out.body = b;
     }
     return best;
@@ -561,7 +555,7 @@ export class PhysicsSystem {
           rd.boneRadius[i]
         );
         // Corpses affect ballistics, not living-actor damage, so `actor` stays null.
-        this._setDynamicHit(out, t, ox, oy, oz, dx, dy, dz, SURFACE.flesh, rd.actor);
+        this._setDynamicHit(out, t, ox, oy, oz, dx, dy, dz, SURFACE.flesh);
         out.ragdoll = rd;
         out.ragdollBone = i;
         out.part = rd.boneNames[i];
@@ -720,7 +714,6 @@ export class PhysicsSystem {
       out.normal.set(raw.nx, raw.ny, raw.nz);
       out.surfaceIndex = raw.surface;
       out.surface = surfaceName(raw.surface);
-      out.object = this.staticWorld.objects[raw.object];
     } else {
       out.distance = maxDist;
       out.point.set(p0.x + dx * maxDist, p0.y + dy * maxDist, p0.z + dz * maxDist);

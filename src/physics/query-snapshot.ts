@@ -22,12 +22,11 @@ export async function querySnapshot(
       | Uint16Array<ArrayBuffer>
       | Int32Array<ArrayBuffer>,
   >(
-    source: { subarray(start: number, end: number): ArrayLike<number> },
-    ArrayType: new (length: number) => T,
-    length: number
+    source: { length: number; subarray(start: number, end: number): ArrayLike<number> },
+    ArrayType: new (length: number) => T
   ): Promise<T> {
     // Once cancelled, the remaining arrays are never used: do not allocate them.
-    const copy = new ArrayType(current() ? length : 0);
+    const copy = new ArrayType(current() ? source.length : 0);
     for (let offset = 0; offset < copy.length; offset += 65536) {
       if (!current()) break;
       copy.set(source.subarray(offset, Math.min(copy.length, offset + 65536)), offset);
@@ -40,15 +39,15 @@ export async function querySnapshot(
     return copy;
   }
 
-  const pos = await copyArray(world.pos, Float32Array, triCount * 9);
-  const nrm = await copyArray(world.nrm, Float32Array, triCount * 3);
-  const surface = await copyArray(world.surface, Uint8Array, triCount);
-  const mask = await copyArray(world.mask, Uint16Array, triCount);
-  const object = await copyArray(world.object, Int32Array, triCount);
-  const triBounds = await copyArray(world.triBounds, Float32Array, triCount * 6);
-  const nodesI32 = await copyArray(tree.nodesI32, Int32Array, tree.nodesI32.length);
-  const refs = await copyArray(tree.refs, Int32Array, tree.refs.length);
-  const origTri = await copyArray(tree.origTri, Int32Array, tree.origTri.length);
+  const pos = await copyArray(world.pos, Float32Array);
+  const nrm = await copyArray(world.nrm, Float32Array);
+  const surface = await copyArray(world.surface, Uint8Array);
+  const mask = await copyArray(world.mask, Uint16Array);
+  const object = await copyArray(world.object, Int32Array);
+  const triBounds = await copyArray(world.triBounds, Float32Array);
+  const nodesI32 = await copyArray(tree.nodesI32, Int32Array);
+  const refs = await copyArray(tree.refs, Int32Array);
+  const origTri = await copyArray(tree.origTri, Int32Array);
   // Cancelled snapshots stay cancelled, so this also covers copies cut short above.
   if (!current()) return null;
 

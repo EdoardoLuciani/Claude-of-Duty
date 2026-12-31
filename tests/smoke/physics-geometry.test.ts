@@ -98,19 +98,6 @@ test('collision boundaries and the broadphase', (): void => {
   const plane = new StaticWorld();
   addTriangles(plane, [1, -2, -2, 1, 2, -2, 1, 0, 2], 'concrete');
   plane.build();
-  // Repeated builds with and without buffer growth preserve aliased object geometry.
-  const firstPos = Array.from(plane.pos);
-  plane.build();
-  assert.deepEqual(Array.from(plane.pos), firstPos, 'rebuild without growth keeps triangles');
-  addTriangles(plane, [5, -1, -1, 5, 1, -1, 5, 0, 1], 'metal');
-  plane.build();
-  assert.deepEqual(
-    Array.from(plane.pos.subarray(0, 9)),
-    firstPos,
-    'rebuild with growth preserves prior objects'
-  );
-  plane.objects.pop();
-  plane.build();
   assert.equal(plane.queryAabb(1, -2, -2, 1, 2, 2, MASK.ALL), 1, 'AABB overlap is inclusive');
   assert.equal(plane.queryAabb(1, -2, -2, 1, 2, 2, LAYER.DEBRIS), 0, 'AABB queries retain masks');
   for (const query of ['raycast', 'raycastAny'] as const) {

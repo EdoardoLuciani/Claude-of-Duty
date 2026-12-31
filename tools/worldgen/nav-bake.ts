@@ -143,7 +143,7 @@ export async function bakePhysicsNav(
   provenance: { sourceHash?: string; collisionAsset?: string } = {},
   volumes: WorldLadder[] = []
 ): Promise<NavBakeResult> {
-  const positions = phys.staticWorld.pos.subarray(0, phys.triangleCount * 9);
+  const positions = phys.staticWorld.pos;
   const ladders = checkedLadderDescriptors(volumes);
   const offMeshConnections = ladders.map((d): OffMeshConnectionParams => ({
     startPosition: d.points[0],
