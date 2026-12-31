@@ -83,6 +83,7 @@ class BandageRibbon {
     geometry.setIndex(index);
     this.mesh = new THREE.Mesh(geometry, wrap.material);
     this.mesh.frustumCulled = false;
+    this.mesh.receiveShadow = true;
     this.laid = {
       position: wrap.geometry.attributes.position.array,
       uv: wrap.geometry.attributes.uv.array,
@@ -208,6 +209,8 @@ export async function loadBandage(renderer: Parameters<typeof loadGLTF>[0]): Pro
         `Bandage: no ${name} in the Blender export (run tools/blender/player_arms/bandage.py)`
       );
     mesh.frustumCulled = false;
+    // In shade like the sleeve it lies on.
+    mesh.receiveShadow = true;
     return mesh;
   };
   const wrap = part('wrap');

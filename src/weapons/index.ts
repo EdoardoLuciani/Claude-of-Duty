@@ -827,7 +827,8 @@ export class WeaponSystem {
     // frame must break the pull instead of leaving the next press dead
     // behind a latch that no edge can clear.
     if (!live) this.trigger.latched = false;
-    if (this.healing && live && (input.ads || input.fire || input.firePressed)) {
+    // Aiming also hurries the gun back after a heal, while the arms fall or it rises.
+    if (live && (input.ads || (this.healing && (input.fire || input.firePressed)))) {
       this._interruptHeal(input.ads ? 'ads' : 'fire');
     }
     st.ads = live ? input.ads && this._hands.state === 'weapon' : this.debugMode === 'ads';

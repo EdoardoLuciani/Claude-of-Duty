@@ -1079,6 +1079,18 @@ for (const [code, reason] of [
     assert(!wp.healing, `${reason} unwinds the bandage hand`);
   });
 
+test('aiming after a heal hurries the gun back', (): void => {
+  const { wp, frame } = makeHarness();
+  let hurried = 0;
+  wp.viewmodel.heldBandage.hurry = (): void => void hurried++;
+  assert(wp.beginHeal());
+  wp.endHeal();
+  frame();
+  assert.equal(hurried, 0, 'the gun returns at its own pace');
+  frame({ down: ['Mouse2'] });
+  assert.equal(hurried, 1);
+});
+
 test('the wheel interrupts healing', (): void => {
   const { wp, frame, cancellations } = makeHarness();
   assert(wp.beginHeal());
