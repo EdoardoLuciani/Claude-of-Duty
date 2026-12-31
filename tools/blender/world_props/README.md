@@ -38,6 +38,6 @@ the shader materials, whose wear follows cavities and edges.
 - Charts lay out at one density, scaled to fit the atlas. Lower a big prop's `density`
   before growing the atlas.
 
-`tools/worldgen/props.ts` owns behaviour: impact surface, shadow, dust skirt and draw
-distance. Placements were dressed against these sizes, so after a change run
+`tools/worldgen/props.ts` owns behaviour: impact surface, shadow and dust skirt.
+Placements were dressed against these sizes, so after a change run
 `bun tools/check-prop-support.ts` and look at the prop in the engine.

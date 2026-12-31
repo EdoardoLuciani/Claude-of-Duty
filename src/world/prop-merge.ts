@@ -20,11 +20,11 @@ export function mergeProps<M extends THREE.Material>(
   for (const mesh of props) {
     deinterleaveGeometry(mesh.geometry); // glTF pads packed attributes to four bytes
     const { array } = mesh.instanceMatrix;
-    const { palette, castShadow, owLodDist } = mesh.userData;
+    const { palette, castShadow } = mesh.userData;
     for (let instance = 0; instance < mesh.count; instance++) {
       const x = Math.floor(array[instance * 16 + 12] / CELL_METRES);
       const z = Math.floor(array[instance * 16 + 14] / CELL_METRES);
-      const key = `${palette},${castShadow},${owLodDist},${x},${z}`;
+      const key = `${palette},${castShadow},${x},${z}`;
       cells.getOrInsertComputed(key, (): Placement<M>[] => []).push({ mesh, instance });
     }
   }
@@ -53,7 +53,7 @@ function mergeCell<M extends THREE.Material>(
     at = end;
   }
   geometry.computeBoundingBox();
-  geometry.computeBoundingSphere();
+  geometry.boundingSphere = geometry.boundingBox!.getBoundingSphere(new THREE.Sphere());
   const merged = new THREE.Mesh(geometry, source.material);
   merged.name = `props_${source.userData.palette}`;
   merged.userData = { ...source.userData };

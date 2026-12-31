@@ -105,9 +105,6 @@ function inspectVisual(gltf: Gltf): Omit<WorldManifest['stats'], 'collideTris'> 
   for (const { label, extras, triangles, instances } of nodes) {
     if (!paletteKeys.has(extras.palette))
       fail(`${label} has unknown or missing palette "${String(extras.palette)}"`);
-    const { owLodDist } = extras;
-    if (owLodDist !== undefined && !(typeof owLodDist === 'number' && owLodDist > 0))
-      fail(`${label} has an invalid owLodDist`);
     if (instances === undefined) stats.staticTris += triangles;
     else {
       stats.instances += instances;

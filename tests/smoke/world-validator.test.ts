@@ -43,7 +43,7 @@ test('valid products pass and diagnostics are aggregated', (): void => {
         nodes: [
           {
             mesh: 0,
-            extras: { palette: 'missing', owLodDist: -1 },
+            extras: { palette: 'missing' },
             extensions: { EXT_mesh_gpu_instancing: { attributes: { TRANSLATION: 0, SCALE: 1 } } },
           },
         ],
@@ -80,7 +80,6 @@ test('valid products pass and diagnostics are aggregated', (): void => {
       'manifest bounds are inverted on axis 0',
       'duplicate spawn id "duplicate"',
       'unknown or missing palette',
-      'invalid owLodDist',
       'not divisible by three',
       'inconsistent GPU instance accessor counts',
     ])
