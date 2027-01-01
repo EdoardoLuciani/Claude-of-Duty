@@ -8,6 +8,7 @@ import * as THREE from 'three';
 
 import type { EngineContext } from '../core/context.ts';
 import type { EngineEventMap } from '../core/events.ts';
+import { clamp, wrapAngle } from '../core/math.ts';
 import type { Rng } from '../core/rng.ts';
 import type { PhysicsSystem } from '../physics/index.ts';
 import { EVIDENCE, STATE } from './agent-state.ts';
@@ -202,6 +203,7 @@ export class Agent {
       weapon: def.weapon,
       scale: this.scale,
       probe: (x, z, fromY, out): boolean => this.ai.probeGround(x, z, fromY, out),
+      seed: this.id,
     });
 
     const phys = this.ctx.get('physics');
@@ -288,7 +290,7 @@ export class Agent {
     this.stateTime += dt;
     this.suppression = Math.max(0, this.suppression - dt * COMBAT.suppressDecay);
     this._impactCooldown = Math.max(0, this._impactCooldown - dt);
-    this.grenade.cooldown -= dt;
+    this.grenade.update(dt);
     this.peek.timer -= dt;
     this.travel.repathTimer -= dt;
     this.vault.cooldown -= dt;
@@ -658,8 +660,6 @@ export class Agent {
       this.die(point, dir ?? null, amount);
       return;
     }
-    // hit reaction by region, with the side the round came from
-    const side = dir ? Math.sign(dir.x * Math.cos(this.yaw) - dir.z * Math.sin(this.yaw)) || 1 : 1;
     const region =
       part === 'head'
         ? 'head'
@@ -672,7 +672,13 @@ export class Agent {
               ? 'legR'
               : 'legL'
             : 'torso';
-    this.animator.hit(region, side, Math.min(1.4, 0.5 + amount / 45));
+    // He flinches the way the round was going.
+    const sin = Math.sin(this.yaw),
+      cos = Math.cos(this.yaw);
+    const dx = dir?.x ?? -sin,
+      dz = dir?.z ?? -cos;
+    const strength = Math.min(1.4, 0.5 + amount / 45);
+    this.animator.hit(region, dx * cos - dz * sin, dx * sin + dz * cos, strength);
     if (part === 'leg') this.speed *= 0.4;
   }
 
@@ -761,36 +767,38 @@ export class Agent {
     return rd;
   }
 
+  /** Turn toward `targetYaw`, at most `rate` rad/s. */
+  turnBody(rate: number, dt: number): void {
+    const turn = wrapAngle(this.targetYaw - this.yaw);
+    this.yaw += clamp(turn, -rate * dt, rate * dt);
+  }
+
   drive(dt: number): void {
     this.group.position.copy(this.position);
     this.group.rotation.y = this.yaw;
     this.group.updateMatrixWorld(true);
 
-    const moving = this.speed > 0.25;
-    let clip: 'crouchIdle' | 'crouchWalk' | 'hurtIdle' | 'idle' | 'run' | 'walk';
-    if (this.crouch) clip = moving ? 'crouchWalk' : 'crouchIdle';
-    else if (this.speed > 2.6) clip = 'run';
-    else if (moving) clip = 'walk';
-    else clip = this.health < 35 ? 'hurtIdle' : 'idle';
-
     const an = this.animator;
+    const relaxed = this.state === STATE.IDLE || this.state === STATE.PATROL;
+    // Searching, the rifle stays half up; sprinting without a shot to take, it comes down.
+    let aimWeight = relaxed ? 0 : this.aimWeight;
+    if (this.state === STATE.ALERT) aimWeight = Math.max(aimWeight, 0.55);
+    if (this.speed > 3.2 && !this.wantFire) aimWeight = Math.min(aimWeight, 0.1);
     an.setState({
-      clip,
-      speed: this.speed,
+      crouch: this.crouch,
+      hurt: this.health < 35,
       aimTarget: this.aimTarget,
       lookTarget:
-        this.hasTarget || this.lastKnownAge < 4 || this.search.until > 0
-          ? this.lastKnown
-          : this.aimTarget,
-      aimWeight: this.aimWeight,
-      suppress: Math.min(1, this.suppression * 0.8),
+        this.hasTarget || this.lastKnownAge < 4 || this.search.until > 0 ? this.lastKnown : null,
+      aimWeight,
+      suppress: this.suppression * 0.8,
     });
 
-    // ANIMATION RATE LOD. The pose write, the three IK chains and the two foot
-    // ground rays are the whole per-actor cost, and for an actor that cannot
+    // ANIMATION RATE LOD. The pose solve, the bone writes and the stepping boots'
+    // ground probes are the whole per-actor cost, and for an actor that cannot
     // reach a pixel this frame (see AiSystem._updateRelevance) they buy nothing.
     // Evaluate a third as often and hand the solver the accumulated dt, so the
-    // stride phase, the recoil envelope and the reload timeline stay on the same
+    // stride clock, the recoil spring and the reload timeline stay on the same
     // clock — nothing skates or slides when the actor becomes visible again, and
     // the frame it does become visible is always a full evaluation because
     // lodIrrelevant is false by then.
@@ -812,7 +820,7 @@ export class Agent {
       const p = this._stepPayload;
       p.position.copy(this.position);
       p.surface = this.controller?.groundSurfaceName ?? 'concrete';
-      p.gait = clip === 'run' ? 'run' : clip === 'crouchWalk' ? 'crouch' : 'walk';
+      p.gait = this.crouch ? 'crouch' : an.footwork.speed > 2.6 ? 'run' : 'walk';
       this.ctx.events.emit('ai:footstep', p);
     }
   }

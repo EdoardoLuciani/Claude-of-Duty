@@ -5,14 +5,16 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 
 import { AiSystem } from '../../src/ai/index.ts';
+import { THROW_POINT } from '../../src/ai/poses.ts';
+import { Squad } from '../../src/ai/squad.ts';
 import { GRENADE } from '../../src/ai/tuning.ts';
 import type { EngineEventMap } from '../../src/core/events.ts';
 import { GRENADE_BODY, GRENADE_FUSE, updateGrenades } from '../../src/core/grenades.ts';
+import { Rng } from '../../src/core/rng.ts';
 import { PhysicsSystem } from '../../src/physics/index.ts';
 import { WeaponSystem } from '../../src/weapons/index.ts';
 import { WorldSystem } from '../../src/world/index.ts';
 import { makeAgent } from '../lib/agent-fixture.ts';
-import { brainAnimator } from '../lib/ai-brain-fixture.ts';
 import { createTestContext } from '../lib/context.ts';
 import { addBox } from '../lib/static-world.ts';
 
@@ -31,6 +33,10 @@ function fixture(): {
   addBox(phys, [0, -0.1, 0, 100, 0.2, 100]);
   return { ai, phys };
 }
+
+/** Where a soldier stands for the grenade to leave his hand at `from`. */
+const thrower = (from: THREE.Vector3): THREE.Vector3 =>
+  new THREE.Vector3(...THROW_POINT).negate().add(from);
 
 test('throws clear ceilings, walls and allies at any elevation and land as planned', (): void => {
   function measureFlight(
@@ -105,8 +111,7 @@ test('throws clear ceilings, walls and allies at any elevation and land as plann
     assert.equal(blocked.ai.predictGrenadeLand(from, target, land), -1, obstruction);
     const agent = makeAgent({
       ai: blocked.ai,
-      animator: brainAnimator({ muzzleWorld: from }),
-      position: from,
+      position: thrower(from),
     });
     assert(agent.grenade.unsafe(target), 'unsafe arc holds the grenade');
   }
@@ -121,8 +126,8 @@ test('throws clear ceilings, walls and allies at any elevation and land as plann
   const live = fixture();
   assert.equal(live.ai.predictGrenadeLand(from, target, land), 12);
   const arc = { ...live.ai._grenadeArc };
-  const thrower = makeAgent();
-  assert(live.ai.throwGrenade(thrower, from, target));
+  const source = makeAgent();
+  assert(live.ai.throwGrenade(source, from, target));
   const { body, mesh } = live.ai._grenades[0];
   assert(mesh.position.equals(from), 'show the launch origin before sync');
   assert(Math.abs(body.linearVelocity.y - arc.vy) < 1e-6);
@@ -134,7 +139,7 @@ test('throws clear ceilings, walls and allies at any elevation and land as plann
   updateGrenades(live.ai._grenades, GRENADE_FUSE, live.ai.ctx, live.phys);
   assert.equal(detonations.length, 1);
   assert.equal(detonations[0].kind, 'grenade', 'AI grenade selects the recorded grenade bank');
-  assert.equal(detonations[0].source, thrower, 'the blast is credited to the thrower');
+  assert.equal(detonations[0].source, source, 'the blast is credited to the thrower');
   assert(
     !live.phys.bodies.bodies.includes(body) && mesh.parent === null,
     'detonation removes both'
@@ -148,8 +153,7 @@ test('throws clear ceilings, walls and allies at any elevation and land as plann
     assert.equal(side.ai.predictGrenadeLand(from, target, land), blocked ? -1 : 12);
     const agent = makeAgent({
       ai: side.ai,
-      animator: brainAnimator({ muzzleWorld: from }),
-      position: new THREE.Vector3(),
+      position: thrower(from),
     });
     assert.equal(agent.grenade.unsafe(target), blocked);
     side.ai.throwGrenade(makeAgent(), from, target);
@@ -173,8 +177,7 @@ test('throws clear ceilings, walls and allies at any elevation and land as plann
   assert(
     makeAgent({
       ai: top.ai,
-      animator: brainAnimator({ muzzleWorld: from }),
-      position: new THREE.Vector3(),
+      position: thrower(from),
     }).grenade.unsafe(target)
   );
   top.ai.throwGrenade(makeAgent(), from, target);
@@ -183,4 +186,28 @@ test('throws clear ceilings, walls and allies at any elevation and land as plann
     result.airborneImpacts > 0 && result.closest > GRENADE.landingTolerance,
     'live wall-top collision confirms the hold'
   );
+});
+
+test('a throw he has to call off is given back to the squad', (): void => {
+  const a = makeAgent({
+    hasTarget: true,
+    lastKnownKind: 'visual',
+    lastKnownAge: 0,
+    grenade: { cooldown: 0 },
+  });
+  const squad = new Squad(a.ai, new Rng(1));
+  squad.add(a);
+  squad.grenadeCooldown = 0;
+  squad.wantFlush = true;
+  let clear = true;
+  a.grenade.unsafe = (): boolean => !clear;
+  const target = new THREE.Vector3(0, 0, 12);
+  a.grenade.tryThrow(target, 12);
+  assert.ok(squad.flushUsed && squad.grenadeCooldown > 0, 'the throw is claimed');
+  clear = false;
+  for (let i = 0; i < 40; i++) a.grenade.update(1 / 60);
+  assert.ok(a.grenade.held);
+  assert.equal(squad.flushUsed, false);
+  assert.equal(squad.flushFails, 1);
+  assert.ok(squad.grenadeCooldown <= 0, 'another may be tried at once');
 });

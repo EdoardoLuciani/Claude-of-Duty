@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 
 import { Agent } from '../../src/ai/agent.ts';
+import { THROW_RELEASE } from '../../src/ai/poses.ts';
 import { TACTICS } from '../../src/ai/tuning.ts';
 import type { EngineEventMap } from '../../src/core/events.ts';
 import { makeAgent, makeAi } from '../lib/agent-fixture.ts';
@@ -57,13 +58,17 @@ test('visual acquisition, reloads and throws bark once, with voices spread over 
 
   const target = new THREE.Vector3(0, 0, 12);
   a.grenade.held = true;
+  a.grenade.unsafe = (): boolean => false;
   a.ai.throwGrenade = (): boolean => false;
   const before = heard.length;
   a.grenade.launch(target);
+  a.grenade.update(THROW_RELEASE);
   assert.equal(heard.length, before, 'failed launch cannot announce a grenade that does not exist');
   assert.equal(a.grenade.held, true, 'failed launch retains its grenade');
   a.ai.throwGrenade = (): boolean => true;
   a.grenade.launch(target);
+  assert.equal(heard.length, before, 'the grenade is still in his hand');
+  a.grenade.update(THROW_RELEASE);
   assert.equal(heard.length, before + 1);
   assert.equal(lastBark().kind, 'grenade');
   assert.equal(lastBark().voice, a.id, 'throw preserves the same speaker');

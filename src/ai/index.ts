@@ -23,8 +23,8 @@ import type { PhysicsSystem } from '../physics/index.ts';
 import { BASE_ATTACHMENTS, buildDef } from '../weapons/attachment-rules.ts';
 import { Agent } from './agent.ts';
 import type { AgentOptions } from './agent.ts';
-import type { FloorHit } from './animator.ts';
 import { AttachmentQueries } from './attachment-queries.ts';
+import type { FloorHit } from './footwork.ts';
 import { GroundShadows } from './grounding.ts';
 import type { LadderDescriptor } from './ladder.ts';
 import { CoverMap, NAV_CANCELLED, NAV_PENDING, SurfaceNav } from './nav.ts';
@@ -878,7 +878,6 @@ export class AiSystem {
       object3D: mesh,
     });
     this._grenades.push({ body, mesh, fuse: GRENADE_FUSE, source: agent });
-    agent.animator.fire(0.35);
     return true;
   }
 

@@ -232,7 +232,8 @@ export class LadderClimb {
     agent.velocity.set(0, 0, 0);
     agent.rifle.fireBlock = 'ladder';
     agent.combatAction = 'ladder';
-    agent.yaw = agent.targetYaw = Math.atan2(-l.descriptor.normal.x, -l.descriptor.normal.z);
+    agent.targetYaw = Math.atan2(-l.descriptor.normal.x, -l.descriptor.normal.z);
+    agent.turnBody(8, dt);
     this.pose(l);
     l.retry = Math.max(0, l.retry - dt);
     if (l.finished) {

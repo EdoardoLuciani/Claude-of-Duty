@@ -322,7 +322,7 @@ test('aim IK leaves only a small bore residual', (): void => {
   group.updateMatrixWorld(true);
   const an = new Animator(RIG, bones);
   const target = new THREE.Vector3(0, 1.1, 0);
-  an.setState({ clip: 'idle', aimTarget: target, lookTarget: target, aimWeight: 1 });
+  an.setState({ aimTarget: target, lookTarget: target, aimWeight: 1 });
   for (let i = 0; i < 36; i++) {
     group.updateMatrixWorld(true);
     an.update(DT);

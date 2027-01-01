@@ -46,14 +46,15 @@ export class Rifle {
   laneClear(target: THREE.Vector3): boolean {
     const { agent } = this;
     if (!this.muzzleClear(target)) return false;
-    const from = agent.animator.muzzleWorld;
+    const from = agent.animator.muzzlePlanned;
     _muzzleDir.copy(target).sub(from).normalize();
     return !this.blockedByFriend(from, _muzzleDir);
   }
 
+  /** The rifle is up and pointing at `target`, give or take how his aim trails a moving one. */
   muzzleAligned(target: THREE.Vector3): boolean {
     const { agent } = this;
-    if (!this.muzzleClear(target)) return false;
+    if (!agent.animator.shouldered) return false;
     const from = agent.animator.muzzleWorld;
     const dir = agent.animator.muzzleDir;
     const dx = target.x - from.x,
@@ -65,7 +66,7 @@ export class Rifle {
 
   muzzleClear(target: THREE.Vector3): boolean {
     const { agent } = this;
-    return agent.phys.lineOfSight(agent.animator.muzzleWorld, target, agent.phys.MASK.SIGHT);
+    return agent.phys.lineOfSight(agent.animator.muzzlePlanned, target, agent.phys.MASK.SIGHT);
   }
 
   updateFireBlock(): void {
@@ -165,18 +166,20 @@ export class Rifle {
         agent.state !== STATE.RETREAT &&
         !agent.combat.engaging) ||
       agent.animator.reloading ||
+      agent.animator.throwing ||
       agent.animator.vaulting
     ) {
       this.friendlyBlock = 0;
       this.muzzleBlocked = false;
       return;
     }
-    if (t && !this.muzzleAligned(t)) {
+    const clear = !t || this.muzzleClear(t);
+    if (t && !(clear && this.muzzleAligned(t))) {
       this.muzzleBlocked = true;
       this.friendlyBlock = 0;
       // Alignment/raising is not a bad position. Count only sustained actual
       // world obstruction while stationary, not a route already being followed.
-      if (!agent.reposition.active && agent.speed < 0.2 && !this.muzzleClear(t)) {
+      if (!agent.reposition.active && agent.speed < 0.2 && !clear) {
         this.laneBlockedTime = Math.min(TACTICS.blockedFireTime, blockedTime + dt);
         if (this.laneBlockedTime >= TACTICS.blockedFireTime)
           agent.reposition.start('blocked-firing-position');
