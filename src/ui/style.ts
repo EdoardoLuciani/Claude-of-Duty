@@ -74,7 +74,7 @@ const CSS = `
 
 
 /* Native modal overlays: drop UA dialog chrome; each overlay draws its own scrim. The renderer
- * blurs the game behind them (BACKDROPS in index.ts); never filter it here. */
+ * blurs the game behind them; never filter it here. */
 .ow-dialog {
   border:0; color:inherit; /* .ow-hud * already resets margin/padding. */
   width:auto; height:auto; max-width:none; max-height:none;
@@ -84,7 +84,7 @@ const CSS = `
 .ow-menu {
   position:absolute; inset:0; pointer-events:auto;
   display:flex; flex-direction:column; overflow:auto;
-  background: linear-gradient(105deg, color-mix(in srgb, var(--bg) 92%, transparent) 0%, color-mix(in srgb, var(--bg) 78%, transparent) 46%, color-mix(in srgb, var(--bg) 55%, transparent) 100%);
+  background: linear-gradient(105deg, color-mix(in srgb, var(--bg) 94%, transparent) 0%, color-mix(in srgb, var(--bg) 82%, transparent) 46%, color-mix(in srgb, var(--bg) 64%, transparent) 100%);
   opacity:0; will-change: opacity;
 }
 /* Rail (title, tabs, Resume) beside one fixed-height page; short viewports scroll. */
@@ -261,7 +261,7 @@ const CSS = `
   --t: max(11px, calc(13px * var(--k))); --t-s: max(10.5px, calc(11.5px * var(--k)));
   position:absolute; inset:0; z-index:18; pointer-events:auto;
   display:flex; align-items:center; justify-content:center;
-  background: radial-gradient(circle at 50% 42%, rgba(6,8,10,.42) 0%, rgba(2,3,5,.78) 100%);
+  background: radial-gradient(circle at 50% 42%, rgba(6,8,10,.58) 0%, rgba(2,3,5,.84) 100%);
   font-size:var(--t); font-weight:400; line-height:1.35; letter-spacing:0; text-transform:none;
   opacity:0; will-change:opacity;
 }

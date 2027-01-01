@@ -35,7 +35,7 @@ import type { StaticShadowCaster } from './static-shadows-webgpu.ts';
 import { updateViewLighting, VIEW_PRACTICALS } from './view-lighting.ts';
 import { warmFrame } from './warm-frame.ts';
 import { compilePipelinesAsync, createWebGpuRenderer } from './webgpu-device.ts';
-import { createBackdrop, createWorldViewPipeline } from './webgpu-pipeline.ts';
+import { createWorldViewPipeline } from './webgpu-pipeline.ts';
 import type { PostPass } from './webgpu-pipeline.ts';
 
 // Sparse samples; the camera continues to adapt between them.
@@ -62,8 +62,8 @@ export class RenderSystem {
   /** Drawing buffer size. */
   screenSize: Vector2 = new Vector2(1, 1);
   _postPass: PostPass | null = null;
-  /** Written by `ui` every frame. */
-  readonly backdrop = createBackdrop();
+  /** Blurs the whole picture, 0..1. Written by `ui` every frame. */
+  readonly blur = uniform(0);
   grade: ReturnType<typeof createGradeLut> = createGradeLut();
   _exposure: number = 1;
   _exposureTarget: number = 1;
@@ -162,7 +162,7 @@ export class RenderSystem {
       {
         effects: this.q.effects,
         grade: this.grade,
-        backdrop: this.backdrop,
+        blur: this.blur,
         // Postprocessing draws with an orthographic fullscreen camera. Its
         // built-in camera accessors are NOT the gameplay camera used by fog.
         fog: (inputs): ReturnType<typeof sky.createFogNode> =>

@@ -85,18 +85,14 @@ export interface LensImage {
 }
 /** Level 1 has 8-pixel texels, level 6 has 256-pixel ones. */
 const SOFT = 1,
+  BLURRED = 2,
   AMBIENT = 6;
-
-/** Gaussian scale of level 0 in its texels; every further level doubles it. */
-const LEVEL_SIGMA = Math.sqrt(2 / 3);
-/** Level 4 blurs by about 50 pixels, past any radius in use at UHD. */
-const BLUR_LEVELS = 5;
 
 /** In-frame, linear veiling glare. The sharp image gives up exactly the mass
  * assigned to the wing kernels. Exposure commutes with this convolution. */
 export function createGlare(
   color: Node<'vec4'>,
-  /** Blurs the whole lens image by this many pixels; zero skips the work. */
+  /** Fades the whole lens image (0..1) into a blurred copy. */
   blur: Node<'float'> = float(0)
 ): {
   lens: LensImage;
@@ -133,31 +129,11 @@ export function createGlare(
   });
   const glow = rtt(wing(), 1, 1, options);
   glow.name = 'glareWing';
-  /** `image` as it looks at `uv` once the whole screen is blurred. */
-  const veil = Fn<[Node<'vec3'>, Node<'vec2'>], Node<'vec3'>>(([image, uv]): Node<'vec3'> => {
-    const result = image.toVar();
-    If(blur.greaterThan(0), (): void => {
-      const finest = blur.div(4 * LEVEL_SIGMA).toVar();
-      const lod = finest
-        .max(1)
-        .log2()
-        .min(BLUR_LEVELS - 1)
-        .toVar();
-      const sum = vec3(0).toVar();
-      for (let i = 0; i < BLUR_LEVELS; i++) {
-        const weight = lod.sub(i).abs().oneMinus().toVar();
-        If(weight.greaterThan(0), (): void => {
-          sum.addAssign(reconstruct(levels[i], uv).mul(weight));
-        });
-      }
-      // Below the finest level, variance adds up linearly.
-      result.assign(mix(result, sum, finest.mul(finest).min(1)));
-    });
-    return result;
-  });
+  const blurred = (image: Node<'vec3'>, uv: Node<'vec2'>): Node<'vec3'> =>
+    mix(image, reconstruct(levels[BLURRED], uv), blur);
   return {
     lens: {
-      sharp: (): Node<'vec3'> => veil(hdr.rgb, screenUV).mul(core).add(glow.rgb),
+      sharp: (): Node<'vec3'> => blurred(hdr.rgb, screenUV).mul(core).add(glow.rgb),
       bent: (uv, fringe, defocus): Node<'vec3'> => {
         const split = vec3(
           hdr.sample(uv.sub(fringe)).r,
@@ -165,7 +141,7 @@ export function createGlare(
           hdr.sample(uv.add(fringe)).b
         );
         // The glow is too wide to show the split or the blur.
-        return veil(mix(split, reconstruct(levels[SOFT], uv), defocus), uv)
+        return blurred(mix(split, reconstruct(levels[SOFT], uv), defocus), uv)
           .mul(core)
           .add(glow.sample(uv).rgb);
       },
@@ -183,7 +159,7 @@ export function createGlare(
       // previous Gaussian passes contribute 1/3 of the variance and the
       // cubic reconstruction supplies the other 1/3, in octave texels².
       const pitch = height / h;
-      const radius = LEVEL_SIGMA * pitch;
+      const radius = Math.sqrt(2 / 3) * pitch;
       let scattered = 0;
       for (let i = 0; i < levels.length; i++) {
         levels[i].setSize(w, h);

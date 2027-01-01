@@ -102,10 +102,6 @@ export class PauseMenu extends SettingsMenu {
     this.ctx.events.emit('ui:pause', { paused: false });
   }
 
-  get opacity(): number {
-    return this.shown < 0.004 ? 0 : ease.outQuad(this.shown);
-  }
-
   /** Driven with unscaled time so the fade still runs while the game is frozen. */
   update(rawDt: number): void {
     this.shown = damp(this.shown, this.open ? 1 : 0, 14, rawDt);
@@ -115,6 +111,6 @@ export class PauseMenu extends SettingsMenu {
     }
     setStyle(this.root, 'display', '');
     setStyle(this.root, 'pointer-events', this.open ? 'auto' : 'none');
-    setStyle(this.root, 'opacity', this.opacity.toFixed(3));
+    setStyle(this.root, 'opacity', ease.outQuad(this.shown).toFixed(3));
   }
 }

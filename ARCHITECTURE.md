@@ -184,10 +184,10 @@ active route intact.
 ## Render
 
 Public surface: `renderer`, `registerPass({ asColorNode })`,
-`backdrop`, `warmGraph()`, `screenSize`, `depthTexture` (positive view-space metres). There is
+`blur`, `warmGraph()`, `screenSize`, `depthTexture` (positive view-space metres). There is
 one post pass; it reads the exposed image through the glare's `LensImage`, sharp or out of
 focus at any position, and adds no render target. The graph owns only the targets it creates.
-`ui` writes `backdrop` to blur and dim the game behind overlays and after a blast. Never put
+`ui` writes `blur` for open menus and nearby blasts. Never put
 a CSS filter over the game canvas.
 
 Graph order: depth/normal/velocity prepass → GTAO and world lighting → temporal resolve →

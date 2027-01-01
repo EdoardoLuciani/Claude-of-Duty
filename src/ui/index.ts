@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { bindingLabel } from '../core/bindings.ts';
 import type { EngineContext, SystemId } from '../core/context.ts';
 import { isPlayerActor } from '../core/guards.ts';
-import { clamp, clamp01, damp, lerp, SPEED_OF_SOUND } from '../core/math.ts';
+import { clamp, clamp01, damp } from '../core/math.ts';
 import { SESSION_MODE_POLICY } from '../core/playable-maps.ts';
 import type { PlayableMap } from '../core/playable-maps.ts';
 import { SCORE } from '../game/index.ts';
@@ -61,13 +61,7 @@ const HUD_DEFAULTS = {
 };
 type HudState = typeof HUD_DEFAULTS;
 /** Vision blur from a nearby heavy blast. */
-const SHOCK_BLUR = { range: 28, radius: 14, seconds: 0.9 };
-/** What each overlay does to the game behind it; blur in pixels at 1080p. */
-const BACKDROPS = {
-  menu: { blur: 9, saturation: 0.7, brightness: 0.8 },
-  shop: { blur: 3, saturation: 0.8, brightness: 0.72 },
-  gameOver: { blur: 2, saturation: 0.62, brightness: 1 },
-} as const;
+const SHOCK_BLUR = { range: 28, seconds: 0.9 };
 
 /** Shared-device Pixi HUD with native menus; lateUpdate follows the final camera pose.
  * Controllers retain animation/derived state and read the one HUD state each system fills.
@@ -79,9 +73,7 @@ export class UiSystem {
   static readonly deps: SystemId[] = ['render', 'market', 'fx', 'models'];
   ctx!: EngineContext;
   root!: HTMLElement;
-  /** Strength of the last heavy blast, and seconds since its sound arrived. */
   private _shock = 0;
-  private _shockAge = 0;
   health: HealthFx = new HealthFx();
   arcs: DamageArcs = new DamageArcs();
   hit: Hitmarkers = new Hitmarkers();
@@ -192,10 +184,7 @@ export class UiSystem {
     ctx.events.on('explosion', (e): void => {
       if (e.kind !== 'bomb') return;
       const distance = ctx.camera.position.distanceTo(e.position);
-      const strength = 1 - distance / SHOCK_BLUR.range;
-      if (strength <= 0) return;
-      this._shock = strength;
-      this._shockAge = -distance / SPEED_OF_SOUND;
+      this._shock = Math.max(this._shock, 1 - distance / SHOCK_BLUR.range);
     });
 
     ctx.events.on('hud:heard', (e): void => {
@@ -315,8 +304,10 @@ export class UiSystem {
     const rawElapsed = Math.max(0, t.raw - this._lastRaw);
     const rawDt = clamp(rawElapsed, 0, 0.1);
     this._lastRaw = t.raw;
-    this._shockAge += dt;
-    this._updateBackdrop();
+    this._shock = Math.max(0, this._shock - dt / SHOCK_BLUR.seconds);
+    // A close blast blurs fully, then clears through a haze.
+    const shock = clamp01(this._shock * 2);
+    ctx.get('render').blur.value = Math.max(shock, this.menu.shown, this.shop.shown);
     // The native Start dialog exclusively owns waiting input/presentation.
     // Resume happens between frames; reveal only after normal active pose hooks.
     if (this.startGate && !this.startGate.afterPose()) {
@@ -403,24 +394,6 @@ export class UiSystem {
       this.pixiHud.setVisible(!ctx.engine.error);
       this.pixiHud.update(s, this.health, this._mmState, this.hudVisible, this);
     }
-  }
-
-  /** Blur and dim the game behind the overlays as they fade, and blur it after a blast. The
-   * renderer does it: a CSS filter would copy and filter the whole canvas again. */
-  private _updateBackdrop(): void {
-    const { menu, shop, gameOver } = BACKDROPS;
-    const m = this.menu.opacity,
-      s = this.shop.shown,
-      g = this.gameOver.opacity;
-    const age = this._shockAge / SHOCK_BLUR.seconds;
-    const shock = age >= 0 && age < 1 ? SHOCK_BLUR.radius * this._shock * (1 - age * age) : 0;
-    this.ctx
-      .get('render')
-      .backdrop.value.set(
-        Math.max(shock, menu.blur * m, shop.blur * s, gameOver.blur * g),
-        lerp(1, menu.saturation, m) * lerp(1, shop.saturation, s) * lerp(1, gameOver.saturation, g),
-        lerp(1, menu.brightness, m) * lerp(1, shop.brightness, s) * lerp(1, gameOver.brightness, g)
-      );
   }
 
   resize(w: number, h: number): void {
