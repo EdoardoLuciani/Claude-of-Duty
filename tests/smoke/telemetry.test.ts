@@ -32,6 +32,7 @@ function stubPage(): Record<string, unknown>[] {
       style: {},
       value: '',
       append(): void {},
+      remove(): void {},
       focus(): void {},
       click(): void {},
       getContext: (): null => null,
@@ -120,23 +121,32 @@ test('leaving asks first until an export has finished', async (): Promise<void> 
   vi.stubGlobal('addEventListener', (type: string, run: (e: unknown) => void): void => {
     listeners.set(type, run);
   });
+  vi.stubGlobal('removeEventListener', (type: string): boolean => listeners.delete(type));
   const { ctx } = playContext();
   const recorder = new TelemetrySystem();
   recorder.init(ctx);
   recorder.start();
   const asks = (): boolean => {
     let asked = false;
-    listeners.get('beforeunload')!({ preventDefault: (): boolean => (asked = true) });
+    listeners.get('beforeunload')?.({ preventDefault: (): boolean => (asked = true) });
     return asked;
   };
   assert.equal(asks(), false);
-  for (let i = 0; i < 60; i++) {
-    ctx.time.raw = i / 10;
-    recorder.lateUpdate(0.1);
-  }
+  const play = (): void => {
+    for (let i = 0; i < 60; i++) {
+      ctx.time.raw += 0.1;
+      recorder.lateUpdate(0.1);
+    }
+  };
+  play();
   const saving = recorder.download();
   assert.equal(asks(), true, 'the export is still being packed');
   await saving;
+  assert.equal(asks(), false);
+  play();
+  const leaving = recorder.dispose();
+  assert.equal(asks(), true, 'the runs are still being saved on the way to the Start menu');
+  await leaving;
   assert.equal(asks(), false);
 });
 
@@ -169,11 +179,13 @@ test('an export holds one file per run and the marks, and recording goes on', as
     rounds: 3,
     spread: { base: 0.01234, suppression: 0 },
   });
+  events.emit('player:death', { position: new Vector3(), from: null, amount: 100 });
+  ctx.time.elapsed = 50; // The game-over screen is not part of the run.
   events.emit('game:restart', { source: 'test' });
-  ctx.time.elapsed = 45;
+  ctx.time.elapsed = 55;
   events.emit('wave:start', { wave: 1, enemies: 1, squads: 1, perSquad: 1 });
   await recorder.download();
-  ctx.time.elapsed = 46;
+  ctx.time.elapsed = 56;
   events.emit('wave:complete', { wave: 1, nextWave: 2, delay: 1 });
   assert.equal(recorder.runs[1].events.length, 2, 'exporting does not end the recording');
 
@@ -189,7 +201,7 @@ test('an export holds one file per run and the marks, and recording goes on', as
     const [first, second] = await readTelemetry(path);
     assert.equal(first.marks[0].note, 'odd wall');
     const report = spawnSync(process.execPath, ['tools/telemetry.ts', path], { encoding: 'utf8' });
-    assert.match(report.stdout, /run 1 +0:30, wave 4, 1 kills, restart/);
+    assert.match(report.stdout, /run 1 +0:30, wave 4, 1 kills, death/);
     assert.match(report.stdout, /run 2 +0:05, wave 1, 0 kills, still playing/);
     assert.equal(second.events[0].t, 5, 'each run has its own clock');
     const [, kill, shot] = first.events;

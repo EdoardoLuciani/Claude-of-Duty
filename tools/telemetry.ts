@@ -9,6 +9,7 @@ import { parseArgs } from 'node:util';
 
 import { MathUtils, Vector3 } from 'three';
 
+import { STATE } from '../src/ai/agent-state.ts';
 import type { RecordedVector } from '../src/dev/diagnostic-values.ts';
 import type { TelemetryEvent, TelemetryRun } from '../src/dev/telemetry/format.ts';
 import { readTelemetry } from './lib/telemetry-archive.ts';
@@ -18,6 +19,8 @@ type Row = [label: string, value: string];
 
 /** Upper edges of the range bands shots are counted in, in metres. */
 const BANDS = [10, 20, 30, 50, Infinity];
+/** Soldier states that come before a fight, in which nothing blocks a shot it would not take. */
+const UNAWARE: ReadonlySet<string> = new Set([STATE.IDLE, STATE.PATROL, STATE.ALERT]);
 /** Hits this long before a death count towards it, in seconds. */
 const LAST_HITS = 5;
 
@@ -45,14 +48,16 @@ const time = (seconds: number | null): string => {
 function runRows(runs: TelemetryRun[]): Row[] {
   return runs.map((run): Row => {
     const last = run.events.at(-1);
-    const duration = Math.max(last?.t ?? 0, run.playerSamples.at(-1)?.t ?? 0);
+    const death = eventsOf(run, 'player:death').at(0);
+    // The game runs on behind the game-over screen.
+    const duration = death?.t ?? Math.max(last?.t ?? 0, run.playerSamples.at(-1)?.t ?? 0);
     const wave = eventsOf(run, 'wave:start').at(-1)?.data.wave ?? 0;
     const kills = eventsOf(run, 'damage:dealt').filter(
       ({ data }): boolean => !!data.killed && data.source === 'player'
     ).length;
     const end = eventsOf(run, 'engine:error').length
       ? 'error'
-      : eventsOf(run, 'player:death').length
+      : death
         ? 'death'
         : last?.type === 'game:restart'
           ? 'restart'
@@ -125,9 +130,10 @@ function sightRows(runs: TelemetryRun[]): Row[] {
   let samples = 0;
   for (const { enemySamples } of runs)
     for (const { enemies } of enemySamples)
-      for (const { targetVisible, fireBlock, reloading } of enemies) {
+      for (const { targetVisible, fireBlock, reloading, state } of enemies) {
         if (!targetVisible) continue;
-        const reason = fireBlock ?? (reloading ? 'reload' : 'free to fire');
+        const ready = UNAWARE.has(state) ? 'not engaged yet' : 'free to fire';
+        const reason = fireBlock ?? (reloading ? 'reload' : ready);
         reasons.set(reason, (reasons.get(reason) ?? 0) + 1);
         samples++;
       }

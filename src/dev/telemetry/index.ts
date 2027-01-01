@@ -80,7 +80,7 @@ export class TelemetrySystem {
   private readonly onKey = (e: KeyboardEvent): void => {
     if (e.repeat) return;
     if (e.code === 'F7') this.mark();
-    else if (e.code === 'F8') this.save();
+    else if (e.code === 'F8') void this.save();
     else if (!this.pad.handleKey(e.code)) return;
     e.preventDefault();
   };
@@ -188,11 +188,13 @@ export class TelemetrySystem {
     this.status(`MARK ${run.marks.length} SAVED · F8 EXPORT`, NOTICE);
   }
 
-  private save(): void {
-    this.download().catch((error: unknown): void => {
+  private async save(): Promise<void> {
+    try {
+      await this.download();
+    } catch (error) {
       console.error('[telemetry] export failed', error);
       this.status('EXPORT FAILED · F8 RETRY', NOTICE);
-    });
+    }
   }
 
   /** Save every run so far, and the mark screenshots, as one archive. Recording goes on. */
@@ -224,9 +226,9 @@ export class TelemetrySystem {
     this.status(`EXPORTED ${link.download}`, NOTICE);
   }
 
-  /** Leaving for the Start menu would lose the runs, so it saves them. */
-  dispose(): void {
-    if (this.worthSaving) this.save();
+  /** Leaving for the Start menu would lose the runs, so it saves them, guarded until they are. */
+  async dispose(): Promise<void> {
+    if (this.worthSaving) await this.save();
     removeEventListener('keydown', this.onKey, true);
     removeEventListener('beforeunload', this.onBeforeUnload);
     this.pad.dispose();
