@@ -36,6 +36,8 @@ export class Rifle {
   friendlyBlock: number = 0;
   muzzleBlocked: boolean = false;
   fireBlock: string | null = null;
+  /** What widened the last round, for telemetry; the sum is the spread used. */
+  readonly shotSpread = { base: 0, suppression: 0 };
 
   constructor(private readonly agent: Agent) {
     this.fireRate = agent.variantName === 'irregular' ? COMBAT.fireRateIrregular : COMBAT.fireRate;
@@ -218,7 +220,10 @@ export class Rifle {
     const an = agent.animator;
     const origin = an.muzzleWorld;
     const dir = _muzzleDir.copy(an.muzzleDir);
-    applySpread(dir, agent.rng, this.spread * (1 + agent.suppression * COMBAT.suppressSpread));
+    const { shotSpread } = this;
+    shotSpread.base = this.spread;
+    shotSpread.suppression = this.spread * agent.suppression * COMBAT.suppressSpread;
+    applySpread(dir, agent.rng, shotSpread.base + shotSpread.suppression);
     if (this.blockedByFriend(origin, dir) || !agent.ai.onAgentFire(agent, origin, dir)) {
       this.friendlyBlock += dt;
       if (this.friendlyBlock >= FRIENDLY_HOLD) agent.combat.breakFriendlyPeek();

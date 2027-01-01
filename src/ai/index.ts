@@ -311,6 +311,8 @@ export class AiSystem {
           point: this._v3.copy(a.eye),
           incident: this._v.clone(),
           source: e.source,
+          weapon: e.kind,
+          shot: e.shot,
         });
       }
     });
@@ -504,6 +506,12 @@ export class AiSystem {
         );
         squad.add(a);
         made++;
+        this.ctx.events.emit('actor:spawn', {
+          actor: a,
+          variant: a.variantName,
+          squad: squad.id,
+          position: a.position,
+        });
       }
     }
     return made;
@@ -781,6 +789,20 @@ export class AiSystem {
 
     phys.publishBullet(shot);
     if (ctx.peek('telemetry')) {
+      ctx.events.emit('shot:fired', {
+        shot: shot.shot,
+        shooter: agent,
+        weapon: 'ai_rifle',
+        from: origin,
+        aim: new THREE.Vector3().subVectors(agent.aimTarget, origin).normalize(),
+        bore: agent.animator.muzzleDir,
+        targetAt: this.playerPosition(new THREE.Vector3()),
+        targetVisible: agent.targetVisible,
+        speed: agent.speed,
+        stance: agent.crouch ? 'crouch' : 'stand',
+        rounds: agent.rifle.ammo - 1,
+        spread: agent.rifle.shotSpread,
+      });
       const hit = shot.impacts.find((i): unknown => !i.exit && i.actor) ?? shot.impacts.at(0);
       ctx.events.emit('shot:resolved', {
         shooter: agent,
@@ -877,7 +899,14 @@ export class AiSystem {
       velocity: { x: (dx / dist) * vh, y: vy, z: (dz / dist) * vh },
       object3D: mesh,
     });
-    this._grenades.push({ body, mesh, fuse: GRENADE_FUSE, source: agent });
+    const shot = phys.nextShotId();
+    this._grenades.push({ body, mesh, fuse: GRENADE_FUSE, source: agent, shot });
+    this.ctx.events.emit('grenade:throw', {
+      source: agent,
+      shot,
+      position: from,
+      velocity: new THREE.Vector3().copy(body.linearVelocity),
+    });
     return true;
   }
 

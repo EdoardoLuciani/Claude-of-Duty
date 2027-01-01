@@ -24,6 +24,8 @@ export interface LiveGrenade {
   fuse: number;
   /** Thrower captured at spawn. */
   source: unknown;
+  /** Its throw's id; see DamageCause. */
+  shot: number;
 }
 
 type GrenadePhysics = Pick<EngineSystems['physics'], 'removeRigidBody'>;
@@ -57,6 +59,7 @@ export function updateGrenades(
       radius: GRENADE_RADIUS,
       damage: GRENADE_DAMAGE,
       source: grenade.source,
+      shot: grenade.shot,
     });
     removeGrenade(grenade, physics);
     grenades.splice(i, 1);

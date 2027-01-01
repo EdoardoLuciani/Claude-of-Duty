@@ -95,6 +95,7 @@ export class GrenadeHand {
         radius: GRENADE_RADIUS,
         damage: GRENADE_DAMAGE,
         source: weapons.player,
+        shot: weapons.physics.nextShotId(),
       });
     }
   }
@@ -150,7 +151,14 @@ export class GrenadeHand {
       velocity,
       object3D: mesh,
     });
-    this.live.push({ body, mesh, fuse, source });
+    const shot = weapons.physics.nextShotId();
+    this.live.push({ body, mesh, fuse, source, shot });
+    weapons.ctx.events.emit('grenade:throw', {
+      source,
+      shot,
+      position: new THREE.Vector3().copy(position),
+      velocity: new THREE.Vector3().copy(velocity),
+    });
   }
 
   /** Launch a live grenade from the hand at the release beat. The long throw

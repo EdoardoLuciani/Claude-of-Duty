@@ -111,6 +111,7 @@ test('strike dust hides the player until it thins out', (): void => {
   assert.equal(f.a.targetVisible, true);
   f.ai.ctx.events.emit('explosion', {
     kind: 'bomb',
+    shot: 1,
     position: v(0, 0, 5),
     radius: 20,
     damage: 0,

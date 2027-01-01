@@ -8,6 +8,8 @@ export interface Subsystem {
   update?(dt: number, ctx: EngineContext): void;
   lateUpdate?(dt: number, ctx: EngineContext): void;
   resize?(width: number, height: number, ctx: EngineContext): void;
+  /** After every drawn frame, including those after a crash. */
+  afterRender?(): void;
   // Some systems store their render provider here instead of a lifecycle hook.
   // Only the keyed render provider is dispatched by Engine.step().
   render?: unknown;

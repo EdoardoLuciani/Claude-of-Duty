@@ -157,7 +157,7 @@ async function bootSession(map: PlayableMap): Promise<void> {
   engine.add(RangeSystem).add(AudioSystem);
 
   if (survivalSystems && params.get('telemetry') === '1') {
-    const { TelemetrySystem } = await import('./dev/telemetry.ts');
+    const { TelemetrySystem } = await import('./dev/telemetry/index.ts');
     engine.add(TelemetrySystem);
   }
   engine.onSystemInit = (id): void => {
