@@ -389,6 +389,7 @@ export class WeaponSystem {
       staged.push(asset.scene);
       this.viewmodel.rig.add(asset.scene);
     }
+    reveal(this.viewmodel.anchor); // Hidden while the player is unarmed.
     reveal(this._laser.mesh);
     // Warm both bare and fitted states of the authored slot hardware.
     for (const w of this.viewmodel.weapons.values()) {
