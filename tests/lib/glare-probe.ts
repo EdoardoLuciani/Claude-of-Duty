@@ -26,7 +26,7 @@ async function measureGlare(renderer: Renderer): Promise<
   const radius = 6;
   const circle = screenCoordinate.xy.sub(centre).length().lessThan(radius);
   const intensity = uniform(0);
-  const effect = createGlare(vec4(select(circle, intensity, float(0)).toVec3(), 1));
+  const effect = createGlare(vec4(select(circle, intensity, float(0)).toVec3(), 1), float(0));
   const target = new RenderTarget(size, size, { type: FloatType, depthBuffer: false });
   const pipeline = new RenderPipeline(renderer, vec4(effect.lens.sharp(), 1));
   pipeline.outputColorTransform = false;

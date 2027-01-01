@@ -304,7 +304,7 @@ export class UiSystem {
     const rawElapsed = Math.max(0, t.raw - this._lastRaw);
     const rawDt = clamp(rawElapsed, 0, 0.1);
     this._lastRaw = t.raw;
-    this._shock = Math.max(0, this._shock - dt / SHOCK_BLUR.seconds);
+    this._shock -= dt / SHOCK_BLUR.seconds;
     // A close blast blurs fully, then clears through a haze.
     const shock = clamp01(this._shock * 2);
     ctx.get('render').blur.value = Math.max(shock, this.menu.shown, this.shop.shown);

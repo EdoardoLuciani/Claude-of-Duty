@@ -73,8 +73,8 @@ const CSS = `
 }
 
 
-/* Native modal overlays: drop UA dialog chrome; each overlay draws its own scrim. The renderer
- * blurs the game behind them; never filter it here. */
+/* Native modal overlays: drop UA dialog chrome; each overlay draws its own scrim.
+ * Never filter the game behind them; the renderer's blur does that. */
 .ow-dialog {
   border:0; color:inherit; /* .ow-hud * already resets margin/padding. */
   width:auto; height:auto; max-width:none; max-height:none;
