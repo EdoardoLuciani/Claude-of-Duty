@@ -2,7 +2,7 @@
 import type { Rng } from '../core/rng.ts';
 
 /** Shortens the gaps between distant shots and blasts. */
-const INTENSITY = 0.65;
+const INTENSITY = 0.35;
 interface AmbientApi {
   distantVolley(): void;
   distantBoom(): void;

@@ -139,7 +139,7 @@ test('explosions play full recorded takes without repeats', (): void => {
     });
     assert(played);
     assert.equal(played[0], kind);
-    assert.equal(played[2]?.gain, EXPLOSION_MIX.gain, 'both ordnance identities receive the boost');
+    assert.equal(played[2]?.gain, EXPLOSION_MIX.gain[kind]);
     assert.equal(played[3], 'explosions');
   }
 });

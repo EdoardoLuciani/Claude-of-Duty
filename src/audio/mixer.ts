@@ -45,7 +45,7 @@ interface PendingConcussion {
   attack: number;
 }
 
-const TINNITUS_GAIN = 0.008;
+const TINNITUS_GAIN = 0.003;
 const HEARING_SETTLE_SECONDS = 0.03;
 
 const CONCUSSION_CUTOFF_RATIO = 0.075; // full concussion bottoms out at 1.5 kHz
@@ -75,7 +75,7 @@ const BUS_DEFS = {
   },
   // Cues and the shop bed support the action rather than matching gunfire.
   ui: { trim: 0.45, comp: null },
-  music: { trim: 0.6, comp: null },
+  music: { trim: 0.16, comp: null },
 };
 export const BUS_NAMES = Object.keys(BUS_DEFS).filter((name): name is BusName =>
   hasOwn(BUS_DEFS, name)
@@ -273,7 +273,7 @@ export class Mixer {
 
   /**
    * Sidechain duck. `amount` 0..1 of gain reduction, `hold` seconds before it
-   * starts floating back. Called on every gunshot and explosion; scaled by the
+   * starts floating back. Called on every gunshot, explosion and hit on the player; scaled by the
    * source category's user volume so a muted category never pumps the others.
    */
   duck(amount: number, hold: number, source: BusName): void {
@@ -292,6 +292,8 @@ export class Mixer {
     apply('ambience', 1);
     apply('foley', 0.55);
     apply('voice', 0.4);
+    // A hit on the player has to read through the gunfire that caused it.
+    if (source === 'ui') apply('weapons', 1);
   }
 
   /**
@@ -348,7 +350,7 @@ export class Mixer {
       // Re-trigger: just push the envelope back up.
       this._tin.g.gain.cancelScheduledValues(t);
       this._tin.g.gain.setTargetAtTime(TINNITUS_GAIN * level, t, attack);
-      this._tin.until = t + 4 + 7 * level;
+      this._tin.until = t + 4 + 5 * level;
       return;
     }
     const g = gain(actx, 0);
@@ -382,7 +384,7 @@ export class Mixer {
       g,
       sources: [o1, o2, o3, lfo],
       gains: [g1, g2, g3, lfoG],
-      until: t + 4 + 7 * level,
+      until: t + 4 + 5 * level,
     };
   }
 

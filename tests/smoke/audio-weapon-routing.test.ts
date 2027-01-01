@@ -75,7 +75,7 @@ test('every firearm bank switches on the next shot at every range', (): void => 
   audio._playAt = (kind, { x }, options): boolean => {
     assert.equal(kind, 'shot');
     assert(options);
-    assert.equal(options.gain, undefined, 'no per-shot boost');
+    assert((options.gain ?? 1) <= 1, 'no per-shot boost');
     return capture(options, Math.abs(x), 'spatial');
   };
   const expected = {

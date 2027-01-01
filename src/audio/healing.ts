@@ -39,9 +39,9 @@ export const HEAL_STROKES = {
       band: [200, 2500],
     },
   ],
-  'heal:wrap': [{ rise: 0.32, hold: 0.06, fall: 0.12, rate: 1, level: 0.5, band: [380, 11000] }],
+  'heal:wrap': [{ rise: 0.32, hold: 0.06, fall: 0.12, rate: 1, level: 0.25, band: [380, 4500] }],
   'heal:overlap': [
-    { rise: 0.3, hold: 0.1, fall: 0.11, rate: 1.12, level: 0.5, band: [380, 11000] },
+    { rise: 0.3, hold: 0.1, fall: 0.11, rate: 1.12, level: 0.25, band: [380, 4500] },
   ],
   'heal:cinch': [
     {
@@ -50,8 +50,8 @@ export const HEAL_STROKES = {
       fall: 0.08,
       rate: 0.9,
       rateTo: 1.45,
-      level: 0.46,
-      band: [450, 11000],
+      level: 0.23,
+      band: [450, 4500],
     },
   ],
   'heal:lay': [{ rise: 0.1, fall: 0.11, rate: 0.9, level: 0.16, band: [300, 7000] }],

@@ -295,8 +295,10 @@ export class WeaponSampleBank {
 
   cloth(rng: Rng, o: FoleyOptions): AudioVoice {
     const voice = this.hit('cloth', rng, { when: o.when, level: (o.level ?? 1) * FOLEY_MIX.cloth });
-    voice.send = FOLEY_MIX.clothSend;
-    return voice;
+    const soft = biquad(this.actx, 'lowpass', FOLEY_MIX.clothCutoff, 0.7);
+    const node = gain(this.actx, 1);
+    series(voice.node, soft, node);
+    return { node, end: voice.end, send: FOLEY_MIX.clothSend };
   }
 
   /** Bandaging: clothing takes run together under one swell per movement. */

@@ -21,12 +21,12 @@ export const ENVIRONMENT_KINDS = [
 ] as const;
 export type EnvironmentKind = (typeof ENVIRONMENT_KINDS)[number];
 export const ENVIRONMENT_GAIN = {
-  dog: 12.5,
-  siren: 2.8,
+  dog: 9,
+  siren: 7,
   creak: 22.5,
-  settle: 22.5,
-  birds: 7,
-  vehicle: 6.75,
+  settle: 8,
+  birds: 4,
+  vehicle: 4,
   heli: 10,
 } as const;
 export function environmentBank(kind: EnvironmentKind): EnvironmentBank {

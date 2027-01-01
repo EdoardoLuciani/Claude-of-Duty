@@ -52,6 +52,8 @@ const GESTURES = ['pointerdown', 'mousedown', 'keydown', 'touchstart', 'wheel', 
 /** An enemy boot is at the edge of the mix here, and gone by the fade below it. */
 const AI_STEP_RANGE = 32;
 const AI_STEP_FADE = 12;
+/** Seconds an enemy counts as still firing after a round: within a burst, not between them. */
+const ENEMY_FIRE_HOLD = 0.4;
 const CALLOUT_BLOCK = { pause: 1, shop: 2, death: 4, error: 8 } as const;
 /** The mix is balanced at this rate; the browser resamples to the device. Chromium's HRTF
  * panner gain rises with context rate, so a device-rate graph would lift every spatial
@@ -144,6 +146,8 @@ export class AudioSystem {
   /* per-frame rate limits */
   _budget: AudioBudget = { impact: 0, step: 0, aiStep: 0, whizz: 0 };
   _lastBarkTime: number = -99;
+  /** Each shooting enemy's last round: context time and distance. */
+  _enemyFire: Map<unknown, { at: number; dist: number }> = new Map();
   _lastReactionEnd: number = -99;
   _callouts: CalloutPlayer | null = null;
   _calloutBlocks: number = 0;
@@ -386,13 +390,13 @@ export class AudioSystem {
       case 'whizz':
         return this.samples!.combat('whizz', rng, {
           when,
-          level: nearMissGain(o.miss) * (o.level ?? 1),
+          level: COMBAT_MIX.whizzLevel * nearMissGain(o.miss) * (o.level ?? 1),
           send: COMBAT_MIX.whizzSend,
         });
       case 'dryfire':
         return this.samples!.combat(dryBank(o.dryWeapon), rng, {
           when,
-          level: o.level,
+          level: COMBAT_MIX.dryLevel * (o.level ?? 1),
           send: COMBAT_MIX.drySend,
         });
       case 'fire_selector':
@@ -638,7 +642,7 @@ export class AudioSystem {
     ev.on('damage:taken', (p): void => this._onDamageTaken(p));
     // Head-locked warning: keep it above the gunfire ducking on the foley bus.
     ev.on('player:heartbeat', (p): boolean =>
-      this._playDry('heartbeat', { level: Math.min(1, 0.25 + p.strength * 1.3) }, 'ui', 0)
+      this._playDry('heartbeat', { level: Math.min(0.5, 0.12 + p.strength * 0.65) }, 'ui', 0)
     );
     ev.on('actor:death', (p): void => this._onDeath(p));
     ev.on('ai:bark', (p): boolean => this._callout(p.kind, p.position, p.voice ?? 0));
@@ -698,10 +702,28 @@ export class AudioSystem {
       this._playDry('shot', { profile, firstPerson: true }, 'weapons', 0);
       mixer.duck(0.55, 0.1, 'weapons');
     } else {
-      this._playAt('shot', p.origin, { profile }, 'weapons', 0.95);
       const dist = this.field!.distanceTo(p.origin);
+      const gain = this._shareEnemyFire(p.actor, dist);
+      this._playAt('shot', p.origin, { profile, gain }, 'weapons', 0.95);
       mixer.duck(clamp(0.5 - dist * 0.004, 0.12, 0.5), 0.08, 'weapons');
     }
+  }
+
+  /** Enemies firing together share the loudness of one, or a squad buries the player's gun.
+   * Nearer rifles count fully and farther ones less, so the closest threat stays on top. */
+  _shareEnemyFire(actor: unknown, dist: number): number {
+    const now = this.actx!.currentTime;
+    let others = 0;
+    for (const [shooter, last] of this._enemyFire) {
+      if (now - last.at > ENEMY_FIRE_HOLD) this._enemyFire.delete(shooter);
+      else if (shooter !== actor) others += Math.min(1, (dist / last.dist) ** 2);
+    }
+    const own = this._enemyFire.get(actor);
+    if (own) {
+      own.at = now;
+      own.dist = dist;
+    } else this._enemyFire.set(actor, { at: now, dist });
+    return 1 / Math.sqrt(1 + others);
   }
 
   _onReload(p: EngineEventMap['weapon:reload']): void {
@@ -765,7 +787,7 @@ export class AudioSystem {
       mixer = this.mixer!;
     const pos = p.position;
     const dist = field.distanceTo(pos);
-    this._playAt(p.kind, pos, { gain: EXPLOSION_MIX.gain }, 'explosions', 1);
+    this._playAt(p.kind, pos, { gain: EXPLOSION_MIX.gain[p.kind] }, 'explosions', 1);
     // Only as deep as the blast is loud here, so a distant one leaves the mix alone.
     mixer.duck(0.85 * explosionDistanceGain(dist, p.kind), 0.35, 'explosions');
     // Let the pressure crack arrive before hearing damage muffles the world.
@@ -812,7 +834,7 @@ export class AudioSystem {
       {
         surface: p.surface,
         gait: p.gait,
-        level: clamp((AI_STEP_RANGE - dist) / AI_STEP_FADE, 0, 1),
+        level: FOLEY_MIX.enemyStep * clamp((AI_STEP_RANGE - dist) / AI_STEP_FADE, 0, 1),
       },
       'foley',
       0.3
@@ -829,7 +851,7 @@ export class AudioSystem {
       {
         surface: p.surface,
         gait: 'land',
-        level: clamp(v / 7, 0.35, 1.7),
+        level: FOLEY_MIX.ownLand * clamp(v / 7, 0.35, 1.7),
         gear: 1,
       },
       'foley',
@@ -841,8 +863,10 @@ export class AudioSystem {
   _onPlayerState(p: EngineEventMap['player:state']): void {
     if (!this.running) return;
     if (p.stance !== this._stance) {
+      // The first report only says how the player already stands.
+      const changed = this._stance !== null;
       this._stance = p.stance;
-      this._playDry('cloth', { level: 0.9 }, 'foley', 0.12);
+      if (changed) this._playDry('cloth', { level: 0.9 }, 'foley', 0.12);
     }
     if (p.ads !== this._ads) {
       this._ads = p.ads;
@@ -872,6 +896,7 @@ export class AudioSystem {
     // UI is deliberately unducked/unmuffled; one composite has no propagation
     // or room send. A break already includes its plate/gear contact.
     this._playDry('damage', { amount, armourAbsorbed, plateBreak: p.plateBreak }, 'ui', 0);
+    this.mixer!.duck(0.5, 0.12, 'ui');
   }
 
   _onDeath(p: EngineEventMap['actor:death']): void {
@@ -940,7 +965,7 @@ export class AudioSystem {
         maxDist: 400,
         occlusion: 0,
         // Distant environmental punctuation, not a second foreground blast.
-        gain: 0.1,
+        gain: 0.14,
       },
       'explosions',
       0.25

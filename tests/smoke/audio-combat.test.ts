@@ -61,7 +61,7 @@ test('recorded combat foley routes by material, family and timing', (): void => 
   }
   audio._build('whizz', 4, 1, { miss: 3, level: 0.5 });
   assert.equal(fixtureBuffer(at(sources, -1).buffer).key, 'whizz');
-  assert(Math.abs(at(gains, -1).gain.value - 0.3) < 1e-12);
+  assert(Math.abs(at(gains, -1).gain.value - 0.3 * COMBAT_MIX.whizzLevel) < 1e-12);
   for (const [surface, key] of fixtureEntries(CASING_BANK)) {
     const result = audio._build('shell', 4, 1, { surface: surfaceName(surface) });
     assert.equal(fixtureBuffer(at(sources, -1).buffer).key, key);
@@ -179,6 +179,24 @@ test('recorded combat foley routes by material, family and timing', (): void => 
   audio._onReload({ weapon: 'rifle', phase: 'magout' });
   assert.equal(at(calls, -1)[0], 'reload');
   assert.equal(nearCalls.length, 2);
+  // A squad firing together is as loud as one rifle, but the nearest keeps its level.
+  const share = (actor: string, dist: number): number => audio._shareEnemyFire(actor, dist);
+  assert.equal(share('near', 10), 1);
+  assert(Math.abs(share('level', 10) - Math.SQRT1_2) < 1e-12);
+  assert(share('far', 40) < 0.6);
+  actx.currentTime += 1.5;
+  assert.equal(share('far', 40), 1, 'alone again once the others stop');
+  assert(share('near', 10) > 0.95, 'a distant rifle barely softens a close one');
+  // The first state report is not a stance change, so it must not rustle.
+  const reported = { sprinting: true, sliding: false, ads: false, grounded: true, mantling: false };
+  calls.length = 0;
+  audio._onPlayerState({ ...reported, state: 'sprint', stance: 'stand' });
+  assert.equal(calls.length, 0);
+  audio._onPlayerState({ ...reported, state: 'crouch', stance: 'crouch' });
+  assert.deepEqual(
+    calls.map((c): string => c[0]),
+    ['cloth']
+  );
 
   // Real empty-trigger producer: click only, cooldown respected, no shot side effects.
   const weapon = new WeaponSystem(),
