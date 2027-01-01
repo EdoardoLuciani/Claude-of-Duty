@@ -263,7 +263,7 @@ export class MantleMotion {
   fz: number = 1;
   side: number = 1;
   exitSpeed: number = 0;
-  /** Output — written by `evaluate()`, read by the controller and camera. */
+  /** Output — written by `step()`, read by the controller and camera. */
   px: number = 0;
   py: number = 0;
   pz: number = 0;

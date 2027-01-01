@@ -474,10 +474,6 @@ export class WeaponSystem {
     return this._hands.grenadeEquipped;
   }
 
-  get cooking(): boolean {
-    return this._hands.cookAction !== null;
-  }
-
   get radioEquipped(): boolean {
     return this._hands.state === 'radio';
   }

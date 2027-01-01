@@ -12,8 +12,8 @@ export interface IntelMarker extends HorizontalPoint {
 }
 
 /** Inclusive roll of the run's cache budget. */
-export function rollBudget(rng: Pick<Rng, 'u32'>): number {
-  return INTEL.budgetMin + (rng.u32() % (INTEL.budgetMax - INTEL.budgetMin + 1));
+export function rollBudget(rng: Pick<Rng, 'int'>): number {
+  return rng.int(INTEL.budgetMin, INTEL.budgetMax);
 }
 
 /** Seeded uniform pick among unused, separated sites. No candidate-array allocation.

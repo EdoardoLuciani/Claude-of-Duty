@@ -169,7 +169,7 @@ const srgbToLinear = (c: number): number =>
 export function blackbody<T extends RGB>(out: T, kelvin: number): T {
   const t = clamp(kelvin, 1000, 6500) / 100;
   const g = 99.47 * Math.log(t) - 161.12;
-  const b = t <= 19 ? 0 : Math.max(0, 138.52 * Math.log(t - 10) - 305.04);
+  const b = Math.max(0, 138.52 * Math.log(t - 10) - 305.04);
   out.r = 1; // red is the brightest channel up to 6500 K
   out.g = srgbToLinear(g / 255);
   out.b = srgbToLinear(b / 255);

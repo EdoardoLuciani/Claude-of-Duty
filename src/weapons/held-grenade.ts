@@ -174,7 +174,7 @@ export class HeldGrenade {
   /** Arm a grenade: stow the weapon, grenade in the right hand. */
   hold(): void {
     const { vm } = this;
-    if (this.state === 1) return;
+    if (this.state !== 0) return; // end() resets everything for the next hold
     this.state = 1;
     this.group.visible = true;
     vm.showGun();

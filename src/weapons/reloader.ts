@@ -1,6 +1,4 @@
-import type { ReloadPhase } from '../core/events.ts';
-import { WEAPON_DEFS } from './defs.ts';
-import type { WeaponDef } from './defs.ts';
+import type { EngineEventMap, ReloadPhase } from '../core/events.ts';
 import type { WeaponSystem } from './index.ts';
 
 const byFullest = (a: number, b: number): number => b - a;
@@ -11,10 +9,7 @@ export class Reloader {
   tubeLoop = false;
   /** Between the active reload clip's `magout` and `magin` beats. */
   magazineOut = false;
-  private payload: { weapon: WeaponDef; phase: ReloadPhase } = {
-    weapon: WEAPON_DEFS.rifle,
-    phase: 'start',
-  };
+  private payload: EngineEventMap['weapon:reload'] = { weapon: null, phase: 'start' };
 
   constructor(private readonly weapons: WeaponSystem) {}
 

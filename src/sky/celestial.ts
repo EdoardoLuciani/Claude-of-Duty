@@ -67,7 +67,6 @@ function dirFromAltAz(alt: number, az: number, out: THREE.Vector3): THREE.Vector
  * `sun`/`moon` are unit world directions pointing at the body.
  */
 export class Celestial {
-  readonly site: typeof SITE = SITE;
   sun: THREE.Vector3 = new THREE.Vector3(0, 1, 0);
   moon: THREE.Vector3 = new THREE.Vector3(0, -1, 0);
   sunAlt: number = 0;
@@ -81,7 +80,7 @@ export class Celestial {
   _tilt: THREE.Matrix4 = new THREE.Matrix4();
 
   setHour(hour: number): this {
-    const s = this.site;
+    const s = SITE;
     const decl = solarDeclination(s.dayOfYear);
     const H = (hour - 12) * 15 * DEG;
 
@@ -96,7 +95,7 @@ export class Celestial {
     this.moonAz = this._aa.az;
     dirFromAltAz(this.moonAlt, this.moonAz, this.moon);
 
-    this.moonPhase = 0.5 * (1 - THREE.MathUtils.clamp(this.sun.dot(this.moon), -1, 1));
+    this.moonPhase = 0.5 * (1 - this.sun.dot(this.moon));
 
     // Equatorial -> world rotation for the starfield: the sky turns 15 deg/hour
     // about the polar axis, which is tilted from vertical by (90 - latitude).

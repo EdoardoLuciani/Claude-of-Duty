@@ -669,8 +669,6 @@ export class Movement {
       this._leaveClimb(m.x + m.nx * d, m.y0, m.z + m.nz * d, 0, 0, 0);
       return;
     }
-    if (m.y < m.y0) m.y = m.y0;
-    if (m.y > m.y1) m.y = m.y1;
     c.setPosition(m.x, m.y, m.z);
   }
 

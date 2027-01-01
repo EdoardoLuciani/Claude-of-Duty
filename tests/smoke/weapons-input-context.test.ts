@@ -453,12 +453,12 @@ test('a market swap does not draw over a cooking grenade', (): void => {
   assert(wp.applyBuild('smg', BASE_ATTACHMENTS));
   assert.equal(vm.active?.id, 'smg');
   assert(
-    wp.cooking && vm.heldGrenade.group.visible && !vm.active.group.visible,
+    wp._hands.state === 'cooking' && vm.heldGrenade.group.visible && !vm.active.group.visible,
     'cook keeps the gun hidden'
   );
   frame({ dt: GRENADE_FUSE });
   assert(
-    !wp.cooking && !vm.heldGrenade.group.visible && vm.active.group.visible,
+    wp._hands.state !== 'cooking' && !vm.heldGrenade.group.visible && vm.active.group.visible,
     'new gun returns after the cook'
   );
   assert(
@@ -998,16 +998,16 @@ for (const [code, other, type] of [
       `${bindingLabel('ads')} SHORT THROW · ${bindingLabel('slot1')}/${bindingLabel('slot2')} STOWS`
     );
     frame({ down: [code] });
-    assert(wp.cooking);
+    assert(wp._hands.state === 'cooking');
     assert.equal(clips.at(-1), `cook:${type}`);
     frame({ down: [other] });
     frame({ up: [other] });
-    assert(wp.cooking, 'non-initiating release does not commit');
+    assert(wp._hands.state === 'cooking', 'non-initiating release does not commit');
     frame({ up: [code] });
     assert.equal(clips.at(-1), `throw:${type}`);
     const followThrough = (): void => {
       tap('Mouse0', 'Mouse2', 'Digit2', 'KeyG', 'KeyX');
-      assert(!wp.cooking && wp.grenadeEquipped && !wp.radioEquipped);
+      assert(wp._hands.state !== 'cooking' && wp.grenadeEquipped && !wp.radioEquipped);
       assert.equal(wp._switchTo, null, 'committed throw blocks switching');
       assert.equal(wp.grenade.count, 1, 'follow-through actions do not spend another grenade');
     };
@@ -1040,7 +1040,7 @@ test('an action release commits while its key is still held', (): void => {
   const released = wp.ctx.input.actionReleased.bind(wp.ctx.input);
   wp.ctx.input.actionReleased = (action): boolean => action === 'ads' || released(action);
   frame();
-  assert(wp.ctx.input.action('ads') && !wp.cooking);
+  assert(wp.ctx.input.action('ads') && wp._hands.state !== 'cooking');
   assert.equal(clips.at(-1), 'throw:short');
 });
 
@@ -1053,7 +1053,7 @@ test('frozen time does not advance the fuse', (): void => {
   input._onMouseUp(fixture<MouseEvent>({ button: 0 }));
   input.frozen = true;
   frame({ dt: 1 });
-  assert(wp.cooking);
+  assert(wp._hands.state === 'cooking');
   input.frozen = false;
   frame();
   wp._onClipEvent('grenade:release', 'grenadeThrow');

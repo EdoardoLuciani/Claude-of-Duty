@@ -7,7 +7,6 @@ import { clamp, clamp01, damp } from '../core/math.ts';
 import { SESSION_MODE_POLICY } from '../core/playable-maps.ts';
 import type { PlayableMap } from '../core/playable-maps.ts';
 import { SCORE } from '../game/index.ts';
-import { HEALTH } from '../player/tuning.ts';
 import type { WeaponMode } from '../weapons/defs.ts';
 import { AmmoPanel } from './ammo.ts';
 import { Compass, ScoreBar } from './compass.ts';
@@ -32,7 +31,6 @@ const HUD_DEFAULTS = {
   health: 100,
   maxHealth: 100,
   armour: 0,
-  maxArmour: HEALTH.maxArmour,
   bandages: 2,
   healing: false,
   healProgress: 0,
