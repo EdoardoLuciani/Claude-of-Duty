@@ -107,8 +107,6 @@ export interface PlayerSample extends TelemetryStamp {
   kills: number;
   marketOpen: boolean;
   credits: number;
-  dt: number | null;
-  scale: number | null;
 }
 
 /** What any soldier has, whatever decides for it. */

@@ -12,7 +12,7 @@ const move = { x: 0, y: 0 };
 const hud = { score: 0, wave: 0, enemiesRemaining: 0, waveIncoming: false, nextWaveIn: 0 };
 
 export function samplePlayer(ctx: EngineContext, stamp: TelemetryStamp): PlayerSample {
-  const { input, camera, time } = ctx;
+  const { input, camera } = ctx;
   const p = ctx.get('player');
   const w = ctx.get('weapons');
   const game = ctx.get('game');
@@ -59,8 +59,6 @@ export function samplePlayer(ctx: EngineContext, stamp: TelemetryStamp): PlayerS
     kills: game.kills,
     marketOpen: market.open,
     credits: market.credits,
-    dt: n3(time.dt),
-    scale: n3(time.scale),
   };
 }
 
