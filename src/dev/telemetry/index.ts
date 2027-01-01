@@ -4,7 +4,7 @@ import type { EngineEventMap, EngineEventName } from '../../core/events.ts';
 import * as INTEL from '../../intel/tuning.ts';
 import * as PLAYER from '../../player/tuning.ts';
 import * as WEAPONS from '../../weapons/defs.ts';
-import { n3, numberField } from '../diagnostic-values.ts';
+import { n3 } from '../diagnostic-values.ts';
 import { probeMap } from '../map-probe.ts';
 import { packTgz } from './archive.ts';
 import {
@@ -14,7 +14,6 @@ import {
   type TelemetryMeta,
   type TelemetryRun,
   type TelemetryStamp,
-  type TelemetrySummary,
 } from './format.ts';
 import { MarkPad } from './marks.ts';
 import { recordPayload } from './payload.ts';
@@ -28,8 +27,8 @@ const UNSAVED_GRACE = 5 * PLAYER_HZ;
 const NOTICE = 3;
 
 /** A run while it is being recorded: the format types its events by their type, which a generic
- * recorder cannot, and its summary and revision wait for the export. */
-interface Recording extends Omit<TelemetryRun, 'meta' | 'events' | 'summary'> {
+ * recorder cannot, and its revision waits for the export. */
+interface Recording extends Omit<TelemetryRun, 'meta' | 'events'> {
   meta: Omit<TelemetryMeta, 'revision'>;
   events: (TelemetryStamp & { type: EngineEventName; data: Record<string, unknown> })[];
   /** Engine clocks when it began. */
@@ -41,21 +40,6 @@ declare global {
   interface Window {
     __TELEMETRY__?: TelemetrySystem;
   }
-}
-
-function summarize({ events, elapsed }: Recording, now: number): TelemetrySummary {
-  const final = events.at(-1);
-  const over = final?.type === 'game:restart';
-  let wave = 0,
-    kills = 0,
-    end: TelemetrySummary['end'] = over ? 'restart' : 'playing';
-  for (const { type, data } of events) {
-    if (type === 'wave:start') wave = numberField(data, 'wave') ?? wave;
-    else if (type === 'damage:dealt' && data.killed && data.source === 'player') kills++;
-    else if (type === 'player:death') end = 'death';
-    else if (type === 'engine:error') end = 'error';
-  }
-  return { duration: over ? final.t : n3(now - elapsed), wave, kills, end };
 }
 
 /** A build carries its revision; the dev server tells which code it serves now. */
@@ -224,7 +208,6 @@ export class TelemetrySystem {
       const { meta, playerSamples, enemySamples, events, marks } = run;
       const file = {
         meta: { ...meta, revision },
-        summary: summarize(run, this.ctx.time.elapsed),
         playerSamples,
         enemySamples,
         events,

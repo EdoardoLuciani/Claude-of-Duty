@@ -188,8 +188,9 @@ test('an export holds one file per run and the marks, and recording goes on', as
 
     const [first, second] = await readTelemetry(path);
     assert.equal(first.marks[0].note, 'odd wall');
-    assert.deepEqual(first.summary, { duration: 30, wave: 4, kills: 1, end: 'restart' });
-    assert.deepEqual(second.summary, { duration: 5, wave: 1, kills: 0, end: 'playing' });
+    const report = spawnSync(process.execPath, ['tools/telemetry.ts', path], { encoding: 'utf8' });
+    assert.match(report.stdout, /run 1 +0:30, wave 4, 1 kills, restart/);
+    assert.match(report.stdout, /run 2 +0:05, wave 1, 0 kills, still playing/);
     assert.equal(second.events[0].t, 5, 'each run has its own clock');
     const [, kill, shot] = first.events;
     assert(kill.type === 'damage:dealt' && shot.type === 'shot:fired');

@@ -41,11 +41,24 @@ const time = (seconds: number | null): string => {
   return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
 };
 
+/** How a run went: how long it lasted, how far it got and what ended it. */
 function runRows(runs: TelemetryRun[]): Row[] {
-  return runs.map(({ meta, summary: { duration, wave, kills, end } }): Row => [
-    `run ${meta.run}`,
-    `${time(duration)}, wave ${wave}, ${kills} kills, ${end}`,
-  ]);
+  return runs.map((run): Row => {
+    const last = run.events.at(-1);
+    const duration = Math.max(last?.t ?? 0, run.playerSamples.at(-1)?.t ?? 0);
+    const wave = eventsOf(run, 'wave:start').at(-1)?.data.wave ?? 0;
+    const kills = eventsOf(run, 'damage:dealt').filter(
+      ({ data }): boolean => !!data.killed && data.source === 'player'
+    ).length;
+    const end = eventsOf(run, 'engine:error').length
+      ? 'error'
+      : eventsOf(run, 'player:death').length
+        ? 'death'
+        : last?.type === 'game:restart'
+          ? 'restart'
+          : 'still playing';
+    return [`run ${run.meta.run}`, `${time(duration)}, wave ${wave}, ${kills} kills, ${end}`];
+  });
 }
 
 /** Each soldier round by range: how many hit, and by how many degrees the aim trailed the player,

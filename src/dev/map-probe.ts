@@ -53,20 +53,12 @@ export function probeMap(ctx: EngineContext): Record<string, unknown> {
       gap: visual && physical ? n3(physical.distance - visual.distance) : null,
     },
     near: {
-      building: buildingId(world, feet),
-      buildingLook: buildingId(world, look),
+      building: world.nearestBuilding(feet.x, feet.z),
+      buildingLook: world.nearestBuilding(look.x, look.z),
       groundFeet: n3(physics.groundHeight(feet.x, feet.z, feet.y + 2)),
       groundHit: target ? n3(physics.groundHeight(target.x, target.z, target.y + 2)) : null,
     },
   };
-}
-
-function buildingId(world: World, point: THREE.Vector3): string | null {
-  const p = world.worldToLevel(point.x, 0, point.z, v);
-  for (const { spec: b } of world.buildings ?? []) {
-    if (Math.abs(p.x - b.x) < b.w / 2 && Math.abs(p.z - b.z) < b.d / 2) return b.id;
-  }
-  return null;
 }
 
 interface AimVisual {

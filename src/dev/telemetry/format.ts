@@ -166,18 +166,8 @@ export interface TelemetryMeta {
   tuning: Record<string, unknown>;
 }
 
-export interface TelemetrySummary {
-  duration: number | null;
-  /** The last wave that started. */
-  wave: number;
-  kills: number;
-  /** `playing` when exported before the run was over. */
-  end: 'death' | 'restart' | 'error' | 'playing';
-}
-
 export interface TelemetryRun {
   meta: TelemetryMeta;
-  summary: TelemetrySummary;
   playerSamples: PlayerSample[];
   enemySamples: EnemySample[];
   events: TelemetryEvent[];
