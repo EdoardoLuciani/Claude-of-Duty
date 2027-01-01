@@ -224,7 +224,6 @@ export class Engine {
           this.onFirstRender = null;
           complete();
         }
-        for (const sys of this.registry.with('afterRender')) sys.afterRender();
       } catch (err) {
         this.fail('render', 'render', err);
         this.stop(); // The DOM error remains visible even if the GPU cannot draw.

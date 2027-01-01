@@ -1,4 +1,4 @@
-import { type Object3D, Vector3 } from 'three';
+import { type Object3D, Vector3, type Vector3Like } from 'three';
 
 import type { RigidBody } from '../physics/rigidbody.ts';
 import type { EngineContext, EngineSystems } from './context.ts';
@@ -29,6 +29,28 @@ export interface LiveGrenade {
 }
 
 type GrenadePhysics = Pick<EngineSystems['physics'], 'removeRigidBody'>;
+
+/** Put a thrown grenade, whose mesh is already in the scene, in the air and on its owner's list. */
+export function launchGrenade(
+  grenades: LiveGrenade[],
+  { mesh, fuse, source }: Pick<LiveGrenade, 'mesh' | 'fuse' | 'source'>,
+  position: Vector3Like,
+  velocity: Vector3Like,
+  ctx: Pick<EngineContext, 'events'>,
+  physics: Pick<EngineSystems['physics'], 'addRigidBody' | 'nextShotId'>
+): void {
+  // Release can occur after this frame's physics-to-render sync.
+  mesh.position.copy(position);
+  const body = physics.addRigidBody({ ...GRENADE_BODY, position, velocity, object3D: mesh });
+  const shot = physics.nextShotId();
+  grenades.push({ body, mesh, fuse, source, shot });
+  ctx.events.emit('grenade:throw', {
+    source,
+    shot,
+    position: body.position,
+    velocity: body.linearVelocity,
+  });
+}
 
 function removeGrenade(grenade: LiveGrenade, physics: GrenadePhysics): void {
   physics.removeRigidBody(grenade.body);

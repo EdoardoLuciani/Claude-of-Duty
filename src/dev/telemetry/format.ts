@@ -51,8 +51,9 @@ export interface TelemetryStamp {
 
 /** `player`, `ai:<id>`, or null for nobody. */
 type RecordedEntity = string | null;
-type EntityField = 'actor' | 'shooter' | 'target' | 'source';
-type RecordedField<Key, Value> = Key extends EntityField
+/** Payload fields that hold an actor. */
+export const ENTITY_FIELDS = ['actor', 'shooter', 'target', 'source'] as const;
+type RecordedField<Key, Value> = Key extends (typeof ENTITY_FIELDS)[number]
   ? RecordedEntity
   : Key extends 'weapon'
     ? string | null

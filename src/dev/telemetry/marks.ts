@@ -12,8 +12,6 @@ export class MarkPad {
   private readonly note: HTMLDivElement = document.createElement('div');
   private readonly input: HTMLInputElement = document.createElement('input');
   private readonly copy: HTMLCanvasElement = document.createElement('canvas');
-  /** Marks waiting for the next drawn frame, then their screenshots. */
-  private readonly waiting: TelemetryMark[] = [];
   private readonly shots = new Map<TelemetryMark, Promise<Blob | null>>();
   private open: {
     mark: TelemetryMark;
@@ -39,7 +37,7 @@ export class MarkPad {
   /** Picture the next frame, and hold the game's controls while the player types a note. */
   add(mark: TelemetryMark): void {
     this.closeNote();
-    this.waiting.push(mark);
+    this.shots.set(mark, this.picture());
     const { input } = this.ctx;
     const player = this.ctx.get('player');
     this.open = {
@@ -78,18 +76,19 @@ export class MarkPad {
     return true;
   }
 
-  /** Copy the canvas at half size right after a draw, while its contents are valid. */
-  capture(): void {
-    for (const mark of this.waiting.splice(0)) {
+  /** The canvas at half size. The engine asks for its next frame first, so this runs right after
+   * that frame is drawn, while the canvas still holds it. */
+  private picture(): Promise<Blob | null> {
+    const { promise, resolve } = Promise.withResolvers<Blob | null>();
+    requestAnimationFrame((): void => {
       const { canvas } = this.ctx;
       const { copy } = this;
       copy.width = canvas.width >> 1;
       copy.height = canvas.height >> 1;
       copy.getContext('2d')?.drawImage(canvas, 0, 0, copy.width, copy.height);
-      const { promise, resolve } = Promise.withResolvers<Blob | null>();
       copy.toBlob(resolve, 'image/jpeg', 0.7);
-      this.shots.set(mark, promise);
-    }
+    });
+    return promise;
   }
 
   /** Name each mark's screenshot, and return the files to archive under those names. */

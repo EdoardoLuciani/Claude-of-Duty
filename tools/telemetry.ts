@@ -7,6 +7,8 @@
 import { basename } from 'node:path';
 import { parseArgs } from 'node:util';
 
+import { MathUtils, Vector3 } from 'three';
+
 import type { RecordedVector } from '../src/dev/diagnostic-values.ts';
 import type { TelemetryEvent, TelemetryRun } from '../src/dev/telemetry/format.ts';
 import { readTelemetry } from './lib/telemetry-archive.ts';
@@ -26,17 +28,8 @@ function eventsOf<Type extends TelemetryEvent['type']>(
   return events.filter((event): event is EventOf<Type> => event.type === type);
 }
 
-const between = (a: RecordedVector, b: RecordedVector): RecordedVector => [
-  Number(b[0]) - Number(a[0]),
-  Number(b[1]) - Number(a[1]),
-  Number(b[2]) - Number(a[2]),
-];
-const length = (v: RecordedVector): number => Math.hypot(Number(v[0]), Number(v[1]), Number(v[2]));
-function degreesBetween(a: RecordedVector, b: RecordedVector): number {
-  const dot =
-    Number(a[0]) * Number(b[0]) + Number(a[1]) * Number(b[1]) + Number(a[2]) * Number(b[2]);
-  return (Math.acos(Math.min(1, dot / (length(a) * length(b) || 1))) * 180) / Math.PI;
-}
+const vector = (v: RecordedVector): Vector3 => new Vector3(...v.map(Number));
+const degreesBetween = (a: Vector3, b: Vector3): number => MathUtils.radToDeg(a.angleTo(b));
 const share = (part: number, whole: number): string =>
   whole ? `${Math.round((100 * part) / whole)}%` : '–';
 function median(values: number[]): string {
@@ -74,14 +67,15 @@ function soldierShotRows(runs: TelemetryRun[]): Row[] {
     for (const { data } of eventsOf(run, 'shot:fired')) {
       const end = resolved.get(data.shot);
       if (!data.targetAt || !end) continue;
-      const sight = between(data.from, data.targetAt);
-      const band = bands.find(({ edge }): boolean => length(sight) < edge)!;
+      const [aim, bore] = [vector(data.aim), vector(data.bore)];
+      const sight = vector(data.targetAt).sub(vector(data.from));
+      const band = bands.find(({ edge }): boolean => sight.length() < edge)!;
       band.shots++;
       if (data.targetVisible) band.seen++;
       if (end.target === 'player') band.hits++;
-      band.trail.push(degreesBetween(sight, data.aim));
-      band.gun.push(degreesBetween(data.aim, data.bore));
-      band.spread.push(degreesBetween(data.bore, between(end.from, end.to)));
+      band.trail.push(degreesBetween(sight, aim));
+      band.gun.push(degreesBetween(aim, bore));
+      band.spread.push(degreesBetween(bore, vector(end.to).sub(vector(end.from))));
     }
   }
   return bands.map(({ edge, shots, seen, hits, trail, gun, spread }): Row => [
@@ -178,7 +172,7 @@ function deathRows(runs: TelemetryRun[]): Row[] {
         sample?.ads && 'aiming',
       ].filter(Boolean);
       const range = data.from
-        ? ` from ${length(between(data.from, data.position)).toFixed(0)} m`
+        ? ` from ${vector(data.from).distanceTo(vector(data.position)).toFixed(0)} m`
         : '';
       return [
         `run ${run.meta.run} ${time(t)}`,

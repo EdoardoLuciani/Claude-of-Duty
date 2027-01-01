@@ -136,7 +136,6 @@ export class SurfaceNav {
   lastReason: string | null = null;
   startSurface: number = 0;
   goalSurface: number = 0;
-  resolvedFloor: number = NaN;
   _a: THREE.Vector3 = new THREE.Vector3();
   _b: THREE.Vector3 = new THREE.Vector3();
   _sample: THREE.Vector3 = new THREE.Vector3();
@@ -195,11 +194,6 @@ export class SurfaceNav {
         this.ladderLinks.set(ref, { descriptor, lowerRef: ends[0], upperRef: ends[1] });
       }
     }
-  }
-
-  // Read-only diagnostics: nearest baked surface, not a physical attachment.
-  inspect(p: THREE.Vector3): ReturnType<NavMeshQuery['findNearestPoly']> {
-    return this.query.findNearestPoly(p, { halfExtents: EXTENTS });
   }
 
   canStand(
@@ -365,14 +359,12 @@ export class SurfaceNav {
     this.stats.queries++;
     this.lastOutcome = 'invalid';
     this.lastReason = 'start-attachment';
-    this.resolvedFloor = NaN;
     this.startSurface = this.project(from, this._a, actor.navStart);
     this.goalSurface = this.project(to, this._b, actor.navGoal, true);
     let n = 0;
     const staged = this.staged;
     staged.ladderSteps.length = 0;
     if (this.startSurface && this.goalSurface) {
-      this.resolvedFloor = this._b.y;
       this.lastOutcome = 'unreachable';
       this.lastReason = 'disconnected';
       if (this.components.get(this.startSurface) === this.components.get(this.goalSurface)) {

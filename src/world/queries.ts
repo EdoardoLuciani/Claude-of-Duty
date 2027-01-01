@@ -1,5 +1,4 @@
 /** Runtime spatial queries driven entirely by the loaded world manifest. */
-import { Matrix4, Vector3 } from 'three';
 import type { Vector3Like } from 'three';
 
 import type {
@@ -10,10 +9,7 @@ import type {
   WorldRangeTarget,
 } from '../core/model-metadata.ts';
 
-type WorldQueryMetadata = Pick<
-  WorldManifest,
-  'buildings' | 'query' | 'transform' | 'volumes' | 'WORLD'
->;
+type WorldQueryMetadata = Pick<WorldManifest, 'query' | 'volumes' | 'WORLD'>;
 
 export class WorldQueries {
   declare street: NonNullable<WorldManifest['query']>['street'];
@@ -21,8 +17,6 @@ export class WorldQueries {
   readonly course: readonly CourseGate[];
   readonly rangeStation: Readonly<WorldRangeStation> | undefined;
   readonly rangeTargets: readonly WorldRangeTarget[];
-  private readonly buildings: NonNullable<WorldManifest['buildings']>;
-  private readonly toLevel: Matrix4;
 
   constructor(meta: WorldQueryMetadata) {
     this.street = meta.query?.street;
@@ -30,8 +24,6 @@ export class WorldQueries {
     this.course = meta.WORLD?.MARKERS?.COURSE ?? [];
     this.rangeStation = meta.WORLD?.MARKERS?.RANGE_STATION;
     this.rangeTargets = meta.WORLD?.MARKERS?.RANGE_TARGETS ?? [];
-    this.buildings = meta.buildings ?? [];
-    this.toLevel = new Matrix4().fromArray(meta.transform).invert();
   }
 
   /** The resolved impact touches the front of an authored +Z target face. */
@@ -46,22 +38,6 @@ export class WorldQueries {
         return target;
     }
     return undefined;
-  }
-
-  /** Code of the building whose footprint is nearest the world-space point, as on the minimap. */
-  nearestBuilding(x: number, z: number): string {
-    const p = new Vector3(x, 0, z).applyMatrix4(this.toLevel);
-    let code = '';
-    let best = Infinity;
-    for (const { spec } of this.buildings) {
-      const dx = Math.max(0, Math.abs(p.x - spec.x) - spec.w / 2);
-      const dz = Math.max(0, Math.abs(p.z - spec.z) - spec.d / 2);
-      const d = dx * dx + dz * dz;
-      if (d >= best) continue;
-      best = d;
-      code = spec.id;
-    }
-    return code;
   }
 
   /** Ladder whose catch cylinder contains the world-space point, or null. */

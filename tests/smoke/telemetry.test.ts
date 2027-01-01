@@ -19,7 +19,6 @@ import { WeaponSystem } from '../../src/weapons/index.ts';
 import { readTelemetry } from '../../tools/lib/telemetry-archive.ts';
 import { makeAgent } from '../lib/agent-fixture.ts';
 import { createTestContext, createTestInput } from '../lib/context.ts';
-import { addLifecycle, createCoreFixture } from '../lib/core-fixture.ts';
 import { fixture } from '../lib/fixture.ts';
 import { initializePlayer, presentationViewmodel } from '../lib/player-fixture.ts';
 
@@ -33,7 +32,6 @@ function stubPage(): Record<string, unknown>[] {
       style: {},
       value: '',
       append(): void {},
-      remove(): void {},
       focus(): void {},
       click(): void {},
       getContext: (): null => null,
@@ -43,9 +41,10 @@ function stubPage(): Record<string, unknown>[] {
     return element;
   };
   vi.stubGlobal('document', { createElement, body: { append(): void {} } });
-  vi.stubGlobal('location', { pathname: '/', search: '?telemetry=1', origin: '' });
+  vi.stubGlobal('location', { pathname: '/', search: '?telemetry=1' });
   vi.stubGlobal('window', {});
   vi.stubGlobal('addEventListener', (): void => {});
+  vi.stubGlobal('requestAnimationFrame', (draw: () => void): void => draw());
   vi.stubGlobal('isSecureContext', false);
   vi.stubGlobal('innerWidth', 1280);
   vi.stubGlobal('innerHeight', 720);
@@ -97,20 +96,6 @@ test('samples keep their rate, and stop while the game is paused', (): void => {
   );
 });
 
-// A crash stops gameplay hooks, not drawing: a pending mark still gets its picture.
-test('frames drawn after a crash still reach the recorder', (): void => {
-  const { engine, registry } = createCoreFixture();
-  addLifecycle(registry, 'render', { render(): void {} });
-  const calls: string[] = [];
-  addLifecycle(registry, 'telemetry', {
-    lateUpdate: (): number => calls.push('sample'),
-    afterRender: (): number => calls.push('picture'),
-  });
-  engine.error = { system: 'ai', method: 'update', message: 'crash' };
-  engine.step(16);
-  assert.deepEqual(calls, ['picture']);
-});
-
 // Leaving the shop with a note open hands input back; closing the note must not take it away.
 test('closing a note keeps its picture and does not take input back', async (): Promise<void> => {
   stubPage();
@@ -125,7 +110,6 @@ test('closing a note keeps its picture and does not take input back', async (): 
   input.enabled = false; // The shop is open.
   player.controlEnabled = true;
   pad.add(mark);
-  pad.capture();
   assert.deepEqual([input.frozen, player.controlEnabled], [true, false]);
   input.enabled = true; // The shop closes.
   assert(pad.handleKey('Enter'));

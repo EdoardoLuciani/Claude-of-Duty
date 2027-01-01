@@ -84,7 +84,8 @@ their state machines. Mouse wheel is a cycle request, not a guaranteed swap.
 ## Cross-subsystem events
 
 `src/core/events.ts` owns event names and payloads; change a type together with its
-producers and consumers. Weapon IDs are `WeaponId`, `'ai_rifle'` or an explosive kind. Semantics the types don't
+producers and consumers. Weapon IDs are `WeaponId | 'ai_rifle'`; damage
+may instead name an explosive. Semantics the types don't
 capture:
 
 - `bullet:segment` is reached free flight, clipped to collisions and range. Audio

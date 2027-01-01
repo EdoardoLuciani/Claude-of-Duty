@@ -12,6 +12,7 @@ import {
   clearGrenades,
   GRENADE_BODY,
   GRENADE_FUSE,
+  launchGrenade,
   type LiveGrenade,
   updateGrenades,
 } from '../core/grenades.ts';
@@ -887,26 +888,13 @@ export class AiSystem {
   }
 
   throwGrenade(agent: Agent, from: THREE.Vector3, target: THREE.Vector3): boolean {
-    const phys = this.phys;
     const { dx, dz, dist, vy, vh, valid } = this._grenadeLob(from, target);
     if (!valid) return false;
     const mesh = this.ctx.get('weapons').createGrenade();
-    mesh.position.copy(from);
     this.root.add(mesh);
-    const body = phys.addRigidBody({
-      ...GRENADE_BODY,
-      position: from,
-      velocity: { x: (dx / dist) * vh, y: vy, z: (dz / dist) * vh },
-      object3D: mesh,
-    });
-    const shot = phys.nextShotId();
-    this._grenades.push({ body, mesh, fuse: GRENADE_FUSE, source: agent, shot });
-    this.ctx.events.emit('grenade:throw', {
-      source: agent,
-      shot,
-      position: from,
-      velocity: new THREE.Vector3().copy(body.linearVelocity),
-    });
+    const velocity = { x: (dx / dist) * vh, y: vy, z: (dz / dist) * vh };
+    const grenade = { mesh, fuse: GRENADE_FUSE, source: agent };
+    launchGrenade(this._grenades, grenade, from, velocity, this.ctx, this.phys);
     return true;
   }
 
@@ -1024,9 +1012,6 @@ export class AiSystem {
     completion.count = n;
     completion.outcome = grid.lastOutcome;
     completion.reason = grid.lastReason;
-    completion.resolvedFloor = grid.resolvedFloor;
-    completion.startSurface = grid.startSurface;
-    completion.goalSurface = grid.goalSurface;
     return completion;
   }
 

@@ -5,9 +5,6 @@ export interface PathCompletion {
   outcome: PathSolveOutcome;
   count: number;
   reason: string | null;
-  resolvedFloor: number;
-  startSurface: number;
-  goalSurface: number;
 }
 
 export type PathResult =
@@ -26,8 +23,5 @@ export function createPathCompletion(): PathCompletion {
     outcome: 'invalid',
     count: 0,
     reason: null,
-    resolvedFloor: NaN,
-    startSurface: 0,
-    goalSurface: 0,
   };
 }

@@ -66,7 +66,6 @@ test('the controller climbs authored stairs at base and max scale', async (): Pr
   // Straight lines only: this measures the body, not the route.
   map.grid.findRoute = (_from, to, out): number => {
     map.grid.lastOutcome = 'success';
-    map.grid.resolvedFloor = to.y;
     (out.points[0] ??= new THREE.Vector3()).copy(to);
     out.ladderSteps.length = 0;
     return 1;

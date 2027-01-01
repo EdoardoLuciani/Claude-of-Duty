@@ -35,8 +35,6 @@ interface Recording extends Omit<TelemetryRun, 'events' | 'summary'> {
   /** Engine clocks when it began. */
   elapsed: number;
   raw: number;
-  /** Ended by a restart. */
-  over: boolean;
 }
 
 declare global {
@@ -45,7 +43,9 @@ declare global {
   }
 }
 
-function summarize({ events, elapsed, over }: Recording, now: number): TelemetrySummary {
+function summarize({ events, elapsed }: Recording, now: number): TelemetrySummary {
+  const final = events.at(-1);
+  const over = final?.type === 'game:restart';
   let wave = 0,
     kills = 0,
     end: TelemetrySummary['end'] = over ? 'restart' : 'playing';
@@ -55,8 +55,7 @@ function summarize({ events, elapsed, over }: Recording, now: number): Telemetry
     else if (type === 'player:death') end = 'death';
     else if (type === 'engine:error') end = 'error';
   }
-  const last = over ? events.at(-1)?.t : n3(now - elapsed);
-  return { duration: last ?? null, wave, kills, end };
+  return { duration: over ? final.t : n3(now - elapsed), wave, kills, end };
 }
 
 /**
@@ -101,10 +100,7 @@ export class TelemetrySystem {
     for (const type of TELEMETRY_EVENTS) ctx.events.on(type, (e): void => this.record(type, e));
     // Every other system has reset by now: this one starts last.
     ctx.events.on('game:restart', (): void => {
-      const run = this.runs.at(-1);
-      if (!run) return;
-      run.over = true;
-      this.beginRun();
+      if (this.runs.length) this.beginRun();
     });
     addEventListener('keydown', this.onKey, true);
     addEventListener('beforeunload', this.onBeforeUnload);
@@ -145,7 +141,6 @@ export class TelemetrySystem {
       marks: [],
       elapsed: time.elapsed,
       raw: time.raw,
-      over: false,
     });
     this.soldiers.reset();
     this.nextPlayer = this.nextEnemy = 0;
@@ -179,11 +174,6 @@ export class TelemetrySystem {
       this.status(`● REC RUN ${run.meta.run} · ${raw.toFixed(0)}s · F7 MARK · F8 EXPORT`, 1);
   }
 
-  /** Also after a crash, when the scene still draws: a mark then still gets its picture. */
-  afterRender(): void {
-    this.pad.capture();
-  }
-
   private status(text: string, seconds: number): void {
     this.pad.badge.textContent = text;
     this.nextStatus = this.ctx.time.raw + seconds;
@@ -208,22 +198,16 @@ export class TelemetrySystem {
   async download(): Promise<void> {
     if (!this.runs.length) return;
     this.pad.closeNote();
-    this.pad.capture();
     this.unsaved = 0;
-    const now = this.ctx.time.elapsed;
-    const runs = this.runs.map((run): { run: Recording; summary: TelemetrySummary } => ({
-      run,
-      summary: summarize(run, now),
-    }));
     const assets = await this.assets;
     const shots = await this.pad.screenshots(
       this.runs.flatMap(({ marks }): TelemetryMark[] => marks)
     );
-    const files = runs.map(({ run, summary }): { name: string; data: Blob } => {
+    const files = this.runs.map((run): { name: string; data: Blob } => {
       const { meta, playerSamples, enemySamples, events, marks } = run;
       const file = {
         meta: { ...meta, assets },
-        summary,
+        summary: summarize(run, this.ctx.time.elapsed),
         playerSamples,
         enemySamples,
         events,

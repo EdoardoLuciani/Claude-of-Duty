@@ -75,10 +75,7 @@ export function tickSearchAssist(
   if (now - state.quietSince < SEARCH_ASSIST.quietSeconds) return null;
   if (state.lastCueAt >= 0 && now - state.lastCueAt < SEARCH_ASSIST.repeatSeconds) return null;
   state.lastCueAt = now;
-  // 0 = north (−Z), clockwise. At the origin there is no direction.
-  const octant =
-    best < 1e-8
-      ? 0
-      : (Math.round(Math.atan2(nearest.x - ox, oz - nearest.z) / (Math.PI / 4)) + 8) % 8;
+  // 0 = north (−Z), clockwise.
+  const octant = (Math.round(Math.atan2(nearest.x - ox, oz - nearest.z) / (Math.PI / 4)) + 8) % 8;
   return { bearing: octant * 45, position: nearest, remaining };
 }

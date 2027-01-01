@@ -9,18 +9,18 @@ import type { EngineEventMap } from '../../src/core/events.ts';
 import { GameSystem } from '../../src/game/index.ts';
 import type { SearchAgent, SearchCue, SearchState } from '../../src/game/search-assist.ts';
 import { resetSearchState, tickSearchAssist } from '../../src/game/search-assist.ts';
-import type { WorldSystem } from '../../src/world/index.ts';
-import { WorldQueries } from '../../src/world/queries.ts';
+import { WorldSystem } from '../../src/world/index.ts';
 import { readWorldManifest } from '../../tools/lib/model-metadata-parse.ts';
 import { makeAgent, makeAi } from '../lib/agent-fixture.ts';
 import { BrainPlayer } from '../lib/ai-brain-fixture.ts';
 import { createTestContext } from '../lib/context.ts';
-import { fixture } from '../lib/fixture.ts';
 
 const manifest = readWorldManifest(
   new URL('../../public/models/world/level.json', import.meta.url)
 );
-const queries = new WorldQueries(manifest);
+const world = new WorldSystem();
+world._inv = new THREE.Matrix4().fromArray(manifest.transform).invert();
+world.buildings = manifest.buildings;
 const ORIGIN = { x: 0, z: 0 };
 const Q = 30;
 const R = 15;
@@ -73,13 +73,13 @@ test('the cue bearing snaps to 45°', (): void => {
 
 test('the nearest building matches its minimap label, indoors and out', (): void => {
   for (const { x, z, code } of manifest.minimap.labels)
-    assert.equal(queries.nearestBuilding(x, z), code);
+    assert.equal(world.nearestBuilding(x, z), code);
   // In the street, closer to E3's wall than to the centre of any building across it.
   const e3 = manifest.buildings!.find(({ spec }): boolean => spec.id === 'E3')!.spec;
   const outside = new THREE.Vector3(e3.x - e3.w / 2 - 1, 0, e3.z + e3.d / 2 - 1).applyMatrix4(
     new THREE.Matrix4().fromArray(manifest.transform)
   );
-  assert.equal(queries.nearestBuilding(outside.x, outside.z), 'E3');
+  assert.equal(world.nearestBuilding(outside.x, outside.z), 'E3');
 });
 
 test('the assist triggers for a quiet survivor, not in contact or pause', (): void => {
@@ -140,7 +140,7 @@ test('GameSystem wires kills, score and cues', async (): Promise<void> => {
   const ai = makeAi();
   ai.agents = Array.from({ length: 6 }, (): Agent => gameAgent());
   const ctx = createTestContext({
-    providers: { player, ai, world: fixture<WorldSystem>({ queries }) },
+    providers: { player, ai, world },
   });
   ctx.config.deterministic = false;
   ctx.time.dt = 1 / 60;

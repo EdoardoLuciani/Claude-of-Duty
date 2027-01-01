@@ -1,5 +1,6 @@
 import type { Vector3 } from 'three';
 
+import type { ExplosionKind } from '../audio/explosions.ts';
 import type { SurfaceName } from '../physics/surfaces.ts';
 import type { PlayerState } from '../player/index.ts';
 import type { PlayerStance } from '../player/tuning.ts';
@@ -7,8 +8,7 @@ import type { AttachmentConfig, MuzzleGas } from '../weapons/attachment-rules.ts
 import type { AmmoPack, WeaponClass, WeaponId } from '../weapons/defs.ts';
 
 /** Gameplay and AI identities are closed; compact descriptors must identify a weapon. */
-type EventWeaponId = WeaponId | 'ai_rifle' | ExplosiveKind;
-type ExplosiveKind = 'grenade' | 'bomb';
+type EventWeaponId = WeaponId | 'ai_rifle';
 interface EventWeaponDescriptor {
   id: EventWeaponId;
   class?: WeaponClass;
@@ -38,7 +38,7 @@ export interface EngineError {
  * be traced to the `shot:fired`, `grenade:throw` or `radio:strike` behind it. */
 export interface DamageCause {
   source?: unknown;
-  weapon?: EventWeapon;
+  weapon?: EventWeapon | ExplosionKind;
   shot?: number;
 }
 /** Actor handles are intentionally opaque: receivers own identity/health checks. */
@@ -213,7 +213,7 @@ export interface EngineEventMap {
   'grenade:throw': { source: unknown; shot: number; position: Vector3; velocity: Vector3 };
   explosion: {
     /** Recorded ordnance identity. */
-    kind: ExplosiveKind;
+    kind: ExplosionKind;
     /** Of the throw or strike that caused it. */
     shot: number;
     position: Vector3;

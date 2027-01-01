@@ -96,7 +96,7 @@ export class GameSystem {
     const { x, z } = cue.position;
     ctx.events.emit('hud:search', {
       bearing: cue.bearing,
-      building: ctx.get('world').queries.nearestBuilding(x, z),
+      building: ctx.get('world').nearestBuilding(x, z),
       remaining: cue.remaining,
     });
   }
