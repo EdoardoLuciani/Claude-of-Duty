@@ -51,4 +51,5 @@ export function reloadKind(weapon: string, phase: ReloadPhase | undefined): Relo
 }
 
 // Existing foley bus/ducking/peak controller; no oscillator/noise reinforcement.
-export const RELOAD_MIX = { send: 0.12 } as const;
+// Working the magazine sits well under gunfire; a pump stroke has to read over its own blast.
+export const RELOAD_MIX = { level: 0.36, pumpLevel: 1, send: 0.12 } as const;

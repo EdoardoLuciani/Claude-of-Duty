@@ -1,8 +1,8 @@
 /** Sparse finite environmental recordings and distant combat; no continuous bed. */
 import type { Rng } from '../core/rng.ts';
 
-/** Shortens the gaps between distant shots and blasts. */
-const INTENSITY = 0.65;
+/** Divides the gaps between distant shots and blasts: lower means longer gaps. */
+const INTENSITY = 0.35;
 interface AmbientApi {
   distantVolley(): void;
   distantBoom(): void;

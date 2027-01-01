@@ -26,9 +26,9 @@ export const HEAL_OVERLAP = 0.1;
 /** Bandaging, one entry per beat of `bandage-motion.ts`, then the gun coming back up. */
 export const HEAL_STROKES = {
   'heal:stow': [{ rise: 0.04, fall: 0.09, rate: 0.9, level: 0.2, band: [260, 5000] }],
-  'heal:bring': [{ rise: 0.15, fall: 0.13, rate: 1, level: 0.4, band: [300, 8000] }],
+  'heal:bring': [{ rise: 0.15, fall: 0.13, rate: 1, level: 0.28, band: [300, 4500] }],
   'heal:place': [
-    { rise: 0.05, fall: 0.1, rate: 0.95, level: 0.17, band: [260, 8000] },
+    { rise: 0.05, fall: 0.1, rate: 0.95, level: 0.13, band: [260, 4500] },
     {
       take: 'impact-fabric',
       at: 0.04,
@@ -39,9 +39,9 @@ export const HEAL_STROKES = {
       band: [200, 2500],
     },
   ],
-  'heal:wrap': [{ rise: 0.32, hold: 0.06, fall: 0.12, rate: 1, level: 0.5, band: [380, 11000] }],
+  'heal:wrap': [{ rise: 0.32, hold: 0.06, fall: 0.12, rate: 1, level: 0.15, band: [380, 3800] }],
   'heal:overlap': [
-    { rise: 0.3, hold: 0.1, fall: 0.11, rate: 1.12, level: 0.5, band: [380, 11000] },
+    { rise: 0.3, hold: 0.1, fall: 0.11, rate: 1.12, level: 0.15, band: [380, 3800] },
   ],
   'heal:cinch': [
     {
@@ -50,8 +50,8 @@ export const HEAL_STROKES = {
       fall: 0.08,
       rate: 0.9,
       rateTo: 1.45,
-      level: 0.46,
-      band: [450, 11000],
+      level: 0.14,
+      band: [450, 3800],
     },
   ],
   'heal:lay': [{ rise: 0.1, fall: 0.11, rate: 0.9, level: 0.16, band: [300, 7000] }],
@@ -68,7 +68,7 @@ export const HEAL_STROKES = {
     },
     { rise: 0.05, fall: 0.1, rate: 0.95, level: 0.15, band: [280, 5000] },
   ],
-  'heal:leave': [{ rise: 0.11, fall: 0.13, rate: 0.95, level: 0.36, band: [280, 7000] }],
+  'heal:leave': [{ rise: 0.11, fall: 0.13, rate: 0.95, level: 0.25, band: [280, 4500] }],
   'heal:raise': [{ rise: 0.08, fall: 0.2, rate: 0.85, level: 0.24, band: [260, 6000] }],
 } satisfies Record<string, readonly HealStroke[]>;
 export type HealCue = keyof typeof HEAL_STROKES;

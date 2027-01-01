@@ -52,13 +52,17 @@ const GAIT_LEVEL: Record<Gait, number> = {
   walk: 0.62,
   run: 1,
   crouch: 0.42,
-  land: 1.3,
+  land: 0.57,
 };
 const GEAR_LEVEL: Record<Gait, number> = { walk: 0.25, run: 0.7, crouch: 0.08, land: 1 };
 export const FOLEY_MIX = {
-  impactLevel: { plaster: 0.8, sand: 2 } as Partial<Record<SurfaceName, number>>,
-  // The player's own boots: quiet feedback, below the enemy steps worth hearing.
-  ownStep: 0.36,
+  impactLevel: { concrete: 1.25, asphalt: 1.25, plaster: 1.2, sand: 2 } as Partial<
+    Record<SurfaceName, number>
+  >,
+  // The player's own boots, on top of `gait`: barely there, because they never stop. Walking is
+  // cut most; running keeps some feedback.
+  ownStep: { walk: 0.05, run: 0.08, crouch: 0.05 },
+  enemyStep: 0.63,
   gait: GAIT_LEVEL,
   // Fixed surface references measured through the normal graph, not per-event normalization.
   stepLevel: {
@@ -71,10 +75,14 @@ export const FOLEY_MIX = {
     'step-dirt-walk': 0.97,
     'step-dirt-run': 0.75,
     'step-sand-run': 0.98,
+    'step-glass-walk': 2.2,
+    'step-glass-run': 2,
   } as Partial<Record<FoleyKind, number>>,
   gear: GEAR_LEVEL,
   gearLevel: 0.45,
-  cloth: 0.85,
+  cloth: 0.17,
+  /** Lowpass corner in Hz: the takes are close-miked and hiss in the head-locked mix. */
+  clothCutoff: 3000,
   fall: 1.25,
   supplyGear: 0.6,
   stepSend: 0.3,

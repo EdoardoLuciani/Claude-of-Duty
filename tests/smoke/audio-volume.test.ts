@@ -79,4 +79,5 @@ test('volume categories are independent', (): void => {
   assert.equal(ambience.duckAmount, 0, 'a muted category does not duck others');
   mixer.duck(0.5, 0.1, 'weapons');
   assert.equal(ambience.duckAmount, 0.5);
+  assert.equal(mixer.buses.weapons.duckAmount, 0, 'gunfire does not duck itself');
 });

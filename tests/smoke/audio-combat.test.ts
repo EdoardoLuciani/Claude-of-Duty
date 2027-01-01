@@ -28,6 +28,7 @@ import {
   FixtureAudioBuffer,
   fixtureBuffer,
   fixtureEntries,
+  fixtureMixer,
   fixtureTakes,
 } from '../lib/audio-fixture.ts';
 import { createTestContext, createTestInput } from '../lib/context.ts';
@@ -61,7 +62,7 @@ test('recorded combat foley routes by material, family and timing', (): void => 
   }
   audio._build('whizz', 4, 1, { miss: 3, level: 0.5 });
   assert.equal(fixtureBuffer(at(sources, -1).buffer).key, 'whizz');
-  assert(Math.abs(at(gains, -1).gain.value - 0.3) < 1e-12);
+  assert(Math.abs(at(gains, -1).gain.value - 0.3 * COMBAT_MIX.whizzLevel) < 1e-12);
   for (const [surface, key] of fixtureEntries(CASING_BANK)) {
     const result = audio._build('shell', 4, 1, { surface: surfaceName(surface) });
     assert.equal(fixtureBuffer(at(sources, -1).buffer).key, key);
@@ -179,6 +180,37 @@ test('recorded combat foley routes by material, family and timing', (): void => 
   audio._onReload({ weapon: 'rifle', phase: 'magout' });
   assert.equal(at(calls, -1)[0], 'reload');
   assert.equal(nearCalls.length, 2);
+  // A squad firing together is as loud as one rifle, but the clearest keeps its level.
+  const share = (actor: string, level: number): number => audio._shareEnemyFire(actor, level);
+  assert.equal(share('clear', 0.4), 1);
+  assert(Math.abs(share('equal', 0.4) - Math.SQRT1_2) < 1e-12);
+  assert(share('faint', 0.1) < 0.6);
+  actx.currentTime += 1.5;
+  assert.equal(share('faint', 0.1), 1, 'alone again once the others stop');
+  assert(share('clear', 0.4) > 0.95, 'a distant or walled-off rifle barely softens a clear one');
+  // A hit on the player pushes enemy fire back; the player's own gun is never turned down.
+  audio.mixer = fixtureMixer(actx);
+  actx.currentTime += 1.5;
+  audio._onDamageTaken({
+    amount: 20,
+    armourAbsorbed: 0,
+    plateBreak: false,
+    health: 80,
+    armour: 0,
+    direction: 0,
+    from: new Vector3(0, 0, -9),
+  });
+  assert.equal(share('clear', 0.4), 0.5);
+  // The first state report is not a stance change, so it must not rustle.
+  const reported = { sprinting: true, sliding: false, ads: false, grounded: true, mantling: false };
+  calls.length = 0;
+  audio._onPlayerState({ ...reported, state: 'sprint', stance: 'stand' });
+  assert.equal(calls.length, 0);
+  audio._onPlayerState({ ...reported, state: 'crouch', stance: 'crouch' });
+  assert.deepEqual(
+    calls.map((c): string => c[0]),
+    ['cloth']
+  );
 
   // Real empty-trigger producer: click only, cooldown respected, no shot side effects.
   const weapon = new WeaponSystem(),

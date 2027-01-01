@@ -182,7 +182,8 @@ export class WeaponSampleBank {
     if (!kind) throw new Error(`[audio] no recorded reload cue for ${weapon}/${phase}`);
     const buffer = this._nextTake(this.reloadBuffers[kind], rng);
     // Preserve authored attack timing and action duration; vary takes, not pitch.
-    return this._playRecording(buffer, rng.range(0.97, 1.03), o.when, RELOAD_MIX.send);
+    const level = (o.level ?? 1) * rng.range(0.97, 1.03);
+    return this._playRecording(buffer, level, o.when, RELOAD_MIX.send);
   }
 
   /** Stable recorded identity; no pitch shifting and no immediate repeated take. */
@@ -245,7 +246,11 @@ export class WeaponSampleBank {
     const layers: AudioVoice[] = [];
     if (o.armourAbsorbed > 0) {
       const level = mixed ? HIT_MIX.mixedArmour : 1;
-      layers.push(this.hit(o.plateBreak ? 'break' : 'armour', rng, { when, level }));
+      layers.push(
+        o.plateBreak
+          ? this.hit('break', rng, { when, level: level * HIT_MIX.plateBreak })
+          : this.hit('armour', rng, { when, level })
+      );
     }
     if (o.amount > 0) {
       const level = mixed ? HIT_MIX.mixedHealth : 1;
@@ -295,8 +300,10 @@ export class WeaponSampleBank {
 
   cloth(rng: Rng, o: FoleyOptions): AudioVoice {
     const voice = this.hit('cloth', rng, { when: o.when, level: (o.level ?? 1) * FOLEY_MIX.cloth });
-    voice.send = FOLEY_MIX.clothSend;
-    return voice;
+    const soft = biquad(this.actx, 'lowpass', FOLEY_MIX.clothCutoff, 0.7);
+    const node = gain(this.actx, 1);
+    series(voice.node, soft, node);
+    return { node, end: voice.end, send: FOLEY_MIX.clothSend };
   }
 
   /** Bandaging: clothing takes run together under one swell per movement. */
@@ -348,7 +355,7 @@ export class WeaponSampleBank {
     const src = actx.createBufferSource();
     const buffer = this._nextReport(mix === 1 ? profile.distantSample : profile.sample);
     src.buffer = buffer;
-    const out = gain(actx, 1);
+    const out = gain(actx, o.level ?? 1);
     let duration = buffer.duration;
     // Head-locked reports retain stereo. Only positional emitters downmix.
     if (!o.firstPerson) {

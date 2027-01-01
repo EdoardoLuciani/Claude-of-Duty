@@ -324,8 +324,10 @@ GLBs and `tools/build-assets.ts` rebuilds stale ones during dev and build.
   for UI and tinnitus. Shop music is offline-synthesized and baked into
   `public/audio/market-music.opus` (`tools/export-market-music.ts`). Requests without a
   recording stay silent. Provenance: [docs/provenance/](docs/provenance/).
-- Each gain stage has one owner. New sounds join an existing mixer bus. Player firearm
-  reports pick suppressed or unsuppressed banks from the effective definition.
+- Each gain stage has one owner. New sounds join an existing mixer bus. Enemies firing at once
+  share one rifle's loudness and give way to a suppressed player gun and to hits on the
+  player. Player firearm reports pick suppressed or unsuppressed banks from the
+  effective definition.
 
 ## Prewarm
 
