@@ -157,7 +157,7 @@ test('running reports gait and cadence', (): void => {
   assert.ok(ran.length >= 11 && ran.length <= 13, `run: ~3 plants/s, got ${ran.length}`);
   for (const e of ran) assert.equal(e.gait, 'run', '4.2 m/s is a run');
   const runGap = meanGap(ran);
-  assert.ok(Math.abs(runGap - 0.335) < 0.03, `run plants every ~0.34 s, got ${runGap.toFixed(3)}`);
+  assert.ok(Math.abs(runGap - 0.313) < 0.03, `run plants every ~0.31 s, got ${runGap.toFixed(3)}`);
 });
 
 test('crouch-walking reports a quieter gait', (): void => {
@@ -190,6 +190,6 @@ test('skipped off-screen animation updates keep every footstep', (): void => {
   // evaluation holds most of a step, and some hold a whole swing.
   const visible = soldier().run(12, 4.6, 0.1).length;
   const offScreen = soldier(true).run(12, 4.6, 0.1).length;
-  assert.ok(Math.abs(visible - 36) < 2, `full rate: ~36 plants, got ${visible}`);
+  assert.ok(Math.abs(visible - 38) < 2, `full rate: ~38 plants, got ${visible}`);
   assert.ok(Math.abs(offScreen - visible) < 3, `skipped updates: ${offScreen} of ${visible}`);
 });

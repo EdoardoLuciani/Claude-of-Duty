@@ -15,7 +15,8 @@ const FIRE_BLOCK = Object.freeze({
   SUPPRESSED: 'suppressed',
   FRIENDLY: 'friendly',
 });
-const MUZZLE_AIM_DOT = 0.72;
+/** He holds fire until the rifle is up: within 14 degrees of the target. */
+const MUZZLE_AIM_DOT = 0.97;
 
 const _v = new THREE.Vector3();
 const _v2 = new THREE.Vector3();

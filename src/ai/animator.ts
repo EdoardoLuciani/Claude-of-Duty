@@ -39,6 +39,7 @@ const _pole = new THREE.Vector3();
 const _hand = new THREE.Vector3();
 const _pivot = new THREE.Vector3();
 const _up = new THREE.Vector3(0, 1, 0);
+const _down = new THREE.Vector3(0, -1, 0);
 const _euler = new THREE.Euler();
 const _q = new THREE.Quaternion();
 const _q2 = new THREE.Quaternion();
@@ -299,7 +300,7 @@ export class Animator {
       this.roll.impulse(-side * 4 * k);
     } else {
       const arm = region.startsWith('arm') ? 1 : 0;
-      this.pitch.impulse(lerp(9, 3.5, arm) * z * k);
+      this.pitch.impulse(lerp(12, 4.5, arm) * z * k);
       this.roll.impulse(-4 * x * k);
       // A hit beside the spine spins him about it.
       this.twist.impulse(side * lerp(3, 8, arm) * z * k);
@@ -500,7 +501,7 @@ export class Animator {
       const weight = swing < 0 ? 1 : smoothstep(0.55, 1, swing);
       dip = max(dip, weight * (hip.y - ankle.y - sqrt(reach * reach - across * across)));
     }
-    this.dip = damp(this.dip, min(0.45, dip), dip > this.dip ? 45 : 10, dt);
+    this.dip = damp(this.dip, min(0.28, dip), dip > this.dip ? 45 : 10, dt);
     pelvis.y -= this.dip * (1 - this.climb);
 
     for (let i = 0; i < 2; i++) {
@@ -510,9 +511,11 @@ export class Animator {
       const placed = 1 - max(this.climb, Pose.envelope(vault, 0.3, 0.2));
       const facing = heading + clamp(wrapAngle(foot.yaw - this.yaw - heading), -0.9, 0.9);
       const toe = facing * placed;
-      this.place(leg.upper);
+      const hip = this.place(leg.upper);
       const knee = lerp(heading * placed, toe, 0.5) + side * lerp(0.1, 0.22, crouched);
-      this.solve(leg, this.ankles[i], _pole.set(sin(knee), 0.02, cos(knee)));
+      // The knee's forward swings with the leg, or it would flip as the leg passes it.
+      _tilt.setFromUnitVectors(_down, _v.subVectors(this.ankles[i], hip).normalize());
+      this.solve(leg, this.ankles[i], _pole.set(sin(knee), 0, cos(knee)).applyQuaternion(_tilt));
       const pitch = this.pitches[i];
       turn(this.turns[leg.end], toe, pitch, 0);
       // Toes stay on the ground while the heel rises, and trail once it leaves.
