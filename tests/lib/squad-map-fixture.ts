@@ -1,4 +1,5 @@
-import { CONTEXT, HIDDEN, OPTION, SQUAD_WEIGHTS, SquadMap } from '../../src/ai/squad-map.ts';
+import { SquadMap } from '../../src/ai/squad-map.ts';
+import { CONTEXT, HIDDEN, OPTION, SQUAD_WEIGHTS } from '../../src/ai/squad-policy.ts';
 
 /** Places along each side of the open field, and metres between them. */
 const SIDE = 9;

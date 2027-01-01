@@ -79,9 +79,11 @@ Soldiers patrol alone until there is a sign of the player. A trained network
 (`src/ai/squad-brain.ts`) then fights the wave as one: soldiers share what they have seen and
 heard, never the player's real position, but each picks where to go and how to shoot. They hunt
 until the wave is over, and there is no scripted fallback. The network is trained offline in
-[tools/squad-lab](tools/squad-lab/README.md); the asset build joins it with the map's sightlines
-and routes, so changing either the map or the network rebuilds that file, and Survival does not
-start without it.
+[tools/squad-lab](tools/squad-lab/README.md), where soldiers think with the same modules
+(`src/ai/squad-belief.ts`, `squad-options.ts`, `squad-policy.ts`, `squad-map.ts`) and the numbers in
+`src/ai/tuning.ts`; retrain after changing what they describe to the network. The asset build joins
+the network with the map's sightlines and routes, so changing either the map or the network
+rebuilds that file, and Survival does not start without it.
 
 The Start handoff and the market overlay keep gameplay suspended until the browser answers the
 pointer-lock request (`src/ui/mouse-capture.ts`). A denied lock never blocks play.

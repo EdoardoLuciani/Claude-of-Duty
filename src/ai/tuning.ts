@@ -48,7 +48,7 @@ export const COMBAT = {
    *  square of recent rounds (fading over `kickTime` s), per unit of suppression, and at firing
    *  pace, gone `settleTime` s after stopping. Deadly once still and wild on the run, so that
    *  stopping to shoot from afar beats running in; a cheaper `moveSpread` trains run-and-gun.
-   *  tools/squad-lab trains with the same numbers. */
+   *  Retrain (tools/squad-lab) after changing these. */
   settledSpread: 0.12,
   kickSpread: 0.04,
   kickTime: 0.5,
@@ -82,7 +82,7 @@ export type FireStyle = Readonly<
   Record<'burstMin' | 'burstMax' | 'burstGapMin' | 'burstGapMax', number>
 >;
 /** What a soldier chooses from: hold fire, aimed shots, bursts or a long spray.
- *  tools/squad-lab trains with the same numbers. */
+ *  Retrain (tools/squad-lab) after changing these. */
 export const FIRE_STYLES: readonly (FireStyle | null)[] = [
   null,
   { burstMin: 1, burstMax: 2, burstGapMin: 0.35, burstGapMax: 0.7 },
@@ -97,7 +97,7 @@ export const OPENING_WAVE_DELAY = 15;
 export const SURVIVAL_WAVES = [1, 2, 3, 3, 4, 4, 5, 5, 6] as const;
 
 /** Where a soldier may appear, metres: from the player, from a spawn point and from the others.
- *  tools/squad-lab trains with the same distances. */
+ *  Training (tools/squad-lab) starts fights at the same distances. */
 export const WAVE_SPAWN = { near: 25, far: 70, spread: 25, apart: 6 } as const;
 
 /** Enemy grenade launch/clearance, metres and seconds. */

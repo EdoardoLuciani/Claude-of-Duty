@@ -109,7 +109,7 @@ const SQUADS: AssetStep = {
   inputs: [...sourceClosure(ROOT, ['tools/export-squad-arena.ts']), 'tools/squad-lab/brains.bin'],
   salt: [worldSourceHash(ROOT)],
   outputs: ['public/models/squads/squads.bin.gz'],
-  commands: [bun('tools/export-squad-arena.ts', '--game')],
+  commands: [bun('tools/export-squad-arena.ts')],
 };
 
 /** A Blender build: `tools` starts with the build script or its directory, plus

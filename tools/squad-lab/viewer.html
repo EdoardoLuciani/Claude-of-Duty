@@ -83,7 +83,7 @@
 </header>
 <main>
   <section>
-    <h2>Current rules (approximation) <small id="end0"></small></h2>
+    <h2>Hand-written rules <small id="end0"></small></h2>
     <canvas id="c0"></canvas>
   </section>
   <section>
@@ -255,11 +255,11 @@
         return b;
       })
     );
-    const pair = [pick('current'), pick('learned')];
+    const pair = [pick('scripted'), pick('learned')];
     $('time').max = Math.max(...pair.map((f) => f.frames.length / 4));
     pair.forEach((f, i) => {
       $(`end${i}`).textContent =
-        `ends after ${(f.frames.length / 4).toFixed(0)} s: ${f.end}, ${f.lost} of 4 soldiers lost`;
+        `ends after ${(f.frames.length / 4).toFixed(0)} s: ${f.end}, ${f.lost} of ${f.frames[0].u.length - 1} soldiers lost`;
     });
   }
   $('floor').onchange = () => {
@@ -278,7 +278,7 @@
     last = now;
     $('time').value = t;
     $('clock').textContent = `${t.toFixed(0)} s`;
-    draw($('c0'), pick('current'), t);
+    draw($('c0'), pick('scripted'), t);
     draw($('c1'), pick('learned'), t);
     requestAnimationFrame(tick);
   }

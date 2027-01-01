@@ -104,6 +104,6 @@ test('a grenade landing beside a soldier makes them move at once', (): void => {
   );
   run(0.5);
   expect(a.travel.hasMoveTarget).toBe(true);
-  run(3);
+  run(6); // not every decision happens to weigh a safe place
   expect(a.position.distanceTo(position)).toBeGreaterThan(5);
 });

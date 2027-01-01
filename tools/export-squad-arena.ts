@@ -1,12 +1,8 @@
 /**
- * Export the shipped map for training soldiers (tools/squad-lab) and for the game.
+ * Export what soldiers know about the shipped map, joined with their trained network, for the game
+ * (src/ai/squad-map.ts) and for training (tools/squad-lab).
  *
- *   bun tools/export-squad-arena.ts [out-dir]       for training
- *   bun tools/export-squad-arena.ts --game [brains] with a trained network, for the game
- *
- * Training gets arena.bin (standing places, travel edges, body exposure between places) and
- * floorplan.json (wall slices for the replay viewer). The game gets one gzipped file that
- * src/ai/squad-map.ts reads.
+ *   bun tools/export-squad-arena.ts [brains]
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
@@ -19,13 +15,12 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 import { LADDER } from '../src/ai/ladder.ts';
 import { type NavRoute, SurfaceNav } from '../src/ai/nav.ts';
-import { SQUAD_WEIGHTS } from '../src/ai/squad-map.ts';
+import { SQUAD_WEIGHTS } from '../src/ai/squad-policy.ts';
 import { CROUCHED_EYE } from '../src/ai/tuning.ts';
 import { isMesh } from '../src/core/three-guards.ts';
 import { PhysicsSystem } from '../src/physics/index.ts';
 import { parseSurfaceName } from '../src/physics/surfaces.ts';
 
-const GAME = process.argv[2] === '--game';
 const SPACING = 1.5;
 const RUN = 4.4;
 /** Further than any soldier looks. */
@@ -37,14 +32,13 @@ const BODY = [
   [1.62, 1.2, 0.85],
   [1.02, 0.62],
 ];
-const SLICES = [1.3, 4.7, 7.8];
 
 interface Place {
   p: THREE.Vector3;
   component: number;
 }
 
-const out = GAME ? 'public/models/squads' : (process.argv[2] ?? '.cache/squad-lab');
+const out = 'public/models/squads';
 const dir = join(import.meta.dir, '../public/models/world');
 // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- tools/validate-world-assets.ts validates the baked metadata.
 const level = JSON.parse(readFileSync(join(dir, 'level.json'), 'utf8')) as {
@@ -248,126 +242,52 @@ const n = kept.length;
 const ids = [...index.keys()];
 const shares = await ask<Uint8Array>((w): Job => ({ rows: share(n, w), kept: ids }));
 
-// Which building footprint a place is in, so results can say "W5 roof".
+// Which building footprint a place is in, counted from 1; 0 outdoors.
 const inverse = new THREE.Matrix4().fromArray(level.transform).invert();
-const buildings = level.buildings.map((b): string => b.spec.id);
-const inside = kept.map(({ p }): number => {
+const building = kept.map(({ p }): number => {
   const q = p.clone().applyMatrix4(inverse);
-  return level.buildings.findIndex(
-    ({ spec }): boolean =>
-      Math.abs(q.x - spec.x) <= spec.w / 2 && Math.abs(q.z - spec.z) <= spec.d / 2
+  return (
+    level.buildings.findIndex(
+      ({ spec }): boolean =>
+        Math.abs(q.x - spec.x) <= spec.w / 2 && Math.abs(q.z - spec.z) <= spec.d / 2
+    ) + 1
   );
 });
 
 mkdirSync(out, { recursive: true });
-if (GAME) {
-  // One byte per pair: two bits for each eye and body stance.
-  const exposure = new Uint8Array(n * n),
-    travel = new Uint8Array(n * n);
-  const times = await ask<Uint8Array>((w): Job => ({ rows: share(n, w), places: n, links: edges }));
-  shares.forEach((seen, w): void =>
-    share(n, w).forEach((a, i): void => {
-      for (let k = 0; k < 4; k++)
-        for (let b = 0; b < n; b++) exposure[a * n + b] |= seen[(i * 4 + k) * n + b] << (k * 2);
-      travel.set(times[w].subarray(i * n, (i + 1) * n), a * n);
-    })
-  );
-  const brain = readFileSync(process.argv[3] ?? 'tools/squad-lab/brains.bin').subarray(
-    0,
-    SQUAD_WEIGHTS * 4
-  );
-  const parts = [
-    new Uint32Array([n, edges.length, SQUAD_WEIGHTS]),
-    new Float32Array(kept.flatMap(({ p }): number[] => p.toArray())),
-    new Uint32Array(edges.flatMap((e): number[] => [e.a, e.b])),
-    new Float32Array(
-      edges.map((e): number => (e.ladder ? e.length / LADDER.speed + 1 : e.length / RUN))
-    ),
-    brain,
-    new Uint8Array(edges.map((e): number => (e.ladder ? 1 : 0))),
-    new Uint8Array(inside.map((b): number => (b >= 0 ? 1 : 0))),
-    exposure,
-    travel,
-  ];
-  const file = gzipSync(
-    Buffer.concat(
-      parts.map((p): Uint8Array => new Uint8Array(p.buffer, p.byteOffset, p.byteLength))
-    )
-  );
-  writeFileSync(join(out, 'squads.bin.gz'), file);
-  console.info(
-    `${n} of ${places.length} places, ${edges.length} edges, ${edges.filter((e): boolean => e.ladder).length} ladders, ${(file.length / 1e6).toFixed(1)} MB`
-  );
-  process.exit(0);
-}
-// Stored as [eye stance][body stance][from][to].
-const exposure = new Uint8Array(4 * n * n);
+// One byte per pair: two bits for each eye and body stance.
+const exposure = new Uint8Array(n * n),
+  travel = new Uint8Array(n * n);
+const times = await ask<Uint8Array>((w): Job => ({ rows: share(n, w), places: n, links: edges }));
 shares.forEach((seen, w): void =>
   share(n, w).forEach((a, i): void => {
     for (let k = 0; k < 4; k++)
-      exposure.set(seen.subarray((i * 4 + k) * n, (i * 4 + k + 1) * n), (k * n + a) * n);
+      for (let b = 0; b < n; b++) exposure[a * n + b] |= seen[(i * 4 + k) * n + b] << (k * 2);
+    travel.set(times[w].subarray(i * n, (i + 1) * n), a * n);
   })
 );
-const bytes = new DataView(new ArrayBuffer(8 + n * 16 + edges.length * 16));
-let o = 0;
-const u32 = (v: number): void => bytes.setUint32((o += 4) - 4, v, true);
-const f32 = (v: number): void => bytes.setFloat32((o += 4) - 4, v, true);
-u32(n);
-u32(edges.length);
-kept.forEach(({ p }, i): void => {
-  f32(p.x);
-  f32(p.y);
-  f32(p.z);
-  u32(inside[i] + 1);
-});
-for (const e of edges) {
-  u32(e.a);
-  u32(e.b);
-  f32(e.length);
-  u32(e.ladder ? 1 : 0);
-}
-writeFileSync(join(out, 'arena.bin'), Buffer.concat([new Uint8Array(bytes.buffer), exposure]));
-
-const plan = SLICES.map((): number[][] => []);
-const tri = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
-scene.traverse((o): void => {
-  if (!isMesh(o)) return;
-  const { geometry } = o;
-  const position = geometry.getAttribute('position');
-  const count = geometry.index?.count ?? position.count;
-  for (let i = 0; i < count; i += 3) {
-    for (let k = 0; k < 3; k++)
-      tri[k]
-        .fromBufferAttribute(position, geometry.index?.getX(i + k) ?? i + k)
-        .applyMatrix4(o.matrixWorld);
-    SLICES.forEach((y, s): void => {
-      const cut: number[] = [];
-      for (let k = 0; k < 3; k++) {
-        const p = tri[k],
-          q = tri[(k + 1) % 3];
-        if (p.y < y === q.y < y) continue;
-        const t = (y - p.y) / (q.y - p.y);
-        cut.push(p.x + (q.x - p.x) * t, p.z + (q.z - p.z) * t);
-      }
-      if (cut.length !== 4 || Math.hypot(cut[0] - cut[2], cut[1] - cut[3]) < 0.12) return;
-      const mx = (cut[0] + cut[2]) / 2,
-        mz = (cut[1] + cut[3]) / 2;
-      if (mx < AREA.x0 || mx > AREA.x1 || mz < AREA.z0 || mz > AREA.z1) return;
-      plan[s].push(cut.map((v): number => Math.round(v * 100) / 100));
-    });
-  }
-});
-writeFileSync(
-  join(out, 'floorplan.json'),
-  JSON.stringify({ area: AREA, slices: SLICES, plan, buildings, ladderSpeed: LADDER.speed })
+const brain = readFileSync(process.argv[2] ?? 'tools/squad-lab/brains.bin').subarray(
+  0,
+  SQUAD_WEIGHTS * 4
 );
-const floors = new Map<string, number>();
-kept.forEach(({ p }, i): void => {
-  const key = `${buildings[inside[i]] ?? 'outside'} y${p.y.toFixed(0)}`;
-  floors.set(key, (floors.get(key) ?? 0) + 1);
-});
+const parts = [
+  new Uint32Array([n, edges.length, SQUAD_WEIGHTS]),
+  new Float32Array(kept.flatMap(({ p }): number[] => p.toArray())),
+  new Uint32Array(edges.flatMap((e): number[] => [e.a, e.b])),
+  new Float32Array(
+    edges.map((e): number => (e.ladder ? e.length / LADDER.speed + 1 : e.length / RUN))
+  ),
+  brain,
+  new Uint8Array(edges.map((e): number => (e.ladder ? 1 : 0))),
+  Uint8Array.from(building),
+  exposure,
+  travel,
+];
+const file = gzipSync(
+  Buffer.concat(parts.map((p): Uint8Array => new Uint8Array(p.buffer, p.byteOffset, p.byteLength)))
+);
+writeFileSync(join(out, 'squads.bin.gz'), file);
 console.info(
-  `${n} of ${places.length} places, ${edges.length} edges, ${edges.filter((e): boolean => e.ladder).length} ladders, ${plan.map((p): number => p.length).join('/')} wall cuts`
+  `${n} of ${places.length} places, ${edges.length} edges, ${edges.filter((e): boolean => e.ladder).length} ladders, ${(file.length / 1e6).toFixed(1)} MB`
 );
-console.info(Object.fromEntries([...floors].sort((a, b): number => b[1] - a[1])));
 process.exit(0);
