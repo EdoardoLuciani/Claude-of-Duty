@@ -679,7 +679,10 @@ export class Agent {
       dz = dir?.z ?? -cos;
     const strength = Math.min(1.4, 0.5 + amount / 45);
     this.animator.hit(region, dx * cos - dz * sin, dx * sin + dz * cos, strength);
-    if (part === 'leg') this.velocity.multiplyScalar(0.4);
+    if (part === 'leg') {
+      this.velocity.x *= 0.4;
+      this.velocity.z *= 0.4;
+    }
   }
 
   /** Which side of the body a world point is on: <0 right, >0 left. */

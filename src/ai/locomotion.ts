@@ -54,10 +54,19 @@ export class Locomotion {
 
     const pace = this.want * (agent.crouch ? 0.42 : 1) * (1 - agent.suppression * 0.25);
     const speed = Math.min(pace, this.brake) * this.setOff();
-    _v.copy(this.steer).multiplyScalar(speed).sub(agent.velocity).setY(0);
-    if (this.canCoast()) _v.clampLength(0, TRACTION * dt);
-    const { x, z } = agent.velocity.add(_v);
-    agent.speed = Math.hypot(x, z);
+    const { velocity } = agent;
+    if (!this.canCoast()) {
+      // Only what already takes him the new way is safe to keep.
+      const kept = Math.max(0, velocity.dot(this.steer));
+      velocity.set(this.steer.x * kept, velocity.y, this.steer.z * kept);
+    }
+    _v.copy(this.steer)
+      .multiplyScalar(speed)
+      .sub(velocity)
+      .setY(0)
+      .clampLength(0, TRACTION * dt);
+    velocity.add(_v);
+    agent.speed = Math.hypot(velocity.x, velocity.z);
     this.move(distance, dt);
   }
 
@@ -110,7 +119,7 @@ export class Locomotion {
           : INFANTRY.arrivalRadius
         : Math.min(
             INFANTRY.cornerRadius,
-            Math.max(0.01, wp.distanceTo(agent.travel.path[agent.travel.pathIndex + 1]) / 2)
+            Math.max(0.1, wp.distanceTo(agent.travel.path[agent.travel.pathIndex + 1]) / 2)
           );
       const arrived =
         d < radius && (!final || Math.abs(wp.y - agent.position.y) <= INFANTRY.arrivalHeight);
@@ -123,7 +132,9 @@ export class Locomotion {
         to.multiplyScalar(1 / d);
         this.steer.copy(to);
         this.want = agent.desiredSpeed;
-        if (final) this.brake = Math.max(1, Math.sqrt(2 * BRAKING * d));
+        // Routes end in two points that can coincide, so look past this one.
+        const left = agent.position.distanceTo(agent.travel.path[agent.travel.pathLen - 1]);
+        this.brake = Math.max(1, Math.sqrt(2 * BRAKING * left));
       }
     }
 
