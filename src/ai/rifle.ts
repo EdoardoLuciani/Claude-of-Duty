@@ -46,7 +46,7 @@ export class Rifle {
   laneClear(target: THREE.Vector3): boolean {
     const { agent } = this;
     if (!this.muzzleClear(target)) return false;
-    const from = agent.animator.muzzleWorld;
+    const from = agent.animator.muzzlePlanned;
     _muzzleDir.copy(target).sub(from).normalize();
     return !this.blockedByFriend(from, _muzzleDir);
   }
@@ -65,7 +65,7 @@ export class Rifle {
 
   muzzleClear(target: THREE.Vector3): boolean {
     const { agent } = this;
-    return agent.phys.lineOfSight(agent.animator.muzzleWorld, target, agent.phys.MASK.SIGHT);
+    return agent.phys.lineOfSight(agent.animator.muzzlePlanned, target, agent.phys.MASK.SIGHT);
   }
 
   updateFireBlock(): void {
@@ -165,6 +165,7 @@ export class Rifle {
         agent.state !== STATE.RETREAT &&
         !agent.combat.engaging) ||
       agent.animator.reloading ||
+      agent.animator.throwing ||
       agent.animator.vaulting
     ) {
       this.friendlyBlock = 0;

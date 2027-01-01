@@ -1,75 +1,115 @@
-/** Allocation-free soldier animation: locomotion, additive layers, then one-shots.
- * After writing bones, normal-path IK runs feet, aim, look-at, then support hand, subject to guards.
- * Locomotion phase follows measured ground travel; aim residual is clamped across the spine.
+/** Soldier animation, solved from the ground up without allocating: boots first (see Footwork),
+ * then the pelvis they can carry, the torso, the rifle, and the arms that hold it.
+ *
+ * Everything is posed in the body's own space as turns away from the bind pose: a joint's turn is
+ * the same rotation for bone, flesh and rifle alike, whatever its local axes. Bones are written
+ * once, at the end.
  */
 
 import * as THREE from 'three';
 
-import { DEG } from '../core/math.ts';
-import * as C from './clips.ts';
+import { clamp, damp, lerp, smoothstep, Spring, TAU } from '../core/math.ts';
+import { Footwork, wrapAngle } from './footwork.ts';
+import type { FloorProbe } from './footwork.ts';
 import type { LadderDirection, LadderPhase } from './ladder.ts';
-import { BORE_DIR, Rig } from './rig.ts';
+import * as Pose from './poses.ts';
+import { BORE_DIR, BORE_ORIGIN, Rig } from './rig.ts';
 import type { SoldierWeapon } from './soldier.ts';
 
-const _dp = new THREE.Vector3();
-const _ds = new THREE.Vector3();
+const { PI, sin, cos, min, max, abs, hypot, atan2, sqrt } = Math;
 
-/** World rotation from a current matrixWorld. `update()` refreshes the actor's
- * skeleton before IK and every IK edit refreshes the edited subtree, so the
- * ancestor walk in getWorldQuaternion() would only recompute the same matrices. */
-function worldQuat(object: THREE.Object3D, out: THREE.Quaternion): THREE.Quaternion {
-  object.matrixWorld.decompose(_dp, out, _ds);
-  return out;
+export type { FloorHit } from './footwork.ts';
+
+/** Furthest the torso and rifle turn off the body, and the head off the torso. */
+const AIM_YAW = 1.25;
+const AIM_PITCH = 0.95;
+const LOOK_YAW = 1.15;
+/** Last stretch of a limb's reach, eased into. */
+const SOFT_REACH = 0.02;
+/** Muzzle of a shouldered rifle, standing and on one knee, about the body's feet. */
+const PLANNED_MUZZLE = { side: -0.12, height: 1.37, crouched: 1.05, reach: 0.68 };
+
+const _v = new THREE.Vector3();
+const _v2 = new THREE.Vector3();
+const _axis = new THREE.Vector3();
+const _bend = new THREE.Vector3();
+const _normal = new THREE.Vector3();
+const _joint = new THREE.Vector3();
+const _pole = new THREE.Vector3();
+const _hand = new THREE.Vector3();
+const _pivot = new THREE.Vector3();
+const _up = new THREE.Vector3(0, 1, 0);
+const _euler = new THREE.Euler();
+const _q = new THREE.Quaternion();
+const _q2 = new THREE.Quaternion();
+const _gun = new THREE.Quaternion();
+const _tilt = new THREE.Quaternion();
+const _basis = new THREE.Matrix4();
+const _foot: Pose.PosedFoot = { x: 0, y: 0, z: 0, pitch: 0 };
+const _reload = { mag: 0, pouch: 0, bolt: 0, pull: 0 };
+
+/** Turn left by `yaw`, then pitch down, then roll right. */
+const turn = (out: THREE.Quaternion, yaw: number, pitch: number, roll: number): THREE.Quaternion =>
+  out.setFromEuler(_euler.set(pitch, yaw, roll, 'YXZ'));
+/** Yaw of a target, mirrored to the front when it is behind: turning the short way round to it
+ * would drag the rifle through the body. One straight to the side stays put, so crossing over is
+ * smooth. */
+const frontYaw = (x: number, z: number): number => atan2(x, abs(z));
+
+/** Rotation whose Y axis runs along `dir` and whose X axis is `normal`, both unit and square. */
+function limbFrame(
+  dir: THREE.Vector3,
+  normal: THREE.Vector3,
+  out: THREE.Quaternion
+): THREE.Quaternion {
+  _basis.makeBasis(normal, dir, _v2.crossVectors(normal, dir));
+  return out.setFromRotationMatrix(_basis);
 }
 
-/** Pose accumulator handed to clip functions. */
-class Poser {
-  readonly rig: Rig;
-  readonly d3: Float32Array;
-  hipOff: THREE.Vector3 = new THREE.Vector3();
-  w: number = 1;
-
-  constructor(rig: Rig) {
-    this.rig = rig;
-    this.d3 = new Float32Array(rig.count * 3);
-  }
-
-  reset(): void {
-    this.d3.fill(0);
-    this.hipOff.set(0, 0, 0);
-    this.w = 1;
-  }
-
-  /** additive euler delta in degrees */
-  d(name: string, x: number, y: number, z: number): void {
-    const i = this.rig.index(name);
-    const w = this.w;
-    this.d3[i * 3] += x * w;
-    this.d3[i * 3 + 1] += y * w;
-    this.d3[i * 3 + 2] += z * w;
-  }
-
-  hip(dx: number, dy: number, dz: number): void {
-    const w = this.w;
-    this.hipOff.x += dx * w;
-    this.hipOff.y += dy * w;
-    this.hipOff.z += dz * w;
-  }
+/** An arm or a leg: two bones that bend in one plane. */
+interface Limb {
+  upper: number;
+  lower: number;
+  end: number;
+  upperLength: number;
+  lowerLength: number;
+  /** Inverse bind frames, so a new frame gives each bone's turn. */
+  upperBind: THREE.Quaternion;
+  lowerBind: THREE.Quaternion;
+  /** Bind direction of an arm's upper bone, which takes only half of a twist: sleeves wring
+   * before shoulders do. A thigh has none and turns with its knee. */
+  swing: THREE.Vector3 | null;
+}
+function makeLimb(rig: Rig, ...names: [upper: string, lower: string, end: string]): Limb {
+  const [upper, lower, end] = names.map((name): number => rig.index(name));
+  const [a, b, c] = [upper, lower, end].map((i): THREE.Vector3 => rig.bindPos[i]);
+  const first = b.clone().sub(a),
+    second = c.clone().sub(b);
+  const upperLength = first.length(),
+    lowerLength = second.length();
+  const normal = new THREE.Vector3().crossVectors(second, first).normalize();
+  const frame = (dir: THREE.Vector3): THREE.Quaternion =>
+    limbFrame(dir.normalize(), normal, new THREE.Quaternion()).invert();
+  return {
+    upper,
+    lower,
+    end,
+    upperLength,
+    lowerLength,
+    upperBind: frame(first),
+    lowerBind: frame(second),
+    swing: upper === rig.index('UpperArmR') || upper === rig.index('UpperArmL') ? first : null,
+  };
 }
 
-export interface FloorHit {
-  y: number;
-  nx: number;
-  ny: number;
-  nz: number;
-}
-type FloorProbe = (x: number, z: number, y: number, out: FloorHit) => boolean;
-type ClipName = keyof typeof C.CLIPS;
 interface AnimatorState {
-  clip: ClipName;
-  speed: number;
+  crouch: boolean;
+  /** Badly wounded: hunched, favouring one leg. */
+  hurt: boolean;
   aimTarget: THREE.Vector3 | null;
+  /** Null lets his eyes wander. */
   lookTarget: THREE.Vector3 | null;
+  /** 0 carries the rifle low, 1 has it shouldered and on target. */
   aimWeight: number;
   suppress: number;
 }
@@ -77,167 +117,203 @@ interface AnimatorOptions {
   weapon?: SoldierWeapon;
   probe?: FloorProbe;
   scale?: number;
+  /** Sets soldiers out of step with each other. */
+  seed?: number;
 }
+
 export class Animator {
-  rig!: Rig;
-  bones!: THREE.Bone[];
-  probe!: FloorProbe | undefined;
-  scale!: number;
-  P!: Poser;
-  iHandR!: number;
-  armL!: [number, number, number];
-  legs!: [[number, number, number], [number, number, number]];
-  /** [bone, share of the correction] for aim twist and head look; built once. */
-  aimSpread!: ReadonlyArray<readonly [number, number]>;
-  lookSpread!: ReadonlyArray<readonly [number, number]>;
-  boreLocal!: THREE.Vector3;
-  muzzleLocal!: THREE.Vector3;
-  foregripLocal!: THREE.Vector3;
-  magLocal!: THREE.Vector3;
-  ejectLocal!: THREE.Vector3;
-  climbing = false;
-  climbTravel = 0;
-  climbDirection: LadderDirection = 'up';
-  climbPhase: LadderPhase = 'align';
-  /**
-   * @param rig    the shared Rig
-   * @param bones  this instance's THREE.Bone array (same order as the rig)
-   * @param opts   { weapon, probe, scale }
-   */
-  state: AnimatorState = {
-    clip: 'idle',
-    speed: 0,
+  probe: FloorProbe | undefined;
+  readonly scale: number;
+  readonly footwork: Footwork;
+  readonly state: AnimatorState = {
+    crouch: false,
+    hurt: false,
     aimTarget: null,
     lookTarget: null,
     aimWeight: 1,
     suppress: 0,
   };
-  phase: number = 0;
-  /** True for one `update()` when a boot lands; the agent turns it into `ai:footstep`. */
-  footfall: boolean = false;
-  _stepClock: number = 0;
-  prevClip: ClipName = 'idle';
-  blend: number = 1; // weight of the current clip vs the previous one
-  // one-shot timers (negative = inactive)
-  recoilT: number = -1;
-  recoilK: number = 1;
-  hitT: number = -1;
-  hitRegion: string = 'torso';
-  hitSide: number = 1;
-  hitK: number = 1;
-  reloadT: number = -1;
-  reloadDur: number = 2.4;
-  vaultT: number = -1;
-  vaultDur: number = 0.85;
-  turnT: number = -1;
-  turnDir: number = 1;
-  /* ---- scratch ---- */
-  _q: THREE.Quaternion = new THREE.Quaternion();
-  _q2: THREE.Quaternion = new THREE.Quaternion();
-  _q3: THREE.Quaternion = new THREE.Quaternion();
-  _qa: THREE.Quaternion = new THREE.Quaternion();
-  _qb: THREE.Quaternion = new THREE.Quaternion();
-  _qc: THREE.Quaternion = new THREE.Quaternion();
-  _qd: THREE.Quaternion = new THREE.Quaternion();
-  _e: THREE.Euler = new THREE.Euler();
-  _v: THREE.Vector3 = new THREE.Vector3();
-  _v2: THREE.Vector3 = new THREE.Vector3();
-  _v3: THREE.Vector3 = new THREE.Vector3();
-  _v4: THREE.Vector3 = new THREE.Vector3();
-  _v5: THREE.Vector3 = new THREE.Vector3();
-  _pole: THREE.Vector3 = new THREE.Vector3();
-  _elbow: THREE.Vector3 = new THREE.Vector3();
-  _target: THREE.Vector3 = new THREE.Vector3();
-  _front: THREE.Vector3 = new THREE.Vector3();
-  _probeOut: FloorHit = { y: 0, nx: 0, ny: 1, nz: 0 };
-  _footY: [number, number] = [0, 0];
-  _footN: [THREE.Vector3, THREE.Vector3] = [new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 1, 0)];
-  muzzleWorld: THREE.Vector3 = new THREE.Vector3();
-  muzzleDir: THREE.Vector3 = new THREE.Vector3(0, 0, 1);
-  ejectWorld: THREE.Vector3 = new THREE.Vector3();
+  climbing = false;
+  private climbTravel = 0;
+  private climbPhase: LadderPhase = 'align';
+  // One-shots run from 0 for their duration; negative is inactive.
+  reloadT = -1;
+  private reloadTime = 2.4;
+  vaultT = -1;
+  private vaultTime = 0.85;
+  throwT = -1;
 
-  constructor(rig: Rig, bones: THREE.Bone[], opts: AnimatorOptions = {}) {
-    this.rig = rig;
-    this.bones = bones;
-    this.probe = opts.probe;
-    this.scale = opts.scale ?? 1;
+  /** Actual muzzle, bore and ejection port, for shots and FX. */
+  readonly muzzleWorld = new THREE.Vector3();
+  readonly muzzleDir = new THREE.Vector3(0, 0, 1);
+  readonly ejectWorld = new THREE.Vector3();
+  /** Where the muzzle is once the rifle is up, however it is carried now: lanes are planned here. */
+  readonly muzzlePlanned = new THREE.Vector3();
 
-    this.P = new Poser(rig);
+  // Smoothed state.
+  private clock: number;
+  private readonly raise = new Spring(4, 1);
+  private readonly lower = new Spring(2.3, 1);
+  private travel = 0;
+  private run = 0;
+  private hurt = 0;
+  private ducked = 0;
+  private climb = 0;
+  /** How far the trailing boot of a kneel is up on its toes. */
+  private heel = 0;
+  private lookYaw = 0;
+  private lookPitch = 0;
+  private aimYaw = 0;
+  private aimPitch = 0;
+  /** Lowering that keeps both planted boots in reach. */
+  private dip = 0;
+  private floor = 0;
+  private started = false;
 
-    /* ---- indices we touch often ---- */
-    this.iHandR = rig.index('HandR');
-    this.armL = [rig.index('UpperArmL'), rig.index('ForearmL'), rig.index('HandL')];
+  // Reactions are springs, so hits and shots stack and settle.
+  private readonly recoil = new Spring(6.5, 0.5);
+  private readonly pitch = new Spring(2.4, 0.42);
+  private readonly roll = new Spring(2.4, 0.45);
+  private readonly twist = new Spring(2.6, 0.45);
+  private readonly nod = new Spring(3, 0.4);
+  private readonly sink = new Spring(2.2, 0.6);
+  private readonly knock = new Spring(3.2, 0.45);
+  private readonly springs = [
+    this.recoil,
+    this.pitch,
+    this.roll,
+    this.twist,
+    this.nod,
+    this.sink,
+    this.knock,
+  ];
+
+  /** Turn of each joint away from its bind pose, and its position, in the body's space. */
+  private readonly turns: THREE.Quaternion[];
+  private readonly joints: THREE.Vector3[];
+  private readonly parentBind: THREE.Quaternion[];
+  private readonly carry: Pose.Carry = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0 };
+  private readonly root = new THREE.Vector3();
+  private yaw = 0;
+  private readonly ankles = [new THREE.Vector3(), new THREE.Vector3()] as const;
+  private readonly pitches = [0, 0];
+
+  private readonly hips: number;
+  private readonly spine: readonly [number, number, number];
+  private readonly neck: number;
+  private readonly head: number;
+  private readonly clavicles: readonly [number, number];
+  private readonly toes: readonly [number, number];
+  private readonly arms: readonly [Limb, Limb];
+  private readonly legs: readonly [Limb, Limb];
+  private readonly fingers: readonly [number, number];
+  /** Undoes the bind pose's bore direction. */
+  private readonly boreBind: THREE.Quaternion;
+  // Rifle points from the firing hand, in bind space.
+  private readonly muzzle: THREE.Vector3;
+  private readonly foregrip: THREE.Vector3;
+  private readonly magazine: THREE.Vector3;
+  private readonly ejection: THREE.Vector3;
+  private readonly butt: THREE.Vector3;
+
+  /**
+   * @param rig    the shared Rig
+   * @param bones  this instance's THREE.Bone array (same order as the rig)
+   */
+  constructor(
+    readonly rig: Rig,
+    readonly bones: THREE.Bone[],
+    { weapon, probe, scale = 1, seed = 0 }: AnimatorOptions = {}
+  ) {
+    this.probe = probe;
+    this.scale = scale;
+    this.clock = (seed * 2.618) % 20;
+    this.footwork = new Footwork((): FloorProbe | undefined => this.probe, scale);
+
+    this.turns = rig.names.map((): THREE.Quaternion => new THREE.Quaternion());
+    this.joints = rig.bindPos.map((p): THREE.Vector3 => p.clone());
+    this.parentBind = rig.parent.map((p): THREE.Quaternion =>
+      p < 0 ? new THREE.Quaternion() : rig.bindQuat[p].clone().invert()
+    );
+    this.hips = rig.index('Hips');
+    this.spine = [rig.index('Spine'), rig.index('Spine1'), rig.index('Spine2')];
+    this.neck = rig.index('Neck');
+    this.head = rig.index('Head');
+    this.clavicles = [rig.index('ClavicleR'), rig.index('ClavicleL')];
+    this.toes = [rig.index('ToeR'), rig.index('ToeL')];
+    this.fingers = [rig.index('FingersR'), rig.index('FingersL')];
+    this.arms = [
+      makeLimb(rig, 'UpperArmR', 'ForearmR', 'HandR'),
+      makeLimb(rig, 'UpperArmL', 'ForearmL', 'HandL'),
+    ];
     this.legs = [
-      [rig.index('UpLegR'), rig.index('LegR'), rig.index('FootR')],
-      [rig.index('UpLegL'), rig.index('LegL'), rig.index('FootL')],
-    ];
-    this.aimSpread = [
-      [rig.index('Spine'), 0.12],
-      [rig.index('Spine1'), 0.34],
-      [rig.index('Spine2'), 0.54],
-    ];
-    this.lookSpread = [
-      [rig.index('Neck'), 0.4],
-      [rig.index('Head'), 0.6],
+      makeLimb(rig, 'UpLegR', 'LegR', 'FootR'),
+      makeLimb(rig, 'UpLegL', 'LegL', 'FootL'),
     ];
 
-    /* ---- weapon anchors, expressed in HandR bind-local space ---- */
-    const qInv = rig.bindQuat[this.iHandR].clone().invert();
-    const handPos = rig.bindPos[this.iHandR];
-    const toLocal = (p: [number, number, number]): THREE.Vector3 =>
-      new THREE.Vector3(p[0] - handPos.x, p[1] - handPos.y, p[2] - handPos.z).applyQuaternion(qInv);
-    this.boreLocal = new THREE.Vector3(...BORE_DIR).applyQuaternion(qInv).normalize();
-    const { weapon } = opts;
-    this.muzzleLocal = weapon ? toLocal(weapon.muzzle) : new THREE.Vector3(0, 0, 0.4);
-    this.foregripLocal = weapon ? toLocal(weapon.foregrip) : new THREE.Vector3(0, 0, 0.2);
-    this.magLocal = weapon ? toLocal(weapon.magBottom) : new THREE.Vector3(0, -0.2, 0);
-    this.ejectLocal = weapon ? toLocal(weapon.ejection) : new THREE.Vector3(0, 0, 0);
+    const [x, y, z] = BORE_DIR;
+    this.boreBind = turn(new THREE.Quaternion(), atan2(x, z), -Math.asin(y), 0).invert();
+    const hand = rig.bindPos[this.arms[0].end];
+    const fromHand = (p: readonly [number, number, number]): THREE.Vector3 =>
+      new THREE.Vector3(...p).sub(hand);
+    this.butt = fromHand(BORE_ORIGIN);
+    this.muzzle = fromHand(weapon?.muzzle ?? [-0.067, 1.327, 0.63]);
+    this.foregrip = fromHand(weapon?.foregrip ?? [-0.097, 1.304, 0.367]);
+    this.magazine = fromHand(weapon?.magBottom ?? [-0.105, 1.11, 0.297]);
+    this.ejection = fromHand(weapon?.ejection ?? [-0.133, 1.372, 0.243]);
   }
 
   setState(s: Partial<AnimatorState>): void {
-    const st = this.state;
-    if (s.clip !== undefined && s.clip !== st.clip) {
-      this.prevClip = st.clip;
-      this.blend = 0;
-    }
-    Object.assign(st, s);
+    Object.assign(this.state, s);
   }
 
-  /** Actual cumulative absolute vertical metres from the motor, never elapsed time.
-   * Call with active=false on exit/reset; the live owner supplies wall facing.
-   * Existing one-shots are cancelled, not resumed from a stale climbing pose.
-   */
+  /** `travel` is the motor's cumulative vertical metres, never elapsed time, so a blocked climb
+   * holds its pose. Getting on and off the ladder is ordinary walking. */
   setClimb(active: boolean, travel: number, direction: LadderDirection, phase: LadderPhase): void {
     this.climbing = active;
-    this.climbTravel = active ? travel : 0;
-    this.climbDirection = active ? direction : 'up';
+    this.climbTravel = direction === 'up' ? travel : -travel;
     this.climbPhase = active ? phase : 'align';
     if (active) {
-      this.footfall = false;
-      this.recoilT = this.hitT = this.reloadT = this.vaultT = this.turnT = -1;
+      this.reloadT = this.vaultT = this.throwT = -1;
+      for (const spring of this.springs) spring.reset();
     }
   }
 
   fire(strength = 1): void {
-    if (this.climbing) return;
-    this.recoilT = 0;
-    this.recoilK = strength;
+    if (!this.climbing) this.recoil.impulse(62 * strength);
   }
 
-  hit(region = 'torso', side = 1, strength = 1): void {
+  /** Flinch from a round that hit `region` travelling along `x`, `z` in the body's space. */
+  hit(region: string, x: number, z: number, strength = 1): void {
     if (this.climbing) return;
-    this.hitT = 0;
-    this.hitRegion = region;
-    this.hitSide = side;
-    this.hitK = strength;
+    const k = strength;
+    const side = region.endsWith('R') ? -1 : 1;
+    if (region === 'head') {
+      this.nod.impulse(13 * z * k);
+      this.pitch.impulse(4.5 * z * k);
+      this.roll.impulse(-4 * x * k);
+      this.sink.impulse(1.2 * k);
+    } else if (region.startsWith('leg')) {
+      this.sink.impulse(5.5 * k);
+      this.pitch.impulse(6 * k);
+      this.roll.impulse(-side * 4 * k);
+    } else {
+      const arm = region.startsWith('arm') ? 1 : 0;
+      this.pitch.impulse(lerp(9, 3.5, arm) * z * k);
+      this.roll.impulse(-4 * x * k);
+      // A hit beside the spine spins him about it.
+      this.twist.impulse(side * lerp(3, 8, arm) * z * k);
+      this.nod.impulse(-5 * z * k);
+      this.sink.impulse(2 * k);
+      this.knock.impulse(lerp(5, 11, arm) * k);
+    }
   }
 
   reload(duration = 2.4): void {
     if (this.climbing) return;
     this.reloadT = 0;
-    this.reloadDur = duration;
+    this.reloadTime = duration;
   }
-
   get reloading(): boolean {
     return this.reloadT >= 0;
   }
@@ -245,372 +321,496 @@ export class Animator {
   vault(duration = 0.85): void {
     if (this.climbing) return;
     this.vaultT = 0;
-    this.vaultDur = duration;
+    this.throwT = -1;
+    this.vaultTime = duration;
   }
-
   get vaulting(): boolean {
     return this.vaultT >= 0;
   }
 
-  turn(dir: number): void {
-    if (this.climbing || this.turnT >= 0) return;
-    this.turnT = 0;
-    this.turnDir = dir >= 0 ? 1 : -1;
+  throwGrenade(): void {
+    if (!this.climbing && !this.vaulting) this.throwT = 0;
+  }
+  get throwing(): boolean {
+    return this.throwT >= 0;
+  }
+
+  get footfall(): boolean {
+    return this.footwork.footfall;
   }
 
   update(dt: number): void {
-    this.footfall = false;
-    const st = this.state;
-    const P = this.P;
-
-    // Exclusive travel-driven pose: no gait clock, additives or ground/weapon IK.
-    // Keep the normal LOD gate and refresh outputs for hitboxes and FX.
-    if (this.climbing) {
-      P.reset();
-      C.climb(P, this.climbTravel, this.climbDirection, this.climbPhase);
-      this._writePose();
-      this.bones[0].updateMatrixWorld(true);
-      this._updateMuzzle();
-      return;
-    }
-
-    /* --- phase advance: stride length keeps the feet stuck to the ground --- */
-    const clip = st.clip;
-    const strideHz =
-      clip === 'run'
-        ? Math.max(1.1, st.speed / 2.05)
-        : clip === 'walk'
-          ? Math.max(0.55, st.speed / 1.42)
-          : clip === 'crouchWalk'
-            ? Math.max(0.4, st.speed / 0.95)
-            : 0.19; // idle breathing rate
-    const advance = dt * strideHz;
-    this.phase = (this.phase + advance) % 1;
-    if (this.blend < 1) this.blend = Math.min(1, this.blend + dt / 0.18);
-
-    /* --- foot plant: two contacts per gait cycle ------------------------- */
-    // Half a cycle apart, which is where the gait clips plant their feet (measured
-    // off the rig). A clock in cycles, not a bucket index: one update holds more
-    // than one half cycle when the animation LOD skipped evaluations, and an index
-    // compared mod 2 counts those contacts as nothing. It advances with the phase
-    // the feet are drawn from — idle included — so the two cannot drift.
-    const gaiting = clip === 'walk' || clip === 'run' || clip === 'crouchWalk';
-    this._stepClock += advance;
-    if (this._stepClock >= 0.5) {
-      this._stepClock %= 0.5;
-      this.footfall = gaiting;
-    }
-
-    /* --- layer 1: locomotion, crossfaded --- */
-    P.reset();
-    const fn = C.CLIPS[clip];
-    const prev = C.CLIPS[this.prevClip];
-    if (this.blend < 1) {
-      P.w = 1 - this.blend;
-      prev(P, this.phase);
-      P.w = this.blend;
-      fn(P, this.phase);
-    } else {
-      P.w = 1;
-      fn(P, this.phase);
-    }
-
-    /* --- layer 2: additives --- */
-    P.w = 1;
-    if (st.aimWeight > 0 && !this.vaulting)
-      C.aimAdd(P, st.aimWeight * (1 - (this.reloadT >= 0 ? 0.6 : 0)));
-    if (st.suppress > 0) C.suppressAdd(P, Math.min(1, st.suppress));
-    if (this.recoilT >= 0) {
-      C.recoilAdd(P, this.recoilT, this.recoilK);
-      this.recoilT += dt;
-      if (this.recoilT > 0.3) this.recoilT = -1;
-    }
-    if (this.hitT >= 0) {
-      C.hitAdd(P, this.hitRegion, this.hitT, this.hitSide, this.hitK);
-      this.hitT += dt;
-      if (this.hitT > 0.55) this.hitT = -1;
-    }
-    if (this.reloadT >= 0) {
-      C.reloadAdd(P, this.reloadT / this.reloadDur);
-      this.reloadT += dt;
-      if (this.reloadT > this.reloadDur) this.reloadT = -1;
-    }
-    if (this.turnT >= 0) {
-      C.turnStep(P, this.turnT / 0.42, this.turnDir);
-      this.turnT += dt;
-      if (this.turnT > 0.42) this.turnT = -1;
-    }
-    if (this.vaultT >= 0) {
-      const t = this.vaultT / this.vaultDur;
-      P.w = 1;
-      C.vault(P, t);
-      this.vaultT += dt;
-      if (this.vaultT > this.vaultDur) this.vaultT = -1;
-    }
-
-    /* --- write the pose --- */
-    this._writePose();
-
-    /* --- IK --- */
-    const root = this.bones[0];
-    root.updateMatrixWorld(true);
-
-    if (!this.vaulting) this._footIk();
-    if (st.aimTarget && st.aimWeight > 0.01 && !this.vaulting)
-      this._aimIk(this._ahead(st.aimTarget), st.aimWeight);
-    if (st.lookTarget) this._lookAt(this._ahead(st.lookTarget), Math.max(0.35, st.aimWeight));
-    this._supportHandIk();
-    this._updateMuzzle();
-  }
-
-  _writePose(): void {
-    const rig = this.rig;
-    const bones = this.bones;
-    const d3 = this.P.d3;
-    const e = this._e;
-    const q = this._q;
-    for (let i = 0; i < rig.count; i++) {
-      const x = d3[i * 3],
-        y = d3[i * 3 + 1],
-        z = d3[i * 3 + 2];
-      const b = bones[i];
-      if (x || y || z) {
-        e.set(x * DEG, y * DEG, z * DEG, 'XYZ');
-        q.setFromEuler(e);
-        b.quaternion.copy(rig.localQuat[i]).multiply(q);
-      } else {
-        b.quaternion.copy(rig.localQuat[i]);
-      }
-      if (i === 0) {
-        b.position.copy(rig.localPos[i]).add(this.P.hipOff);
-      } else {
-        b.position.copy(rig.localPos[i]);
-      }
-      b.updateMatrix();
+    this.locate();
+    this.advance(dt);
+    const vault = this.vaultT < 0 ? 0 : this.vaultT / this.vaultTime,
+      reload = this.reloadT < 0 ? 0 : this.reloadT / this.reloadTime,
+      toss = this.throwT < 0 ? 0 : this.throwT / Pose.THROW_TIME;
+    this.boots(dt, vault, toss);
+    this.torso(reload, toss, vault);
+    this.rifle(reload, toss, vault);
+    this.write();
+    for (const key of ['reloadT', 'vaultT', 'throwT'] as const) {
+      if (this[key] < 0) continue;
+      this[key] += dt;
+      const end =
+        key === 'reloadT' ? this.reloadTime : key === 'vaultT' ? this.vaultTime : Pose.THROW_TIME;
+      if (this[key] > end) this[key] = -1;
     }
   }
 
-  _wp(i: number, out: THREE.Vector3): THREE.Vector3 {
-    const m = this.bones[i].matrixWorld.elements;
-    return out.set(m[12], m[13], m[14]);
+  /** A new soldier starts in his state rather than easing into it. */
+  private ease(from: number, to: number, rate: number, dt: number): number {
+    return this.started ? damp(from, to, rate, dt) : to;
   }
 
-  _wq(i: number, out: THREE.Quaternion): THREE.Quaternion {
-    return worldQuat(this.bones[i], out);
+  private get onLadder(): boolean {
+    return this.climbing && this.climbPhase === 'shaft';
+  }
+  private get breath(): number {
+    return sin(this.clock * 1.45) * (1 - this.climb);
+  }
+  /** How far the rifle is up, and how far he is down. */
+  private get aim(): number {
+    return this.raise.value;
+  }
+  private get crouched(): number {
+    return this.lower.value;
   }
 
-  /** Rotate bone `i` in world space by quaternion `dq`, keeping its position. */
-  _applyWorld(i: number, dq: THREE.Quaternion): void {
-    const b = this.bones[i];
-    const parent = b.parent;
-    // NOTE: private scratch — callers pass their own quaternions in as `dq`,
-    // so this must never reuse the shared _q/_q2/_q3 slots.
-    const q = this._qa;
-    if (parent) worldQuat(parent, q);
-    else q.identity();
-    const cur = this._qb.copy(q).multiply(b.quaternion); // current world
-    cur.premultiply(dq);
-    b.quaternion.copy(q.invert()).multiply(cur);
-    b.updateMatrix();
-    b.updateMatrixWorld(true);
-  }
-
-  /** Point bone `i`'s +Y axis along `dir` (world, unit), preserving twist. */
-  _aimBone(i: number, dir: THREE.Vector3): void {
-    const wq = this._wq(i, this._qc);
-    const cur = this._v5.set(0, 1, 0).applyQuaternion(wq);
-    const dq = this._qd.setFromUnitVectors(cur, dir);
-    this._applyWorld(i, dq);
-  }
-
-  /** Mirror a target behind the body to the front: the shortest turn to it would dip the head
-   * and gun through the floor. One directly to the side stays put, so crossing over is smooth. */
-  _ahead(target: THREE.Vector3): THREE.Vector3 {
+  private locate(): void {
     const body = this.bones[0].parent;
-    if (!body) return target;
-    const forward = this._v.setFromMatrixColumn(body.matrixWorld, 2).normalize();
-    const origin = this._v2.setFromMatrixPosition(body.matrixWorld);
-    const offset = this._front.copy(target).sub(origin);
-    return offset.dot(forward) < 0 ? offset.reflect(forward).add(origin) : target;
+    if (!body) return;
+    const m = body.matrixWorld.elements;
+    this.root.set(m[12], m[13], m[14]);
+    this.yaw = atan2(m[8], m[10]);
   }
 
-  _aimIk(target: THREE.Vector3, weight: number): void {
-    for (let iter = 0; iter < 2; iter++) {
-      const hand = this.bones[this.iHandR];
-      const bore = this._v
-        .copy(this.boreLocal)
-        .applyQuaternion(this._wq(this.iHandR, this._q2))
-        .normalize();
-      const muzzle = this._v2.copy(this.muzzleLocal).applyMatrix4(hand.matrixWorld);
-      const want = this._v3.copy(target).sub(muzzle);
-      if (want.lengthSq() < 1e-6) return;
-      want.normalize();
-      const dot = Math.min(1, Math.max(-1, bore.dot(want)));
-      let ang = Math.acos(dot) * weight;
-      if (ang < 0.0015) return;
-      // clamp how far the spine will twist before the body has to turn
-      const maxThisIter = iter === 0 ? 0.9 : 0.35;
-      if (ang > maxThisIter) ang = maxThisIter;
-      const axis = this._v4.crossVectors(bore, want);
-      if (axis.lengthSq() < 1e-10) return;
-      axis.normalize();
-      for (const [bi, f] of this.aimSpread) {
-        this._q3.setFromAxisAngle(axis, ang * f);
-        this._applyWorld(bi, this._q3);
+  /** Ease every weight toward the state the soldier is in. */
+  private advance(dt: number): void {
+    const st = this.state,
+      { footwork } = this;
+    const { onLadder } = this;
+    const standing = footwork.moving ? 0 : 1;
+    this.clock += dt;
+    const aim = this.climbing || this.vaulting ? 0 : st.aimWeight,
+      crouch = st.crouch && !this.climbing ? 1 : 0;
+    if (!this.started) {
+      this.raise.reset(aim);
+      this.lower.reset(crouch);
+    }
+    this.raise.step(dt, aim);
+    this.lower.step(dt, crouch);
+    this.travel = this.ease(this.travel, 1 - standing, 11, dt);
+    this.run = this.ease(this.run, smoothstep(2.8, 3.9, footwork.speed), 8, dt);
+    this.hurt = this.ease(this.hurt, st.hurt ? 1 : 0, 3, dt);
+    this.ducked = this.ease(this.ducked, this.climbing ? 0 : min(1, st.suppress), 9, dt);
+    this.climb = this.ease(this.climb, onLadder ? 1 : 0, 14, dt);
+    const { swing } = footwork.right;
+    const kneeling = st.crouch && standing === 1 && (swing < 0 || swing > 0.5);
+    this.heel = this.ease(this.heel, kneeling ? 1 : 0, 12, dt);
+    this.started = true;
+    for (const spring of this.springs) if (spring.value || spring.velocity) spring.step(dt, 0);
+
+    // Eyes settle on a contact, or wander over the ground ahead.
+    let yaw = 0.5 * sin(this.clock * 0.47) + 0.22 * sin(this.clock * 1.13 + 2),
+      pitch = 0.05 + 0.05 * sin(this.clock * 0.31);
+    if (onLadder) {
+      yaw = 0;
+      pitch = -0.35;
+    } else if (st.lookTarget) {
+      this.toBody(st.lookTarget, _v);
+      yaw = frontYaw(_v.x, _v.z);
+      pitch = atan2(1.6 - _v.y, hypot(_v.x, _v.z));
+    } else yaw *= 1 - 0.6 * this.travel;
+    this.lookYaw = this.ease(this.lookYaw, yaw, st.lookTarget ? 10 : 4, dt);
+    this.lookPitch = this.ease(this.lookPitch, clamp(pitch, -0.7, 0.7), 10, dt);
+    if (st.aimTarget) {
+      this.toBody(st.aimTarget, _v);
+      this.aimYaw = clamp(frontYaw(_v.x, _v.z), -AIM_YAW, AIM_YAW);
+      this.aimPitch = clamp(atan2(1.4 - _v.y, hypot(_v.x, _v.z)), -AIM_PITCH, AIM_PITCH);
+    } else this.aimYaw = this.aimPitch = 0;
+
+    Pose.setStance(footwork.feet, this.aim, this.crouched);
+  }
+
+  /** Solve where the boots are, then the pelvis and legs they carry. */
+  private boots(dt: number, vault: number, toss: number): void {
+    const { footwork, root, scale, travel, crouched } = this;
+    const { onLadder } = this;
+    // Steps and kerbs move the controller at once; the body follows over a stride.
+    const lag = this.floor - root.y;
+    this.floor =
+      abs(lag) > 0.45 || this.vaulting || onLadder ? root.y : damp(this.floor, root.y, 13, dt);
+    if (onLadder) footwork.reset();
+    else footwork.update(dt, root, this.yaw, crouched, this.aim);
+
+    const { gait, phase, along, heading } = footwork;
+    // Pelvis: lowest as weight comes onto a leg, over the boot that holds it.
+    const low = lerp(gait.duty / 2, gait.duty / 2 - 0.25, smoothstep(0.42, 0.6, gait.duty));
+    const bob = -gait.bob * cos(2 * TAU * (phase - low)) * travel;
+    const over = cos(TAU * (phase - gait.duty / 2)) * travel;
+    const kneel = crouched * (1 - travel);
+    const idle = (1 - travel) * (1 - this.aim) * (1 - crouched) * (1 - this.climb);
+    const shift = sin(this.clock * 0.62) * idle;
+    const stand = lerp(lerp(0.014, 0.05, this.aim), Pose.KNEEL.drop, crouched);
+    const hurdle = Pose.envelope(vault, 0.2, 0.25);
+    const drop =
+      lerp(stand, gait.drop, travel) +
+      0.1 * this.ducked * (1 - crouched) +
+      0.05 * this.hurt * (1 + max(0, over)) +
+      this.sink.value * 0.5 +
+      0.06 * hurdle;
+    const pelvis = this.joints[this.hips];
+    pelvis.copy(this.rig.bindPos[this.hips]);
+    pelvis.x += -gait.sway * over + 0.022 * shift;
+    pelvis.y += (this.floor - root.y) / scale + bob - drop;
+    pelvis.z -= 0.05 * kneel + 0.03 * this.ducked;
+    pelvis.lerp(_v.set(0, 0.97, 0.03), this.climb);
+    const climb = Pose.climbPhase(this.climbTravel);
+    const sway = Pose.climbSway(climb) * this.climb;
+    turn(
+      this.turns[this.hips],
+      heading * (1 - this.climb) +
+        0.4 * Pose.throwTwist(toss) +
+        gait.twist * along * cos(TAU * phase) * travel,
+      this.lean() * 0.4 + 0.12 * kneel,
+      0.055 * over + 0.03 * shift - 0.06 * sway + this.roll.value * 0.3
+    );
+
+    // Boots, in the body's space.
+    for (let i = 0; i < 2; i++) {
+      const foot = footwork.feet[i],
+        ankle = this.ankles[i];
+      // The trailing boot of a kneeling man is up on its toes.
+      const pitch = i === 0 ? lerp(foot.pitch, Pose.KNEEL.heel, this.heel) : foot.pitch;
+      this.pitches[i] = pitch;
+      foot.ankle(pitch, scale, _v);
+      this.toBody(_v, ankle);
+      if (this.vaulting) this.poseFoot(i, Pose.envelope(vault, 0.3, 0.2), Pose.vaultFoot, vault);
+      if (this.climb > 0.001) this.poseFoot(i, this.climb, Pose.climbFoot, climb);
+    }
+
+    let dip = 0;
+    for (let i = 0; i < 2; i++) {
+      const hip = this.place(this.legs[i].upper),
+        ankle = this.ankles[i],
+        { swing } = footwork.feet[i];
+      const across = min(0.8, hypot(hip.x - ankle.x, hip.z - ankle.z));
+      const reach = this.legs[i].upperLength + this.legs[i].lowerLength - SOFT_REACH;
+      const weight = swing < 0 ? 1 : smoothstep(0.55, 1, swing);
+      dip = max(dip, weight * (hip.y - ankle.y - sqrt(reach * reach - across * across)));
+    }
+    this.dip = damp(this.dip, min(0.45, dip), dip > this.dip ? 45 : 10, dt);
+    pelvis.y -= this.dip * (1 - this.climb);
+
+    for (let i = 0; i < 2; i++) {
+      const leg = this.legs[i],
+        foot = footwork.feet[i],
+        side = foot.side;
+      const placed = 1 - max(this.climb, Pose.envelope(vault, 0.3, 0.2));
+      const facing = heading + clamp(wrapAngle(foot.yaw - this.yaw - heading), -0.9, 0.9);
+      const toe = facing * placed;
+      this.place(leg.upper);
+      const knee = lerp(heading * placed, toe, 0.5) + side * lerp(0.1, 0.22, crouched);
+      this.solve(leg, this.ankles[i], _pole.set(sin(knee), 0.02, cos(knee)));
+      const pitch = this.pitches[i];
+      turn(this.turns[leg.end], toe, pitch, 0);
+      // Toes stay on the ground while the heel rises, and trail once it leaves.
+      const trail =
+        foot.swing < 0
+          ? 0.1
+          : lerp(0.1, 0.7, smoothstep(0, 0.4, foot.swing) * smoothstep(1, 0.7, foot.swing));
+      turn(this.turns[this.toes[i]], toe, pitch > 0 ? pitch * trail : pitch, 0);
+      if (foot.normal.y < 0.999 && placed === 1) {
+        _v.copy(foot.normal).applyAxisAngle(_up, -this.yaw);
+        _tilt.setFromUnitVectors(_up, _v);
+        this.turns[leg.end].premultiply(_tilt);
+        this.turns[this.toes[i]].premultiply(_tilt);
       }
+      this.place(this.toes[i]);
     }
   }
 
-  _lookAt(target: THREE.Vector3, weight: number): void {
-    // the head's forward is its local +Z
-    for (const [bi, f] of this.lookSpread) {
-      const wq = this._wq(bi, this._q2);
-      const fwd = this._v.set(0, 0, 1).applyQuaternion(wq);
-      const want = this._v2.copy(target).sub(this._wp(bi, this._v3));
-      if (want.lengthSq() < 1e-6) return;
-      want.normalize();
-      const dot = Math.min(1, Math.max(-1, fwd.dot(want)));
-      let ang = Math.acos(dot) * weight * f;
-      if (ang < 0.002) continue;
-      if (ang > 0.5) ang = 0.5; // ~29 deg per bone per frame cap
-      const axis = this._v4.crossVectors(fwd, want);
-      if (axis.lengthSq() < 1e-10) continue;
-      axis.normalize();
-      this._q3.setFromAxisAngle(axis, ang);
-      this._applyWorld(bi, this._q3);
+  /** Blend a boot toward a whole-body move's own path. */
+  private poseFoot(
+    i: number,
+    weight: number,
+    path: (foot: Pose.PosedFoot, left: boolean, t: number) => void,
+    t: number
+  ): void {
+    path(_foot, i === 1, t);
+    const ankle = this.rig.bindPos[this.legs[i].end];
+    this.ankles[i].lerp(_v.set(_foot.x, ankle.y + _foot.y, _foot.z), weight);
+    this.pitches[i] = lerp(this.pitches[i], _foot.pitch, weight);
+  }
+
+  /** Forward lean of the trunk, before aiming up or down. */
+  private lean(): number {
+    const { footwork, travel, crouched } = this;
+    const { acceleration } = footwork;
+    const push = acceleration.x * sin(this.yaw) + acceleration.z * cos(this.yaw);
+    return (
+      footwork.gait.lean * travel * lerp(0.35, 1, max(0, footwork.along)) +
+      crouched * (1 - travel) * lerp(0.42, 0.22, this.aim) +
+      0.1 * this.aim * (1 - crouched) +
+      0.34 * this.ducked +
+      0.2 * this.hurt +
+      clamp(push * 0.02, -0.12, 0.14) +
+      0.1 * this.climb
+    );
+  }
+
+  private torso(reload: number, toss: number, vault: number): void {
+    const { footwork, aim, travel, turns } = this;
+    const { gait, phase, along, acceleration, heading } = footwork;
+    const { breath } = this;
+    const stride = gait.twist * along * cos(TAU * phase) * travel;
+    const working = Pose.envelope(reload, 0.1, 0.12),
+      hurdle = Pose.envelope(vault, 0.25, 0.3);
+    const aside = acceleration.x * cos(this.yaw) - acceleration.z * sin(this.yaw);
+    const chest = this.spine[2];
+    turn(
+      turns[chest],
+      aim * (this.aimYaw * 0.8 - 0.16) +
+        // Off the sights the shoulders follow the hips, less the stride's own swing.
+        (1 - aim) * (heading * 0.6 + this.lookYaw * 0.14) -
+        0.85 * stride +
+        0.1 * working +
+        Pose.throwTwist(toss) +
+        this.twist.value -
+        0.25 * hurdle,
+      this.lean() +
+        0.45 * aim * this.aimPitch +
+        0.012 * breath +
+        0.5 * hurdle +
+        Pose.throwLean(toss) +
+        this.pitch.value -
+        0.014 * this.recoil.value,
+      -clamp(aside * 0.016, -0.09, 0.09) -
+        0.02 * cos(TAU * (phase - gait.duty / 2)) * travel +
+        this.roll.value +
+        0.1 * this.hurt -
+        0.05 * hurdle
+    );
+    turns[this.spine[0]].slerpQuaternions(turns[this.hips], turns[chest], 0.3);
+    turns[this.spine[1]].slerpQuaternions(turns[this.hips], turns[chest], 0.68);
+
+    // The head stays level over the trunk, and goes down to the stock to aim.
+    _euler.setFromQuaternion(turns[chest], 'YXZ');
+    const across = _euler.y,
+      forward = _euler.x;
+    const lookYaw = lerp(this.lookYaw, this.aimYaw, aim * 0.8);
+    const yaw = across + clamp(lookYaw - across, -LOOK_YAW, LOOK_YAW);
+    const pitch =
+      lerp(this.lookPitch, this.aimPitch, aim) +
+      0.1 * aim +
+      0.16 * this.ducked +
+      0.34 * working +
+      this.nod.value -
+      0.1 * this.climb;
+    turn(turns[this.head], yaw, pitch, 0.13 * aim + this.roll.value * 0.5);
+    turn(
+      turns[this.neck],
+      lerp(across, yaw, 0.45),
+      forward * 0.55 + pitch * 0.4 + 0.3 * aim + 0.14 * this.ducked,
+      0.05 * aim
+    );
+    for (const joint of this.spine) this.place(joint);
+    this.place(this.neck);
+    this.place(this.head);
+    this.place(this.head + 1);
+    turns[this.head + 1].copy(turns[this.head]);
+    for (let i = 0; i < 2; i++) {
+      const side = i === 0 ? -1 : 1;
+      // Shoulders rise and roll in around a shouldered rifle.
+      turn(_q, -side * 0.1 * aim, 0, -side * (0.09 * aim + 0.16 * this.ducked + 0.012 * breath));
+      turns[this.clavicles[i]].copy(turns[chest]).multiply(_q);
+      this.place(this.clavicles[i]);
+      this.place(this.arms[i].upper);
     }
   }
 
-  _supportHandIk(): void {
-    const bodyRoot = this.bones[0].parent;
-    if (!bodyRoot) return;
-    const hand = this.bones[this.iHandR];
-    const t = this._target;
-    if (this.vaulting) return;
-    if (this.reloadT >= 0) {
-      const p = this.reloadT / this.reloadDur;
-      // magwell -> chest pouch -> magwell -> slap -> back to the handguard
-      const mag = this._v.copy(this.magLocal).applyMatrix4(hand.matrixWorld);
-      const grip = this._v2.copy(this.foregripLocal).applyMatrix4(hand.matrixWorld);
-      // chest pouch in world space, from the actor root
-      const chest = this._v3.set(0.02, 1.19, 0.17).applyMatrix4(bodyRoot.matrixWorld);
-      if (p < 0.18) t.copy(grip).lerp(mag, p / 0.18);
-      else if (p < 0.42) t.copy(mag).lerp(chest, (p - 0.18) / 0.24);
-      else if (p < 0.62) t.copy(chest).lerp(mag, (p - 0.42) / 0.2);
-      else if (p < 0.78) t.copy(mag);
-      else t.copy(mag).lerp(grip, (p - 0.78) / 0.22);
-    } else {
-      t.copy(this.foregripLocal).applyMatrix4(hand.matrixWorld);
+  /** Lay the rifle in the shoulder or the carry, then bring both hands to it. */
+  private rifle(reload: number, toss: number, vault: number): void {
+    const { carry, turns, joints, footwork, rig } = this;
+    const chest = this.spine[2];
+    const working = Pose.envelope(reload, 0.1, 0.12),
+      tossing = Pose.envelope(toss, 0.14, 0.2),
+      hurdle = Pose.envelope(vault, 0.2, 0.25);
+    const aim = this.aim * (1 - working) * (1 - tossing);
+    Pose.setCarry(carry, max(this.run, hurdle), working, tossing, this.climb);
+
+    const [sx, sy, sz] = Pose.SHOULDERED;
+    const kick = this.recoil.value;
+    _pivot
+      .fromArray(BORE_ORIGIN)
+      .sub(rig.bindPos[chest])
+      .add(
+        _v.set(
+          lerp(carry.x, sx, aim),
+          lerp(carry.y, sy, aim) + 0.004 * this.breath,
+          lerp(carry.z, sz, aim)
+        )
+      )
+      .applyQuaternion(turns[chest])
+      .add(joints[chest]);
+
+    _euler.setFromQuaternion(turns[chest], 'YXZ');
+    const swing = cos(TAU * footwork.phase) * this.travel;
+    let yaw = _euler.y + carry.yaw + 0.5 * footwork.gait.twist * swing,
+      pitch = _euler.x * 0.5 + carry.pitch + 0.05 * this.run * swing,
+      roll = carry.roll;
+    const { aimTarget } = this.state;
+    if (aimTarget && aim > 0.001) {
+      this.toBody(aimTarget, _v).sub(_pivot);
+      const onYaw = clamp(frontYaw(_v.x, _v.z), -AIM_YAW, AIM_YAW),
+        onPitch = clamp(atan2(-_v.y, hypot(_v.x, _v.z)), -AIM_PITCH, AIM_PITCH);
+      // Short of the sights he covers the same ground with the muzzle low.
+      yaw = lerp(yaw, onYaw, aim);
+      pitch = lerp(pitch, onPitch, aim);
+      roll *= 1 - aim;
     }
-    // pole: elbow down and out to the character's left
-    this._pole.set(0.6, -1, -0.25).applyQuaternion(worldQuat(bodyRoot, this._q2));
-    this._twoBone(this.armL, t, this._pole);
+    pitch += 0.9 * this.knock.value;
+    turn(_gun, yaw, pitch, roll).multiply(this.boreBind);
+    this.muzzleDir.fromArray(BORE_DIR).applyQuaternion(_gun).applyAxisAngle(_up, this.yaw);
+    // The kick moves the rifle but not the shot: the next round leaves along the settled bore.
+    const jolt =
+      Pose.envelope((reload - Pose.RELOAD.seated + 0.03) / 0.1, 0.4, 0.5) +
+      Pose.envelope((reload - Pose.RELOAD.bolt + 0.03) / 0.1, 0.4, 0.5);
+    turn(_gun, yaw, pitch - 0.022 * kick - 0.05 * jolt, roll).multiply(this.boreBind);
+    _v.fromArray(BORE_DIR).applyQuaternion(_gun);
+    _pivot.addScaledVector(_v, -0.03 * kick);
+    _pivot.y += 0.012 * jolt;
+
+    // Firing hand.
+    const [right, left] = this.arms;
+    _hand.copy(this.butt).negate().applyQuaternion(_gun).add(_pivot);
+    _pole.set(lerp(-0.35, -0.7, aim), -1, -0.45).applyQuaternion(turns[chest]);
+    this.solve(right, _hand, _pole);
+    turns[right.end].copy(_gun);
+    turns[this.fingers[0]].copy(_gun);
+    this.place(this.fingers[0]);
+    const grip = joints[right.end];
+
+    // Support hand: on the foregrip unless it has work elsewhere.
+    _hand.copy(this.foregrip).applyQuaternion(_gun).add(grip);
+    let off = 0;
+    _pole.set(0.55, -1, -0.2);
+    if (reload > 0) {
+      const hand = _reload;
+      Pose.reloadHand(reload, hand);
+      _v.copy(this.magazine).applyQuaternion(_gun).add(grip);
+      _v.y -= 0.16 * hand.pull;
+      _hand.lerp(_v, hand.mag);
+      _v.fromArray(Pose.POUCH).sub(rig.bindPos[chest]).applyQuaternion(turns[chest]);
+      _hand.lerp(_v.add(joints[chest]), hand.pouch);
+      _v.fromArray(Pose.BOLT).applyQuaternion(_gun).add(grip);
+      _hand.lerp(_v, hand.bolt);
+      off = max(hand.mag, hand.pouch, hand.bolt);
+    }
+    if (toss > 0) {
+      Pose.throwHand(toss, _v);
+      _hand.lerp(_v, tossing);
+      off = tossing;
+      // The elbow leads the arm over the shoulder.
+      _pole.lerp(_v2.set(1, -0.3, -0.3), Pose.envelope(toss / 0.62, 0.35, 0.3));
+    }
+    if (hurdle > 0) {
+      _v.set(0.5, 1.2 + 0.12 * sin(PI * vault), 0.22);
+      _hand.lerp(_v, hurdle);
+      off = hurdle;
+    }
+    if (this.climb > 0.001) {
+      Pose.climbHand(Pose.climbPhase(this.climbTravel), _v);
+      _hand.lerp(_v, this.climb);
+      off = this.climb;
+    }
+    this.solve(left, _hand, _pole.applyQuaternion(turns[chest]));
+    turns[left.end].slerpQuaternions(_gun, turns[left.lower], off);
+    turns[this.fingers[1]].copy(turns[left.end]);
+    this.place(this.fingers[1]);
+
+    this.toWorld(_v.copy(this.muzzle).applyQuaternion(_gun).add(grip), this.muzzleWorld);
+    this.toWorld(_v.copy(this.ejection).applyQuaternion(_gun).add(grip), this.ejectWorld);
+    const plan = PLANNED_MUZZLE;
+    _v.set(
+      plan.side + sin(this.aimYaw) * plan.reach,
+      lerp(plan.height, plan.crouched, this.crouched) - sin(this.aimPitch) * plan.reach,
+      cos(this.aimYaw) * plan.reach
+    );
+    this.toWorld(_v, this.muzzlePlanned);
   }
 
-  _footIk(): void {
-    if (!this.probe) return;
-    const bodyRoot = this.bones[0].parent;
-    if (!bodyRoot) return;
-    const s = this.scale;
-    const ankleH = 0.088 * s;
-    let drop = 0;
-    for (let k = 0; k < 2; k++) {
-      const ankle = this._wp(this.legs[k][2], this._v);
-      const ok = this.probe(ankle.x, ankle.z, ankle.y + 0.55 * s, this._probeOut);
-      if (!ok) {
-        this._footY[k] = ankle.y;
-        this._footN[k].set(0, 1, 0);
-        continue;
-      }
-      const want = this._probeOut.y + ankleH;
-      this._footY[k] = want;
-      this._footN[k].set(this._probeOut.nx, this._probeOut.ny, this._probeOut.nz);
-      const d = want - ankle.y;
-      if (d < drop) drop = d;
-    }
-    drop = Math.max(-0.32 * s, drop);
-    if (drop < -0.002) {
-      const b = this.bones[0];
-      b.position.y += drop / s; // hips offset is in the actor's local space
-      b.updateMatrix();
-      b.updateMatrixWorld(true);
-    }
-    for (let k = 0; k < 2; k++) {
-      const leg = this.legs[k];
-      const ankle = this._wp(leg[2], this._v);
-      const target = this._target.set(ankle.x, Math.max(this._footY[k], ankle.y - 0.001), ankle.z);
-      // knee pole: forward, in the actor's facing
-      this._pole
-        .set(k === 0 ? -0.12 : 0.12, 0.05, 1)
-        .applyQuaternion(worldQuat(bodyRoot, this._q2));
-      this._twoBone(leg, target, this._pole);
-      // roll the sole onto the ground plane
-      const n = this._footN[k];
-      if (n.y < 0.999) {
-        const foot = leg[2];
-        const up = this._v2.set(0, 0, 1).applyQuaternion(this._wq(foot, this._q2));
-        const dot = Math.min(1, Math.max(-1, up.dot(n)));
-        let ang = Math.acos(dot);
-        if (ang > 0.35) ang = 0.35;
-        const axis = this._v4.crossVectors(up, n);
-        if (axis.lengthSq() > 1e-10) {
-          axis.normalize();
-          this._q3.setFromAxisAngle(axis, ang);
-          this._applyWorld(foot, this._q3);
-        }
-      }
-    }
+  /** Hang a joint off its parent, which has its turn and position. */
+  private place(i: number): THREE.Vector3 {
+    const { bindPos, parent } = this.rig;
+    const p = parent[i];
+    return this.joints[i]
+      .subVectors(bindPos[i], bindPos[p])
+      .applyQuaternion(this.turns[p])
+      .add(this.joints[p]);
   }
 
-  /**
-   * Classic analytic two-bone IK. `chain` = [upper, lower, end] bone indices.
-   * Preserves the bones' twist and never over-extends.
-   */
-  _twoBone(chain: [number, number, number], target: THREE.Vector3, pole: THREE.Vector3): void {
-    const [iu, il, ie] = chain;
-    const A = this._wp(iu, this._v);
-    const B = this._wp(il, this._v2);
-    const Cp = this._wp(ie, this._v3);
-    const l1 = A.distanceTo(B);
-    const l2 = B.distanceTo(Cp);
-    if (l1 < 1e-5 || l2 < 1e-5) return;
-    const dir = this._v4.copy(target).sub(A);
-    let d = dir.length();
-    if (d < 1e-5) return;
-    dir.multiplyScalar(1 / d);
-    const min = Math.abs(l1 - l2) + 1e-4;
-    const max = l1 + l2 - 1e-4;
-    d = Math.min(max, Math.max(min, d));
-    const a = (l1 * l1 - l2 * l2 + d * d) / (2 * d);
-    const h = Math.sqrt(Math.max(0, l1 * l1 - a * a));
-    // pole component perpendicular to the limb axis
-    const perp = this._elbow.copy(pole).addScaledVector(dir, -pole.dot(dir));
-    if (perp.lengthSq() < 1e-8) perp.set(0, 1, 0).addScaledVector(dir, -dir.y);
-    perp.normalize();
-    // elbow/knee position
-    const ex = A.x + dir.x * a + perp.x * h;
-    const ey = A.y + dir.y * a + perp.y * h;
-    const ez = A.z + dir.z * a + perp.z * h;
-    // upper segment
-    const toE = this._elbow.set(ex - A.x, ey - A.y, ez - A.z);
-    if (toE.lengthSq() < 1e-10) return;
-    this._aimBone(iu, toE.normalize());
-    // lower segment (world matrices refreshed by _aimBone)
-    const B2 = this._wp(il, this._v2);
-    const toT = this._elbow.set(target.x - B2.x, target.y - B2.y, target.z - B2.z);
-    if (toT.lengthSq() < 1e-10) return;
-    this._aimBone(il, toT.normalize());
+  /** Two-bone IK: bend `limb` in the plane of `pole` so its end is at `target`, or reaches for it.
+   * The upper joint must be placed. */
+  private solve(limb: Limb, target: THREE.Vector3, pole: THREE.Vector3): void {
+    const { upper, lower, end, upperLength: a, lowerLength: b } = limb;
+    const from = this.joints[upper];
+    _axis.subVectors(target, from);
+    // Ease into full reach: a straightening limb snaps its joint otherwise.
+    const reach = a + b - SOFT_REACH;
+    let distance = max(_axis.length(), abs(a - b) + 0.02);
+    if (distance > reach) distance = a + b - SOFT_REACH * Math.exp((reach - distance) / SOFT_REACH);
+    _axis.normalize();
+    const along = (a * a - b * b + distance * distance) / (2 * distance);
+    _bend.copy(pole).addScaledVector(_axis, -pole.dot(_axis)).normalize();
+    _normal.crossVectors(_axis, _bend);
+    const joint = this.joints[lower]
+      .copy(from)
+      .addScaledVector(_axis, along)
+      .addScaledVector(_bend, sqrt(max(0, a * a - along * along)));
+    this.joints[end].copy(from).addScaledVector(_axis, distance);
+    const turned = limbFrame(
+      _joint.subVectors(joint, from).normalize(),
+      _normal,
+      this.turns[upper]
+    ).multiply(limb.upperBind);
+    if (limb.swing) {
+      const shoulder = this.turns[this.rig.parent[upper]];
+      _q.setFromUnitVectors(_v2.copy(limb.swing).applyQuaternion(shoulder), _joint);
+      turned.slerp(_q.multiply(shoulder), 0.5);
+    }
+    limbFrame(
+      _joint.subVectors(this.joints[end], joint).normalize(),
+      _normal,
+      this.turns[lower]
+    ).multiply(limb.lowerBind);
   }
 
-  _updateMuzzle(): void {
-    const hand = this.bones[this.iHandR];
-    this.muzzleWorld.copy(this.muzzleLocal).applyMatrix4(hand.matrixWorld);
-    this.ejectWorld.copy(this.ejectLocal).applyMatrix4(hand.matrixWorld);
-    this.muzzleDir.copy(this.boreLocal).applyQuaternion(worldQuat(hand, this._q2)).normalize();
+  /** Write the solved turns to the bones, each relative to its parent. */
+  private write(): void {
+    const { rig, bones, turns, parentBind } = this;
+    for (let i = 0; i < rig.count; i++) {
+      const p = rig.parent[i],
+        bone = bones[i];
+      bone.quaternion.copy(parentBind[i]);
+      if (p >= 0) bone.quaternion.multiply(_q2.copy(turns[p]).conjugate());
+      bone.quaternion.multiply(turns[i]).multiply(rig.bindQuat[i]);
+      bone.position.copy(p < 0 ? this.joints[i] : rig.localPos[i]);
+      bone.updateMatrix();
+    }
+    bones[0].updateMatrixWorld(true);
+  }
+
+  private toBody(world: THREE.Vector3, out: THREE.Vector3): THREE.Vector3 {
+    return out.subVectors(world, this.root).applyAxisAngle(_up, -this.yaw).divideScalar(this.scale);
+  }
+  private toWorld(body: THREE.Vector3, out: THREE.Vector3): THREE.Vector3 {
+    return out.copy(body).multiplyScalar(this.scale).applyAxisAngle(_up, this.yaw).add(this.root);
   }
 
   /** World position of a bone, for hitboxes and FX. */
   bonePos(name: string, out: THREE.Vector3): THREE.Vector3 {
-    return this._wp(this.rig.index(name), out);
+    return out.setFromMatrixPosition(this.bones[this.rig.index(name)].matrixWorld);
   }
 }

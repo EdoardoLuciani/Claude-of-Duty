@@ -878,7 +878,6 @@ export class AiSystem {
       object3D: mesh,
     });
     this._grenades.push({ body, mesh, fuse: GRENADE_FUSE, source: agent });
-    agent.animator.fire(0.35);
     return true;
   }
 

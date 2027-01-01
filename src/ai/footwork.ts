@@ -1,0 +1,437 @@
+/** Where a soldier's boots go. A boot is planted in the world and stays there until it steps, so
+ * nothing slides: while he travels a gait clock lifts each boot and lands it where his hip will be;
+ * standing, he steps only once his stance has drifted from under him.
+ */
+
+import * as THREE from 'three';
+
+import { hasOwn } from '../core/guards.ts';
+import { clamp, clamp01, damp, lerp, smoothstep, TAU } from '../core/math.ts';
+
+const { PI, sin, cos, max, abs, hypot, atan2 } = Math;
+
+/** One gait at one speed. Distances in metres, angles in radians. */
+const WALK = {
+  /** Stride cycles per second; two steps each. */
+  rate: 0.98,
+  /** Share of a cycle each boot spends on the ground; under half leaves a flight phase. */
+  duty: 0.62,
+  /** Share of that ground travel which happens ahead of the hip. */
+  reach: 0.44,
+  /** Ankle clearance mid-swing. */
+  lift: 0.07,
+  /** Half the distance between the boots' tracks. */
+  track: 0.088,
+  /** Pelvis: lowering, vertical bob, sway over the standing leg, and twist with the stride. */
+  drop: 0.035,
+  bob: 0.016,
+  sway: 0.024,
+  twist: 0.12,
+  lean: 0.05,
+  /** Toe-up at heel strike, and heel-up at push-off. */
+  strike: 0.34,
+  push: 0.85,
+  /** How far the heel kicks up behind during the swing. */
+  kick: 0.15,
+};
+export type Gait = typeof WALK;
+const JOG: Gait = {
+  rate: 1.3,
+  duty: 0.47,
+  reach: 0.42,
+  lift: 0.13,
+  track: 0.075,
+  drop: 0.06,
+  bob: 0.028,
+  sway: 0.014,
+  twist: 0.16,
+  lean: 0.14,
+  strike: 0.14,
+  push: 0.95,
+  kick: 0.55,
+};
+const RUN: Gait = {
+  rate: 1.5,
+  duty: 0.37,
+  reach: 0.4,
+  lift: 0.22,
+  track: 0.06,
+  drop: 0.065,
+  bob: 0.036,
+  sway: 0.008,
+  twist: 0.2,
+  lean: 0.32,
+  strike: 0.06,
+  push: 1,
+  kick: 0.95,
+};
+/** Crouched movement: short, flat-footed steps under a low pelvis. */
+const PROWL: Gait = {
+  rate: 1.05,
+  duty: 0.64,
+  reach: 0.48,
+  lift: 0.1,
+  track: 0.11,
+  drop: 0.27,
+  bob: 0.01,
+  sway: 0.018,
+  twist: 0.1,
+  lean: 0.34,
+  strike: 0.16,
+  push: 0.7,
+  kick: 0.1,
+};
+const WALK_SPEED = 1.4,
+  JOG_SPEED = 2.7,
+  RUN_SPEED = 4.4;
+const KEYS = Object.keys(WALK).filter((key): key is keyof Gait => hasOwn(WALK, key));
+
+/** Sole geometry about the ankle, in rig metres: height, then the two points it rocks over. */
+const ANKLE = 0.088;
+const BALL = { y: 0.03, z: 0.13 };
+const HEEL = { y: 0, z: -0.055 };
+
+/** Seconds a correcting step takes, and the drift that causes one. */
+const STEP_TIME = 0.34;
+const STEP_DISTANCE = 0.09;
+const STEP_YAW = 0.6;
+/** Faster than any soldier moves: he was placed, not walked. */
+const TELEPORT_SPEED = 9;
+
+export interface FloorHit {
+  y: number;
+  nx: number;
+  ny: number;
+  nz: number;
+}
+export type FloorProbe = (x: number, z: number, y: number, out: FloorHit) => boolean;
+
+export const wrapAngle = (a: number): number => a - TAU * Math.round(a / TAU);
+
+/** Where a standing boot belongs, in rig metres from the body. */
+export interface Stance {
+  x: number;
+  z: number;
+  yaw: number;
+}
+
+export class Foot {
+  /** Progress of the current step, or -1 while planted. */
+  swing = -1;
+  /** Ground under the ankle, and the way the boot points, in the world. */
+  readonly ground = new THREE.Vector3();
+  readonly normal = new THREE.Vector3(0, 1, 0);
+  yaw = 0;
+  /** Heel-up angle; negative lifts the toe. */
+  pitch = 0;
+  /** Extra height of the sole off `ground`. */
+  height = 0;
+  readonly from = new THREE.Vector3();
+  fromYaw = 0;
+  fromPitch = 0;
+  /** Height of the coming landing, eased as the prediction crosses a stair's edge. */
+  landing = 0;
+  readonly stance: Stance = { x: 0, z: 0, yaw: 0 };
+
+  /** `side` is +1 for the left boot, as +X is character-left. */
+  constructor(readonly side: 1 | -1) {}
+
+  /** Ankle position with the boot rocked over its heel or ball by `pitch`, in the world. */
+  ankle(pitch: number, scale: number, out: THREE.Vector3): THREE.Vector3 {
+    const pivot = pitch > 0 ? BALL : HEEL;
+    const c = cos(pitch),
+      s = sin(pitch);
+    const y = pivot.y + (ANKLE - pivot.y) * c + pivot.z * s;
+    const z = pivot.z + (ANKLE - pivot.y) * s - pivot.z * c;
+    return out.set(
+      this.ground.x + sin(this.yaw) * z * scale,
+      this.ground.y + (y + this.height) * scale,
+      this.ground.z + cos(this.yaw) * z * scale
+    );
+  }
+}
+
+export class Footwork {
+  readonly right = new Foot(-1);
+  readonly left = new Foot(1);
+  readonly feet = [this.right, this.left] as const;
+  readonly gait: Gait = { ...WALK };
+  /** Stride clock: the right boot lands at 0 and the left at a half. */
+  phase = 0;
+  moving = false;
+  /** True for one update when a travelling boot lands. */
+  footfall = false;
+  /** Measured ground velocity and acceleration, in the world. */
+  readonly velocity = new THREE.Vector3();
+  readonly acceleration = new THREE.Vector3();
+  speed = 0;
+  /** Way the hips face, relative to the body. They turn into the direction of travel. */
+  heading = 0;
+  /** Travel along the hips: 1 forward, -1 backward. */
+  along = 1;
+  private backward = false;
+  private placed = false;
+  private readonly last = new THREE.Vector3();
+  private readonly target = new THREE.Vector3();
+  private readonly hit: FloorHit = { y: 0, nx: 0, ny: 1, nz: 0 };
+
+  constructor(
+    private readonly probe: () => FloorProbe | undefined,
+    private readonly scale: number
+  ) {}
+
+  /** Forget the ground: the next update stands him up wherever he is. */
+  reset(): void {
+    this.placed = this.moving = this.footfall = false;
+    this.speed = this.heading = 0;
+    this.velocity.set(0, 0, 0);
+    this.acceleration.set(0, 0, 0);
+  }
+
+  /** Follow the body to `root`. `crouch` lowers the gait; the stance is where idle boots rest. */
+  update(dt: number, root: THREE.Vector3, yaw: number, crouch: number, hurry: number): void {
+    this.footfall = false;
+    if (!this.measure(dt, root)) {
+      this.place(root, yaw);
+      return;
+    }
+    if (dt <= 0) return;
+    this.turnHips(dt, yaw);
+    this.mix(crouch);
+    const was = this.moving;
+    this.moving = this.speed > (was ? 0.14 : 0.24);
+    if (this.moving) {
+      if (!was) this.start();
+      this.stride(dt, root, yaw);
+    } else this.settle(dt, root, yaw, hurry);
+  }
+
+  /** Measure travel since the last update. False when he was placed rather than moved. */
+  private measure(dt: number, root: THREE.Vector3): boolean {
+    const dx = root.x - this.last.x,
+      dz = root.z - this.last.z;
+    this.last.copy(root);
+    if (!this.placed || hypot(dx, dz) > TELEPORT_SPEED * max(dt, 1 / 30)) return false;
+    if (dt <= 0) return true;
+    const { velocity, acceleration } = this;
+    const { x, z } = velocity;
+    velocity.x = damp(x, dx / dt, 16, dt);
+    velocity.z = damp(z, dz / dt, 16, dt);
+    acceleration.x = damp(acceleration.x, (velocity.x - x) / dt, 8, dt);
+    acceleration.z = damp(acceleration.z, (velocity.z - z) / dt, 8, dt);
+    this.speed = hypot(velocity.x, velocity.z);
+    return true;
+  }
+
+  private place(root: THREE.Vector3, yaw: number): void {
+    this.reset();
+    this.placed = true;
+    for (const foot of this.feet) {
+      this.home(foot, root, yaw);
+      foot.ground.copy(this.target);
+      this.ground(foot, root, foot.ground);
+      foot.yaw = yaw + foot.stance.yaw;
+      foot.swing = -1;
+      foot.pitch = foot.height = 0;
+    }
+  }
+
+  /** Strides run along the hips, so they turn toward travel, or away from it to back up. */
+  private turnHips(dt: number, yaw: number): void {
+    let want = 0;
+    if (this.speed > 0.2) {
+      const travel = wrapAngle(atan2(this.velocity.x, this.velocity.z) - yaw);
+      this.backward = abs(travel) > (this.backward ? 1.5 : 1.85);
+      const line = this.backward ? wrapAngle(travel - PI) : travel;
+      want = clamp(line * 0.72, -0.95, 0.95);
+      this.along = cos(travel - this.heading);
+    }
+    this.heading = damp(this.heading, want, 8, dt);
+  }
+
+  private mix(crouch: number): void {
+    const { gait, speed } = this;
+    const jog = smoothstep(WALK_SPEED, JOG_SPEED, speed),
+      run = smoothstep(JOG_SPEED, RUN_SPEED, speed);
+    for (const key of KEYS)
+      gait[key] = lerp(lerp(lerp(WALK[key], JOG[key], jog), RUN[key], run), PROWL[key], crouch);
+    // Below a walk, cadence falls along with stride length.
+    const slow = clamp01(speed / lerp(WALK_SPEED, 0.9, crouch));
+    gait.rate *= 0.5 + 0.5 * slow;
+    const size = 0.4 + 0.6 * slow;
+    gait.bob *= size;
+    gait.twist *= size;
+    gait.strike *= size;
+    gait.push *= size;
+  }
+
+  /** Begin with the boot furthest behind, or with the one already in the air. */
+  private start(): void {
+    const { right, left, velocity, gait } = this;
+    let first = right;
+    if (left.swing >= 0) first = left;
+    else if (right.swing < 0) {
+      const behind =
+        (left.ground.x - right.ground.x) * velocity.x +
+        (left.ground.z - right.ground.z) * velocity.z;
+      if (behind < 0) first = left;
+    }
+    const progress = gait.duty + max(0, first.swing) * (1 - gait.duty);
+    this.phase = (progress + (first === left ? 0.5 : 0)) % 1;
+  }
+
+  private stride(dt: number, root: THREE.Vector3, yaw: number): void {
+    const { gait, velocity } = this;
+    const before = this.phase;
+    const advance = dt * gait.rate;
+    this.phase = (before + advance) % 1;
+    this.footfall = Math.floor((before + advance) * 2) > Math.floor(before * 2);
+    const contact = gait.duty / gait.rate;
+    const facing = yaw + this.heading;
+    for (const foot of this.feet) {
+      const phase = (this.phase + (foot === this.left ? 0.5 : 0)) % 1;
+      const planted = phase < gait.duty;
+      // A throttled update can hold a whole swing, and a foot left behind is as good as missed.
+      const skipped = planted && foot.swing < 0 && advance > 0.5 * (1 - gait.duty);
+      if (planted && foot.swing < 0 && !skipped) {
+        this.roll(foot, phase / gait.duty);
+        continue;
+      }
+      if (foot.swing < 0) this.liftOff(foot);
+      // Land where the hip will be, ahead by its share of the coming contact.
+      const time = planted
+        ? contact * gait.reach - (phase / gait.duty) * contact
+        : (1 - phase) / gait.rate + contact * gait.reach;
+      const lateral = foot.side * gait.track * this.scale;
+      this.target.set(
+        root.x + velocity.x * time + cos(facing) * lateral,
+        root.y,
+        root.z + velocity.z * time - sin(facing) * lateral
+      );
+      const toe = facing + foot.side * 0.09;
+      if (planted) {
+        this.land(foot, root, toe);
+        this.roll(foot, phase / gait.duty);
+      } else {
+        foot.swing = (phase - gait.duty) / (1 - gait.duty);
+        this.carry(dt, foot, root, toe, gait.lift, this.strikePitch());
+      }
+    }
+  }
+
+  /** Toe-up when striding forward; backing up reaches with the ball of the foot instead. */
+  private strikePitch(): number {
+    return this.along >= 0 ? -this.gait.strike * this.along : -0.3 * this.along;
+  }
+
+  /** Rock a planted boot from its strike, flat, then up over the ball. */
+  private roll(foot: Foot, s: number): void {
+    const { gait, along } = this;
+    foot.height = 0;
+    if (s < 0.16) foot.pitch = this.strikePitch() * (1 - s / 0.16);
+    else {
+      const from = lerp(0.42, 0.55, gait.duty);
+      const push = max(0, (s - from) / (1 - from));
+      foot.pitch = gait.push * max(0.15, along) * push ** 1.5;
+    }
+  }
+
+  private liftOff(foot: Foot): void {
+    foot.swing = 0;
+    foot.from.copy(foot.ground);
+    foot.landing = foot.ground.y;
+    foot.fromYaw = foot.yaw;
+    foot.fromPitch = foot.pitch;
+  }
+
+  /** Put the boot down at `target`. */
+  private land(foot: Foot, root: THREE.Vector3, yaw: number): void {
+    foot.swing = -1;
+    foot.height = 0;
+    foot.yaw = yaw;
+    foot.ground.copy(this.target);
+    this.ground(foot, root, foot.ground);
+  }
+
+  /** Carry a stepping boot along its arc to `target`. */
+  private carry(
+    dt: number,
+    foot: Foot,
+    root: THREE.Vector3,
+    yaw: number,
+    lift: number,
+    strike: number
+  ): void {
+    const w = foot.swing,
+      { target } = this,
+      { from } = foot;
+    this.ground(foot, root, target);
+    const e = smoothstep(0, 1, w);
+    foot.ground.lerpVectors(from, target, e);
+    // Clear a step up early, and come down a step late.
+    foot.landing = damp(foot.landing, target.y, 22, dt);
+    const rise = foot.landing - from.y;
+    foot.ground.y = from.y + rise * (rise > 0 ? smoothstep(0, 0.6, w) : smoothstep(0.4, 1, w));
+    foot.height = lift * sin(PI * w ** 0.85);
+    foot.yaw = foot.fromYaw + wrapAngle(yaw - foot.fromYaw) * e;
+    foot.pitch =
+      lerp(foot.fromPitch, strike, smoothstep(0.12, 0.87, w)) +
+      this.gait.kick * max(0, this.along) * (this.moving ? sin(PI * w ** 0.7) ** 2 : 0);
+  }
+
+  /** Stand still: finish a step in the air, then correct one drifted boot at a time. */
+  private settle(dt: number, root: THREE.Vector3, yaw: number, hurry: number): void {
+    const { right, left, feet } = this;
+    if (right.swing < 0 && left.swing < 0) {
+      const r = this.drift(right, root, yaw),
+        l = this.drift(left, root, yaw);
+      if (max(r, l) > 1) this.liftOff(r > l ? right : left);
+    }
+    for (const foot of feet) {
+      if (foot.swing < 0) {
+        foot.pitch = damp(foot.pitch, 0, 20, dt);
+        continue;
+      }
+      foot.swing += dt / (STEP_TIME * (1 - 0.3 * hurry));
+      this.home(foot, root, yaw);
+      const facing = yaw + foot.stance.yaw;
+      if (foot.swing >= 1) this.land(foot, root, facing);
+      else this.carry(dt, foot, root, facing, 0.055, 0);
+    }
+  }
+
+  /** How overdue a correcting step is; past 1 he takes it. */
+  private drift(foot: Foot, root: THREE.Vector3, yaw: number): number {
+    this.home(foot, root, yaw);
+    const { ground } = foot,
+      { target } = this;
+    return max(
+      hypot(ground.x - target.x, ground.z - target.z) / (STEP_DISTANCE * this.scale),
+      abs(wrapAngle(yaw + foot.stance.yaw - foot.yaw)) / STEP_YAW
+    );
+  }
+
+  /** Aim `target` at the boot's place in the standing stance. */
+  private home(foot: Foot, root: THREE.Vector3, yaw: number): void {
+    const x = foot.stance.x * this.scale,
+      z = foot.stance.z * this.scale;
+    this.target.set(
+      root.x + cos(yaw) * x + sin(yaw) * z,
+      root.y,
+      root.z - sin(yaw) * x + cos(yaw) * z
+    );
+  }
+
+  /** Drop `point` onto the floor near the body; over a ledge the boot stays level with it. */
+  private ground(foot: Foot, root: THREE.Vector3, point: THREE.Vector3): void {
+    const { hit } = this;
+    const found = this.probe()?.(point.x, point.z, root.y + 0.55 * this.scale, hit) ?? false;
+    if (found && abs(hit.y - root.y) < 0.5 * this.scale) {
+      point.y = hit.y;
+      foot.normal.set(hit.nx, hit.ny, hit.nz);
+    } else {
+      point.y = root.y;
+      foot.normal.set(0, 1, 0);
+    }
+  }
+}

@@ -160,13 +160,7 @@ export class Locomotion {
     } else if (agent.speed > 0.2) {
       agent.targetYaw = Math.atan2(this.steer.x, this.steer.z);
     }
-    let dy = agent.targetYaw - agent.yaw;
-    while (dy > Math.PI) dy -= Math.PI * 2;
-    while (dy < -Math.PI) dy += Math.PI * 2;
-    // a big turn while standing still becomes a real turn-in-place step
-    if (Math.abs(dy) > 0.9 && agent.speed < 0.3) agent.animator.turn(dy > 0 ? 1 : -1);
-    const turnRate = agent.speed > 0.3 ? 6.5 : 3.4;
-    agent.yaw += Math.max(-turnRate * dt, Math.min(turnRate * dt, dy));
+    agent.turnBody(agent.speed > 0.3 ? 6.5 : 3.4, dt);
   }
 
   /** Move `travel` metres through the character controller, noticing whatever is in the way. */

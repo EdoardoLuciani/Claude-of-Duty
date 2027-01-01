@@ -956,6 +956,7 @@ for (const friendly of [true, false])
       rng: checkedFixture<Rng>({ gauss: (): number => 0 }),
       animator: checkedFixture<Animator>({
         reloading: false,
+        throwing: false,
         vaulting: false,
         muzzleWorld: v(),
         muzzleDir: v(1, 0),

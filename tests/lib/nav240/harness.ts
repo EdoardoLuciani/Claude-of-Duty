@@ -102,7 +102,6 @@ export function makeWalker(
     }),
     desiredSpeed: 1.5,
   });
-  a.animator.turn = (): void => {};
   a.animator.vault = (): void => {};
   const teleport = a.controller.teleport.bind(a.controller);
   a.controller.teleport = (x, y, z): void => {

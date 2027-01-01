@@ -30,8 +30,9 @@ export function brainAnimator(
 ): Animator {
   const animator = new Animator(RIG, RIG.createSkeleton().bones);
   animator.fire = (): void => {};
-  animator.turn = (): void => {};
   animator.reload = (): void => {};
+  // Lanes are planned from the muzzle a test poses.
+  Object.assign(animator, { muzzlePlanned: animator.muzzleWorld });
   if (over.muzzleWorld) animator.muzzleWorld.copy(over.muzzleWorld);
   if (over.muzzleDir) animator.muzzleDir.copy(over.muzzleDir);
   return animator;

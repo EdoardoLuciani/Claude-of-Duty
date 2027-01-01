@@ -321,6 +321,12 @@ GLBs and `tools/build-assets.ts` rebuilds stale ones during dev and build.
   material and textures; agents borrow them and own a skeleton. Each soldier is one draw with
   one material. `ai` swaps the mesh's level of detail by the actor's height on screen, for
   the shadow passes too. Joints match `RIG` by name, and empties mark the rifle's sockets.
+- Soldiers are animated in code, from the ground up. `ai/footwork.ts` plants each boot in the
+  world and steps it from the ground travel it measures, so a boot never slides and the strides
+  follow any direction or speed. `ai/animator.ts` then solves the pelvis, torso, rifle and arms,
+  in the body's space; `ai/poses.ts` holds the stances, carries and whole-body moves. Shots leave
+  from the animated muzzle, but the AI plans fire lanes from `muzzlePlanned`, where the muzzle
+  will be once the rifle is up. A thrown grenade leaves the hand partway through the throw.
 - FX atlases and recorded audio are required. Gameplay sound is recorded; synthesis is only
   for UI and tinnitus. Shop music is offline-synthesized and baked into
   `public/audio/market-music.opus` (`tools/export-market-music.ts`). Requests without a
