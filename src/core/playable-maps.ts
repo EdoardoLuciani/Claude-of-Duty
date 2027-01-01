@@ -20,7 +20,7 @@ export const DEFAULT_PLAYABLE_MAP = {
   label: 'Survival',
   summary: 'Hold out against growing waves',
   bundleDirectory: '',
-  downloadMB: 123,
+  downloadMB: 146,
   mode: 'survival',
 } as const satisfies PlayableMap;
 

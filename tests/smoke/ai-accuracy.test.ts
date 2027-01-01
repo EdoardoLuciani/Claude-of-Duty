@@ -213,7 +213,6 @@ test('the gun follows the player at once, but fires only when it points at them'
 
   // The eyes see the chest over a wall that blocks the lower gun: it aims at the head instead.
   a.targetVisible = true;
-  a.targetSample = 0;
   const chest = a.lastKnown.y;
   a.rifle.muzzleClear = (target): boolean => target.y > chest + 0.2;
   a.rifle.update(DT);
