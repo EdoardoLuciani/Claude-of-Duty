@@ -16,6 +16,8 @@ export class CameraRig {
   ctx: EngineContext;
   dip: Spring;
   step: Spring;
+  /** Chases the height walked up or down; its lag behind that is how far the eye trails the feet. */
+  stepLag: Spring;
   punch: Spring;
   fov: number;
   // ---- smoothed stance -------------------------------------------------
@@ -71,6 +73,7 @@ export class CameraRig {
     // ---- springs ---------------------------------------------------------
     this.dip = new Spring(C.land.freq, C.land.damping, 0); // landing
     this.step = new Spring(C.step.freq, C.step.damping, 0); // footfall
+    this.stepLag = new Spring(C.stepLag.freq, 1, 0); // critical: eases in, never bounces
     // Weapon recoil lives on the viewmodel rig; only transient punch lives here.
     this.punch = new Spring(C.recoil.punchFreq, C.recoil.punchDamping, 0);
 
@@ -83,6 +86,7 @@ export class CameraRig {
     this.bobWeight = 0;
     this.dip.reset(0);
     this.step.reset(0);
+    this.stepLag.reset(0);
     this.kickPitch.reset();
     this.kickYaw.reset();
     this.kickRoll.reset();
@@ -189,6 +193,9 @@ export class CameraRig {
     // ---- springs ---------------------------------------------------------
     this.dip.step(dt);
     this.step.step(dt);
+    // Sampled like the feet, so the two cancel exactly within a physics step.
+    const rise = lerp(m.prevGroundRise, m.groundRise, clamp01(this.ctx.time.alpha));
+    this.stepLag.step(dt, rise);
     this.punch.step(dt);
     this.kickPitch.step(dt);
     this.kickYaw.step(dt);
@@ -283,6 +290,7 @@ export class CameraRig {
       bobY +
       this.dip.value +
       this.step.value +
+      (this.stepLag.value - rise) +
       shakeY +
       mantleY +
       breathPos -

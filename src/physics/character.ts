@@ -45,6 +45,8 @@ export class CharacterController {
   touchingCeiling: boolean = false;
   touchingWall: boolean = false;
   lastMoveBlocked: boolean = false;
+  /** Height the last move gained by following the ground, which it does at once. */
+  stepRise: number = 0;
   /** Impact speed along the ground normal on the frame we landed. */
   landingSpeed: number = 0;
   // preallocated scratch
@@ -134,6 +136,7 @@ export class CharacterController {
     this.touchingWall = false;
     this.lastMoveBlocked = false;
 
+    const { y } = this.position;
     this.depenetrate(4);
 
     const jumping = dy > 1e-6;
@@ -167,6 +170,7 @@ export class CharacterController {
 
     this.depenetrate(3);
     this.probeGround();
+    this.stepRise = useStepOffset ? this.position.y - y : 0;
 
     if (this.grounded && !wasGrounded) {
       this.landingSpeed = -Math.min(0, this.velocity.y);
