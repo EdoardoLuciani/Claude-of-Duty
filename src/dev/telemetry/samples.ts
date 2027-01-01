@@ -8,16 +8,15 @@ import type { EnemySample, PlayerSample, TelemetryStamp } from './format.ts';
 const ACTIONS = Object.keys(DEFAULT_BINDINGS).filter((name): name is ActionId =>
   hasOwn(DEFAULT_BINDINGS, name)
 );
-const hud = { score: 0, wave: 0, enemiesRemaining: 0, waveIncoming: false, nextWaveIn: 0 };
+const hud = { wave: 0, enemiesRemaining: 0, waveIncoming: false, nextWaveIn: 0 };
 
 export function samplePlayer(ctx: EngineContext, stamp: TelemetryStamp): PlayerSample {
   const { input, camera } = ctx;
   const p = ctx.get('player');
   const w = ctx.get('weapons');
-  const game = ctx.get('game');
   const { health: hp, healCtrl } = p;
   const { mode, mag, reserve } = w.state;
-  game.fillHud(hud);
+  ctx.get('ai').fillHud(hud);
   return {
     ...stamp,
     position: vec(p.feetPosition),
@@ -50,7 +49,7 @@ export function samplePlayer(ctx: EngineContext, stamp: TelemetryStamp): PlayerS
     wave: hud.wave,
     remaining: hud.enemiesRemaining,
     incoming: hud.waveIncoming,
-    kills: game.kills,
+    kills: ctx.get('game').kills,
     credits: ctx.get('market').credits,
   };
 }

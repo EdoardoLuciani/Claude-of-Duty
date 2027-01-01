@@ -18,7 +18,6 @@ export const TELEMETRY_EVENTS = [
   'explosion',
   'damage:dealt',
   'damage:taken',
-  'actor:spawn',
   'ai:bark',
   'wave:start',
   'wave:complete',

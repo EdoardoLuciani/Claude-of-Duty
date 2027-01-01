@@ -13,12 +13,7 @@ export class MarkPad {
   private readonly input: HTMLInputElement = document.createElement('input');
   private readonly copy: HTMLCanvasElement = document.createElement('canvas');
   private readonly shots = new Map<TelemetryMark, Promise<Blob | null>>();
-  private open: {
-    mark: TelemetryMark;
-    frozen: boolean;
-    enabled: boolean;
-    control: boolean;
-  } | null = null;
+  private open: { mark: TelemetryMark; enabled: boolean } | null = null;
 
   constructor(private readonly ctx: EngineContext) {
     this.badge.textContent = 'TELEMETRY ARMED';
@@ -39,16 +34,9 @@ export class MarkPad {
     this.closeNote();
     this.shots.set(mark, this.picture());
     const { input } = this.ctx;
-    const player = this.ctx.get('player');
-    this.open = {
-      mark,
-      frozen: input.frozen,
-      enabled: input.enabled,
-      control: player.controlEnabled,
-    };
-    input.frozen = true;
+    this.open = { mark, enabled: input.enabled };
     input.enabled = false;
-    player.setControlEnabled(false);
+    input.clear();
     this.input.value = '';
     this.note.style.display = '';
     queueMicrotask((): void => this.input.focus());
@@ -57,16 +45,12 @@ export class MarkPad {
   /** Keep what was typed and hand the controls back. */
   closeNote(): void {
     if (!this.open) return;
-    const { mark, frozen, enabled, control } = this.open;
+    const { mark, enabled } = this.open;
     this.open = null;
     mark.note = this.input.value.trim();
     this.note.style.display = 'none';
-    const { input } = this.ctx;
-    const player = this.ctx.get('player');
-    input.frozen = frozen;
-    // The shop, pause menu or Start may have handed control back meanwhile; keep it.
-    input.enabled ||= enabled;
-    player.setControlEnabled(player.controlEnabled || control);
+    // The shop or Start may have handed input back meanwhile; keep it.
+    this.ctx.input.enabled ||= enabled;
   }
 
   /** Enter saves the note and Escape does nothing; true when the note box took the key. */

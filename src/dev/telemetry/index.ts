@@ -28,8 +28,9 @@ const UNSAVED_GRACE = 5 * PLAYER_HZ;
 const NOTICE = 3;
 
 /** A run while it is being recorded: the format types its events by their type, which a generic
- * recorder cannot, and its summary waits for the export. */
-interface Recording extends Omit<TelemetryRun, 'events' | 'summary'> {
+ * recorder cannot, and its summary and revision wait for the export. */
+interface Recording extends Omit<TelemetryRun, 'meta' | 'events' | 'summary'> {
+  meta: Omit<TelemetryMeta, 'revision'>;
   events: (TelemetryStamp & { type: EngineEventName; data: Record<string, unknown> })[];
   /** Engine clocks when it began. */
   elapsed: number;
@@ -83,7 +84,7 @@ export class TelemetrySystem {
   private ctx!: EngineContext;
   private pad!: MarkPad;
   private readonly soldiers = new SoldierSampler();
-  private revision: Promise<string> = Promise.resolve('unknown');
+  private revision!: Promise<string>;
   private nextPlayer = 0;
   private nextEnemy = 0;
   /** Engine time at which the status line changes again. */
@@ -129,11 +130,10 @@ export class TelemetrySystem {
 
   private beginRun(): void {
     const { time, config } = this.ctx;
-    const meta: TelemetryMeta = {
+    const meta: Recording['meta'] = {
       format: TELEMETRY_FORMAT,
       run: this.runs.length + 1,
       startedAt: new Date().toISOString(),
-      revision: '',
       path: location.pathname + location.search,
       mode: config.mode,
       quality: config.quality,

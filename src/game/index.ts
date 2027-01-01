@@ -50,37 +50,26 @@ export class GameSystem {
         return;
       const points = SCORE.elimination + (e.headshot ? SCORE.headshot : 0);
       this.kills++;
-      this.addScore(points, e.headshot ? 'headshot' : 'elimination');
+      this.addScore(points);
     });
 
     ctx.events.on('wave:complete', (e): void => {
-      this.addScore(e.wave * SCORE.wave, 'wave');
+      this.addScore(e.wave * SCORE.wave);
     });
 
     ctx.events.on('game:restart', (): void => this.reset());
   }
 
-  addScore(points: number, reason: string): void {
+  addScore(points: number): void {
     if (points <= 0) return;
     this.score += points;
-    this.ctx.events.emit('score:change', {
-      score: this.score,
-      delta: points,
-      reason,
-      kills: this.kills,
-    });
+    this.ctx.events.emit('score:change', { delta: points });
   }
 
   reset(): void {
     this.score = 0;
     this.kills = 0;
     resetSearchState(this._search);
-    this.ctx.events.emit('score:change', {
-      score: 0,
-      delta: 0,
-      reason: 'restart',
-      kills: 0,
-    });
   }
 
   /** Quiet-survivor search cue. Uses elapsed time so pause/shop cannot advance it. */

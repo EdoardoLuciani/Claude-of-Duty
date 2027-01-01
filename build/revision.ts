@@ -1,4 +1,4 @@
-/** Names the code in this checkout, for telemetry. */
+/** Names the code in this checkout, for telemetry and profiles. */
 import { execFileSync, type ExecFileSyncOptionsWithStringEncoding } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFileSync, statSync } from 'node:fs';

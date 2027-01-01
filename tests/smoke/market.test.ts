@@ -110,8 +110,7 @@ test('market purchases, credits, grace period and armour', async (): Promise<voi
   market.credits = 0;
 
   // ---- credits mirror score:change 1:1 ------------------------------------
-  const earn = (delta: number): void =>
-    context.events.emit('score:change', { score: 0, delta, reason: 'test', kills: 0 });
+  const earn = (delta: number): void => context.events.emit('score:change', { delta });
   earn(100);
   earn(150);
   earn(0);

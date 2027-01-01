@@ -2,7 +2,6 @@ import type { Vector3 } from 'three';
 
 import type { ExplosionKind } from '../audio/explosions.ts';
 import type { SurfaceName } from '../physics/surfaces.ts';
-import type { PlayerState } from '../player/index.ts';
 import type { PlayerStance } from '../player/tuning.ts';
 import type { AttachmentConfig, MuzzleGas } from '../weapons/attachment-rules.ts';
 import type { AmmoPack, WeaponClass, WeaponId } from '../weapons/defs.ts';
@@ -140,11 +139,10 @@ export interface EngineEventMap {
     armour: number;
     plateBreak: boolean;
   };
-  'actor:spawn': { actor: unknown; variant: string; squad: number; position: Vector3 };
   'actor:death': { actor: unknown; point: Vector3; impulse: Vector3 };
   'wave:start': { wave: number; enemies: number; squads: number; perSquad: number };
   'wave:complete': { wave: number; nextWave: number; delay: number };
-  'score:change': { score: number; delta: number; reason: string; kills: number };
+  'score:change': { delta: number };
   'market:open': { wave: number };
   'market:close': Record<string, never>;
   /** `credits` is what remains; `config` is a gun's build. */
@@ -168,17 +166,9 @@ export interface EngineEventMap {
   };
   /** position is the actor's retained position; voice is its immutable, sequential ID. */
   'ai:bark': { kind: AiCalloutKind; position: Vector3; voice: number };
-  'player:state': {
-    stance: PlayerStance;
-    sprinting: boolean;
-    sliding: boolean;
-    ads: boolean;
-    state: PlayerState;
-    grounded: boolean;
-    mantling: boolean;
-  };
+  'player:state': { stance: PlayerStance; ads: boolean };
   'player:jump': { position: Vector3 };
-  'player:mantle': { kind: string; height: number };
+  'player:mantle': { kind: string };
   'player:death': DamageCause & { position: Vector3; from: Vector3 | null; amount: number };
   'player:respawn': { position: Vector3 };
   'player:heal': {

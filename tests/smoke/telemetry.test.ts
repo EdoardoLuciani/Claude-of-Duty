@@ -14,7 +14,7 @@ import { TelemetrySystem } from '../../src/dev/telemetry/index.ts';
 import { MarkPad } from '../../src/dev/telemetry/marks.ts';
 import { GameSystem } from '../../src/game/index.ts';
 import { MarketSystem } from '../../src/market/index.ts';
-import { PlayerSystem } from '../../src/player/index.ts';
+import type { PlayerSystem } from '../../src/player/index.ts';
 import { WeaponSystem } from '../../src/weapons/index.ts';
 import { readTelemetry } from '../../tools/lib/telemetry-archive.ts';
 import { makeAgent } from '../lib/agent-fixture.ts';
@@ -99,20 +99,15 @@ test('samples keep their rate, and stop while the game is paused', (): void => {
 test('closing a note keeps its picture and does not take input back', async (): Promise<void> => {
   stubPage();
   const input = createTestInput();
-  const player = new PlayerSystem();
-  player.setControlEnabled = (on): void => {
-    player.controlEnabled = on;
-  };
   const canvas = fixture<HTMLCanvasElement>({ width: 4, height: 4 });
-  const pad = new MarkPad(createTestContext({ input, canvas, providers: { player } }));
+  const pad = new MarkPad(createTestContext({ input, canvas }));
   const mark: TelemetryMark = { t: 0, raw: 0, frame: 0, note: '', screenshot: null };
   input.enabled = false; // The shop is open.
-  player.controlEnabled = true;
   pad.add(mark);
-  assert.deepEqual([input.frozen, player.controlEnabled], [true, false]);
+  assert.equal(input.enabled, false);
   input.enabled = true; // The shop closes.
   assert(pad.handleKey('Enter'));
-  assert.deepEqual([input.enabled, input.frozen, player.controlEnabled], [true, false, true]);
+  assert.equal(input.enabled, true);
   const [picture] = await pad.screenshots([mark]);
   assert.equal(picture.name, mark.screenshot);
   assert.deepEqual(await picture.data.bytes(), JPEG);

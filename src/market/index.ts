@@ -217,8 +217,8 @@ export class MarketSystem {
     this.health = this.player.health;
     this.reset();
 
-    // Credits mirror the score's rewards 1:1 (kills, headshots, wave bonuses
-    // — see score:change in ARCHITECTURE.md); spending is the only divergence.
+    // Credits mirror the score's rewards 1:1 (kills, headshots, wave bonuses);
+    // spending is the only divergence.
     ctx.events.on('score:change', (e): void => {
       this.credits += Math.max(0, e.delta);
     });

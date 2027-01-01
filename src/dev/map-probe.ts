@@ -18,8 +18,6 @@ export function probeMap(ctx: EngineContext): Record<string, unknown> {
   const feet = player.feetPosition;
   const eye = ctx.camera.position;
   const forward = player.forward.clone().normalize();
-  const { character } = player.movement;
-  if (!character) throw new Error('[telemetry] player character is unavailable');
 
   const visual = aimVisual(world, eye, forward);
   const hit = physics.raycast(eye, forward, AIM_RANGE, physics.MASK.WORLD);
@@ -44,8 +42,6 @@ export function probeMap(ctx: EngineContext): Record<string, unknown> {
       pitch: n3(player.pitch),
       fov: n3(ctx.camera.fov),
       stance: player.stance,
-      height: n3(player.height),
-      radius: n3(character.radius),
     },
     aim: {
       visual: visual && { ...visual, distance: n3(visual.distance), point: vec(visual.point) },

@@ -183,12 +183,7 @@ test('GameSystem wires kills, score and cues', async (): Promise<void> => {
       assert.equal(game.kills, kills + 1);
       assert.deepEqual(events.at(-1), {
         type: 'score:change',
-        payload: {
-          score: game.score,
-          delta: points,
-          reason: headshot ? 'headshot' : 'elimination',
-          kills: game.kills,
-        },
+        payload: { delta: points },
       });
     }
   }

@@ -1,7 +1,7 @@
 import { Vector3 } from 'three';
 
 import { isPlayerActor } from '../../core/guards.ts';
-import { n3, numberField, stringField, vec } from '../diagnostic-values.ts';
+import { numberField, stringField, vec } from '../diagnostic-values.ts';
 import { ENTITY_FIELDS } from './format.ts';
 
 function entityId(entity: unknown): string | null {
@@ -14,10 +14,11 @@ const entityFields: ReadonlySet<string> = new Set(ENTITY_FIELDS);
 
 function recordField(key: string, value: unknown): unknown {
   if (value == null || typeof value === 'string' || typeof value === 'boolean') return value;
-  if (typeof value === 'number') return n3(value);
+  // Six digits, not decimals: spread is a few thousandths of a radian.
+  if (typeof value === 'number')
+    return Number.isFinite(value) ? Number(value.toPrecision(6)) : null;
   if (value instanceof Vector3) return vec(value);
   if (key === 'weapon') return stringField(value, 'id');
-  if (key === 'spread') return { ...value }; // Radians: too small to round.
   if (entityFields.has(key)) return entityId(value);
   // Plain data only: following a game object would copy half the engine.
   return Object.getPrototypeOf(value) === Object.prototype ? recordPayload(value) : undefined;

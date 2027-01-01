@@ -507,12 +507,6 @@ export class AiSystem {
         );
         squad.add(a);
         made++;
-        this.ctx.events.emit('actor:spawn', {
-          actor: a,
-          variant: a.variantName,
-          squad: squad.id,
-          position: a.position,
-        });
       }
     }
     return made;

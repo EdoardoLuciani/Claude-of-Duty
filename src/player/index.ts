@@ -19,8 +19,6 @@ import type { PlayerMoveState } from './movement.ts';
 import { CAMERA, FOOTSTEP, HEALTH, JUMP_SPEED, MOVE, STANCE } from './tuning.ts';
 
 /** Presentation adds leaning without inventing a locomotion transition. */
-export type PlayerState = PlayerMoveState | 'lean';
-
 interface PlayerHudState extends HealHudState {
   health: number;
   maxHealth: number;
@@ -80,12 +78,7 @@ export class PlayerSystem {
   /** Last emitted discrete state; compared before each emit. */
   _statePayload: EngineEventMap['player:state'] = {
     stance: 'stand',
-    sprinting: false,
-    sliding: false,
     ads: false,
-    state: 'stand',
-    grounded: true,
-    mantling: false,
   };
   _tmp: THREE.Vector3 = new THREE.Vector3();
 
@@ -384,27 +377,10 @@ export class PlayerSystem {
   _publishState(): void {
     const m = this.movement;
     const s = this._statePayload;
-    const leaning = Math.abs(m.leanAmount) > 0.35;
-    const state = leaning && (m.state === 'stand' || m.state === 'crouch') ? 'lean' : m.state;
     const ads = m.adsAmount > 0.5;
-    const { mantling } = this;
-    if (
-      s.state === state &&
-      s.stance === m.stance &&
-      s.sprinting === m.sprinting &&
-      s.sliding === m.sliding &&
-      s.grounded === m.grounded &&
-      s.ads === ads &&
-      s.mantling === mantling
-    )
-      return;
-    s.state = state;
+    if (s.stance === m.stance && s.ads === ads) return;
     s.stance = m.stance;
-    s.sprinting = m.sprinting;
-    s.sliding = m.sliding;
-    s.grounded = m.grounded;
     s.ads = ads;
-    s.mantling = mantling;
     this.ctx.events.emit('player:state', s);
   }
 
@@ -482,8 +458,10 @@ export class PlayerSystem {
   get horizontalSpeed(): number {
     return this.movement.horizontalSpeed;
   }
-  get state(): PlayerState {
-    return this._statePayload.state;
+  get state(): PlayerMoveState | 'lean' {
+    const { state, leanAmount } = this.movement;
+    const leaning = Math.abs(leanAmount) > 0.35 && (state === 'stand' || state === 'crouch');
+    return leaning ? 'lean' : state;
   }
   get stance(): 'stand' | 'crouch' | 'prone' {
     return this.movement.stance;
