@@ -16,9 +16,8 @@ export class CameraRig {
   ctx: EngineContext;
   dip: Spring;
   step: Spring;
-  /** Eye height still to catch up after the feet snapped over a step. */
+  /** Chases the height walked up or down; its lag behind that is how far the eye trails the feet. */
   stepLag: Spring;
-  _groundRise: number = 0;
   punch: Spring;
   fov: number;
   // ---- smoothed stance -------------------------------------------------
@@ -88,7 +87,6 @@ export class CameraRig {
     this.dip.reset(0);
     this.step.reset(0);
     this.stepLag.reset(0);
-    this._groundRise = 0; // the teleport before every reset zeroes movement's too
     this.kickPitch.reset();
     this.kickYaw.reset();
     this.kickRoll.reset();
@@ -197,9 +195,7 @@ export class CameraRig {
     this.step.step(dt);
     // Sampled like the feet, so the two cancel exactly within a physics step.
     const rise = lerp(m.prevGroundRise, m.groundRise, clamp01(this.ctx.time.alpha));
-    this.stepLag.value -= rise - this._groundRise;
-    this._groundRise = rise;
-    this.stepLag.step(dt);
+    this.stepLag.step(dt, rise);
     this.punch.step(dt);
     this.kickPitch.step(dt);
     this.kickYaw.step(dt);
@@ -294,7 +290,7 @@ export class CameraRig {
       bobY +
       this.dip.value +
       this.step.value +
-      this.stepLag.value +
+      (this.stepLag.value - rise) +
       shakeY +
       mantleY +
       breathPos -

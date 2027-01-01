@@ -282,10 +282,10 @@ test('the view eases over a kerb, but follows a jump exactly', (): void => {
   assert(movement.position.y > 0.14, 'walked onto the kerb');
   assert(feet > 0.04, `the feet snap: ${feet}`);
   assert(eye < feet / 2, `the eye eases: ${eye} against ${feet}`);
-  assert(Math.abs(rig.stepLag.value) < 0.001, 'and catches up');
+  assert(Math.abs(rig.stepLag.value - rig.stepLag.target) < 0.001, 'and catches up');
 
   frame({ down: ['Space'] });
   for (let i = 0; i < 10; i++) frame();
   assert.equal(player.airborne, true);
-  assert(Math.abs(rig.stepLag.value) < 0.001, 'a jump is not smoothed');
+  assert(Math.abs(rig.stepLag.value - rig.stepLag.target) < 0.001, 'a jump is not smoothed');
 });

@@ -314,10 +314,8 @@ export class Movement {
     c.velocity.x = v.x;
     c.velocity.y = v.y;
     c.velocity.z = v.z;
-    // The tick after takeoff still probes as grounded, so a rising body is never walking.
-    const walking = c.grounded && v.y <= 0;
     c.move(v.x * h, v.y * h, v.z * h);
-    if (walking) this.groundRise += c.position.y - this.position.y;
+    this.groundRise += c.stepRise;
     v.x = c.velocity.x;
     v.y = c.velocity.y;
     v.z = c.velocity.z;
