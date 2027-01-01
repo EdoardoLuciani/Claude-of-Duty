@@ -12,9 +12,9 @@ import { LEDGE_NONE, LEDGE_VAULT, LedgeProbe } from '../../src/player/mantle.ts'
 import { BASE_ATTACHMENTS, buildDef } from '../../src/weapons/attachment-rules.ts';
 import { WorldSystem } from '../../src/world/index.ts';
 import { WorldQueries } from '../../src/world/queries.ts';
+import { physicsFor } from '../../tools/lib/world-collision.ts';
 import { RETURN_FLIGHT } from '../../tools/worldgen/level/training-layout.ts';
 import { createTestContext, createTestInput } from '../lib/context.ts';
-import { physicsFor } from '../lib/nav240/fixtures.ts';
 import { initializePlayer } from '../lib/player-fixture.ts';
 
 test('Training Grounds loads alone with a supported spawn and practice targets', async (): Promise<void> => {

@@ -91,9 +91,9 @@ export const emptyNav = (): SurfaceNav =>
 const field = openField();
 
 /** Give soldiers a brain that knows an open field; it gives orders once `ai.brain` is updated. */
-export function giveBrain(ai: AiSystem, map = field): void {
-  ai.squadMap = map;
-  ai.brain = new SquadBrain(ai.agents, new Rng(1), map);
+export function giveBrain(ai: AiSystem, squad = field): void {
+  ai.squad = squad;
+  ai.brain = new SquadBrain(ai.agents, new Rng(1), squad);
 }
 
 export function makeAi(grid = emptyNav()): AiSystem {

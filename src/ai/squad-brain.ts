@@ -11,14 +11,16 @@ import type { LiveGrenade } from '../core/grenades.ts';
 import type { Rng } from '../core/rng.ts';
 import type { Agent } from './agent.ts';
 import { EVIDENCE } from './evidence.ts';
+import type { SquadAssets } from './squad-assets.ts';
 import { Belief, NO_CONTACT, Outlook, TRACK } from './squad-belief.ts';
-import { NOWHERE, type SquadMap, type Stance } from './squad-map.ts';
+import { NOWHERE, RUN_SPEED, type SquadMap, type Stance } from './squad-map.ts';
 import {
   BLAST,
   BURST,
   CONTINUE,
   type Fighter,
   GRENADE,
+  LONG_FIGHT,
   type Mate,
   Options,
   type Order,
@@ -29,19 +31,14 @@ import {
   type Team,
 } from './squad-options.ts';
 import { Policy, splitLayers } from './squad-policy.ts';
-import { COMBAT, FIRE_STYLES } from './tuning.ts';
+import { COMBAT, FIRE_STYLES, REACTION } from './tuning.ts';
 
 /** What telemetry calls each order. */
 const ORDER_NAMES = ['stay', 'continue', 'run', 'covered', 'quiet', 'grenade'] as const;
 
-/** Fights were trained up to this long; the squad's sense of time stops there. */
-const LONG_FIGHT = 120;
-/** Seconds before a soldier who comes under fire thinks again. */
-const REACTION = 0.2;
 /** Seconds a stationary soldier's gun is blocked by a corner before stepping out, and how far. */
 const BLOCKED = 0.25;
 const STEPS = [0.45, -0.45, 0.9, -0.9] as const;
-const SPEED = 4.4;
 /** Metres of doubt in each kind of evidence. */
 const DOUBT: Record<string, number> = {
   [EVIDENCE.GUNFIRE]: 3,
@@ -63,13 +60,9 @@ class Mind {
   decideAt: number;
   hurtAge = 99;
   health: number;
-  /** Seconds since the player was last in view. */
-  unseen = Infinity;
   /** Seconds the gun has been blocked with the player in view. */
   blocked = 0;
   readonly noticed = new WeakSet<LiveGrenade>();
-  /** Age of the last evidence taken into account. */
-  evidenceAge = Infinity;
   /** Temperament, -1 to 1: how much losses matter, and how much time does. */
   readonly care: number;
   readonly haste: number;
@@ -103,16 +96,18 @@ export class SquadBrain {
   private readonly minds = new Map<Agent, Mind>();
   private readonly options: Options;
   private readonly policy: Policy;
+  private readonly map: SquadMap;
 
   constructor(
     private readonly members: readonly Agent[],
     private readonly rng: Rng,
-    private readonly map: SquadMap
+    { map, weights }: SquadAssets
   ) {
+    this.map = map;
     this.belief = new Belief(map);
     this.outlook = new Outlook(map);
     this.options = new Options(map);
-    this.policy = new Policy(splitLayers(Float64Array.from(map.weights)));
+    this.policy = new Policy(splitLayers(Float64Array.from(weights)));
   }
 
   /** Once per frame, before the soldiers think. */
@@ -139,18 +134,14 @@ export class SquadBrain {
       if (m.shotAt) mind.hurtAge = Math.min(mind.hurtAge, 1);
       if (calm && mind.hurtAge <= 1) mind.decideAt = Math.min(mind.decideAt, this.clock + REACTION);
       mind.health = m.health;
-      m.shotAt = false;
-      const fresh = m.lastKnownAge < mind.evidenceAge + dt / 2;
-      mind.evidenceAge = m.lastKnownAge;
-      mind.unseen += dt;
+      // Spotting the player is a reason to think again: stop and shoot, or get out of sight.
+      if (m.spotted) mind.decideAt = Math.min(mind.decideAt, this.clock + REACTION);
+      const { informed } = m;
+      m.shotAt = m.spotted = m.informed = false;
       if (seeing(m)) {
-        // Spotting the player is a reason to think again: stop and shoot, or get out of sight.
-        if (mind.unseen > COMBAT.resight)
-          mind.decideAt = Math.min(mind.decideAt, this.clock + REACTION);
-        mind.unseen = 0;
         this.clue.copy(m.lastKnown);
         this.spotted = true;
-      } else if (fresh && !this.spotted && m.lastKnownKind) {
+      } else if (informed && !this.spotted && m.lastKnownKind) {
         const doubt = DOUBT[m.lastKnownKind] ?? Infinity;
         if (doubt < this.doubt) {
           this.doubt = doubt;
@@ -184,15 +175,18 @@ export class SquadBrain {
   /** A grenade landing beside a soldier makes them think again at once. */
   private notice(live: readonly LiveGrenade[]): void {
     const { map } = this;
-    for (const g of live)
+    for (const g of live) {
+      let at: number | undefined;
       for (const [m, mind] of this.minds) {
         if (mind.at === NOWHERE || mind.noticed.has(g)) continue;
         if (m.position.distanceTo(g.body.position) >= BLAST) continue;
-        const at = map.locate(g.body.position, m.phys);
-        if (at === NOWHERE || map.seen(1, 0, at, mind.at) === 0) continue;
+        at ??= map.locate(g.body.position, m.phys);
+        if (at === NOWHERE) break;
+        if (map.seen(1, 0, at, mind.at) === 0) continue;
         mind.noticed.add(g);
         mind.decideAt = Math.min(mind.decideAt, this.clock + REACTION);
       }
+    }
   }
 
   /** Move the belief on: the player may have walked, and is not where we can see they are not. */
@@ -238,7 +232,7 @@ export class SquadBrain {
       (mind.fire === SPRAY ? agent.canFireAtLastKnown() : agent.targetVisible) &&
       !agent.animator.reloading;
     agent.crouch = moving ? mind.order === QUIET : mind.stance === 1;
-    agent.desiredSpeed = moving ? (fire && !agent.crouch ? COMBAT.firingSpeed : SPEED) : 0;
+    agent.desiredSpeed = moving ? (fire && !agent.crouch ? COMBAT.firingSpeed : RUN_SPEED) : 0;
     agent.wantFire = fire;
     agent.aimWeight = fire ? 1 : moving ? 0.35 : 0.55;
     agent.combatAction = ORDER_NAMES[mind.order];
@@ -333,7 +327,7 @@ export class SquadBrain {
     for (let k = 0; k < now.count; k++) {
       const seen = map.seen(eye, 0, mind.at, now.place[k]);
       if (seen === 0) continue;
-      const b = this.bearing(mind.at, now.place[k]);
+      const b = map.bearing(mind.at, now.place[k]);
       const s = Math.floor(((b + Math.PI * 2) / (Math.PI * 2)) * 12) % 12;
       _sectors[s] += now.weight[k] * seen;
       if (_sectors[s] > best) {
@@ -343,12 +337,7 @@ export class SquadBrain {
     }
     if (best > 0.01) return yaw;
     // Nothing in view: face the way they would come.
-    return this.bearing(mind.at, map.to[map.step(mind.at, now.best)]);
-  }
-
-  private bearing(p: number, q: number): number {
-    const { pos } = this.map;
-    return Math.atan2(pos[q * 3] - pos[p * 3], pos[q * 3 + 2] - pos[p * 3 + 2]);
+    return map.bearing(mind.at, map.to[map.step(mind.at, now.best)]);
   }
 
   private decide(agent: Agent, mind: Mind): void {

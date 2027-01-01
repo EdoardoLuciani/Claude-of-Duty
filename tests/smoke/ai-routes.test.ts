@@ -21,7 +21,7 @@ const disconnected = await testNav([
   [0, 0, 0, 1.2, 1.2],
   [10, 0, 10, 1.2, 1.2],
 ]);
-/** The option input that asks for a run, in the order `SquadBrain` describes them. */
+/** The option input that asks for a run, in the order of `Options.describe`. */
 const RUN = 2;
 
 test('only real progress forgives a soldier who got stuck', (): void => {

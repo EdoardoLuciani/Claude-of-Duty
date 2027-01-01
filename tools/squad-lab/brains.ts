@@ -1,10 +1,12 @@
 /** The networks of both sides, as kept in brains.bin: two that decide, then two that estimate. */
-import { readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 
 import { SquadMap } from '../../src/ai/squad-map.ts';
 import { Policy, splitLayers, SQUAD_WEIGHTS } from '../../src/ai/squad-policy.ts';
+import { readLevel } from '../lib/world-collision.ts';
+import { writeAtomic } from '../lib/write-atomic.ts';
 import { Arena } from './fight.ts';
 import { VALUE_WEIGHTS } from './learn.ts';
 
@@ -26,8 +28,7 @@ export function readBrains(path: string): Float64Array[] {
 }
 export function writeBrains(path: string, brains: readonly Float64Array[]): void {
   const bytes = brains.map((w): Uint8Array => new Uint8Array(Float32Array.from(w).buffer));
-  writeFileSync(`${path}.new`, Buffer.concat(bytes));
-  renameSync(`${path}.new`, path);
+  writeAtomic(path, Buffer.concat(bytes));
 }
 /** Who decides for the squad and for the player. */
 export const deciders = (brains: readonly Float64Array[]): Policy[] =>
@@ -41,12 +42,5 @@ export function readMap(): SquadMap {
   return new SquadMap(shared.buffer);
 }
 export function makeArena(map: SquadMap): Arena {
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- tools/validate-world-assets.ts validates it
-  const level = JSON.parse(readFileSync(join(root, 'public/models/world/level.json'), 'utf8')) as {
-    buildings: { spec: { id: string } }[];
-  };
-  return new Arena(
-    map,
-    level.buildings.map(({ spec }): string => spec.id)
-  );
+  return new Arena(map, readLevel().buildings?.map(({ spec }): string => spec.id) ?? []);
 }

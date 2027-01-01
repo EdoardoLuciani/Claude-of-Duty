@@ -1,13 +1,17 @@
 /**
  * What soldiers know about the map: places to stand, travel times between them and how
- * much of a body can be seen from one to another, plus the trained network's weights.
- * Written by tools/export-squad-arena.ts.
+ * much of a body can be seen from one to another. Written by tools/export-squad-arena.ts,
+ * packed by tools/lib/squad-map-format.ts.
  */
 import * as THREE from 'three';
 
 import type { Rng } from '../core/rng.ts';
 import type { PhysicsSystem } from '../physics/index.ts';
 
+/** A soldier's pace at a run (m/s), which travel times assume. */
+export const RUN_SPEED = 4.4;
+/** Eye height of a crouched soldier (m). */
+export const CROUCHED_EYE = 1.02;
 /** Visible places that count as fully open. */
 const OPEN_PLACES = 1500;
 const CELL = 1.5;
@@ -16,6 +20,11 @@ const CELL = 1.5;
 const TOO_FAR = 25;
 /** Closer than this at a run is near, seconds. */
 const NEAR = 2.2;
+
+/** How strongly a covered route avoids places the enemy may see. */
+const CAUTION = 14;
+/** Places mirrored at a time, so both halves of a table stay in the cache. */
+const BLOCK = 64;
 
 /** Standing or crouched. */
 export type Stance = 0 | 1;
@@ -26,7 +35,6 @@ export class SquadMap {
   readonly pos: Float64Array;
   /** Which building each place is in, counted from 1; 0 outdoors. */
   readonly building: Uint8Array;
-  readonly weights: Float32Array;
   /** Neighbours of place p are `to[first[p]]` up to `to[first[p + 1]]`. */
   readonly first: Uint32Array;
   readonly to: Uint16Array;
@@ -51,10 +59,11 @@ export class SquadMap {
   );
   private readonly cells = new Map<number, number[]>();
 
-  /** What is worked out here goes in memory like `buffer`'s, so the trainer's threads can share it. */
+  /** Takes over `buffer`. What is worked out here goes in memory like it, so the trainer's threads
+   * can share it. */
   constructor(buffer: ArrayBufferLike) {
-    const [n, m, weights] = new Uint32Array(buffer, 0, 3);
-    let at = 12;
+    const [n, m] = new Uint32Array(buffer, 0, 2);
+    let at = 8;
     const take = <T>(
       View: new (b: ArrayBufferLike, o: number, l: number) => T,
       count: number,
@@ -72,11 +81,13 @@ export class SquadMap {
     this.n = n;
     this.pos = new Float64Array(new Memory(n * 24));
     this.pos.set(pos);
-    this.weights = take(Float32Array, weights, 4);
     const ladders = take(Uint8Array, m, 1);
     this.building = take(Uint8Array, n, 1);
     this.exposure = take(Uint8Array, n * n, 1);
     this.travelTimes = take(Uint8Array, n * n, 1);
+    if (at !== buffer.byteLength)
+      throw new Error("[ai] the soldiers' map is stale: rebuild assets");
+    unfold(this.travelTimes, n);
 
     this.first = new Uint32Array(new Memory(n * 4 + 4));
     for (const p of ends) this.first[p + 1]++;
@@ -93,7 +104,7 @@ export class SquadMap {
         this.ladder[slot] = ladders[e];
       }
 
-    const { exposure, travelTimes } = this;
+    const { exposure, travelTimes, fade } = this;
     this.open = new Float64Array(new Memory(n * 8));
     this.nearFirst = new Uint32Array(new Memory(n * 4 + 4));
     this.visibleFirst = new Uint32Array(new Memory(n * 4 + 4));
@@ -118,20 +129,13 @@ export class SquadMap {
       for (let q = 0; q < n; q++) {
         if (q !== p && travelTimes[p * n + q] < NEAR * 10) this.nearTo[near++] = q;
         if (exposure[p * n + q] === 0) continue;
+        const seen = exposure[p * n + q],
+          share = fade[Math.min(255, Math.round(this.distance(p, q)))];
         this.visible[visible] = q;
-        for (const body of [0, 1] as const)
-          this.danger[body][visible] = Math.round(this.threat(0, body, p, q) * 255);
+        this.danger[0][visible] = Math.round(((seen & 3) / 3) * share * 255);
+        this.danger[1][visible] = Math.round((((seen >> 2) & 3) / 2) * share * 255);
         visible++;
       }
-  }
-
-  static async load(url: string): Promise<SquadMap> {
-    const response = await fetch(url);
-    if (!response.ok || !response.body)
-      throw new Error(`[ai] ${url} is missing: run tools/build-assets.ts`);
-    return new SquadMap(
-      await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
-    );
   }
 
   private cell(x: number, z: number): number {
@@ -144,6 +148,11 @@ export class SquadMap {
       y = pos[p * 3 + 1] - pos[q * 3 + 1],
       z = pos[p * 3 + 2] - pos[q * 3 + 2];
     return Math.sqrt(x * x + y * y + z * z);
+  }
+  /** The way to face at p to look at q. */
+  bearing(p: number, q: number): number {
+    const { pos } = this;
+    return Math.atan2(pos[q * 3] - pos[p * 3], pos[q * 3 + 2] - pos[p * 3 + 2]);
   }
   /** Seconds between p and q at a run, 25.5 at most. */
   travel(p: number, q: number): number {
@@ -242,6 +251,18 @@ export class SquadMap {
 const from = new THREE.Vector3(),
   to = new THREE.Vector3();
 
+/** Rebuild a table that is the same both ways from its packed half: each entry below the diagonal
+ * is stored as its difference from the one in the row above. */
+function unfold(table: Uint8Array, n: number): void {
+  for (let p = 1; p < n; p++)
+    for (let q = 0; q < p; q++) table[p * n + q] += table[(p - 1) * n + q];
+  for (let rows = 0; rows < n; rows += BLOCK)
+    for (let columns = 0; columns <= rows; columns += BLOCK)
+      for (let p = rows; p < Math.min(rows + BLOCK, n); p++)
+        for (let q = columns; q < Math.min(columns + BLOCK, p); q++)
+          table[q * n + p] = table[p * n + q];
+}
+
 /** Route costs count in whole ticks: JavaScript converts fractions in and out of 32 bits. */
 const TICKS = 4096;
 /** Places wait for their turn by cost, an eighth of a second together. */
@@ -285,17 +306,11 @@ export class SquadRoutes {
   }
 
   /** `danger` multiplies the time spent reaching a place. Stops once all goals are reached. */
-  solve(
-    start: number,
-    danger: Float64Array,
-    caution: number,
-    goals: Int32Array,
-    count: number
-  ): void {
+  solve(start: number, danger: Float64Array, goals: Int32Array, count: number): void {
     const { cost, prev, weight, time, head, after, before, map } = this,
       { first, to, n } = map;
     cost.fill(UNREACHED);
-    for (let p = 0; p < n; p++) weight[p] = (1 + caution * danger[p]) * (1 << WEIGHT);
+    for (let p = 0; p < n; p++) weight[p] = (1 + CAUTION * danger[p]) * (1 << WEIGHT);
     // No best route costs more than the direct one.
     let limit = 0;
     for (let g = 0; g < count; g++) limit = Math.max(limit, this.direct(start, goals[g]));

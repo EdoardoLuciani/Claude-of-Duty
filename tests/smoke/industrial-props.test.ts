@@ -4,10 +4,10 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 
 import { LEDGE_VAULT, LedgeProbe } from '../../src/player/mantle.ts';
+import { physicsFor } from '../../tools/lib/world-collision.ts';
 import { Assembler } from '../../tools/worldgen/builder.ts';
 import { buildCollision } from '../../tools/worldgen/pack.ts';
 import { registerProps } from '../../tools/worldgen/props.ts';
-import { physicsFor } from '../lib/nav240/fixtures.ts';
 
 // With an empty .cache/blender, the first test to need a mesh bakes it in Blender.
 setDefaultTimeout(30_000);

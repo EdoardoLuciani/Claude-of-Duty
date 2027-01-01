@@ -103,10 +103,18 @@ const PROC: AssetStep = {
   commands: [bun('tools/export-proc-textures.ts')],
 };
 
-/** What soldiers know: the finished world's sightlines and routes, and their trained network. */
+/** The soldiers' trained network. */
+const BRAIN: AssetStep = {
+  id: 'squad-brain',
+  inputs: [...sourceClosure(ROOT, ['tools/export-squad-brain.ts']), 'tools/squad-lab/brains.bin'],
+  outputs: ['public/models/squads/brain.bin'],
+  commands: [bun('tools/export-squad-brain.ts')],
+};
+
+/** What soldiers know of the map: the finished world's sightlines and routes. */
 const SQUADS: AssetStep = {
   id: 'squads',
-  inputs: [...sourceClosure(ROOT, ['tools/export-squad-arena.ts']), 'tools/squad-lab/brains.bin'],
+  inputs: sourceClosure(ROOT, ['tools/export-squad-arena.ts']),
   salt: [worldSourceHash(ROOT)],
   outputs: ['public/models/squads/squads.bin.gz'],
   commands: [bun('tools/export-squad-arena.ts')],
@@ -294,5 +302,5 @@ if (!process.env.OW_SKIP_ASSETS) {
   await pool([ARMS, ...standalone, PROC, ...weapons]);
 }
 const worldCode = await world;
-if (!failed && worldCode === 0) await build(SQUADS);
+if (!failed && worldCode === 0) await pool([BRAIN, SQUADS]);
 process.exit(failed ? 1 : worldCode);

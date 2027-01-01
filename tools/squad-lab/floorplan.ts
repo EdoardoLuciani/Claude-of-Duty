@@ -1,13 +1,9 @@
 /** The map's walls seen from above, for the replay page. */
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { gunzipSync } from 'node:zlib';
-
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 import type { SquadMap } from '../../src/ai/squad-map.ts';
 import { isMesh } from '../../src/core/three-guards.ts';
+import { loadCollision, readLevel } from '../lib/world-collision.ts';
 
 /** Heights the walls are cut at, one per storey. */
 const SLICES = [1.3, 4.7, 7.8];
@@ -28,14 +24,7 @@ export async function floorplan({ pos, n }: SquadMap): Promise<Floorplan> {
     area.z0 = Math.min(area.z0, pos[p * 3 + 2] - 2);
     area.z1 = Math.max(area.z1, pos[p * 3 + 2] + 2);
   }
-  const world = join(import.meta.dir, '../../public/models/world');
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- tools/validate-world-assets.ts validates it
-  const { assets } = JSON.parse(readFileSync(join(world, 'level.json'), 'utf8')) as {
-    assets: { collision: string };
-  };
-  const file = gunzipSync(readFileSync(join(world, assets.collision)));
-  const { scene } = await new GLTFLoader().parseAsync(new Uint8Array(file).buffer, '');
-  scene.updateMatrixWorld(true);
+  const scene = await loadCollision(readLevel());
 
   const plan = SLICES.map((): number[][] => []),
     corners = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];

@@ -16,7 +16,8 @@ import {
   SQUAD_WEIGHTS,
 } from '../../src/ai/squad-policy.ts';
 import { Rng } from '../../src/core/rng.ts';
-import { emptyBrains, makeArena, readBrains, readMap, writeBrains } from './brains.ts';
+import { deciders, emptyBrains, makeArena, readBrains, readMap, writeBrains } from './brains.ts';
+import { decide } from './eval.ts';
 import { APPROACHES, DT, Fight, PLAYER, SQUAD, TRUTH } from './fight.ts';
 import { blame, scatter, Steps, Value } from './learn.ts';
 import { Script } from './script.ts';
@@ -132,7 +133,7 @@ function work({ shared: all, me, threads }: Duty): void {
   const map = Object.setPrototypeOf(all.map, SquadMap.prototype) as SquadMap;
   const arena = makeArena(map),
     options = new Options(map),
-    policies = all.brains.slice(0, 2).map((w): Policy => new Policy(splitLayers(w))),
+    policies = deciders(all.brains),
     values = all.brains.slice(2).map((w): Value => new Value(w)),
     past = all.past.map((w): Policy => new Policy(splitLayers(w))),
     batches = all.batches[me],
@@ -159,38 +160,28 @@ function work({ shared: all, me, threads }: Duty): void {
         }),
         { units, player } = fight,
         script = scripted ? new Script(fight) : null,
-        runs = units.map((): { at: number; reward: number; seconds: number }[] => []);
+        runs = units.map((): { at: number; reward: number; seconds: number }[] => []),
+        deciding = [policies[SQUAD], old ?? policies[PLAYER]];
       while (!fight.over) {
-        script?.watch();
-        for (const [i, u] of units.entries()) {
-          if (!u.alive || fight.t < u.decideAt) continue;
-          const { side } = u;
-          if (side === SQUAD && script) {
-            script.decide(u);
-            continue;
-          }
-          fight.think(u);
-          const policy = (side === PLAYER && old) || policies[side],
+        decide(fight, deciding, script, (i, pick): void => {
+          const { side } = units[i],
+            policy = deciding[side],
             { count } = options;
-          policy.weigh(options.context, options.inputs, count);
-          const pick = policy.draw(count, rng);
-          if (policy !== old) {
-            const batch = batches[side],
-              at = decisions[side]++;
-            if (at >= batch.pick.length) throw new Error('a batch is full');
-            batch.context.set(options.context, at * CONTEXT);
-            batch.truth.set(fight.truth, at * TRUTH);
-            batch.options.set(options.inputs.subarray(0, count * OPTION), used[side]);
-            batch.start[at] = used[side];
-            batch.count[at] = count;
-            batch.pick[at] = pick;
-            batch.chance[at] = Math.log(Math.max(1e-8, policy.chances[pick]));
-            batch.value[at] = values[side].estimate(options.context, fight.truth);
-            used[side] += count * OPTION;
-            runs[i].push({ at, reward: 0, seconds: 0 });
-          }
-          fight.act(u, pick);
-        }
+          if (policy === old) return;
+          const batch = batches[side],
+            at = decisions[side]++;
+          if (at >= batch.pick.length) throw new Error('a batch is full');
+          batch.context.set(options.context, at * CONTEXT);
+          batch.truth.set(fight.truth, at * TRUTH);
+          batch.options.set(options.inputs.subarray(0, count * OPTION), used[side]);
+          batch.start[at] = used[side];
+          batch.count[at] = count;
+          batch.pick[at] = pick;
+          batch.chance[at] = Math.log(Math.max(1e-8, policy.chances[pick]));
+          batch.value[at] = values[side].estimate(options.context, fight.truth);
+          used[side] += count * OPTION;
+          runs[i].push({ at, reward: 0, seconds: 0 });
+        });
         fight.step();
         if (fight.over && !script) {
           const bonus = pay[floor ?? arena.floors.length][fight.approach];

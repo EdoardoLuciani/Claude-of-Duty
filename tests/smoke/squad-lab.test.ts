@@ -74,10 +74,10 @@ test('the slopes learning follows are what nudging a weight really does', (): vo
 });
 
 test('learned and hand-written squads fight to an end', (): void => {
-  const map = openField(),
+  const { map, weights } = openField(),
     arena = new Arena(map, []),
     options = new Options(map),
-    policy = new Policy(splitLayers(Float64Array.from(map.weights)));
+    policy = new Policy(splitLayers(Float64Array.from(weights)));
   for (const scripted of [false, true]) {
     const fight = new Fight(arena, options, new Rng(1), { soldiers: 6, handicap: 1 }),
       script = scripted ? new Script(fight) : null;

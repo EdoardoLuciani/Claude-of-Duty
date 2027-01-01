@@ -193,10 +193,8 @@ test('moving, a long spray and being hit spoil the aim', (): void => {
 
   // The first sight of the player spoils the aim less than moving does, and passes sooner.
   a.wantFire = false;
-  a.targetVisible = false;
-  a.rifle.update(COMBAT.resight + 0.1);
-  a.targetVisible = true;
-  a.rifle.update(0.01);
+  a.unseen = COMBAT.resight + 0.1;
+  a.sense(0);
   assert.ok(a.rifle.unsteady > 0 && a.rifle.unsteady < 1, `first sight ${a.rifle.unsteady}`);
   a.rifle.update(COMBAT.settleTime * COMBAT.firstSight);
   assert.equal(a.rifle.unsteady, 0, 'a soldier standing still settles within a moment');

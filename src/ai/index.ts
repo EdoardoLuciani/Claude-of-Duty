@@ -43,14 +43,13 @@ import { SurfaceNav } from './nav.ts';
 import { PATH_DEFERRED, type PathCompletion, type PathResult } from './path-result.ts';
 import { RIG } from './rig.ts';
 import { soldierLevel, type SoldierModel, VARIANT_NAMES, type VariantName } from './soldier.ts';
+import { loadSquad, type SquadAssets } from './squad-assets.ts';
 import { SquadBrain } from './squad-brain.ts';
-import { SquadMap } from './squad-map.ts';
 import { COMBAT, GRENADE, OPENING_WAVE_DELAY, SURVIVAL_WAVES, WAVE_SPAWN } from './tuning.ts';
 
 /** Farthest a body reaches from its hips, with an arm and the rifle stretched out (m). */
 const BODY_REACH = 1.5;
-/** The soldiers' M4 round's quadratic air drag (1/m). Kept out of `tuning.ts`, which the export of
- * the soldiers' map loads, so rebuilding a gun does not make that map stale. */
+/** The soldiers' M4 round's quadratic air drag (1/m). */
 const BULLET_DRAG = buildDef('rifle', BASE_ATTACHMENTS).dragK;
 
 interface GrenadeArc {
@@ -117,7 +116,7 @@ export class AiSystem {
   declare ground: GroundShadows;
   _variants: Map<VariantName, SoldierModel> = new Map();
   agents: Agent[] = [];
-  declare squadMap: SquadMap;
+  declare squad: SquadAssets;
   /** One for every soldier: they share all they know. */
   declare brain: SquadBrain;
   /** Assigned once by init(); missing or incompatible navigation fails boot. */
@@ -197,12 +196,8 @@ export class AiSystem {
 
     // Validate/import navigation and warm character shaders before control is
     // handed to the player. Missing or incompatible cooked data fails boot.
-    const [map] = await Promise.all([
-      SquadMap.load('models/squads/squads.bin.gz'),
-      this._buildNav(),
-    ]);
-    this.squadMap = map;
-    this.brain = new SquadBrain(this.agents, brainRng, map);
+    [this.squad] = await Promise.all([loadSquad(), this._buildNav()]);
+    this.brain = new SquadBrain(this.agents, brainRng, this.squad);
     if (!ctx.config.deterministic) this._queueOpeningWave();
   }
 
@@ -607,7 +602,7 @@ export class AiSystem {
     this.agents.length = 0;
     this.ladderClaims.clear();
     this._ladderQueue.clear();
-    this.brain = new SquadBrain(this.agents, this.rng.fork(), this.squadMap);
+    this.brain = new SquadBrain(this.agents, this.rng.fork(), this.squad);
     clearGrenades(this._grenades, this.phys);
     this._dust.length = 0;
     this._wave = 0;

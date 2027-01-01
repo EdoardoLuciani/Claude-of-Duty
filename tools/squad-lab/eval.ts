@@ -47,11 +47,16 @@ function midway({ map: { pos } }: Arena, u: Unit): Spot {
   return [along(0), along(1), along(2)];
 }
 
-/** Everyone who is due makes up their mind. */
-export function decide(fight: Fight, policies: readonly Policy[], script: Script | null): void {
+/** Everyone who is due makes up their mind; `note` hears of every pick a network makes. */
+export function decide(
+  fight: Fight,
+  policies: readonly Policy[],
+  script: Script | null,
+  note?: (unit: number, pick: number) => void
+): void {
   const { options } = fight;
   script?.watch();
-  for (const u of fight.units) {
+  for (const [i, u] of fight.units.entries()) {
     if (!u.alive || fight.t < u.decideAt) continue;
     if (script && u.side === SQUAD) {
       script.decide(u);
@@ -60,7 +65,9 @@ export function decide(fight: Fight, policies: readonly Policy[], script: Script
     fight.think(u);
     const policy = policies[u.side];
     policy.weigh(options.context, options.inputs, options.count);
-    fight.act(u, policy.draw(options.count, fight.rng));
+    const pick = policy.draw(options.count, fight.rng);
+    note?.(i, pick);
+    fight.act(u, pick);
   }
 }
 

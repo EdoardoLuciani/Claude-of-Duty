@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 import type { HealCue } from '../audio/healing.ts';
 import type { EngineContext, EngineSystems, SystemId } from '../core/context.ts';
-import { prefetchGLTFs } from '../core/gltf-loader.ts';
+import { prefetchAssets } from '../core/gltf-loader.ts';
 import { hasOwn } from '../core/guards.ts';
 import { DEG } from '../core/math.ts';
 import type { Rng } from '../core/rng.ts';
@@ -77,7 +77,7 @@ interface WeaponHudState {
 }
 /** Boot-only: start every asset weapon init and its deferred mounts load (claimed in init). */
 export function prefetchWeaponAssets(): void {
-  prefetchGLTFs([
+  prefetchAssets([
     ARMS_URL,
     BANDAGE_URL,
     ...WEAPON_URLS,

@@ -74,8 +74,8 @@ export const COMBAT = {
   suppressMax: 1.6,
 } as const;
 
-/** Eye height of a crouched soldier (m), also used to bake what they can see. */
-export const CROUCHED_EYE = 1.02;
+/** Seconds before a soldier who spots the player or comes under fire thinks again. */
+export const REACTION = 0.2;
 
 /** Rounds in a burst, and seconds from the start of one burst to the next. */
 export type FireStyle = Readonly<

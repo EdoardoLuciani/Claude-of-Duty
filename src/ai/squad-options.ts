@@ -32,8 +32,8 @@ export const HOLD = 0,
   SPRAY = 3;
 const AIMED = 1;
 
-/** How strongly a covered route avoids places the enemy may see. */
-const CAUTION = 14;
+/** Fights are trained up to this long, seconds; the squad's sense of time stops there. */
+export const LONG_FIGHT = 120;
 /** Places on the longest route anyone takes. */
 const LONGEST = 70;
 /** A grenade this close is a danger, metres. */
@@ -92,7 +92,7 @@ export interface Team {
   grenades: readonly { place: number; left: number }[];
   /** Where members died, and when. */
   deaths: readonly { place: number; t: number }[];
-  /** Time now, and as a share of the longest fight. */
+  /** Time now, and as a share of LONG_FIGHT. */
   clock: number;
   elapsed: number;
 }
@@ -188,7 +188,7 @@ export class Options {
     let goals = 0;
     for (let i = 0; i < this.count; i++)
       if (this.order[i] === COVERED || this.order[i] === QUIET) this.goals[goals++] = this.dest[i];
-    if (goals) this.routes.solve(place, risk[0], CAUTION, this.goals, goals);
+    if (goals) this.routes.solve(place, risk[0], this.goals, goals);
 
     let kept = 0;
     for (let i = 0; i < this.count; i++) {
@@ -339,7 +339,7 @@ export class Options {
   /** Work out the covered way to one place. */
   plan(place: number, dest: number, { risk }: Outlook): void {
     this.goals[0] = dest;
-    this.routes.solve(place, risk[0], CAUTION, this.goals, 1);
+    this.routes.solve(place, risk[0], this.goals, 1);
   }
   /** The way `order` takes from `place`, the next place last; covered ones as of `describe`. */
   way(place: number, order: Order, dest: number, out: number[]): boolean {

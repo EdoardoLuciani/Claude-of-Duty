@@ -13,10 +13,11 @@ import type { PhysicsSystem } from '../../src/physics/index.ts';
 import { type PlayerStance, STANCE } from '../../src/player/tuning.ts';
 import { BASE_ATTACHMENTS, buildDef } from '../../src/weapons/attachment-rules.ts';
 import type { BuiltWeaponDef, MuzzleId } from '../../src/weapons/attachment-rules.ts';
+import { physicsFor } from '../../tools/lib/world-collision.ts';
 import { makeAgent, makeAi } from '../lib/agent-fixture.ts';
 import { brainAnimator, BrainPlayer } from '../lib/ai-brain-fixture.ts';
 import { createTestContext } from '../lib/context.ts';
-import { loadMap, physicsFor } from '../lib/nav240/fixtures.ts';
+import { loadMap } from '../lib/nav240/fixtures.ts';
 import { addBox, boxMesh } from '../lib/static-world.ts';
 
 const v = (x = 0, y = 0, z = 0): THREE.Vector3 => new THREE.Vector3(x, y, z);

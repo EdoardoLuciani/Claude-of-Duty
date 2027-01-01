@@ -32,7 +32,7 @@ export class Travel {
     this.pathLen = 0;
   }
 
-  /** Local 1-metre step — does not spend the A* budget, and is not an objective of its own. */
+  /** Local 1-metre step that does not spend the A* budget. */
   stepTo(dest: THREE.Vector3): void {
     this.route.ladderSteps.length = 0;
     if (!this.path[0]) this.path[0] = new THREE.Vector3();

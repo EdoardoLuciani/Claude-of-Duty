@@ -5,9 +5,9 @@ import { Group, Matrix4, Vector3 } from 'three';
 
 import { HOURS, LOOKUP_BIAS } from '../../src/core/sky-transfer.ts';
 import { decodeFace } from '../../tools/lib/transfer-format.ts';
+import { physicsFor } from '../../tools/lib/world-collision.ts';
 import { traceTransfer } from '../../tools/worldgen/transfer-bake.ts';
 import { cellOf, probeLookup } from '../../tools/worldgen/transfer-trace.ts';
-import { physicsFor } from '../lib/nav240/fixtures.ts';
 import { boxMesh } from '../lib/static-world.ts';
 
 test('narrow strips stay lit and a sealed interior stays dark', async (): Promise<void> => {

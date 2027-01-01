@@ -19,8 +19,6 @@ export class Rifle {
   muzzleBlocked: boolean = false;
   /** 1 at firing pace, less on first sight of the player, falling to 0 as the soldier settles. */
   unsteady: number = 0;
-  /** Seconds since the player was last in view. */
-  private unseen = Infinity;
   style: FireStyle = COMBAT;
   /** Recoil built up by recent rounds. */
   kick: number = 0;
@@ -30,7 +28,7 @@ export class Rifle {
     this.burstCooldown = agent.rng.range(COMBAT.firstBurstMin, COMBAT.firstBurstMax);
   }
 
-  /** The rifle is up and pointing at `target`, give or take how his aim trails a moving one. */
+  /** The rifle is up and pointing at `target`. */
   muzzleAligned(target: THREE.Vector3): boolean {
     const { agent } = this;
     if (!agent.animator.shouldered) return false;
@@ -57,24 +55,20 @@ export class Rifle {
       Math.min(1, agent.speed / COMBAT.firingSpeed),
       this.unsteady - dt / COMBAT.settleTime
     );
-    this.unseen += dt;
-    if (agent.targetVisible && agent.hasTarget) {
-      if (this.unseen > COMBAT.resight) this.unsteady = Math.max(this.unsteady, COMBAT.firstSight);
-      this.unseen = 0;
-    }
     if (agent.climb.live) {
       agent.wantFire = false;
       return;
     }
-    // where the gun is pointing: lead toward the target with human error
     let t = agent.hasTarget || agent.lastKnownAge < 3 ? agent.lastKnown : null;
     // The gun sits lower than the eyes: aim at a part of the player that it can reach.
-    if (t && agent.targetVisible && agent.hasTarget && !this.muzzleClear(t))
-      for (let part = 0; part < 3; part++)
-        if (this.muzzleClear(agent.ai.playerPosition(_part, part))) {
-          t = _part;
-          break;
-        }
+    let clear: boolean | undefined;
+    if (t && agent.targetVisible && agent.hasTarget) {
+      clear = this.muzzleClear(t);
+      for (let part = 0; part < 3 && !clear; part++) {
+        clear = this.muzzleClear(agent.ai.playerPosition(_part, part));
+        if (clear) t = _part;
+      }
+    }
     if (t) {
       // Track the exposed body sample (or the remembered cue).
       _v.set(t.x, t.y + COMBAT.aimChest, t.z);
@@ -103,7 +97,7 @@ export class Rifle {
       agent.animator.vaulting
     )
       return;
-    if (t && !(this.muzzleClear(t) && this.muzzleAligned(t))) {
+    if (t && !((clear ?? this.muzzleClear(t)) && this.muzzleAligned(t))) {
       this.muzzleBlocked = true;
       return;
     }
@@ -149,7 +143,6 @@ export class Rifle {
       this.friendlyBlock = true;
       return false;
     }
-    this.friendlyBlock = false;
     // Overshoot of a cooldown that ran out during this frame carries into the
     // next round, so cadence does not depend on frame rate. Older idle time
     // (a burst gap, a block, a reload) does not bank rounds.

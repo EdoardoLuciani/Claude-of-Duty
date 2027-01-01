@@ -1,10 +1,11 @@
 /** The trained network's orders, with stand-in weights that prefer chosen options. */
-import { expect, test } from 'bun:test';
+import { expect, spyOn, test } from 'bun:test';
 
 import * as THREE from 'three';
 
 import type { Agent } from '../../src/ai/agent.ts';
 import type { AiSystem } from '../../src/ai/index.ts';
+import { Belief } from '../../src/ai/squad-belief.ts';
 import type { RigidBody } from '../../src/physics/rigidbody.ts';
 import { WeaponSystem } from '../../src/weapons/index.ts';
 import { giveBrain, makeAgent, makeAi } from '../lib/agent-fixture.ts';
@@ -16,7 +17,7 @@ import { testNav } from '../lib/test-nav.ts';
 
 const ground = await testNav([[0, 0, 0, 16, 16]]);
 const DT = 1 / 20;
-/** Inputs of an option, in the order `SquadBrain` describes them. */
+/** Inputs of an option, in the order of `Options.describe`. */
 const STAY = 0,
   RUN = 2,
   CROUCHED = 6,
@@ -96,4 +97,18 @@ test('a grenade landing beside a soldier makes them move at once', (): void => {
   expect(a.travel.hasMoveTarget).toBe(true);
   run(6); // not every decision happens to weigh a safe place
   expect(a.position.distanceTo(position)).toBeGreaterThan(5);
+});
+
+test('a sound counts once, however unevenly frames arrive', (): void => {
+  const { ai, soldiers } = squad({ [STAY]: 50 }, [0, 0]);
+  const [a] = soldiers;
+  const hear = spyOn(Belief.prototype, 'hear');
+  const frame = (dt: number): void => {
+    ai.brain.update(dt);
+    a.update(dt);
+  };
+  a.hear(new THREE.Vector3(0, 0, 5), 40, 'gunfire');
+  for (const dt of [0.02, 0.5, 0.02, 0.5, 0.02, 0.5]) frame(dt);
+  expect(hear).toHaveBeenCalledTimes(1);
+  hear.mockRestore();
 });

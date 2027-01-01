@@ -23,8 +23,9 @@ import { StuckRecovery } from './recovery.ts';
 import { Rifle } from './rifle.ts';
 import { RIG } from './rig.ts';
 import type { SoldierModel, VariantName } from './soldier.ts';
+import { CROUCHED_EYE } from './squad-map.ts';
 import { Travel } from './travel.ts';
-import { acquireSeconds, COMBAT, CROUCHED_EYE } from './tuning.ts';
+import { acquireSeconds, COMBAT } from './tuning.ts';
 import { Vault } from './vault.ts';
 
 const VISUAL_LOCK = 2;
@@ -106,6 +107,12 @@ export class Agent {
   suppression: number = 0;
   /** Something was fired at this soldier; the brain clears it once noted. */
   shotAt: boolean = false;
+  /** A contact was recorded; the brain clears it once noted. */
+  informed: boolean = false;
+  /** The player came into view after a while without; the brain clears it once noted. */
+  spotted: boolean = false;
+  /** Seconds since the player was last in view. */
+  unseen: number = Infinity;
   alertness: number = 0;
   aimTarget: THREE.Vector3 = new THREE.Vector3();
   aimWeight: number = 0;
@@ -247,6 +254,7 @@ export class Agent {
     if (this.climb.live) {
       // Perception is suspended, but retained visual acquisition still expires.
       this.visualAge += dt;
+      this.unseen += dt;
       if (this.visualAge > COMBAT.visualMemory) this.hasTarget = false;
       this.climb.update(dt);
       this.drive(dt);
@@ -279,6 +287,7 @@ export class Agent {
 
   sense(dt: number): void {
     this.visualAge += dt;
+    this.unseen += dt;
     const disabled = this.ai.ctx.get('player').hitbox?.enabled === false;
     let player = disabled ? null : this.ai.playerPosition(_v3);
     if (!player) {
@@ -320,6 +329,13 @@ export class Agent {
             voice: this.id,
           });
         this.hasTarget = true;
+      }
+      if (this.hasTarget) {
+        if (this.unseen > COMBAT.resight) {
+          this.spotted = true;
+          this.rifle.unsteady = Math.max(this.rifle.unsteady, COMBAT.firstSight);
+        }
+        this.unseen = 0;
       }
     } else {
       this.awareness = Math.max(0, this.awareness - dt * COMBAT.acquireDecay);
@@ -371,6 +387,7 @@ export class Agent {
     this.lastKnown.copy(pos);
     this.lastKnownKind = kind;
     this.lastKnownAge = age;
+    this.informed = true;
     if (kind === EVIDENCE.VISUAL) this.visualAge = age;
   }
 

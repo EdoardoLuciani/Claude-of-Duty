@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 import type { EngineContext, EngineSystems, SystemId } from '../core/context.ts';
-import { loadGLTF, prefetchGLTFs } from '../core/gltf-loader.ts';
+import { loadGLTF, prefetchAssets } from '../core/gltf-loader.ts';
 import { hasOwn } from '../core/guards.ts';
 import { DEG, luminance } from '../core/math.ts';
 import type { WorldManifest } from '../core/model-metadata.ts';
@@ -20,7 +20,7 @@ import { WorldQueries } from './queries.ts';
 const PROP_ATLAS_URL = 'models/props/world-props.runtime.glb';
 /** Boot-only: start the downloads the material and world systems claim in init. */
 export function prefetchWorldTextures(): void {
-  prefetchGLTFs([SURFACES_URL, PROP_ATLAS_URL]);
+  prefetchAssets([SURFACES_URL, PROP_ATLAS_URL]);
 }
 
 type WorldMaterial = ReturnType<EngineSystems['materials']['get']>;

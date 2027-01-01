@@ -7,10 +7,9 @@ too. CI does not run it. The game's soldiers follow the trained `brains.bin` her
     bun tools/squad-lab.ts train --millions 20    # decisions; writes .cache/squad-lab/brains.bin
     bun tools/squad-lab.ts eval --brains .cache/squad-lab/brains.bin --floor W5
     bun tools/squad-lab.ts replay --brains .cache/squad-lab/brains.bin --floor W5@7m,E1@7m
-    bun tools/export-squad-arena.ts .cache/squad-lab/brains.bin    # try it in the game
 
-`train --resume tools/squad-lab/brains.bin` continues from the shipped brain; copy a better one
-over it. `eval` repeats identical starts on every floor the player could hold, for the learned
+`train --resume tools/squad-lab/brains.bin` continues from the shipped brain. To try another in the
+game, copy it over that file and run `bun tools/build-assets.ts`. `eval` repeats identical starts on every floor the player could hold, for the learned
 squad and for the hand-written one it replaced; run it once per `--floor` to spread the work.
 `replay` writes a page that shows both side by side.
 

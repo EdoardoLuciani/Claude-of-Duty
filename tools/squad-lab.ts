@@ -8,12 +8,13 @@
  *   bun tools/squad-lab.ts replay [--brains file] [--floor W5] [--soldiers 4] [--each 6]
  *                                 [--out page]
  */
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 
 import { Options } from '../src/ai/squad-options.ts';
+import { writeAtomic } from './lib/write-atomic.ts';
 import { deciders, makeArena, readBrains, readMap, SHIPPED } from './squad-lab/brains.ts';
 import { evaluate, replay } from './squad-lab/eval.ts';
 import { CROWD } from './squad-lab/fight.ts';
@@ -40,7 +41,6 @@ const command = positionals[0];
 
 if (command === 'train') {
   const out = args.out ?? join(LAB, 'brains.bin');
-  mkdirSync(dirname(out), { recursive: true });
   await train({
     millions: Number(args.millions),
     threads: Number(args.threads),
@@ -72,8 +72,7 @@ if (command === 'train') {
       page = readFileSync(join(import.meta.dir, 'squad-lab/viewer.html'), 'utf8'),
       data = JSON.stringify({ fights, plan: await floorplan(map) }),
       out = args.out ?? join(LAB, 'replays.html');
-    mkdirSync(dirname(out), { recursive: true });
-    writeFileSync(
+    writeAtomic(
       out,
       page.replace('/*DATA*/ null', (): string => data)
     );
