@@ -124,6 +124,9 @@ export class Movement {
   position: THREE.Vector3 = new THREE.Vector3();
   velocity: THREE.Vector3 = new THREE.Vector3();
   renderPosition: THREE.Vector3 = new THREE.Vector3();
+  /** Height gained walking over ground since the last teleport; the camera eases it in. */
+  groundRise: number = 0;
+  prevGroundRise: number = 0;
   // ---- events / outputs ----------------------------------------------
   /** Set on the step they happen; consumed by PlayerSystem. */
   landEvent: { speed: number; surface: SurfaceName } | null = null;
@@ -235,6 +238,7 @@ export class Movement {
     const cmd = this.cmd;
 
     this.prevPosition.copy(this.position);
+    this.prevGroundRise = this.groundRise;
     this._tickTimers(h);
 
     // Basis for this step.
@@ -310,7 +314,10 @@ export class Movement {
     c.velocity.x = v.x;
     c.velocity.y = v.y;
     c.velocity.z = v.z;
+    // The tick after takeoff still probes as grounded, so a rising body is never walking.
+    const walking = c.grounded && v.y <= 0;
     c.move(v.x * h, v.y * h, v.z * h);
+    if (walking) this.groundRise += c.position.y - this.position.y;
     v.x = c.velocity.x;
     v.y = c.velocity.y;
     v.z = c.velocity.z;
@@ -962,6 +969,7 @@ export class Movement {
     );
     this.prevPosition.copy(this.position);
     this.renderPosition.copy(this.position);
+    this.groundRise = this.prevGroundRise = 0;
     this.grounded = this.character.grounded;
     this.wasGrounded = this.grounded;
     this.leanAmount = 0;

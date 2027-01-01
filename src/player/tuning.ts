@@ -172,6 +172,9 @@ export const CAMERA = {
     sprintScale: 1.7,
   },
 
+  /** How fast the eye follows the feet over kerbs, debris and stairs. Higher is stiffer. */
+  stepLag: { freq: 4 },
+
   land: {
     /** Fall speed at which a landing starts to register at all. */
     minSpeed: 2.2,
