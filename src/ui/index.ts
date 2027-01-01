@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { bindingLabel } from '../core/bindings.ts';
 import type { EngineContext, SystemId } from '../core/context.ts';
 import { isPlayerActor } from '../core/guards.ts';
-import { clamp, clamp01, damp, SPEED_OF_SOUND } from '../core/math.ts';
+import { clamp, clamp01, damp } from '../core/math.ts';
 import { SESSION_MODE_POLICY } from '../core/playable-maps.ts';
 import type { PlayableMap } from '../core/playable-maps.ts';
 import { SCORE } from '../game/index.ts';
@@ -61,7 +61,7 @@ const HUD_DEFAULTS = {
 };
 type HudState = typeof HUD_DEFAULTS;
 /** Vision blur from a nearby heavy blast. */
-const SHOCK_BLUR = { range: 28, radius: 14, ms: 900 };
+const SHOCK_BLUR = { range: 28, seconds: 0.9 };
 
 /** Shared-device Pixi HUD with native menus; lateUpdate follows the final camera pose.
  * Controllers retain animation/derived state and read the one HUD state each system fills.
@@ -73,7 +73,7 @@ export class UiSystem {
   static readonly deps: SystemId[] = ['render', 'market', 'fx', 'models'];
   ctx!: EngineContext;
   root!: HTMLElement;
-  private _shock!: HTMLElement;
+  private _shock = 0;
   health: HealthFx = new HealthFx();
   arcs: DamageArcs = new DamageArcs();
   hit: Hitmarkers = new Hitmarkers();
@@ -120,8 +120,6 @@ export class UiSystem {
     const host = document.getElementById('ui') ?? document.body;
     this.root = el('div', 'ow-hud', host);
 
-    // Stacking order: the blast blur sits under the HUD canvas, dialogs over it.
-    this._shock = el('div', 'ow-layer', this.root);
     this.menu = new PauseMenu(this.root, ctx, this.returnToStartMenu);
     this.gameOver = new GameOverScreen(this.root, ctx.input, (): void => {
       if (this.startGate) this.startGate.restart();
@@ -186,15 +184,7 @@ export class UiSystem {
     ctx.events.on('explosion', (e): void => {
       if (e.kind !== 'bomb') return;
       const distance = ctx.camera.position.distanceTo(e.position);
-      const strength = 1 - distance / SHOCK_BLUR.range;
-      if (strength <= 0) return;
-      const blur = `blur(${SHOCK_BLUR.radius * strength}px)`;
-      // Arrives with the sound; the layer costs nothing once the animation ends.
-      this._shock.animate([{ backdropFilter: blur }, { backdropFilter: 'blur(0)' }], {
-        delay: (distance / SPEED_OF_SOUND) * 1000,
-        duration: SHOCK_BLUR.ms,
-        easing: 'ease-in',
-      });
+      this._shock = Math.max(this._shock, 1 - distance / SHOCK_BLUR.range);
     });
 
     ctx.events.on('hud:heard', (e): void => {
@@ -314,6 +304,10 @@ export class UiSystem {
     const rawElapsed = Math.max(0, t.raw - this._lastRaw);
     const rawDt = clamp(rawElapsed, 0, 0.1);
     this._lastRaw = t.raw;
+    this._shock -= dt / SHOCK_BLUR.seconds;
+    // A close blast blurs fully, then clears through a haze.
+    const shock = clamp01(this._shock * 2);
+    ctx.get('render').blur.value = Math.max(shock, this.menu.shown, this.shop.shown);
     // The native Start dialog exclusively owns waiting input/presentation.
     // Resume happens between frames; reveal only after normal active pose hooks.
     if (this.startGate && !this.startGate.afterPose()) {
@@ -357,7 +351,7 @@ export class UiSystem {
     const heading = (Math.atan2(fx, -fz) * 180) / Math.PI;
 
     // ---- widgets ---------------------------------------------------------
-    const hudGoal = this.hudTarget * (this.menu.open ? 0.15 : 1);
+    const hudGoal = this.hudTarget * (this.menu.open || this.shop.active ? 0.15 : 1);
     this.hudVisible = damp(this.hudVisible, hudGoal, 10, rawDt);
 
     this.hit.update(dt);

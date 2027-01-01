@@ -62,6 +62,8 @@ export class RenderSystem {
   /** Drawing buffer size. */
   screenSize: Vector2 = new Vector2(1, 1);
   _postPass: PostPass | null = null;
+  /** Blurs the whole picture, 0..1. Written by `ui` every frame. */
+  readonly blur = uniform(0);
   grade: ReturnType<typeof createGradeLut> = createGradeLut();
   _exposure: number = 1;
   _exposureTarget: number = 1;
@@ -160,6 +162,7 @@ export class RenderSystem {
       {
         effects: this.q.effects,
         grade: this.grade,
+        blur: this.blur,
         // Postprocessing draws with an orthographic fullscreen camera. Its
         // built-in camera accessors are NOT the gameplay camera used by fog.
         fog: (inputs): ReturnType<typeof sky.createFogNode> =>

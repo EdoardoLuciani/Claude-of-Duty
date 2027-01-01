@@ -72,6 +72,7 @@ export interface PipelineOptions {
   fog: FogBuilder;
   warp: (node: TextureNode) => Node<'vec4'>;
   postPass: PostPass;
+  blur: Node<'float'>;
   afterDepth: () => void;
 }
 interface Effects {
@@ -96,7 +97,7 @@ export function createWorldViewPipeline(
   camera: PerspectiveCamera,
   viewScene: Scene,
   viewCamera: Camera,
-  { effects, grade, fog, warp, postPass, afterDepth }: PipelineOptions
+  { effects, grade, fog, warp, postPass, blur, afterDepth }: PipelineOptions
 ): {
   worldPass: PassNode;
   viewPass: PassNode;
@@ -216,7 +217,7 @@ export function createWorldViewPipeline(
   const composite = worldRgb.mul(view.a.clamp(0, 1).oneMinus()).add(viewRgb);
   // Storage is already pre-exposed (preGain is this frame's exposure).
   const exposed = vec4(composite.clamp(0, HALF_FLOAT_MAX), 1);
-  const glare = createGlare(exposed);
+  const glare = createGlare(exposed, blur);
   // The authored LUT is display-referred; grade AFTER AgX and sRGB encoding.
   // Dither the graded value last: the canvas keeps only 8 bits of a smooth night sky.
   const final = dither(

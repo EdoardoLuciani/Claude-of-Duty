@@ -184,9 +184,10 @@ active route intact.
 ## Render
 
 Public surface: `renderer`, `registerPass({ asColorNode })`,
-`warmGraph()`, `screenSize`, `depthTexture` (positive view-space metres). There is
+`warmGraph()`, `blur`, `screenSize`, `depthTexture` (positive view-space metres). There is
 one post pass; it reads the exposed image through the glare's `LensImage`, sharp or out of
 focus at any position, and adds no render target. The graph owns only the targets it creates.
+`ui` writes `blur` for open menus and nearby blasts; never put a CSS filter over the canvas.
 
 Graph order: depth/normal/velocity prepass → GTAO and world lighting → temporal resolve →
 fog/haze → first-person pass → exposure → glare → low-health lens effect → AgX → optional dithered LUT.

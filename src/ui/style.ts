@@ -73,8 +73,8 @@ const CSS = `
 }
 
 
-.ow-layer { position:absolute; inset:0; }
-/* Native modal overlays: drop UA dialog chrome; each overlay draws its own scrim. */
+/* Native modal overlays: drop UA dialog chrome; each overlay draws its own scrim.
+ * Never filter the game behind them; the renderer's blur does that. */
 .ow-dialog {
   border:0; color:inherit; /* .ow-hud * already resets margin/padding. */
   width:auto; height:auto; max-width:none; max-height:none;
@@ -84,8 +84,7 @@ const CSS = `
 .ow-menu {
   position:absolute; inset:0; pointer-events:auto;
   display:flex; flex-direction:column; overflow:auto;
-  background: linear-gradient(105deg, color-mix(in srgb, var(--bg) 92%, transparent) 0%, color-mix(in srgb, var(--bg) 78%, transparent) 46%, color-mix(in srgb, var(--bg) 55%, transparent) 100%);
-  backdrop-filter: blur(calc(9px * var(--k))) saturate(.7) brightness(.8);
+  background: linear-gradient(105deg, color-mix(in srgb, var(--bg) 94%, transparent) 0%, color-mix(in srgb, var(--bg) 82%, transparent) 46%, color-mix(in srgb, var(--bg) 64%, transparent) 100%);
   opacity:0; will-change: opacity;
 }
 /* Rail (title, tabs, Resume) beside one fixed-height page; short viewports scroll. */
@@ -235,7 +234,6 @@ const CSS = `
   background:
     radial-gradient(circle at 50% 44%, rgba(8,10,12,.18) 0%, rgba(3,4,5,.76) 72%),
     linear-gradient(to bottom, rgba(0,0,0,.12), rgba(0,0,0,.68));
-  backdrop-filter: blur(calc(2px * var(--k))) saturate(.62);
   opacity:0; will-change:opacity,transform;
 }
 .ow-gameover-panel { width:min(max(440px, calc(560px * var(--k))), calc(100% - 32px)); text-align:center; }
@@ -263,8 +261,7 @@ const CSS = `
   --t: max(11px, calc(13px * var(--k))); --t-s: max(10.5px, calc(11.5px * var(--k)));
   position:absolute; inset:0; z-index:18; pointer-events:auto;
   display:flex; align-items:center; justify-content:center;
-  background: radial-gradient(circle at 50% 42%, rgba(6,8,10,.42) 0%, rgba(2,3,5,.78) 100%);
-  backdrop-filter: blur(calc(3px * var(--k))) saturate(.8) brightness(.72);
+  background: radial-gradient(circle at 50% 42%, rgba(6,8,10,.58) 0%, rgba(2,3,5,.84) 100%);
   font-size:var(--t); font-weight:400; line-height:1.35; letter-spacing:0; text-transform:none;
   opacity:0; will-change:opacity;
 }

@@ -75,7 +75,7 @@ const reconstruct = Fn<[RTTNode, Node<'vec2'>], Node<'vec3'>>(([source, uv]): No
 
 /** The exposed linear image, glare included, for an effect that bends or blurs it. */
 export interface LensImage {
-  /** This pixel, untouched. */
+  /** This pixel, in focus unless the whole image is blurred. */
   sharp(): Node<'vec3'>;
   /** The image at `uv`, its red and blue split by `fringe` either way, and by `defocus`
    * (0..1) out of focus by about ten pixels. */
@@ -85,11 +85,16 @@ export interface LensImage {
 }
 /** Level 1 has 8-pixel texels, level 6 has 256-pixel ones. */
 const SOFT = 1,
+  BLURRED = 2,
   AMBIENT = 6;
 
 /** In-frame, linear veiling glare. The sharp image gives up exactly the mass
  * assigned to the wing kernels. Exposure commutes with this convolution. */
-export function createGlare(color: Node<'vec4'>): {
+export function createGlare(
+  color: Node<'vec4'>,
+  /** Fades the whole lens image (0..1) into a blurred copy. */
+  blur: Node<'float'>
+): {
   lens: LensImage;
   setSize(width: number, height: number, projectionY: number): void;
 } {
@@ -124,9 +129,17 @@ export function createGlare(color: Node<'vec4'>): {
   });
   const glow = rtt(wing(), 1, 1, options);
   glow.name = 'glareWing';
+  const blurred = Fn<[Node<'vec3'>, Node<'vec2'>], Node<'vec3'>>(([image, uv]): Node<'vec3'> => {
+    const result = image.toVar();
+    // Skips the samples in normal play; a closing menu only decays towards zero.
+    If(blur.greaterThan(0.001), (): void => {
+      result.assign(mix(result, reconstruct(levels[BLURRED], uv), blur));
+    });
+    return result;
+  });
   return {
     lens: {
-      sharp: (): Node<'vec3'> => hdr.rgb.mul(core).add(glow.rgb),
+      sharp: (): Node<'vec3'> => blurred(hdr.rgb, screenUV).mul(core).add(glow.rgb),
       bent: (uv, fringe, defocus): Node<'vec3'> => {
         const split = vec3(
           hdr.sample(uv.sub(fringe)).r,
@@ -134,7 +147,7 @@ export function createGlare(color: Node<'vec4'>): {
           hdr.sample(uv.add(fringe)).b
         );
         // The glow is too wide to show the split or the blur.
-        return mix(split, reconstruct(levels[SOFT], uv), defocus)
+        return blurred(mix(split, reconstruct(levels[SOFT], uv), defocus), uv)
           .mul(core)
           .add(glow.sample(uv).rgb);
       },
