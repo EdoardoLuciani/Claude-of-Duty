@@ -31,12 +31,20 @@ export const KNEEL = {
 };
 
 /** Blend the resting stance for the feet: easy, squared up to fight, or on one knee. */
-export function setStance(feet: readonly [Foot, Foot], fight: number, kneel: number): void {
+export function setStance(
+  feet: readonly [Foot, Foot],
+  fight: number,
+  kneel: number,
+  duck: number
+): void {
   for (let i = 0; i < 2; i++) {
     const { stance } = feet[i];
     for (const key of ['x', 'z', 'yaw'] as const)
       stance[key] = lerp(lerp(EASY[i][key], FIGHTING[i][key], fight), KNEELING[i][key], kneel);
   }
+  // Ducking, he drops the right boot back and out.
+  feet[0].stance.x -= 0.07 * duck * (1 - kneel);
+  feet[0].stance.z -= 0.14 * duck * (1 - kneel);
 }
 
 /** How the rifle is held: the butt's offset from its place in the shoulder, and where the bore
@@ -113,14 +121,16 @@ export const BOLT: Vec3 = [0.045, 0.1, 0.02];
 export const THROW_TIME = 1.1;
 export const THROW_RELEASE = 0.5;
 /** The throwing hand where it lets go, from the body's feet. */
-export const THROW_POINT: Vec3 = [0.19, 1.88, 0.42];
+export const THROW_POINT: Vec3 = [0.17, 1.74, 0.58];
 const THROW_PATH: readonly (readonly [number, ...Vec3])[] = [
   [0, 0.14, 1.12, 0.3],
   [0.14, 0.26, 1.02, 0.16],
-  [0.34, 0.46, 1.52, -0.24],
+  [0.33, 0.44, 1.5, -0.24],
+  [0.41, 0.33, 1.68, 0.12],
   [THROW_RELEASE / THROW_TIME, ...THROW_POINT],
-  [0.58, -0.1, 1.16, 0.48],
-  [0.7, -0.2, 0.92, 0.3],
+  [0.55, -0.04, 1.2, 0.54],
+  [0.64, -0.22, 0.86, 0.3],
+  [0.8, -0.08, 1, 0.36],
   [1, 0.05, 1.15, 0.32],
 ];
 /** Throwing hand `t` of the way through, from the body's feet. */
@@ -171,16 +181,16 @@ export interface PosedFoot {
 export function vaultFoot(foot: PosedFoot, left: boolean, t: number): void {
   if (left) {
     const up = smoothstep(0, 0.38, t),
-      down = smoothstep(0.5, 0.95, t);
+      down = smoothstep(0.42, 0.9, t);
     foot.x = 0.11;
-    foot.y = 0.56 * smoothstep(0, 0.24, t) - 0.56 * down;
+    foot.y = 0.66 * smoothstep(0, 0.2, t) - 0.66 * down;
     foot.z = lerp(0.12, 0.5, up) - 0.42 * down;
     foot.pitch = 0.5 * sin(PI * clamp01(t / 0.4)) - 0.35 * sin(PI * clamp01((t - 0.45) / 0.55));
   } else {
     const up = smoothstep(0.12, 0.55, t),
       down = smoothstep(0.66, 1, t);
-    foot.x = -0.12 - 0.14 * sin(PI * clamp01((t - 0.2) / 0.7));
-    foot.y = 0.56 * up - 0.54 * down;
+    foot.x = -0.12 - 0.2 * sin(PI * clamp01((t - 0.2) / 0.7));
+    foot.y = 0.68 * up - 0.66 * down;
     foot.z = lerp(-0.34, -0.22, up) + 0.3 * smoothstep(0.55, 1, t);
     foot.pitch = 0.9 * smoothstep(0, 0.3, t) - 0.6 * down;
   }
@@ -220,7 +230,7 @@ export function climbHand(
   out: { set(x: number, y: number, z: number): unknown }
 ): void {
   rungReach((p + (left ? 0.75 : 0.25)) % 1, 0.55, _reach);
-  out.set(left ? 0.18 : -0.2, 1.12 + _reach.rise, 0.4 - 0.13 * _reach.off);
+  out.set(left ? 0.19 : -0.25, 1.1 + _reach.rise, (left ? 0.37 : 0.42) - 0.12 * _reach.off);
 }
 /** Lean of the climb toward the leg that stands. */
 export const climbSway = (p: number): number => cos((p - 0.04) * 2 * PI);
