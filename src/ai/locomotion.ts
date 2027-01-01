@@ -11,7 +11,7 @@ const _v = new THREE.Vector3();
 const _stop = new THREE.Vector3();
 /** How hard he brakes into the place he is going (m/s²). */
 const BRAKING = 7;
-/** How hard he pulls up to turn back, and how hard he sets off (m/s²). */
+/** How hard he pulls up to stop or turn back, and how hard he sets off (m/s²). */
 const PULL_UP = 20;
 const PUSH_OFF = 12;
 
@@ -24,7 +24,7 @@ export class Locomotion {
   private brake = Infinity;
   /** Direction he last moved in. */
   private readonly course = new THREE.Vector3();
-  /** Pulling up along `course` before he turns back. */
+  /** Pulling up along `course` before he stops or turns back. */
   private halting = false;
 
   constructor(private readonly agent: Agent) {}
@@ -72,13 +72,17 @@ export class Locomotion {
     this.move(Math.min(agent.speed * dt, distance), dt);
   }
 
-  /** A turn costs him speed. To turn back he first brakes the way he was going, given the room;
-   * `steer` then keeps to that line. */
+  /** A turn costs him speed. To turn back, or with nowhere left to go, he first brakes the way he
+   * was going, given the room; `steer` then keeps to that line. */
   private pullUp(dt: number): boolean {
     const { agent, course, steer } = this;
-    if (this.want === 0) this.halting = false;
-    if (steer.lengthSq() === 0) return false;
-    const kept = course.dot(steer);
+    const lost = steer.lengthSq() === 0;
+    // A pending proof needs him to stay where it started.
+    if (lost && agent.travel.pathPending && agent.travel.waitingNav) {
+      this.halting = false;
+      return false;
+    }
+    const kept = lost ? -1 : course.dot(steer);
     if (kept >= 0) this.halting = false;
     else if (!this.halting && agent.speed > 1) {
       _stop.copy(agent.position).addScaledVector(course, agent.speed ** 2 / (2 * PULL_UP));

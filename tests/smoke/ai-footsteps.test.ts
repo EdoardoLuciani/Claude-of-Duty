@@ -171,6 +171,34 @@ test('turning back at a run, he brakes and keeps his boots under him', (): void 
   }
 });
 
+test('called off mid-run, he brakes to a stop if there is floor to do it on', (): void => {
+  for (const floor of [true, false]) {
+    const agent = makeAgent();
+    agent.animator.probe = flatGround;
+    agent.ai.grid.sampleGround = (x, z, y, out): number => (out.set(x, y, z), floor ? 1 : 0);
+    const { travel, position } = agent;
+    agent.desiredSpeed = 4.4;
+    travel.path[0] = new THREE.Vector3(40, 0, 0);
+    travel.pathLen = 1;
+    travel.hasMoveTarget = true;
+    for (let i = 0; i < 90; i++) agent.locomotion.update(1 / 60);
+    travel.hasMoveTarget = false;
+    const from = position.x;
+    let speed = agent.speed;
+    for (let i = 0; i < 30; i++) {
+      const { x } = position;
+      agent.locomotion.update(1 / 60);
+      const now = (position.x - x) * 60;
+      if (floor) assert.ok(speed - now < 0.4, `he loses ${speed - now} m/s in a frame`);
+      speed = now;
+    }
+    assert.equal(speed, 0);
+    assert.equal(agent.speed, 0);
+    const slid = position.x - from;
+    assert.ok(floor ? slid > 0.3 && slid < 0.6 : slid === 0, `he runs on for ${slid} m`);
+  }
+});
+
 test('walking reports gait, surface and cadence', (): void => {
   const s = soldier();
   const walked = s.run(4, 1.42);
