@@ -148,3 +148,21 @@ test('a soldier whose gun a wide wall blocks moves to where it is clear', (): vo
   }
   expect(furthest).toBeGreaterThan(1.2);
 });
+
+test('a new wave knows nothing of what the last one saw', (): void => {
+  const { ai, soldiers, run } = squad({ [STAY]: 50 }, [0, 0], [3, 0]);
+  const [a, next] = soldiers;
+  ai.agents.pop();
+  ai.playerPosition = (out): THREE.Vector3 => out.set(0, 1.1, 5);
+  const spot = spyOn(Belief.prototype, 'spot');
+  while (!spot.mock.calls.length) run(DT);
+  run(DT); // seen again, after the squad last took stock
+  a.alive = false;
+  run(DT);
+  spot.mockClear();
+  next.phys = brainPhysics(false);
+  ai.agents.push(next);
+  run(2);
+  expect(spot).toHaveBeenCalledTimes(0);
+  spot.mockRestore();
+});

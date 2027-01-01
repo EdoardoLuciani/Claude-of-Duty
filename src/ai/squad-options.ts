@@ -8,7 +8,7 @@ import type { Rng } from '../core/rng.ts';
 import type { Likely, Outlook } from './squad-belief.ts';
 import { type SquadMap, SquadRoutes, type Stance } from './squad-map.ts';
 import { CONTEXT, MAX_OPTIONS, OPTION } from './squad-policy.ts';
-import { FIRE_STYLES } from './tuning.ts';
+import { FIRE_STYLES, SNEAK_PACE } from './tuning.ts';
 
 export const STAY = 0,
   CONTINUE = 1,
@@ -212,7 +212,7 @@ export class Options {
           const p = path[k],
             edge = map.edge(at, p),
             ladder = map.ladder[edge],
-            time = map.time[edge] * (quiet && !ladder ? 2 : 1);
+            time = map.time[edge] / (quiet && !ladder ? SNEAK_PACE : 1);
           seconds += time;
           danger += time * dangers[p];
           climbs += ladder;

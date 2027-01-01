@@ -27,7 +27,7 @@ import {
   type Team,
   WAYS,
 } from '../../src/ai/squad-options.ts';
-import { COMBAT, FIRE_STYLES, REACTION, WAVE_SPAWN } from '../../src/ai/tuning.ts';
+import { COMBAT, FIRE_STYLES, REACTION, SNEAK_PACE, WAVE_SPAWN } from '../../src/ai/tuning.ts';
 import { GRENADE_DAMAGE, GRENADE_FUSE, GRENADE_RADIUS } from '../../src/core/grenades.ts';
 import { TAU } from '../../src/core/math.ts';
 import type { Rng } from '../../src/core/rng.ts';
@@ -50,6 +50,8 @@ const MISSILE = { flight: 3, radius: 20, damage: 500 };
 /** Footsteps carry this far, metres. */
 const HEAR_STEPS = 24;
 const RELOAD = 2.6;
+/** How unsteady sneaking leaves a gun, against 1 at firing pace. */
+const SNEAKING = (SNEAK_PACE * RUN_SPEED) / COMBAT.firingSpeed;
 
 interface Gun {
   /** Seconds between shots. */
@@ -433,7 +435,7 @@ export class Fight {
     this.blasts.length = 0;
     this.travel();
     for (const u of units) {
-      const pace = !u.moving ? 0 : u.order === QUIET ? 0.6 : 1;
+      const pace = !u.moving ? 0 : u.order === QUIET ? SNEAKING : 1;
       u.unsteady = Math.max(u.unsteady - DT / COMBAT.settleTime, pace);
     }
     this.look();
@@ -507,7 +509,7 @@ export class Fight {
           const pace = ladder
             ? 1
             : u.order === QUIET
-              ? 0.5
+              ? SNEAK_PACE
               : u.side === SQUAD && u.firing
                 ? COMBAT.firingSpeed / RUN_SPEED
                 : u.speed;

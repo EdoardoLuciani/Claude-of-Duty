@@ -74,6 +74,8 @@ export const COMBAT = {
   suppressMax: 1.6,
 } as const;
 
+/** Pace of a crouched soldier, as a share of a run. Retrain (tools/squad-lab) after changing it. */
+export const SNEAK_PACE = 0.5;
 /** Seconds before a soldier who spots the player or comes under fire thinks again. */
 export const REACTION = 0.2;
 

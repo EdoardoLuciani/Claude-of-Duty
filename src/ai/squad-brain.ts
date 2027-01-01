@@ -150,8 +150,10 @@ export class SquadBrain {
       }
     }
     if (alive === 0) {
-      // A sighting from the last half second is left for the next wave to start from.
+      // The next wave knows nothing of what this one saw.
       this.belief.forget();
+      this.spotted = false;
+      this.doubt = Infinity;
       this.outlook.contactAge = NO_CONTACT;
       this.started = this.clock;
       this.trackIn = this.deaths.length = this.size = 0;

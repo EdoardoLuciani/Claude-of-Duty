@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import type { Agent } from './agent.ts';
 import { INFANTRY } from './capabilities.ts';
 import type { NavLadderStep } from './nav.ts';
+import { SNEAK_PACE } from './tuning.ts';
 
 const _v = new THREE.Vector3();
 const _stop = new THREE.Vector3();
@@ -49,7 +50,7 @@ export class Locomotion {
     if (this.steer.lengthSq() > 1e-6) this.steer.normalize();
     this.face(dt);
 
-    const pace = this.want * (agent.crouch ? 0.42 : 1) * (1 - agent.suppression * 0.25);
+    const pace = this.want * (agent.crouch ? SNEAK_PACE : 1) * (1 - agent.suppression * 0.25);
     const speed = Math.min(pace, this.brake);
     const { velocity } = agent;
     if (!this.canCoast()) {
