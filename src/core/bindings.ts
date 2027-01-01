@@ -23,9 +23,6 @@ export const DEFAULT_BINDINGS = {
   heal: ['KeyH'],
   grenade: ['KeyG'],
   radio: ['KeyX'],
-  radioUp: ['ArrowUp'],
-  radioDown: ['ArrowDown'],
-  radioSend: ['Enter'],
   pause: ['Escape'],
 } as const;
 
@@ -37,9 +34,6 @@ const BINDING_LABELS: Readonly<Record<PhysicalBinding, string>> = {
   KeyS: 'S',
   KeyA: 'A',
   KeyD: 'D',
-  ArrowUp: '↑',
-  ArrowDown: '↓',
-  Enter: 'Enter',
   Space: 'Space',
   ControlLeft: 'Left Ctrl',
   ControlRight: 'Right Ctrl',
