@@ -98,7 +98,6 @@ export class Agent {
   awareness: number = 0; // 0..1 build-up before the target is acknowledged
   hasTarget: boolean = false;
   targetVisible: boolean = false;
-  targetSample: number = -1; // 0 chest, 1 head, 2 upper body; diagnostic only
   lastKnown: THREE.Vector3 = new THREE.Vector3();
   lastKnownAge: number = Infinity;
   lastKnownKind: EvidenceKind | null = null;
@@ -288,7 +287,6 @@ export class Agent {
 
   sense(dt: number): void {
     this.visualAge += dt;
-    this.targetSample = -1;
     const disabled = this.ai.ctx.get('player').hitbox?.enabled === false;
     let player = disabled ? null : this.ai.playerPosition(_v3);
     if (!player) {
@@ -313,10 +311,7 @@ export class Agent {
       visible =
         !this.ai.dustBlocks(eye, player) &&
         this.phys.lineOfSight(eye, player, this.phys.MASK.SIGHT);
-      if (visible) {
-        this.targetSample = sample;
-        break;
-      }
+      if (visible) break;
     }
     this.targetVisible = visible;
 

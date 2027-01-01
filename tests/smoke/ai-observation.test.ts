@@ -87,12 +87,11 @@ test('an upper-body slit stays visible', (): void => {
   const f = fixture('stand', 1.25);
   addBox(f.phys, [0, 2.55, 9, 5, 2, 0.15]);
   f.a.sense(0.01);
-  assert.equal(
-    f.a.targetSample,
-    2,
-    'upper-body slit remains visible when both chest and head are blocked'
-  );
   assert.equal(f.a.targetVisible, true);
+  assert.ok(
+    f.a.lastKnown.distanceTo(f.ai.playerPosition(v(), 2)) < 1e-8,
+    'the upper body is what is seen when both chest and head are blocked'
+  );
 });
 
 // Strike dust hides the player like a wall, until it thins out.
@@ -104,6 +103,7 @@ test('strike dust hides the player until it thins out', (): void => {
   assert.equal(f.a.targetVisible, true);
   f.ai.ctx.events.emit('explosion', {
     kind: 'bomb',
+    shot: 1,
     position: v(0, 0, 5),
     radius: 20,
     damage: 0,
@@ -285,7 +285,6 @@ test('on a ladder, what a soldier saw grows old', (): void => {
       state: 'combat',
       hasTarget: true,
       targetVisible: true,
-      targetSample: 1,
       lastKnown: v(0, 1.1, 10),
       lastKnownKind: 'visual',
       lastKnownAge: 0,
@@ -311,7 +310,6 @@ test('on a ladder, what a soldier saw grows old', (): void => {
   a.locomotion.update(1 / 60);
   assert.ok(a.climb.live, 'mount the real route traversal');
   assert.equal(a.targetVisible, false, 'mounting immediately suspends current visibility');
-  assert.equal(a.targetSample, -1);
   a.sense =
     a.think =
     a.rifle.update =

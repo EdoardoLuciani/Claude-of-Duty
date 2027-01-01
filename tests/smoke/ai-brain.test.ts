@@ -43,7 +43,7 @@ function squad(
         position: new THREE.Vector3(x, 0, z),
       })
     );
-  ai.onAgentFire = (): boolean => true;
+  ai.onAgentFire = (): number => 1;
   ai.playerPosition = (out): THREE.Vector3 => out.set(0, 1.1, 1e3); // out of range
   return {
     ai,

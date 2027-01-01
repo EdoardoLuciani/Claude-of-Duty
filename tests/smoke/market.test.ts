@@ -116,8 +116,7 @@ test('market purchases, credits, grace period and armour', async (): Promise<voi
   market.credits = 0;
 
   // ---- credits mirror score:change 1:1 ------------------------------------
-  const earn = (delta: number): void =>
-    context.events.emit('score:change', { score: 0, delta, reason: 'test', kills: 0 });
+  const earn = (delta: number): void => context.events.emit('score:change', { delta });
   earn(100);
   earn(150);
   earn(0);
@@ -224,8 +223,8 @@ test('market purchases, credits, grace period and armour', async (): Promise<voi
 
   // ---- primary weapon purchases (buy M4, swap to LMG, and back) ------------
   market.credits = 99999;
-  check('spawn loadout: no primary owned', !weapons.owns('rifle') && !weapons.owns('lmg'));
-  check('M4 buyable at spawn', item('rifle').affordable && item('rifle').action === 'buy');
+  check('no primary owned yet', !weapons.owns('rifle') && !weapons.owns('lmg'));
+  check('M4 buyable', item('rifle').affordable && item('rifle').action === 'buy');
   check(
     'buy M4 equips it and deducts 1150',
     buyGun('rifle') && weapons.owns('rifle') && market.credits === 99999 - 1150
@@ -283,7 +282,7 @@ test('market purchases, credits, grace period and armour', async (): Promise<voi
 
   // ---- secondary weapon purchases replace the equipped secondary -----------
   check(
-    'spawn loadout: pistol owned, SMG and shotgun not',
+    'pistol owned, SMG and shotgun not',
     weapons.owns('pistol') && !weapons.owns('smg') && !weapons.owns('shotgun')
   );
   check(

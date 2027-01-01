@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 
 import type { EngineContext, SystemId } from '../core/context.ts';
-import type { EngineEventMap } from '../core/events.ts';
+import type { DamageCause, EngineEventMap } from '../core/events.ts';
 import { clamp, clamp01, DEG, lerp, smootherstep } from '../core/math.ts';
 import type { Collider, PhysicsSystem } from '../physics/index.ts';
 import { CameraRig } from './camera.ts';
@@ -19,8 +19,6 @@ import type { PlayerMoveState } from './movement.ts';
 import { CAMERA, FOOTSTEP, HEALTH, JUMP_SPEED, MOVE, STANCE } from './tuning.ts';
 
 /** Presentation adds leaning without inventing a locomotion transition. */
-export type PlayerState = PlayerMoveState | 'lean';
-
 interface PlayerHudState extends HealHudState {
   health: number;
   maxHealth: number;
@@ -80,12 +78,7 @@ export class PlayerSystem {
   /** Last emitted discrete state; compared before each emit. */
   _statePayload: EngineEventMap['player:state'] = {
     stance: 'stand',
-    sprinting: false,
-    sliding: false,
     ads: false,
-    state: 'stand',
-    grounded: true,
-    mantling: false,
   };
   _tmp: THREE.Vector3 = new THREE.Vector3();
 
@@ -384,27 +377,10 @@ export class PlayerSystem {
   _publishState(): void {
     const m = this.movement;
     const s = this._statePayload;
-    const leaning = Math.abs(m.leanAmount) > 0.35;
-    const state = leaning && (m.state === 'stand' || m.state === 'crouch') ? 'lean' : m.state;
     const ads = m.adsAmount > 0.5;
-    const { mantling } = this;
-    if (
-      s.state === state &&
-      s.stance === m.stance &&
-      s.sprinting === m.sprinting &&
-      s.sliding === m.sliding &&
-      s.grounded === m.grounded &&
-      s.ads === ads &&
-      s.mantling === mantling
-    )
-      return;
-    s.state = state;
+    if (s.stance === m.stance && s.ads === ads) return;
     s.stance = m.stance;
-    s.sprinting = m.sprinting;
-    s.sliding = m.sliding;
-    s.grounded = m.grounded;
     s.ads = ads;
-    s.mantling = mantling;
     this.ctx.events.emit('player:state', s);
   }
 
@@ -414,7 +390,7 @@ export class PlayerSystem {
     // `point` to where the round landed (which is the player), and `from` to the
     // muzzle. Using `point` pinned every arc to dead ahead.
     const from = e.from ?? e.point ?? null;
-    this.applyDamage(e.amount, from);
+    this.applyDamage(e.amount, from, e);
   }
 
   _onExplosion(e: EngineEventMap['explosion']): void {
@@ -428,7 +404,12 @@ export class PlayerSystem {
     this.health.addSuppression(HEALTH.suppression.perExplosion * falloff);
     if (falloff <= 0.02) return;
     const exposure = this.physics.explosionExposure(e.position, this.feetPosition, eye);
-    if (exposure > 0) this.applyDamage(e.damage * falloff * exposure, e.position);
+    if (exposure > 0)
+      this.applyDamage(e.damage * falloff * exposure, e.position, {
+        source: e.source,
+        weapon: e.kind,
+        shot: e.shot,
+      });
   }
 
   _onBulletSegment(e: EngineEventMap['bullet:segment']): void {
@@ -477,8 +458,10 @@ export class PlayerSystem {
   get horizontalSpeed(): number {
     return this.movement.horizontalSpeed;
   }
-  get state(): PlayerState {
-    return this._statePayload.state;
+  get state(): PlayerMoveState | 'lean' {
+    const { state, leanAmount } = this.movement;
+    const leaning = Math.abs(leanAmount) > 0.35 && (state === 'stand' || state === 'crouch');
+    return leaning ? 'lean' : state;
   }
   get stance(): 'stand' | 'crouch' | 'prone' {
     return this.movement.stance;
@@ -527,8 +510,8 @@ export class PlayerSystem {
     this.rig.clearFireVibe();
   }
 
-  applyDamage(amount: number, from: THREE.Vector3 | null): number {
-    const dealt = this.health.damage(amount, from, this.movement.yaw);
+  applyDamage(amount: number, from: THREE.Vector3 | null, cause?: DamageCause): number {
+    const dealt = this.health.damage(amount, from, this.movement.yaw, cause);
     if (dealt > 0) this.healCtrl.cancel('damage');
     return dealt;
   }

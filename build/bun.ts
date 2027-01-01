@@ -10,6 +10,7 @@ import { join, normalize, resolve, sep } from 'node:path';
 import { parseArgs } from 'node:util';
 
 import plugin from './bun-plugin.ts';
+import { revision } from './revision.ts';
 
 const ROOT = resolve(import.meta.dirname, '..');
 const DIST = join(ROOT, 'dist');
@@ -74,6 +75,7 @@ if (command === 'build') {
     minify: true,
     splitting: true,
     naming: { chunk: 'assets/[name]-[hash].[ext]', asset: 'assets/[name]-[hash].[ext]' },
+    define: { 'import.meta.BUILD_REVISION': JSON.stringify(revision()) },
     plugins: [plugin],
   });
   // Bun has no public/ convention: copy it verbatim, as served in dev.
@@ -91,8 +93,10 @@ if (command === 'build') {
   listen(5173, {
     routes: { '/': html, '/index.html': html },
     development: { hmr: !process.env.OW_NO_HMR },
-    fetch: ({ url }): Promise<Response> => {
+    fetch: async ({ url }): Promise<Response> => {
       const { pathname } = new URL(url);
+      // Asked per page load: the code can change while the server runs.
+      if (pathname === '/revision') return new Response(revision());
       return pathname.startsWith('/basis/')
         ? serveStatic(BASIS, pathname.slice('/basis'.length))
         : serveStatic(PUBLIC, pathname);

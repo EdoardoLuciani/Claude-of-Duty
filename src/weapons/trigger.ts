@@ -70,6 +70,7 @@ export class Trigger {
     return (
       !weapons.disabled &&
       !weapons.player.dead &&
+      weapons.owned.size > 0 &&
       !weapons.switching &&
       !weapons.pumping &&
       this.cooldown <= 0 &&
@@ -113,6 +114,7 @@ export class Trigger {
     weapons.viewmodel.aimDir(this.baseDir);
     const pellets = Math.max(1, def.pellets ?? 1);
     const spreadRad = def.spreadAds * DEG;
+    let shot = 0;
     for (let i = 0; i < pellets; i++) {
       this.dir.copy(this.baseDir);
       if (spreadRad > 1e-5) {
@@ -122,8 +124,23 @@ export class Trigger {
           .addScaledVector(this.up, Math.tan(spreadRad) * d.y)
           .normalize();
       }
-      weapons.sim.spawn(this.muzzle, this.dir, def, i);
+      shot = weapons.sim.spawn(this.muzzle, this.dir, def, i).shot;
     }
+    if (weapons.ctx.peek('telemetry'))
+      weapons.ctx.events.emit('shot:fired', {
+        shot,
+        shooter: weapons.player,
+        weapon: def,
+        from: this.muzzle,
+        aim: weapons.player.forward,
+        bore: this.baseDir,
+        targetAt: null,
+        targetVisible: null,
+        speed: weapons.player.horizontalSpeed,
+        stance: weapons.player.stance,
+        rounds: s.mag + Number(s.chambered),
+        spread: { base: spreadRad },
+      });
 
     // ---- feedback ----
     // The shot's conserved momentum splits between rearward shove and pitch torque based

@@ -3,6 +3,7 @@
  * key or mouse move. Only the enemy is placed by hand, so the fight does not wait for a wave. */
 import assert from 'node:assert/strict';
 
+import { DEFAULT_PLAYABLE_MAP } from '../../src/core/playable-maps.ts';
 import {
   collectBrowserErrors,
   ensureDevServer,
@@ -30,6 +31,21 @@ try {
   await page.goto(`http://127.0.0.1:${port}/?enemies=0`);
   await page.locator('.start-mode').first().click();
   await waitForGame(page);
+  // The loading bar fills by this estimate, so it must follow the real download.
+  const downloadedMB = await page.evaluate((): number =>
+    performance
+      .getEntriesByType('resource')
+      .reduce(
+        (sum, entry): number =>
+          sum + (entry instanceof PerformanceResourceTiming ? entry.encodedBodySize / 1e6 : 0),
+        0
+      )
+  );
+  const { downloadMB } = DEFAULT_PLAYABLE_MAP;
+  assert(
+    Math.abs(downloadedMB / downloadMB - 1) < 0.15,
+    `Survival downloads ${downloadedMB.toFixed()} MB; update its downloadMB (${downloadMB})`
+  );
   await page.locator('#run-start .start-button').click();
 
   // The shop before the first wave: buy supplies and leave without a gun, which buys the pistol.

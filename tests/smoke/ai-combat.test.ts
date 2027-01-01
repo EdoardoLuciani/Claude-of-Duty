@@ -67,7 +67,6 @@ test('string-pull keeps the corner-cut detour', async (): Promise<void> => {
   const out: THREE.Vector3[] = [];
   const n = g.findRoute(from, to, { points: out, ladderSteps: [] }, {});
   assert.ok(n >= 2, `detour survives smoothing (n=${n})`);
-  const floor = g.resolvedFloor;
   let prev = from;
   for (let i = 0; i < n; i++) {
     assert.ok(g.project(out[i], new THREE.Vector3()), `wp ${i} blocked`);
@@ -89,13 +88,9 @@ test('string-pull keeps the corner-cut detour', async (): Promise<void> => {
     savedRoute = walker.travel.path;
   const success = ai.requestPath(walker, to.clone().setY(0.1), first);
   assert.equal(success.outcome, 'success');
-  assert.ok(Math.abs(floor) < 0.1, 'flat fixture resolves to its ground surface');
-  assert.equal(first.resolvedFloor, floor, 'resolved floor is the surface, not the request height');
-  assert(first.startSurface && first.goalSurface);
   const invalid = ai.requestPath(makeAgent({ position: from.clone() }), to.clone().setY(2), second);
   assert.equal(invalid.outcome, 'invalid');
   assert.equal(second.count, 0);
-  assert.ok(Number.isNaN(second.resolvedFloor));
   assert.equal(success.outcome, 'success', 'a second caller cannot overwrite the first result');
   const saved = { ...first },
     savedPoints = savedRoute.map((p): THREE.Vector3 => p.clone());

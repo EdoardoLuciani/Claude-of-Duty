@@ -103,7 +103,7 @@ export class Rifle {
     // The gun sits lower than the eyes: aim at a part of the player that it can reach.
     if (t && agent.targetVisible && agent.hasTarget && !this.muzzleClear(t))
       for (let part = 0; part < 3; part++)
-        if (part !== agent.targetSample && this.muzzleClear(agent.ai.playerPosition(_part, part))) {
+        if (this.muzzleClear(agent.ai.playerPosition(_part, part))) {
           t = _part;
           break;
         }
@@ -171,13 +171,13 @@ export class Rifle {
     const origin = an.muzzleWorld;
     // Once it is up, the rifle fires where he aims: the spread covers the rest.
     const dir = _muzzleDir.subVectors(agent.aimTarget, origin).normalize();
-    const wide =
-      COMBAT.settledSpread +
-      this.kick ** 2 * COMBAT.kickSpread +
-      agent.suppression * COMBAT.suppressSpread +
-      this.unsteady * COMBAT.moveSpread;
-    applySpread(dir, agent.rng, this.spread * wide);
-    if (this.blockedByFriend(origin, dir) || !agent.ai.onAgentFire(agent, origin, dir)) {
+    const settled = this.spread * COMBAT.settledSpread,
+      recoil = this.spread * this.kick ** 2 * COMBAT.kickSpread,
+      suppression = this.spread * agent.suppression * COMBAT.suppressSpread,
+      movement = this.spread * this.unsteady * COMBAT.moveSpread;
+    applySpread(dir, agent.rng, settled + recoil + suppression + movement);
+    const shot = this.blockedByFriend(origin, dir) ? 0 : agent.ai.onAgentFire(agent, origin, dir);
+    if (!shot) {
       this.friendlyBlock = true;
       return false;
     }
@@ -191,6 +191,21 @@ export class Rifle {
     this.burstLeft--;
     this.ammo--;
     an.fire(1);
+    if (agent.ctx.peek('telemetry'))
+      agent.ctx.events.emit('shot:fired', {
+        shot,
+        shooter: agent,
+        weapon: 'ai_rifle',
+        from: origin,
+        aim: new THREE.Vector3().subVectors(agent.aimTarget, origin).normalize(),
+        bore: an.muzzleDir,
+        targetAt: agent.ai.playerPosition(new THREE.Vector3()),
+        targetVisible: agent.targetVisible,
+        speed: agent.speed,
+        stance: agent.crouch ? 'crouch' : 'stand',
+        rounds: this.ammo,
+        spread: { settled, recoil, suppression, movement },
+      });
     return true;
   }
 

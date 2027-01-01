@@ -1,17 +1,16 @@
 #!/usr/bin/env bun
 /** Sustained living-combat baseline; fixture/measurement limits live below. */
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 
+import { revision as checkoutRevision } from '../build/revision.ts';
 import { errorMessage } from '../src/core/guards.ts';
 import { BASE_ATTACHMENTS } from '../src/weapons/attachment-rules.ts';
 import {
   collectBrowserErrors,
   ensureDevServer,
   launchChromium,
-  REPO_ROOT,
   stopDevServer,
 } from './lib/browser-harness.ts';
 import { combatLane } from './lib/combat-fixture.ts';
@@ -78,18 +77,10 @@ assert(
   'invalid resolution'
 );
 assert(['low', 'medium', 'high', 'ultra'].includes(quality), 'invalid quality');
-const revision = execFileSync('git', ['rev-parse', 'HEAD'], {
-  encoding: 'utf8',
-  cwd: REPO_ROOT,
-}).trim();
-const dirty = !!execFileSync('git', ['status', '--porcelain'], {
-  encoding: 'utf8',
-  cwd: REPO_ROOT,
-}).trim();
+const revision = checkoutRevision();
 let server: Awaited<ReturnType<typeof ensureDevServer>>['server'] = null;
 let browser: Awaited<ReturnType<typeof launchChromium>> | undefined;
-let report:
-  { revision: string; dirty: boolean; summary: unknown; failure?: string | null } | undefined;
+let report: { revision: string; summary: unknown; failure?: string | null } | undefined;
 try {
   const dev = await ensureDevServer({ preview: args.production });
   ({ server } = dev);
@@ -418,7 +409,6 @@ try {
   }
   const receipt = {
     revision,
-    dirty,
     browserExecutable: args.executable ?? null,
     frames,
     warmup,
@@ -444,7 +434,6 @@ try {
     JSON.stringify(
       {
         revision,
-        dirty,
         bootMs,
         hardware: result.hardware,
         combat: result.combat,
@@ -458,7 +447,7 @@ try {
   );
   if (failure !== null) throw new Error(failure);
 } catch (error) {
-  report ??= { revision, dirty, summary: null };
+  report ??= { revision, summary: null };
   report.failure ??= String(
     error && typeof error === 'object' && 'stack' in error ? (error.stack ?? error) : error
   );

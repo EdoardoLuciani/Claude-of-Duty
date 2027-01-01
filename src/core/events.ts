@@ -1,9 +1,9 @@
 import type { Vector3 } from 'three';
 
+import type { ExplosionKind } from '../audio/explosions.ts';
 import type { SurfaceName } from '../physics/surfaces.ts';
-import type { PlayerState } from '../player/index.ts';
 import type { PlayerStance } from '../player/tuning.ts';
-import type { MuzzleGas } from '../weapons/attachment-rules.ts';
+import type { AttachmentConfig, MuzzleGas } from '../weapons/attachment-rules.ts';
 import type { AmmoPack, WeaponClass, WeaponId } from '../weapons/defs.ts';
 
 /** Gameplay and AI identities are closed; compact descriptors must identify a weapon. */
@@ -33,8 +33,15 @@ export interface EngineError {
   method: string;
   message: string;
 }
+/** Who and what hurt an actor. `shot` is the round's, throw's or strike's own id, so an effect can
+ * be traced to the `shot:fired`, `grenade:throw` or `radio:strike` behind it. */
+export interface DamageCause {
+  source?: unknown;
+  weapon?: EventWeapon | ExplosionKind;
+  shot?: number;
+}
 /** Actor handles are intentionally opaque: receivers own identity/health checks. */
-interface DamageDealtEvent {
+interface DamageDealtEvent extends DamageCause {
   target: unknown;
   amount: number;
   headshot?: boolean;
@@ -43,9 +50,6 @@ interface DamageDealtEvent {
   part?: string | null;
   incident?: Vector3;
   from?: Vector3;
-  source?: unknown;
-  weapon?: EventWeapon;
-  shot?: number;
 }
 export interface BulletSegmentEvent {
   from: Vector3;
@@ -92,6 +96,26 @@ export interface EngineEventMap {
   };
   'bullet:impact': BulletImpactEvent;
   'bullet:segment': BulletSegmentEvent;
+  /** Telemetry: the state a trigger pull was decided in, once however many pellets it sends.
+   * A soldier's round lands at once, so what it did is published just before this. */
+  'shot:fired': {
+    shot: number;
+    shooter: unknown;
+    weapon: EventWeapon;
+    from: Vector3;
+    /** Toward the point aimed at, then where the gun really pointed, before spread. */
+    aim: Vector3;
+    bore: Vector3;
+    /** Known for AI shooters only. */
+    targetAt: Vector3 | null;
+    targetVisible: boolean | null;
+    speed: number;
+    stance: PlayerStance;
+    /** Left in the gun afterwards. */
+    rounds: number;
+    /** What widened the shot, in radians by cause; the sum is the spread used. */
+    spread: Readonly<Record<string, number>>;
+  };
   'shot:resolved': {
     shooter: unknown;
     weapon: EventWeapon;
@@ -106,7 +130,7 @@ export interface EngineEventMap {
     stopReason: string;
   };
   'damage:dealt': DamageDealtEvent;
-  'damage:taken': {
+  'damage:taken': DamageCause & {
     amount: number;
     from: Vector3;
     health: number;
@@ -118,9 +142,16 @@ export interface EngineEventMap {
   'actor:death': { actor: unknown; point: Vector3; impulse: Vector3 };
   'wave:start': { wave: number; enemies: number };
   'wave:complete': { wave: number; nextWave: number; delay: number };
-  'score:change': { score: number; delta: number; reason: string; kills: number };
+  'score:change': { delta: number };
   'market:open': { wave: number };
   'market:close': Record<string, never>;
+  /** `credits` is what remains; `config` is a gun's build. */
+  'market:purchase': {
+    item: string;
+    cost: number;
+    credits: number;
+    config: AttachmentConfig | null;
+  };
   'player:land': { velocity: number; surface: SurfaceName; position: Vector3 };
   'player:footstep': {
     position: Vector3;
@@ -135,18 +166,10 @@ export interface EngineEventMap {
   };
   /** position is the actor's retained position; voice is its immutable, sequential ID. */
   'ai:bark': { kind: AiCalloutKind; position: Vector3; voice: number };
-  'player:state': {
-    stance: PlayerStance;
-    sprinting: boolean;
-    sliding: boolean;
-    ads: boolean;
-    state: PlayerState;
-    grounded: boolean;
-    mantling: boolean;
-  };
+  'player:state': { stance: PlayerStance; ads: boolean };
   'player:jump': { position: Vector3 };
-  'player:mantle': { kind: string; height: number };
-  'player:death': { position: Vector3; from: Vector3 | null; amount: number };
+  'player:mantle': { kind: string };
+  'player:death': DamageCause & { position: Vector3; from: Vector3 | null; amount: number };
   'player:respawn': { position: Vector3 };
   'player:heal': {
     phase: 'start' | 'cancel' | 'complete';
@@ -174,12 +197,16 @@ export interface EngineEventMap {
     credits: number;
   };
   'hud:heard': { bearing: number };
-  'hud:search': { bearing: number; sector: string; remaining: number };
+  /** `building` is the minimap code of the one nearest the survivor. */
+  'hud:search': { bearing: number; building: string; remaining: number };
   'game:restart': { source?: string };
-  'radio:strike': { position: Vector3 };
+  'radio:strike': { position: Vector3; source: unknown; shot: number };
+  'grenade:throw': { source: unknown; shot: number; position: Vector3; velocity: Vector3 };
   explosion: {
     /** Recorded ordnance identity. */
-    kind: 'grenade' | 'bomb';
+    kind: ExplosionKind;
+    /** Of the throw or strike that caused it. */
+    shot: number;
     position: Vector3;
     radius: number;
     damage: number;

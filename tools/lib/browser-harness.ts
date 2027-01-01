@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 import { type Browser, chromium, type LaunchOptions, type Page } from 'playwright';
 
-export const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 
 function portOpen(port: number): Promise<boolean> {
   return new Promise((resolveOpen): void => {

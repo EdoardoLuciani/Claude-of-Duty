@@ -8,6 +8,7 @@ import {
   GRENADE_DAMAGE,
   GRENADE_FUSE,
   GRENADE_RADIUS,
+  launchGrenade,
   type LiveGrenade,
   updateGrenades,
 } from '../core/grenades.ts';
@@ -95,6 +96,7 @@ export class GrenadeHand {
         radius: GRENADE_RADIUS,
         damage: GRENADE_DAMAGE,
         source: weapons.player,
+        shot: weapons.physics.nextShotId(),
       });
     }
   }
@@ -139,18 +141,10 @@ export class GrenadeHand {
     fuse: number
   ): void {
     const { weapons } = this;
-    const source = weapons.player;
+    const { ctx, physics, player: source } = weapons;
     const mesh = weapons.createGrenade();
-    // Release can occur after this frame's physics-to-render sync.
-    mesh.position.set(position.x, position.y, position.z);
-    weapons.ctx.scene.add(mesh);
-    const body = weapons.physics.addRigidBody({
-      ...GRENADE_BODY,
-      position,
-      velocity,
-      object3D: mesh,
-    });
-    this.live.push({ body, mesh, fuse, source });
+    ctx.scene.add(mesh);
+    launchGrenade(this.live, { mesh, fuse, source }, position, velocity, ctx, physics);
   }
 
   /** Launch a live grenade from the hand at the release beat. The long throw

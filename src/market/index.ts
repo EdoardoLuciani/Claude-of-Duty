@@ -53,6 +53,8 @@ interface HudBuild {
 }
 interface HudState {
   items: HudItem[];
+  /** Credits that supplies may not use: the price of a gun for an unarmed player. */
+  reserve: number;
   build: HudBuild | null;
   attachments: Array<
     (typeof ATTACHMENT_CATALOG)[number] & { compatible: boolean; available: boolean }
@@ -64,7 +66,7 @@ export const MARKET_DELAY = 15;
 /** Seconds of play before the shop that precedes the first wave: just enough to draw the scene. */
 const OPENING_MARKET_DELAY = 0.1;
 /** Bought for a player who leaves the shop without a gun. */
-const FALLBACK_GUN = 'pistol';
+export const FALLBACK_GUN = 'pistol';
 const FALLBACK_COST = 350;
 
 /** Price of filling an empty reserve. A refill charges only for the missing share. */
@@ -193,6 +195,7 @@ export class MarketSystem {
   // Preallocated shop snapshot.
   _hud: HudState = {
     build: null,
+    reserve: 0,
     attachments: ATTACHMENT_CATALOG.map((entry): HudState['attachments'][number] => ({
       ...entry,
       compatible: false,
@@ -220,8 +223,8 @@ export class MarketSystem {
     this.health = this.player.health;
     this.reset();
 
-    // Credits mirror the score's rewards 1:1 (kills, headshots, wave bonuses
-    // — see score:change in ARCHITECTURE.md); spending is the only divergence.
+    // Credits mirror the score's rewards 1:1 (kills, headshots, wave bonuses);
+    // spending is the only divergence.
     ctx.events.on('score:change', (e): void => {
       this.credits += Math.max(0, e.delta);
     });
@@ -269,9 +272,9 @@ export class MarketSystem {
 
   /** End the session. The wave countdown continues where the pause froze it. */
   closeShop(): void {
-    if (this.open && !this.armed && this.beginBuild(FALLBACK_GUN)) this.confirmBuild();
-    this.cancelBuild();
     if (!this.open) return;
+    if (!this.armed && this.beginBuild(FALLBACK_GUN)) this.confirmBuild();
+    this.cancelBuild();
     this.open = false;
     this.ctx.events.emit('market:close', {});
   }
@@ -286,8 +289,13 @@ export class MarketSystem {
     else if (itemId === 'bandage') this.player.addBandages(item.step);
     else if (itemId === 'ammo') this.weapons.refillAmmo();
     else this.weapons.radio.addStrikes(item.step);
-    this.credits -= item.cost;
+    this.charge(itemId, item.cost);
     return true;
+  }
+
+  private charge(item: MarketItemId, cost: number, config: AttachmentConfig | null = null): void {
+    this.credits -= cost;
+    this.ctx.events.emit('market:purchase', { item, cost, credits: this.credits, config });
   }
 
   /** One draft, never an inventory: changing selection discards the previous draft. */
@@ -317,7 +325,7 @@ export class MarketSystem {
   confirmBuild(): boolean {
     const build = this.getHudState().build;
     if (!build?.canConfirm || !this.weapons.applyBuild(build.id, build.config)) return false;
-    this.credits -= build.total;
+    this.charge(build.id, build.total, build.config);
     this.beginBuild(build.id);
     return true;
   }
@@ -366,14 +374,13 @@ export class MarketSystem {
   /** Stable snapshot polled by the shop overlay. */
   getHudState(): HudState {
     const h = this._hud;
-    // Supplies leave an unarmed player enough for a gun.
-    const spare = this.credits - (this.armed ? 0 : FALLBACK_COST);
+    h.reserve = this.armed ? 0 : FALLBACK_COST;
     for (const it of h.items) {
       const lvl = this._level(it.id);
       it.level = lvl;
       if (it.id === 'ammo') it.cost = ammoCost(lvl);
       const gun = it.slot === 'primary' || it.slot === 'secondary';
-      it.affordable = lvl < it.max && (gun ? this.credits : spare) >= it.cost;
+      it.affordable = lvl < it.max && this.credits - (gun ? 0 : h.reserve) >= it.cost;
       it.action = lvl < it.max ? 'buy' : gun ? 'equipped' : 'max';
     }
     this._updateBuild();
@@ -389,12 +396,12 @@ export class MarketSystem {
     this.closeShop();
     const { config, time } = this.ctx;
     const { startingCredits, survivalSystems } = SESSION_MODE_POLICY[config.mode];
-    const opening = survivalSystems && !config.deterministic;
     this.credits = startingCredits;
-    this._pendingWave = 0;
-    this._marketAt = opening ? time.elapsed + OPENING_MARKET_DELAY : 0;
-    if (!opening) return;
-    this.weapons.disarm();
-    this.health.armour = this.player.healCtrl.bandages = 0;
+    this._pendingWave = this._marketAt = 0;
+    if (survivalSystems && !config.deterministic) {
+      this._marketAt = time.elapsed + OPENING_MARKET_DELAY;
+      this.weapons.disarm();
+      this.health.armour = this.player.healCtrl.bandages = 0;
+    }
   }
 }

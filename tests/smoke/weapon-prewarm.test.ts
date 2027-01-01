@@ -54,9 +54,12 @@ test('weapon prewarm restores its staging after a failure', async (): Promise<vo
   system.createGrenade = (): THREE.Mesh =>
     new THREE.Mesh(heldGrenade.geometry, heldGrenade.material);
   system.createMissile = (): THREE.Mesh => new THREE.Mesh(geometry, material);
+  const anchor = new THREE.Object3D();
+  anchor.visible = false; // Unarmed at the start of Survival.
   system.viewmodel = fixture<WeaponSystem['viewmodel']>({
     weapons: new Map([['rifle', weapon]]),
     heldRadio: fixture<WeaponSystem['viewmodel']['heldRadio']>({ group: radio }),
+    anchor,
     heldBandage: fixture<WeaponSystem['viewmodel']['heldBandage']>({ parts: [bandage] }),
     sights: fixture<WeaponSystem['viewmodel']['sights']>({ scopeOverlay, reticle, reticleRing }),
     heldGrenade: fixture<WeaponSystem['viewmodel']['heldGrenade']>({ group: grenade }),
@@ -64,6 +67,7 @@ test('weapon prewarm restores its staging after a failure', async (): Promise<vo
   system.rng = new Rng(1);
   system.rng.signed = (): never => assert.fail('warmup consumed gameplay RNG');
   const assertStaged = (): void => {
+    assert(anchor.visible, 'warm the guns of an unarmed player');
     assert(irons.visible && ironsRemoved.visible, 'warm both independent iron-sight variants');
     assert(muzzleDevice.visible && muzzleAdapter.visible, 'warm both muzzle states');
     assert.equal(scene.children.length, 3);
@@ -80,6 +84,7 @@ test('weapon prewarm restores its staging after a failure', async (): Promise<vo
     );
   };
   const assertRestored = (): void => {
+    assert.equal(anchor.visible, false);
     assert.equal(radio.visible, false);
     assert.equal(group.visible, false);
     assert(irons.visible);

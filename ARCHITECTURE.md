@@ -67,7 +67,13 @@ local storage; only changed values are saved. With no saved preset, boot saves t
 `suggestQuality()` result as if the player chose it. Captures ignore preferences and use
 `?q=`. `?capture=1` bypasses the menu and handoff (Survival by default;
 `&map=training-grounds` for the range). In Survival, `?telemetry=1` records the session
-(F7 marks, F8 exports) and `?enemies=0` keeps waves from spawning.
+and `?enemies=0` keeps waves from spawning.
+
+Telemetry (`src/dev/telemetry/`) keeps one recording per run. F7 marks a moment with a note and a
+screenshot; F8 downloads every run so far without stopping, and so does leaving for the Start menu.
+`format.ts` is the contract: event rows derive their types from `src/core/events.ts`, and readers go
+through `readTelemetry()`, which rejects other format versions. `tools/telemetry.ts` reports on an
+archive or compares several.
 
 Soldiers patrol alone until there is a sign of the player. A trained network
 (`src/ai/squad-brain.ts`) then fights the wave as one: soldiers share what they have seen and
@@ -86,12 +92,14 @@ their state machines. Mouse wheel is a cycle request, not a guaranteed swap.
 ## Cross-subsystem events
 
 `src/core/events.ts` owns event names and payloads; change a type together with its
-producers and consumers. Weapon IDs are `WeaponId | 'ai_rifle'`. Semantics the types don't
+producers and consumers. Weapon IDs are `WeaponId | 'ai_rifle'`; damage
+may instead name an explosive. Semantics the types don't
 capture:
 
 - `bullet:segment` is reached free flight, clipped to collisions and range. Audio
   and suppression consume it instead of rebuilding rays from `weapon:fire`. Copy
-  pooled vectors. `shot:resolved` is telemetry, not a damage path.
+  pooled vectors. `shot:fired` and `shot:resolved` are telemetry, not a damage path. A `shot` id
+  names one round, throw or strike, and follows it to its `explosion` and the damage it does.
 - `damage:dealt` is damage **to** a target; exclude player targets from hitmarkers. Targets
   alone apply health damage. Physics emits once per actor and round with scaling applied.
   `from` is the muzzle; `source` is the shooter.

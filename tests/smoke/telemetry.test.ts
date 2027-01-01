@@ -1,194 +1,216 @@
-import { spyOn, test, vi } from 'bun:test';
+import { test, vi } from 'bun:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import Info from 'three/src/renderers/common/Info.js';
-import type { Renderer } from 'three/webgpu';
+import { Vector3 } from 'three';
 
 import { AiSystem } from '../../src/ai/index.ts';
-import type { Engine } from '../../src/core/engine.ts';
-import type { WorldManifest, WorldPrefetch } from '../../src/core/model-metadata.ts';
-import { ModelSystem } from '../../src/core/models.ts';
-import { TelemetrySystem } from '../../src/dev/telemetry.ts';
+import type { EngineContext } from '../../src/core/context.ts';
+import type { TelemetryMark } from '../../src/dev/telemetry/format.ts';
+import { TelemetrySystem } from '../../src/dev/telemetry/index.ts';
+import { MarkPad } from '../../src/dev/telemetry/marks.ts';
 import { GameSystem } from '../../src/game/index.ts';
 import { MarketSystem } from '../../src/market/index.ts';
-import { PlayerSystem } from '../../src/player/index.ts';
-import type { RenderSystem } from '../../src/render/index-webgpu.ts';
+import type { PlayerSystem } from '../../src/player/index.ts';
 import { WeaponSystem } from '../../src/weapons/index.ts';
+import { readTelemetry } from '../../tools/lib/telemetry-archive.ts';
+import { makeAgent } from '../lib/agent-fixture.ts';
 import { createTestContext, createTestInput } from '../lib/context.ts';
-import { addLifecycle, createCoreFixture } from '../lib/core-fixture.ts';
 import { fixture } from '../lib/fixture.ts';
 import { initializePlayer, presentationViewmodel } from '../lib/player-fixture.ts';
 
-function telemetryMeta(revision: string): NonNullable<TelemetrySystem['meta']> {
-  return { startedAt: '', provenance: { revision, world: 'unknown' } };
+const JPEG = Uint8Array.from([0xff, 0xd8, 0xff, 0xd9]);
+
+/** The few page features the recorder needs. Returns the element made for each tag, by order. */
+function stubPage(): Record<string, unknown>[] {
+  const elements: Record<string, unknown>[] = [];
+  const createElement = (): object => {
+    const element = {
+      style: {},
+      value: '',
+      append(): void {},
+      remove(): void {},
+      focus(): void {},
+      click(): void {},
+      getContext: (): null => null,
+      toBlob: (done: (blob: Blob) => void): void => done(new Blob([JPEG])),
+    };
+    elements.push(element);
+    return element;
+  };
+  vi.stubGlobal('document', { createElement, body: { append(): void {} } });
+  vi.stubGlobal('location', { pathname: '/', search: '?telemetry=1' });
+  vi.stubGlobal('window', {});
+  vi.stubGlobal('addEventListener', (): void => {});
+  vi.stubGlobal('requestAnimationFrame', (draw: () => void): void => draw());
+  vi.stubGlobal('innerWidth', 1280);
+  vi.stubGlobal('innerHeight', 720);
+  return elements;
 }
 
-// Provenance is the loaded world, not a newly deployed manifest. An older
-// session's pending read must not overwrite a restarted recording either.
-test('provenance is the loaded world', async (): Promise<void> => {
-  const { promise, resolve } = Promise.withResolvers<WorldPrefetch>();
-  const recorder = new TelemetrySystem();
-  const meta = fixture<WorldManifest>({
-    sourceHash: 'loaded-A',
-    assets: {
-      visual: 'visual-A',
-      collision: 'collision-A',
-      minimap: 'minimap-A',
-      sky: 'sky-A',
-      nav: 'nav-A',
-    },
-  });
-  const models = new ModelSystem();
-  models.worldPrefetch = promise;
-  recorder.ctx = createTestContext({ providers: { models } });
-  const first = (recorder.meta = telemetryMeta('code-A'));
-  recorder._fillWorldProvenance();
-  recorder.meta = telemetryMeta('next-session');
-  resolve(fixture<WorldPrefetch & { then?: undefined }>({ meta }, ['then']));
-  await recorder._provenanceReady;
-  assert(typeof first.provenance.world === 'object');
-  assert.equal(first.provenance.world.sourceHash, 'loaded-A');
-  assert.equal(first.provenance.world.nav, 'nav-A');
-  assert.equal(recorder.meta.provenance.world, 'unknown');
-});
-
-// Canonical healing events and live inventory/progress survive recording.
-test('healing events and inventory are recorded', (): void => {
-  const recorder = new TelemetrySystem();
+/** A player with a wound and two bandages, and everything else a sample reads. */
+function playContext(): { ctx: EngineContext; player: PlayerSystem } {
   const input = createTestInput();
-  const info = new Info();
-  const render = fixture<RenderSystem>({
-    renderer: fixture<Renderer>({ info }),
-    render(): void {
-      info.reset(); // Three clears the per-frame counters before each frame's draws.
-      info.render.drawCalls = 7;
-    },
-  });
   input.action = (name): boolean => name === 'heal';
-  const ctx = createTestContext({ input });
-  const player = initializePlayer(ctx);
+  const canvas = fixture<HTMLCanvasElement>({ width: 4, height: 4 });
+  const base = createTestContext({ input, canvas });
+  const player = initializePlayer(base);
   player.health.value = 40;
   player.healCtrl.bandages = 2;
   player.healCtrl.active = true;
-  player.healCtrl.progress = 0.5;
   const weapons = new WeaponSystem();
-  weapons.viewmodel = presentationViewmodel(ctx);
+  weapons.viewmodel = presentationViewmodel(base);
   const ai = new AiSystem();
-  ai.ctx = ctx;
-  recorder.ctx = createTestContext({
-    engine: fixture<Engine>({ error: null, gameplaySuspended: false }),
-    input,
-    providers: {
-      player,
-      weapons,
-      ai,
-      game: new GameSystem(),
-      market: new MarketSystem(),
-      render,
-    },
-  });
-  recorder.ctx.time.frame = 1;
-  recorder.recording = true;
-  recorder.badge = fixture<HTMLDivElement>({});
-  recorder._wrapRender();
-  const frame = (now: number): void => {
-    recorder.ctx.time.raw = now / 1000;
-    render.render(recorder.ctx);
-  };
-  for (const now of [0, 10, 40, 110]) frame(now);
-  const [first, sample] = recorder.playerSamples;
-  assert.equal(recorder.playerSamples.length, 2);
-  assert.equal(first.drawCallsFrame, 7, 'samples see the frame that was just drawn');
-  assert.deepEqual(sample.actions, ['heal']);
-  assert.deepEqual([sample.bandages, sample.healing, sample.healProgress], [2, true, 0.5]);
-  for (const phase of ['start', 'cancel', 'complete'] as const)
-    recorder._recordEvent('player:heal', {
-      phase,
-      amount: phase === 'complete' ? 50 : 0,
-      health: 40,
-      bandages: 2,
-      reason: phase,
-    });
-  assert.deepEqual(
-    recorder.events.map((e): unknown => e.data.phase),
-    ['start', 'cancel', 'complete']
-  );
-  assert.equal(recorder.events[2].data.amount, 50);
-});
+  ai.ctx = base;
+  const game = new GameSystem();
+  game.ai = ai;
+  const providers = { player, weapons, ai, game, market: new MarketSystem() };
+  return { ctx: createTestContext({ input, canvas, providers }), player };
+}
 
-// A crash stops recording samples, not drawing: a pending mark still gets its picture.
-test('a crash stops samples but not pending pictures', (): void => {
-  const { engine, registry } = createCoreFixture();
-  addLifecycle(registry, 'render', { render(): void {} });
+test('samples keep their rate, and stop while the game is paused', (): void => {
+  stubPage();
+  const { ctx } = playContext();
   const recorder = new TelemetrySystem();
-  recorder.ctx = engine.ctx;
-  recorder.recording = true;
-  recorder._wrapRender();
-  const grab = spyOn(recorder, '_grab').mockImplementation((): void => {});
-  recorder._grabQueue.push({ label: 'manual', note: '', screenshot: null });
-  engine.error = { system: 'ai', method: 'update', message: 'crash' };
-  engine.step(16);
-  assert.equal(grab.mock.calls.length, 1);
+  recorder.init(ctx);
+  recorder.lateUpdate(0.01);
+  recorder.start();
+  const frame = (ms: number, dt = 0.01): void => {
+    ctx.time.raw = ms / 1000;
+    recorder.lateUpdate(dt);
+  };
+  for (const ms of [0, 10, 40, 110]) frame(ms);
+  frame(500, 0);
+  const { playerSamples } = recorder.runs[0];
+  assert.deepEqual(
+    playerSamples.map(({ raw }): number | null => raw),
+    [0, 0.11]
+  );
+  const [sample] = playerSamples;
+  assert.deepEqual(
+    [sample.health, sample.bandages, sample.healing, sample.actions],
+    [40, 2, true, ['heal']]
+  );
 });
 
 // Leaving the shop with a note open hands input back; closing the note must not take it away.
-test('closing a note does not take input back', (): void => {
+test('closing a note keeps its picture and does not take input back', async (): Promise<void> => {
+  stubPage();
   const input = createTestInput();
-  const player = new PlayerSystem();
-  player.setControlEnabled = (on): void => {
-    player.controlEnabled = on;
-  };
-  const recorder = new TelemetrySystem();
-  recorder.ctx = createTestContext({ input, providers: { player } });
-  recorder.badge = fixture<HTMLDivElement>({});
-  recorder._note = fixture<HTMLDivElement>({
-    style: fixture<CSSStyleDeclaration>({ display: '' }),
-  });
-  recorder._noteInput = fixture<HTMLInputElement>({ value: '', focus(): void {} });
+  const canvas = fixture<HTMLCanvasElement>({ width: 4, height: 4 });
+  const pad = new MarkPad(createTestContext({ input, canvas }));
+  const mark: TelemetryMark = { t: 0, raw: 0, frame: 0, note: '', screenshot: null };
   input.enabled = false; // The shop is open.
-  player.controlEnabled = true;
-  recorder._openNote({ label: 'manual', note: '', screenshot: null });
+  pad.add(mark);
+  assert.equal(input.enabled, false);
   input.enabled = true; // The shop closes.
-  recorder._closeNote();
-  assert.deepEqual([input.enabled, input.frozen, player.controlEnabled], [true, false, true]);
+  assert(pad.handleKey('Enter'));
+  assert.equal(input.enabled, true);
+  const [picture] = await pad.screenshots([mark]);
+  assert.equal(picture.name, mark.screenshot);
+  assert.deepEqual(await picture.data.bytes(), JPEG);
 });
 
-// The archive must open with the system tar, which is what users extract it with.
-test('the archive opens with the system tar', async (): Promise<void> => {
-  const archiveDir = mkdtempSync(join(tmpdir(), 'cod-telemetry-'));
+// Until the file exists, closing the page would lose the runs.
+test('leaving asks first until an export has finished', async (): Promise<void> => {
+  stubPage();
+  const listeners = new Map<string, (e: unknown) => void>();
+  vi.stubGlobal('addEventListener', (type: string, run: (e: unknown) => void): void => {
+    listeners.set(type, run);
+  });
+  vi.stubGlobal('removeEventListener', (type: string): boolean => listeners.delete(type));
+  const { ctx } = playContext();
+  const recorder = new TelemetrySystem();
+  recorder.init(ctx);
+  recorder.start();
+  const asks = (): boolean => {
+    let asked = false;
+    listeners.get('beforeunload')?.({ preventDefault: (): boolean => (asked = true) });
+    return asked;
+  };
+  assert.equal(asks(), false);
+  const play = (): void => {
+    for (let i = 0; i < 60; i++) {
+      ctx.time.raw += 0.1;
+      recorder.lateUpdate(0.1);
+    }
+  };
+  play();
+  const saving = recorder.download();
+  assert.equal(asks(), true, 'the export is still being packed');
+  await saving;
+  assert.equal(asks(), false);
+  play();
+  const leaving = recorder.dispose();
+  assert.equal(asks(), true, 'the runs are still being saved on the way to the Start menu');
+  await leaving;
+  assert.equal(asks(), false);
+});
+
+// The archive must also open with the system tar, which is what users extract it with.
+test('an export holds one file per run and the marks, and recording goes on', async (): Promise<void> => {
+  const elements = stubPage();
+  const { ctx } = playContext();
+  const recorder = new TelemetrySystem();
+  recorder.init(ctx);
+  ctx.time.elapsed = 10; // Recording starts after warm-up.
+  recorder.start();
+  recorder.runs[0].marks.push({ t: 0, raw: 0, frame: 0, note: 'odd wall', screenshot: null });
+  ctx.time.elapsed = 40;
+  const soldier = makeAgent();
+  const { events } = ctx;
+  events.emit('wave:start', { wave: 4, enemies: 1 });
+  const cause = { source: { isPlayer: true }, weapon: 'grenade', shot: 7 } as const;
+  events.emit('damage:dealt', { target: soldier, amount: 80, killed: true, ...cause });
+  events.emit('shot:fired', {
+    shot: 8,
+    shooter: soldier,
+    weapon: 'ai_rifle',
+    from: new Vector3(1, 2, 3.00049),
+    aim: new Vector3(1, 0, 0),
+    bore: new Vector3(1, 0, 0),
+    targetAt: null,
+    targetVisible: false,
+    speed: 0,
+    stance: 'stand',
+    rounds: 3,
+    spread: { base: 0.01234, suppression: 0 },
+  });
+  events.emit('player:death', { position: new Vector3(), from: null, amount: 100 });
+  ctx.time.elapsed = 50; // The game-over screen is not part of the run.
+  events.emit('game:restart', { source: 'test' });
+  ctx.time.elapsed = 55;
+  events.emit('wave:start', { wave: 1, enemies: 1 });
+  await recorder.download();
+  ctx.time.elapsed = 56;
+  events.emit('wave:complete', { wave: 1, nextWave: 2, delay: 1 });
+  assert.equal(recorder.runs[1].events.length, 2, 'exporting does not end the recording');
+
+  const directory = mkdtempSync(join(tmpdir(), 'cod-telemetry-'));
   try {
-    const archive = join(archiveDir, 'telemetry.tgz');
-    const recorder = new TelemetrySystem();
-    recorder.ctx = createTestContext();
-    recorder.meta = telemetryMeta('code-A');
-    recorder.badge = fixture<HTMLDivElement>({});
-    const jpeg = Uint8Array.from([0xff, 0xd8, 0xff, 0xd9]);
-    const mark = { label: 'manual', note: '', screenshot: null };
-    recorder.markers.push(mark);
-    recorder._shots.set(mark, Promise.resolve(new Blob([jpeg])));
-    const anchor = { href: '', click(): void {} };
-    vi.stubGlobal('document', { createElement: (): typeof anchor => anchor });
-    const result = await recorder.download();
-    assert(result);
-    const tgz = await (await fetch(anchor.href)).arrayBuffer();
-    assert.equal(tgz.byteLength, result.bytes);
-    writeFileSync(archive, Buffer.from(tgz));
-    const extract = (name: string): Buffer => {
-      const result = spawnSync('tar', ['-xzOf', archive, name]);
-      assert.equal(
-        result.status,
-        0,
-        `tar failed: ${result.error?.message ?? String(result.stderr)}`
-      );
-      return result.stdout;
-    };
-    assert.equal(extract('telemetry.json').toString(), JSON.stringify(recorder.snapshot()));
-    assert.deepEqual(extract('marks/001.jpg'), Buffer.from(jpeg));
+    const path = join(directory, 'telemetry.tgz');
+    const link = elements.at(-1)!;
+    assert(typeof link.href === 'string');
+    await Bun.write(path, await fetch(link.href));
+    const { status, stdout } = spawnSync('tar', ['-tzf', path], { encoding: 'utf8' });
+    assert.deepEqual([status, stdout], [0, 'run-1.json\nrun-2.json\n']);
+
+    const [first, second] = await readTelemetry(path);
+    assert.equal(first.marks[0].note, 'odd wall');
+    const report = spawnSync(process.execPath, ['tools/telemetry.ts', path], { encoding: 'utf8' });
+    assert.match(report.stdout, /run 1 +0:30, wave 4, 1 kills, death/);
+    assert.match(report.stdout, /run 2 +0:05, wave 1, 0 kills, still playing/);
+    assert.equal(second.events[0].t, 5, 'each run has its own clock');
+    const [, kill, shot] = first.events;
+    assert(kill.type === 'damage:dealt' && shot.type === 'shot:fired');
+    assert.deepEqual([kill.data.target, kill.data.source], [`ai:${soldier.id}`, 'player']);
+    assert.deepEqual([kill.data.weapon, kill.data.shot], ['grenade', 7]);
+    assert.deepEqual(shot.data.from, [1, 2, 3]);
+    assert.deepEqual(shot.data.spread, { base: 0.01234, suppression: 0 });
   } finally {
-    rmSync(archiveDir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 });

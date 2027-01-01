@@ -136,11 +136,7 @@ export class UiSystem {
       // AI-on-AI damage and damage to the player must not draw a "YOU killed" row.
       if (isPlayerActor(e.target) || !isPlayerActor(e.source)) return;
       this.hit.spawn(e.killed ? 'kill' : e.headshot ? 'head' : 'hit');
-      if (e.killed) {
-        this.killfeed.push(!!e.headshot);
-        const points = SCORE.elimination + (e.headshot ? SCORE.headshot : 0);
-        this.banner.show('Enemy Eliminated', e.headshot ? `+${points} · HEADSHOT` : `+${points}`);
-      }
+      if (e.killed) this.killfeed.push(!!e.headshot);
     });
 
     ctx.events.on('damage:taken', (e): void => {
@@ -193,7 +189,7 @@ export class UiSystem {
     ctx.events.on('hud:search', (e): void => {
       this.compass.ping(e.bearing);
       this.banner.show(
-        `Search ${e.sector}`,
+        `Search near ${e.building}`,
         `${e.remaining} ${e.remaining === 1 ? 'HOSTILE' : 'HOSTILES'}`,
         2.0
       );
@@ -211,19 +207,6 @@ export class UiSystem {
       this.hudTarget = 1;
       this.gameOver.hide();
     });
-    ctx.events.on('player:heal', (e): void => {
-      if (e.phase === 'complete') {
-        const amt = Math.round(e.amount);
-        this.banner.show('Bandage Applied', amt > 0 ? `+${amt} HP` : 'STABILISED', 1.6);
-      }
-    });
-    ctx.events.on('ammo:pickup', (e): void => {
-      this.banner.show(
-        'Ammunition Recovered',
-        e.replacedSpare ? 'Lowest spare replaced' : `+1 full ${e.pack}`,
-        1.5
-      );
-    });
     ctx.events.on('intel:available', (e): void => {
       const n = e.count;
       this.banner.show(
@@ -232,10 +215,6 @@ export class UiSystem {
         3.2
       );
       this.sfx('intel_call', 0.55);
-    });
-    ctx.events.on('intel:secured', (e): void => {
-      const credits = e.credits;
-      this.banner.show('Intel Secured', `+${credits} CREDITS`, 3);
     });
 
     ctx.events.on('game:restart', (): void => {

@@ -781,7 +781,7 @@ export class Movement {
     this._jumpBuffer = 0;
     this.sprinting = false;
     const state = kind === LEDGE_VAULT ? 'vault' : 'mantle';
-    this.mantleEvent = { kind: state, height: r.obstacleHeight };
+    this.mantleEvent = { kind: state };
     this.state = state;
     return true;
   }

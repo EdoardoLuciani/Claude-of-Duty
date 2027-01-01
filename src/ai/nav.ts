@@ -105,9 +105,6 @@ export class SurfaceNav {
 
   lastOutcome: PathSolveOutcome = 'invalid';
   lastReason: string | null = null;
-  startSurface: number = 0;
-  goalSurface: number = 0;
-  resolvedFloor: number = NaN;
   _a: THREE.Vector3 = new THREE.Vector3();
   _b: THREE.Vector3 = new THREE.Vector3();
   _sample: THREE.Vector3 = new THREE.Vector3();
@@ -166,11 +163,6 @@ export class SurfaceNav {
         this.ladderLinks.set(ref, { descriptor, lowerRef: ends[0], upperRef: ends[1] });
       }
     }
-  }
-
-  // Read-only diagnostics: nearest baked surface, not a physical attachment.
-  inspect(p: THREE.Vector3): ReturnType<NavMeshQuery['findNearestPoly']> {
-    return this.query.findNearestPoly(p, { halfExtents: EXTENTS });
   }
 
   canStand(
@@ -336,18 +328,16 @@ export class SurfaceNav {
     this.stats.queries++;
     this.lastOutcome = 'invalid';
     this.lastReason = 'start-attachment';
-    this.resolvedFloor = NaN;
-    this.startSurface = this.project(from, this._a, actor.navStart);
-    this.goalSurface = this.project(to, this._b, actor.navGoal, true);
+    const startSurface = this.project(from, this._a, actor.navStart);
+    const goalSurface = this.project(to, this._b, actor.navGoal, true);
     let n = 0;
     const staged = this.staged;
     staged.ladderSteps.length = 0;
-    if (this.startSurface && this.goalSurface) {
-      this.resolvedFloor = this._b.y;
+    if (startSurface && goalSurface) {
       this.lastOutcome = 'unreachable';
       this.lastReason = 'disconnected';
-      if (this.components.get(this.startSurface) === this.components.get(this.goalSurface)) {
-        const path = this.query.findPath(this.startSurface, this.goalSurface, this._a, this._b, {
+      if (this.components.get(startSurface) === this.components.get(goalSurface)) {
+        const path = this.query.findPath(startSurface, goalSurface, this._a, this._b, {
           maxPathPolys: MAX_PATH,
           filter: this.routeFilter,
         });
@@ -358,7 +348,7 @@ export class SurfaceNav {
             !path.success ||
             path.status & Detour.DT_PARTIAL_RESULT ||
             !path.polys.size ||
-            path.polys.get(path.polys.size - 1) !== this.goalSurface
+            path.polys.get(path.polys.size - 1) !== goalSurface
           )
             this.lastReason = 'partial-path';
           else {
@@ -480,7 +470,7 @@ export class SurfaceNav {
           path.polys.destroy();
         }
       }
-    } else if (this.startSurface) this.lastReason = 'goal-attachment';
+    } else if (startSurface) this.lastReason = 'goal-attachment';
     // An unfinished endpoint proof has not spent a path solve. Preserve the
     // two completed-attempts/frame contract used by callers and diagnostics.
     if (this.worker?.pending) this.stats.queries--;

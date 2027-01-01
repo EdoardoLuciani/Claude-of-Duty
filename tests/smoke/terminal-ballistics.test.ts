@@ -16,7 +16,7 @@ import { GRENADE_BODY } from '../../src/core/grenades.ts';
 import { applyDefinedPatch } from '../../src/core/patch.ts';
 import { EventBus } from '../../src/core/registry.ts';
 import { Rng } from '../../src/core/rng.ts';
-import { TelemetrySystem } from '../../src/dev/telemetry.ts';
+import { TelemetrySystem } from '../../src/dev/telemetry/index.ts';
 import { FxSystem } from '../../src/fx/index.ts';
 import { PhysicsSystem } from '../../src/physics/index.ts';
 import type { Ragdoll } from '../../src/physics/ragdoll.ts';
@@ -941,6 +941,7 @@ for (const friendly of [true, false])
       phys: f.phys,
       agents: [],
       ctx: projectileContext(f, true),
+      playerPosition: (out: THREE.Vector3): THREE.Vector3 => out.copy(v(8)),
     });
     const a = makeAgent({
       ai,

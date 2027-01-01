@@ -219,7 +219,6 @@ export class LadderClimb {
       c = agent.controller;
     if (!l || !c || dt <= 0) return;
     agent.targetVisible = false;
-    agent.targetSample = -1;
     agent.position.copy(c.position);
     agent.wantFire = false;
     agent.aimWeight = 0;
