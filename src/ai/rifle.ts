@@ -36,8 +36,6 @@ export class Rifle {
   friendlyBlock: number = 0;
   muzzleBlocked: boolean = false;
   fireBlock: string | null = null;
-  /** What widened the last round, for telemetry; the sum is the spread used. */
-  readonly shotSpread = { base: 0, suppression: 0 };
 
   constructor(private readonly agent: Agent) {
     this.fireRate = agent.variantName === 'irregular' ? COMBAT.fireRateIrregular : COMBAT.fireRate;
@@ -220,11 +218,10 @@ export class Rifle {
     const an = agent.animator;
     const origin = an.muzzleWorld;
     const dir = _muzzleDir.copy(an.muzzleDir);
-    const { shotSpread } = this;
-    shotSpread.base = this.spread;
-    shotSpread.suppression = this.spread * agent.suppression * COMBAT.suppressSpread;
-    applySpread(dir, agent.rng, shotSpread.base + shotSpread.suppression);
-    if (this.blockedByFriend(origin, dir) || !agent.ai.onAgentFire(agent, origin, dir)) {
+    const suppression = this.spread * agent.suppression * COMBAT.suppressSpread;
+    applySpread(dir, agent.rng, this.spread + suppression);
+    const shot = this.blockedByFriend(origin, dir) ? 0 : agent.ai.onAgentFire(agent, origin, dir);
+    if (!shot) {
       this.friendlyBlock += dt;
       if (this.friendlyBlock >= FRIENDLY_HOLD) agent.combat.breakFriendlyPeek();
       return false;
@@ -238,6 +235,21 @@ export class Rifle {
     this.burstLeft--;
     this.ammo--;
     an.fire(1);
+    if (agent.ctx.peek('telemetry'))
+      agent.ctx.events.emit('shot:fired', {
+        shot,
+        shooter: agent,
+        weapon: 'ai_rifle',
+        from: origin,
+        aim: new THREE.Vector3().subVectors(agent.aimTarget, origin).normalize(),
+        bore: an.muzzleDir,
+        targetAt: agent.ai.playerPosition(new THREE.Vector3()),
+        targetVisible: agent.targetVisible,
+        speed: agent.speed,
+        stance: agent.crouch ? 'crouch' : 'stand',
+        rounds: this.ammo,
+        spread: { base: this.spread, suppression },
+      });
     return true;
   }
 

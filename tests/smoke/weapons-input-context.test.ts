@@ -96,7 +96,7 @@ function makeHarness(): WeaponHarness {
   const sim = fixture<ProjectileSim>({
     spawn(): ReturnType<ProjectileSim['spawn']> {
       shots.fired++;
-      return fixture({});
+      return fixture<ReturnType<ProjectileSim['spawn']>>({ shot: 1 });
     },
     clear(): void {},
   });
@@ -1438,7 +1438,7 @@ test('lifecycle resets clear recoil and keep dispersion', (): void => {
     clear(): void {},
     spawn(_origin, dir): ReturnType<ProjectileSim['spawn']> {
       dirs.push(dir.clone());
-      return fixture({});
+      return fixture<ReturnType<ProjectileSim['spawn']>>({ shot: 1 });
     },
   });
   h.wp.viewmodel.syncToCamera = (): void => {};

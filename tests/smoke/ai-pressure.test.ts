@@ -319,7 +319,7 @@ test('the firing guard refuses a shot that would penetrate into an ally', (): vo
     false,
     'head lies outside the conservative torso margin'
   );
-  assert.equal(ai.onAgentFire(a, origin, dir), false, 'resolved firing guard rejects the ally too');
+  assert.equal(ai.onAgentFire(a, origin, dir), 0, 'resolved firing guard rejects the ally too');
   assert.deepEqual(damage, []);
   assert.equal(summary, undefined, 'rejected fire publishes no shot summary');
   const shot = phys.fireBullet({

@@ -97,7 +97,8 @@ export interface EngineEventMap {
   };
   'bullet:impact': BulletImpactEvent;
   'bullet:segment': BulletSegmentEvent;
-  /** Telemetry: the state a trigger pull was decided in, once however many pellets it sends. */
+  /** Telemetry: the state a trigger pull was decided in, once however many pellets it sends.
+   * A soldier's round lands at once, so what it did is published just before this. */
   'shot:fired': {
     shot: number;
     shooter: unknown;

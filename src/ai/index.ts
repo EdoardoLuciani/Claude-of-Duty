@@ -738,7 +738,8 @@ export class AiSystem {
     this._nextWaveAt = this.ctx.time.elapsed + OPENING_WAVE_DELAY;
   }
 
-  onAgentFire(agent: Agent, origin: THREE.Vector3, dir: THREE.Vector3): boolean {
+  /** The round's shot id, or 0 when it would hit an ally and was not fired. */
+  onAgentFire(agent: Agent, origin: THREE.Vector3, dir: THREE.Vector3): number {
     const ctx = this.ctx;
     const phys = this.phys;
     // Resolve once, including penetration scatter, before committing fire, FX or
@@ -761,7 +762,7 @@ export class AiSystem {
           !hit.exit && hit.actor !== agent && hit.actor instanceof Agent && hit.actor.alive
       )
     )
-      return false;
+      return 0;
 
     if (!ctx.config.deterministic && !agent.staged) {
       const p = this.playerPosition(this._v);
@@ -790,20 +791,6 @@ export class AiSystem {
 
     phys.publishBullet(shot);
     if (ctx.peek('telemetry')) {
-      ctx.events.emit('shot:fired', {
-        shot: shot.shot,
-        shooter: agent,
-        weapon: 'ai_rifle',
-        from: origin,
-        aim: new THREE.Vector3().subVectors(agent.aimTarget, origin).normalize(),
-        bore: agent.animator.muzzleDir,
-        targetAt: this.playerPosition(new THREE.Vector3()),
-        targetVisible: agent.targetVisible,
-        speed: agent.speed,
-        stance: agent.crouch ? 'crouch' : 'stand',
-        rounds: agent.rifle.ammo - 1,
-        spread: agent.rifle.shotSpread,
-      });
       const hit = shot.impacts.find((i): unknown => !i.exit && i.actor) ?? shot.impacts.at(0);
       ctx.events.emit('shot:resolved', {
         shooter: agent,
@@ -818,7 +805,7 @@ export class AiSystem {
         stopReason: shot.stopReason,
       });
     }
-    return true;
+    return shot.shot;
   }
 
   emitReload(agent: Agent): void {

@@ -113,7 +113,7 @@ export class Trigger {
     weapons.viewmodel.aimDir(this.baseDir);
     const pellets = Math.max(1, def.pellets ?? 1);
     const spreadRad = def.spreadAds * DEG;
-    let round!: ReturnType<WeaponSystem['sim']['spawn']>;
+    let shot = 0;
     for (let i = 0; i < pellets; i++) {
       this.dir.copy(this.baseDir);
       if (spreadRad > 1e-5) {
@@ -123,11 +123,11 @@ export class Trigger {
           .addScaledVector(this.up, Math.tan(spreadRad) * d.y)
           .normalize();
       }
-      round = weapons.sim.spawn(this.muzzle, this.dir, def, i);
+      shot = weapons.sim.spawn(this.muzzle, this.dir, def, i).shot;
     }
     if (weapons.ctx.peek('telemetry'))
       weapons.ctx.events.emit('shot:fired', {
-        shot: round.shot,
+        shot,
         shooter: weapons.player,
         weapon: def,
         from: this.muzzle,
