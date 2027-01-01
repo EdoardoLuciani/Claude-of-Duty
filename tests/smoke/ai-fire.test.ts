@@ -74,7 +74,7 @@ for (const reason of ['muzzle', 'alignment', 'friendly', 'reload', 'vault', null
     if (reason === 'alignment') a.animator.muzzleDir.set(1, 0, 0);
     a.rifle.update(DT);
     assert.equal(shots.length, reason ? 0 : 1);
-    assert.equal(a.rifle.muzzleBlocked, reason === 'muzzle' || reason === 'alignment');
+    assert.equal(a.rifle.muzzleBlocked, reason === 'muzzle');
   });
 
 // Issue 605. Fire eligibility is held fixed.

@@ -242,9 +242,10 @@ export class AiSystem {
 
     ctx.events.on('bullet:segment', (e): void => {
       this._hearCrack(e);
+      if (e.shooter instanceof Agent) return; // a teammate's round is no threat
       this._path.set(e.from, e.to);
       for (const a of this.agents) {
-        if (!a.alive || a === e.shooter) continue;
+        if (!a.alive) continue;
         const chest = this._v.copy(a.position);
         chest.y += a.eyeHeight * 0.7;
         const d = this._path.closestPointToPoint(chest, true, this._v2).distanceTo(chest);
@@ -253,6 +254,7 @@ export class AiSystem {
     });
 
     ctx.events.on('bullet:impact', (e): void => {
+      if (e.shooter instanceof Agent) return;
       for (const a of this.agents) {
         if (!a.alive) continue;
         a.hearImpact(e.point);
@@ -289,7 +291,7 @@ export class AiSystem {
       for (const a of this.agents) {
         if (!a.alive) continue;
         const d = a.position.distanceTo(e.position) + 0.001;
-        a.hear(e.position, 120);
+        a.hear(e.position, 120, 'blast');
         if (d > radius) continue;
         const exposure = this.phys.explosionExposure(e.position, a.position, a.eye);
         if (exposure === 0) continue;

@@ -97,10 +97,8 @@ export class Rifle {
       agent.animator.vaulting
     )
       return;
-    if (t && !((clear ?? this.muzzleClear(t)) && this.muzzleAligned(t))) {
-      this.muzzleBlocked = true;
-      return;
-    }
+    this.muzzleBlocked = !!t && !(clear ?? this.muzzleClear(t));
+    if (this.muzzleBlocked || (t && !this.muzzleAligned(t))) return;
     // A long frame may owe more than one round; the bound drops the rest. Only
     // a round that is already due re-enters, so an emptied magazine still
     // reloads on a later frame rather than with its last shot.

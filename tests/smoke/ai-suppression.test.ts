@@ -39,6 +39,10 @@ test('a soldier notices a near miss but keeps a steady aim', (): void => {
   for (let i = 0; i < 5; i++) sim.fixedUpdate(1 / 120);
   assert.deepEqual([near.suppression, near.shotAt], [0, true]);
   assert.equal(far.shotAt, false);
+  near.shotAt = false;
+  sim.spawn(v(0, 2), v(1, 0), buildDef('rifle', BASE_ATTACHMENTS), 0, far);
+  for (let i = 0; i < 5; i++) sim.fixedUpdate(1 / 120);
+  assert.equal(near.shotAt, false, "a teammate's round is no threat");
   near.applyDamage(10, 'torso', v(5, 1, 1));
   assert.ok(near.suppression > 0, 'a hit still rattles');
 

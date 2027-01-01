@@ -373,7 +373,7 @@ export class Agent {
     if (kind === EVIDENCE.CRACK && located && this.lastKnownAge < COMBAT.gunfireLock) return;
     if (
       this.lastKnownKind === EVIDENCE.GUNFIRE &&
-      kind === EVIDENCE.SOUND &&
+      (kind === EVIDENCE.SOUND || kind === EVIDENCE.BLAST) &&
       this.lastKnownAge < COMBAT.gunfireLock
     )
       return;

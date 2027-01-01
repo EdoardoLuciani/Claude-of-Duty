@@ -26,6 +26,12 @@ export class Travel {
     this.moveTarget = agent.position.clone();
   }
 
+  /** Stand still because that is the order: a route that failed before no longer matters. */
+  hold(): void {
+    this.completion.reason = null;
+    this.stop();
+  }
+
   /** Drop the route and any request still waiting for one. */
   stop(): void {
     this.hasMoveTarget = this.pathPending = false;

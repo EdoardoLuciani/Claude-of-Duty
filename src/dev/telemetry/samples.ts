@@ -56,12 +56,13 @@ export function samplePlayer(ctx: EngineContext, stamp: TelemetryStamp): PlayerS
 }
 
 /** What keeps a soldier from firing, if anything. */
-function fireBlock({ climb, animator, rifle, wantFire }: Agent): string | null {
+function fireBlock({ climb, animator, rifle, wantFire, aimTarget }: Agent): string | null {
   if (climb.live) return 'ladder';
   if (animator.reloading) return 'reload';
   if (rifle.friendlyBlock) return 'friendly';
   if (rifle.muzzleBlocked) return 'muzzle';
   if (!wantFire) return 'acquiring';
+  if (!rifle.muzzleAligned(aimTarget)) return 'turning';
   return rifle.burstLeft <= 0 && rifle.burstCooldown > 0 ? 'burst' : null;
 }
 

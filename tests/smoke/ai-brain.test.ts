@@ -15,7 +15,7 @@ import { fixture } from '../lib/fixture.ts';
 import { openField } from '../lib/squad-map-fixture.ts';
 import { testNav } from '../lib/test-nav.ts';
 
-const ground = await testNav([[0, 0, 0, 16, 16]]);
+const ground = await testNav([[0, 0, 0, 32, 32]]);
 const DT = 1 / 20;
 /** Inputs of an option, in the order of `Options.describe`. */
 const STAY = 0,
@@ -99,16 +99,52 @@ test('a grenade landing beside a soldier makes them move at once', (): void => {
   expect(a.position.distanceTo(position)).toBeGreaterThan(5);
 });
 
-test('a sound counts once, however unevenly frames arrive', (): void => {
+test('a sound counts once, however unevenly frames arrive, and a blast not at all', (): void => {
   const { ai, soldiers } = squad({ [STAY]: 50 }, [0, 0]);
   const [a] = soldiers;
   const hear = spyOn(Belief.prototype, 'hear');
-  const frame = (dt: number): void => {
-    ai.brain.update(dt);
-    a.update(dt);
+  const frames = (): void => {
+    for (const dt of [0.02, 0.5, 0.02, 0.5, 0.02, 0.5]) {
+      ai.brain.update(dt);
+      a.update(dt);
+    }
   };
+  a.hear(new THREE.Vector3(0, 0, 5), 40, 'blast');
+  frames();
+  expect(hear).toHaveBeenCalledTimes(0);
   a.hear(new THREE.Vector3(0, 0, 5), 40, 'gunfire');
-  for (const dt of [0.02, 0.5, 0.02, 0.5, 0.02, 0.5]) frame(dt);
+  frames();
   expect(hear).toHaveBeenCalledTimes(1);
   hear.mockRestore();
+});
+
+test('a soldier off the known places still gets orders', (): void => {
+  const { soldiers, run } = squad({ [RUN]: 50 }, [12, 0]);
+  run(2);
+  expect(soldiers[0].combatAction).toBe('run');
+  expect(soldiers[0].position.x).toBeLessThan(11);
+});
+
+test('a soldier told to stay forgets the route that failed', (): void => {
+  const { soldiers, run } = squad({ [STAY]: 50 }, [0, 0]);
+  const [a] = soldiers;
+  a.travel.goTo(new THREE.Vector3(4, 0, 0));
+  a.travel.failExecution();
+  run(6);
+  expect(a.recovery.attempts).toBe(0);
+  expect(a.position.length()).toBeLessThan(0.1);
+});
+
+test('a soldier whose gun a wide wall blocks moves to where it is clear', (): void => {
+  const { ai, soldiers, run } = squad({ [STAY]: 50, [CROUCHED]: -50, [AIMED]: 50 }, [0, 0]);
+  const [a] = soldiers;
+  ai.playerPosition = (out): THREE.Vector3 => out.set(0, 1.1, 5);
+  // Eyes see over the wall, and the lower gun only past its ends.
+  a.phys.lineOfSight = (from, to): boolean => to.y < 1 || from.y > 1.5 || Math.abs(from.x) > 1.2;
+  let furthest = 0;
+  for (let i = 0; i < 40; i++) {
+    run(DT);
+    furthest = Math.max(furthest, Math.abs(a.position.x));
+  }
+  expect(furthest).toBeGreaterThan(1.2);
 });

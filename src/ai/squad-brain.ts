@@ -217,8 +217,9 @@ export class SquadBrain {
     const mind = this.minds.get(agent);
     if (!mind) return;
     if (this.clock >= mind.decideAt) {
-      mind.at = this.map.locate(agent.position, agent.phys);
-      if (mind.at !== NOWHERE) this.decide(agent, mind);
+      const at = this.map.locate(agent.position, agent.phys);
+      mind.at = at === NOWHERE ? this.map.nearest(agent.position) : at;
+      this.decide(agent, mind);
       mind.decideAt = this.clock + 1;
     }
     this.walk(agent, mind);
@@ -244,9 +245,10 @@ export class SquadBrain {
     }
   }
 
-  /** Eyes see past the corner but the gun does not: rise, or step sideways until it does. */
+  /** Eyes see past the corner but the gun does not: rise, step sideways or move over until it does. */
   private clearGun(agent: Agent, mind: Mind): void {
-    const { position, lastKnown, phys } = agent,
+    const { map } = this,
+      { position, lastKnown, phys, travel } = agent,
       muzzle = agent.animator.muzzlePlanned;
     if (agent.crouch && phys.lineOfSight(_v.copy(muzzle).setY(muzzle.y + 0.35), lastKnown)) {
       mind.stance = 0;
@@ -260,7 +262,15 @@ export class SquadBrain {
         z = (dx / away) * step;
       if (!phys.lineOfSight(_v.set(muzzle.x + x, muzzle.y, muzzle.z + z), lastKnown)) continue;
       const ground = agent.ai.grid.sampleGround(position.x + x, position.z + z, position.y, _v);
-      if (ground && _v.distanceTo(position) < 1.2 && agent.travel.goTo(_v)) return;
+      if (!ground || _v.distanceTo(position) >= 1.2) continue;
+      if (travel.goTo(_v) || travel.pathPending) return;
+    }
+    for (let e = map.first[mind.at]; e < map.first[mind.at + 1]; e++) {
+      const place = map.to[e] * 3;
+      if (map.ladder[e]) continue;
+      if (!phys.lineOfSight(_v.fromArray(map.pos, place).sub(position).add(muzzle), lastKnown))
+        continue;
+      if (travel.goTo(_v.fromArray(map.pos, place)) || travel.pathPending) return;
     }
   }
 
@@ -320,7 +330,7 @@ export class SquadBrain {
     const { steer } = agent.locomotion;
     if (agent.speed > 0.2 && mind.order === RUN && steer.lengthSq() > 0)
       return Math.atan2(steer.x, steer.z);
-    const eye: Stance = mind.stance;
+    const eye: Stance = agent.crouch ? 1 : 0;
     let best = 0,
       yaw = agent.targetYaw;
     _sectors.fill(0);
@@ -388,7 +398,7 @@ export class SquadBrain {
     mind.stance = options.stance[pick] ? 1 : 0;
     mind.path = [];
     mind.leg = 0;
-    if (order === STAY) agent.travel.stop();
+    if (order === STAY) agent.travel.hold();
     else options.way(mind.at, order, dest, mind.path);
   }
 
