@@ -26,20 +26,23 @@ import type { PerspectiveCamera, TextureNode } from 'three/webgpu';
 
 import { HALF_FLOAT_MAX } from './pre-gain.ts';
 
-// Alpha travels with the *unfiltered* history texel. Positive view metres (zero
-// for sky) and four bits of accumulated sample mass fit in one half: truncating
-// the mantissa costs <1.6% of (1 + z), below the correspondence tolerance. Bias
-// away from zero so a sky lock doesn't depend on half-float denormal support.
+// Alpha travels with the *unfiltered* history texel. Positive view metres and four
+// bits of accumulated sample mass fit in one half: truncating the mantissa costs <1.6%
+// of z, below the correspondence tolerance. The smallest normal half marks the sky, so
+// a sky lock doesn't depend on half-float denormal support.
 const metadata = wgsl(`
 fn packSurface(z: f32, mass: f32) -> f32 {
-  let bits = pack2x16float(vec2f(1.0 + z, 0.0));
+  let bits = pack2x16float(vec2f(select(0.00006103515625, max(z, 0.0001220703125), z > 0.0), 0.0));
   return unpack2x16float((bits & 65520u) | u32(clamp(round(mass), 1.0, 15.0))).x;
 }
 fn surfaceMass(a: f32) -> f32 { return f32(pack2x16float(vec2f(a, 0)) & 15u); }
-fn surfaceZ(a: f32) -> f32 { return unpack2x16float(pack2x16float(vec2f(a, 0)) & 65520u).x - 1.0; }
-fn sameSurface(z: f32, prevZ: f32, rayScale: f32, shift: f32) -> bool {
-  if (z == 0 || prevZ == 0) { return z == prevZ; }
-  return abs(z * rayScale + shift - prevZ) <= 0.06 * max(z, 1.0);
+fn surfaceZ(a: f32) -> f32 {
+  let bits = pack2x16float(vec2f(a, 0)) & 65520u;
+  return select(0.0, unpack2x16float(bits).x, bits > 0x0400u);
+}
+// Relative depth match; sky (zero) matches only sky.
+fn sameSurface(z: f32, prevZ: f32) -> bool {
+  return abs(z - prevZ) <= 0.06 * max(z, prevZ);
 }
 `);
 
@@ -217,7 +220,7 @@ const resolve = wgslFn(
   `fn temporalResolve(pixel: vec2u, beauty: texture_2d<f32>, guide: texture_2d<f32>,
     motion: texture_2d<f32>, residual: texture_2d<f32>, hist: texture_2d<f32>,
     linear: sampler, gradHist: texture_2d<u32>, dims: vec4f, phase: vec4f,
-    skyToPrev: mat4x4f, eyeShift: f32, jet: ptr<private, u32>) -> vec4f {
+    skyToPrev: mat4x4f, jet: ptr<private, u32>) -> vec4f {
   // Naga (Firefox) can't store to a storage-texture parameter, so the kernel stores
   // *jet; seed returns keep the zero gradient it was initialised with.
   // dims = input size, inverse display size. phase = input jitter, gain ratio, history valid.
@@ -240,9 +243,9 @@ const resolve = wgslFn(
   let z11 = textureLoad(guide, i11, 0).r;
   let zCell = array<f32, 4>(z00, z10, z01, z11);
   let iCell = array<vec2i, 4>(i00, i10, i01, i11);
-  let edgeCell = !sameSurface(z00, z10, 1.0, 0.0)
-              || !sameSurface(z00, z01, 1.0, 0.0)
-              || !sameSurface(z00, z11, 1.0, 0.0);
+  let edgeCell = !sameSurface(z00, z10)
+              || !sameSurface(z00, z01)
+              || !sameSurface(z00, z11);
 
   let kNear = select(0, 1, frac.x >= 0.5) + select(0, 2, frac.y >= 0.5);
   var at = iCell[kNear];
@@ -272,12 +275,12 @@ const resolve = wgslFn(
       let d = vec2f(iCell[k]) - p;
       let d2 = dot(d, d);
       // Once a corner is accepted (prev set), z holds its depth.
-      let same = prev.x >= 0.0 && sameSurface(zk, z, 1.0, 0.0);
+      let same = prev.x >= 0.0 && sameSurface(zk, z);
       if (!select(key < bestKey, d2 < bestD2, same)) { continue; }
       let prevK = reproject(motion, iCell[k], uv, zk, ray);
       if (prevK.x < 0.0) { continue; }
       let histZ = surfaceZ(textureLoad(hist, clamp(vec2i(prevK * dstSize), vec2i(0), dstMax), 0).a);
-      if (sameSurface(zk, histZ, ray.w, eyeShift)) {
+      if (sameSurface(zk, histZ)) {
         at = iCell[k];
         z = zk;
         prev = prevK;
@@ -311,7 +314,7 @@ const resolve = wgslFn(
   let offsets = array<vec2i, 4>(vec2i(-1, 0), vec2i(1, 0), vec2i(0, -1), vec2i(0, 1));
   var correspondence = 1.0;
   var zOut = z;
-  if (!sameSurface(z, prevZ, ray.w, eyeShift)) {
+  if (!sameSurface(z, prevZ)) {
     // Coverage can change under jitter without a disocclusion: reuse history if
     // the old surface touches the 4-neighbour guide footprint at matching motion;
     // if a thin static surface missed the guide entirely, rescue via display-res history
@@ -321,7 +324,7 @@ const resolve = wgslFn(
     for (var k = 0; k < 4; k++) {
       let n = clamp(at + offsets[k], vec2i(0), last);
       let nz = textureLoad(guide, n, 0).r;
-      if (sameSurface(nz, prevZ, ray.w, eyeShift)) {
+      if (sameSurface(nz, prevZ)) {
         let alt = prevUV(motion, n, uv, nz, ray);
         correspondence = 1.0 - smoothstep(0.0, 1.5, length((alt - prev) * dstSize));
         guideHit = true;
@@ -334,10 +337,10 @@ const resolve = wgslFn(
       let corStep = i32(ceil(max(invScale.x, invScale.y)));
       for (var k = 0; k < 4; k++) {
         let z1 = surfaceZ(textureLoad(hist, clamp(hIdx + offsets[k], vec2i(0), dstMax), 0).a);
-        var m = sameSurface(z, z1, ray.w, eyeShift);
+        var m = sameSurface(z, z1);
         if (corStep > 1) {
           let z2 = surfaceZ(textureLoad(hist, clamp(hIdx + offsets[k] * corStep, vec2i(0), dstMax), 0).a);
-          m = m || sameSurface(z, z2, ray.w, eyeShift);
+          m = m || sameSurface(z, z2);
         }
         if (m) { border |= 1u << u32(k); }
       }
@@ -412,7 +415,7 @@ const resolve = wgslFn(
   if (hdrGuard < 1.0) {
     for (var k = 0; k < 4; k++) {
       let rk = textureLoad(residual, iCell[k], 0);
-      if (rk.a < 0.0 || (edgeCell && !sameSurface(z, zCell[k], 1.0, 0.0))) { continue; }
+      if (rk.a < 0.0 || (edgeCell && !sameSurface(z, zCell[k]))) { continue; }
       let sk = (vec2f(iCell[k]) - p) * invScale;
       let wk = srWeight(sk);
       let wkSr = mix(wk.y, wk.x, aMove);
@@ -536,7 +539,6 @@ export class TemporalResolve {
   private readonly dims = uniform(new Vector4());
   private readonly phase = uniform(new Vector4());
   private readonly skyToPrev = uniform(new Matrix4());
-  private readonly eyeShift = uniform(0);
   private readonly projection = new Matrix4();
   private readonly inverse = new Matrix4();
   private readonly lastProjection = new Matrix4();
@@ -615,7 +617,6 @@ export class TemporalResolve {
             dims: this.dims,
             phase: this.phase,
             skyToPrev: this.skyToPrev,
-            eyeShift: this.eyeShift,
             jet,
           })
         );
@@ -660,7 +661,6 @@ export class TemporalResolve {
     this.projection.copy(camera.projectionMatrix);
     this.inverse.copy(camera.projectionMatrixInverse);
     this.relative.multiplyMatrices(this.lastView, camera.matrixWorld);
-    this.eyeShift.value = -this.relative.elements[14];
     const cut =
       Math.hypot(
         this.relative.elements[12],
