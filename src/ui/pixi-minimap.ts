@@ -2,7 +2,7 @@ import { Container, Graphics, Sprite, Text, Texture } from 'pixi.js';
 
 import { clamp01, DEG } from '../core/math.ts';
 import type { WorldManifest, WorldMinimap } from '../core/model-metadata.ts';
-import { HUD_INK, HUD_MUTED } from './pixi-type.ts';
+import { HUD_INK } from './pixi-type.ts';
 
 /** An enemy contact at its last seen position. */
 interface MapBlip {
@@ -97,9 +97,7 @@ export class PixiMinimap {
     );
     const north = this.label('N', 10, HUD_INK);
     north.position.set(HALF, 8);
-    const zone = this.label(`MAP     ·     ${VIEW_SPAN} M`, 9, HUD_MUTED);
-    zone.position.set(HALF, SIZE + 12);
-    this.stage.addChild(north, zone);
+    this.stage.addChild(north);
   }
 
   /** Install the session terrain once; the HUD owns the texture and its source. */
