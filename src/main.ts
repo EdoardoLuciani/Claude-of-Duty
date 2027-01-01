@@ -92,10 +92,26 @@ function reportBootFailure(err: unknown): void {
   showFailure(`BOOT FAILURE\n${failureReport(err)}`);
 }
 
+/** Share of the loading bar that downloads fill; the stages after them step through the rest. */
+const DOWNLOAD_SHARE = 0.9;
+
+/** Fill the loading bar as files finish downloading, until the returned function is called. */
+function trackDownloads({ downloadMB }: PlayableMap): () => void {
+  let bytes = 0;
+  const observer = new PerformanceObserver((list): void => {
+    for (const entry of list.getEntries())
+      if (entry instanceof PerformanceResourceTiming) bytes += entry.encodedBodySize;
+    window.__STARTUP__.progress(DOWNLOAD_SHARE * Math.min(1, bytes / (downloadMB * 1e6)));
+  });
+  observer.observe({ type: 'resource' });
+  return (): void => observer.disconnect();
+}
+
 async function bootSession(map: PlayableMap): Promise<void> {
   const { survivalSystems } = SESSION_MODE_POLICY[map.mode];
   // Model prefetch overlaps renderer/system initialization; later hooks await it.
-  window.__STARTUP__.stage('Loading world…');
+  window.__STARTUP__.stage('Loading world…', 0);
+  const stopTracking = trackDownloads(map);
   const canvas = document.getElementById('game');
   if (!(canvas instanceof HTMLCanvasElement)) throw new Error('Missing game canvas');
   await suggestion;
@@ -145,7 +161,9 @@ async function bootSession(map: PlayableMap): Promise<void> {
     engine.add(TelemetrySystem);
   }
   engine.onSystemInit = (id): void => {
-    if (id === 'weapons') window.__STARTUP__.stage('Loading weapons and equipment…');
+    if (id !== 'weapons') return;
+    stopTracking();
+    window.__STARTUP__.stage('Loading weapons and equipment…', DOWNLOAD_SHARE);
   };
   const init = engine.init();
   // These init after the world; download their assets meanwhile, behind the world files.
@@ -158,7 +176,7 @@ async function bootSession(map: PlayableMap): Promise<void> {
   const pump = capture ? (await import('./dev/shots.ts')).installShotApi(engine) : null;
 
   // Warm native variants before starting gameplay; see src/core/prewarm.ts.
-  window.__STARTUP__.stage('Preparing graphics…');
+  window.__STARTUP__.stage('Preparing graphics…', 0.95);
   const warmup = await prewarm(engine);
   // Publish the same report on failure too; readiness remains strictly gated below.
   window.__PREWARM__ = warmup;
