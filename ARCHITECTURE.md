@@ -88,7 +88,7 @@ capture:
   alone apply health damage. Physics emits once per actor and round with scaling applied.
   `from` is the muzzle; `source` is the shooter.
 - `damage:taken.amount` is health damage after armour. Healing applies only on `complete`.
-  One player-owned heartbeat clock drives low-health audio and HUD.
+  One player-owned heartbeat clock drives low-health audio and the lens effect.
 - Pausing and waiting at Start freeze the wave countdown. The opening countdown does not
   emit `wave:complete`; the shop opens once at its start. A wave clear starts an ammo-looting
   grace period; the shop opens halfway through the countdown.
@@ -183,13 +183,13 @@ active route intact.
 
 ## Render
 
-Public surface: `renderer`, `registerPass({ asColorNode, resize })`,
+Public surface: `renderer`, `registerPass({ asColorNode })`,
 `warmGraph()`, `screenSize`, `depthTexture` (positive view-space metres). There is
-one post pass; its `asColorNode` must not sample neighbouring pixels. The graph
-owns only the render targets it creates.
+one post pass; it reads the exposed image through the glare's `LensImage`, sharp or out of
+focus at any position, and adds no render target. The graph owns only the targets it creates.
 
 Graph order: depth/normal/velocity prepass → GTAO and world lighting → temporal resolve →
-fog/haze → first-person pass → low-health effects → exposure → glare → AgX → optional dithered LUT.
+fog/haze → first-person pass → exposure → glare → low-health lens effect → AgX → optional dithered LUT.
 
 - First-person depth and history never merge with world depth, history or haze; foreground
   and HUD never enter temporal history. First-person RGB is premultiplied.

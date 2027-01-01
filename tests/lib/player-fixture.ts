@@ -138,6 +138,7 @@ export function initializePlayer(ctx: EngineContext): PlayerSystem {
   physics.rebuildStatic();
   const render = fixture<RenderSystem>({ registerPass(): void {} });
   const player = new PlayerSystem();
+  player.lowHealthPass.load = (): void => {};
   withDefaults(ctx, { physics, world: flatWorld(), render }, (): void => player.init(ctx));
   return player;
 }

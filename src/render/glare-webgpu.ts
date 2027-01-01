@@ -1,4 +1,16 @@
-import { float, Fn, If, rtt, screenUV, textureSize, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import {
+  float,
+  Fn,
+  If,
+  mix,
+  rtt,
+  screenUV,
+  textureSize,
+  uniform,
+  vec2,
+  vec3,
+  vec4,
+} from 'three/tsl';
 import type { Node, RTTNode, UniformNode } from 'three/webgpu';
 
 import { DEG } from '../core/math.ts';
@@ -36,9 +48,9 @@ const gaussian = Fn<[RTTNode], Node<'vec3'>>(([source]): Node<'vec3'> => {
 
 // Reconstruct coarse levels with a cubic B-spline, not a bilinear tent.
 // Pair its four weights along each axis to evaluate it in four bilinear samples.
-const reconstruct = Fn<[RTTNode], Node<'vec3'>>(([source]): Node<'vec3'> => {
+const reconstruct = Fn<[RTTNode, Node<'vec2'>], Node<'vec3'>>(([source, uv]): Node<'vec3'> => {
   const size = textureSize(source).toVec2();
-  const p = screenUV.mul(size).sub(0.5).toVar();
+  const p = uv.mul(size).sub(0.5).toVar();
   const f = p.fract().toVar();
   const g = f.oneMinus().toVar();
   const a = g.mul(g).mul(g).div(6).toVar();
@@ -61,10 +73,24 @@ const reconstruct = Fn<[RTTNode], Node<'vec3'>>(([source]): Node<'vec3'> => {
     .add(source.sample(hi).rgb.mul(hiWeight.x.mul(hiWeight.y)));
 });
 
+/** The exposed linear image, glare included, for an effect that bends or blurs it. */
+export interface LensImage {
+  /** This pixel, untouched. */
+  sharp(): Node<'vec3'>;
+  /** The image at `uv`, its red and blue split by `fringe` either way, and by `defocus`
+   * (0..1) out of focus by about ten pixels. */
+  bent(uv: Node<'vec2'>, fringe: Node<'vec2'>, defocus: Node<'float'>): Node<'vec3'>;
+  /** Light arriving from the surrounding part of the screen. */
+  ambient(): Node<'vec3'>;
+}
+/** Level 1 has 8-pixel texels, level 6 has 256-pixel ones. */
+const SOFT = 1,
+  AMBIENT = 6;
+
 /** In-frame, linear veiling glare. The sharp image gives up exactly the mass
  * assigned to the wing kernels. Exposure commutes with this convolution. */
 export function createGlare(color: Node<'vec4'>): {
-  node: Node<'vec4'>;
+  lens: LensImage;
   setSize(width: number, height: number, projectionY: number): void;
 } {
   const options = { depthBuffer: false };
@@ -91,7 +117,7 @@ export function createGlare(color: Node<'vec4'>): {
       const weight = weights[i];
       If(weight.greaterThan(0), (): void => {
         // The prefilter already has the wing target's resolution.
-        sum.addAssign((i === 0 ? level.rgb : reconstruct(level)).mul(weight));
+        sum.addAssign((i === 0 ? level.rgb : reconstruct(level, screenUV)).mul(weight));
       });
     }
     return vec4(sum, 0);
@@ -99,7 +125,21 @@ export function createGlare(color: Node<'vec4'>): {
   const glow = rtt(wing(), 1, 1, options);
   glow.name = 'glareWing';
   return {
-    node: vec4(hdr.rgb.mul(core).add(glow.rgb), color.a),
+    lens: {
+      sharp: (): Node<'vec3'> => hdr.rgb.mul(core).add(glow.rgb),
+      bent: (uv, fringe, defocus): Node<'vec3'> => {
+        const split = vec3(
+          hdr.sample(uv.sub(fringe)).r,
+          hdr.sample(uv).g,
+          hdr.sample(uv.add(fringe)).b
+        );
+        // The glow is too wide to show the split or the blur.
+        return mix(split, reconstruct(levels[SOFT], uv), defocus)
+          .mul(core)
+          .add(glow.sample(uv).rgb);
+      },
+      ambient: (): Node<'vec3'> => reconstruct(levels[AMBIENT], screenUV),
+    },
     setSize(width, height, projectionY): void {
       hdr.setSize(width, height);
       let w = Math.max(1, Math.floor(width / 4)),

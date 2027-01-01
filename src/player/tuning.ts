@@ -283,16 +283,24 @@ export const HEALTH = {
     shakeScale: 0.28,
   },
 
-  /** Low-health screen treatment (desaturate + vignette + heartbeat). */
+  /** Low-health screen treatment (see LowHealthPass). */
   effect: {
-    heartbeatMin: 1.05, // Hz at the low-health threshold
-    heartbeatMax: 2.05, // Hz at death's door
+    /** The rest after a beat must stay longer than the gap between its two thumps,
+     * or the pairs run together into an even tick. */
+    heartbeatMin: 0.95, // Hz at the low-health threshold
+    heartbeatMax: 1.5, // Hz at death's door
+    /** Onsets of the two thumps in the heartbeat recording, in seconds. */
+    thumps: [0.05, 0.3],
     hitFlash: 0.85,
     hitFlashTau: 0.22,
+    /** Blood thrown from the side of a hit clears over this time constant. */
+    splashTau: 1.1,
+    /** Time constant of the treatment clearing after a heal. */
+    recoverTau: 0.7,
     /** Seconds after the last health hit before the treatment settles. */
     woundSettle: 3.5,
-    /** Treatment remaining after the fresh wound settles. */
-    persistScale: 0.6,
+    /** Treatment remaining after a light wound settles. */
+    persistScale: 0.7,
   },
 } as const;
 

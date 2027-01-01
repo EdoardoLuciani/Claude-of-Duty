@@ -11,7 +11,6 @@ import { PixiCompass } from './pixi-compass.ts';
 import { initPixiRenderer } from './pixi-device.ts';
 import { PixiFeedback } from './pixi-feedback.ts';
 import type { FeedbackModels } from './pixi-feedback.ts';
-import { PixiInjury } from './pixi-injury.ts';
 import { PixiMinimap } from './pixi-minimap.ts';
 import type { MinimapState } from './pixi-minimap.ts';
 import {
@@ -30,8 +29,6 @@ export class PixiHud {
   readonly canvas = document.createElement('canvas');
   readonly renderer = new WebGPURenderer();
   readonly stage = new Container();
-  readonly chrome = new Container();
-  readonly injury = new PixiInjury();
   readonly combat = new PixiCombat();
   readonly feedback = new PixiFeedback();
   readonly compass = new PixiCompass();
@@ -72,15 +69,15 @@ export class PixiHud {
     this.canvas.setAttribute('role', 'img');
     this.canvas.setAttribute(
       'aria-label',
-      'Gameplay HUD: ammo, health, minimap, injury, compass, combat feedback, equipment, FPS and messages'
+      'Gameplay HUD: ammo, health, minimap, compass, combat feedback, equipment, FPS and messages'
     );
     this.canvas.style.cssText = 'position:absolute;inset:0;pointer-events:none;visibility:hidden';
     this.stage.eventMode = 'none';
     this.stage.interactiveChildren = false;
-    this.injury.mesh.visible = false;
-    this.stage.addChild(this.injury.mesh, this.chrome);
-    this.chrome.addChild(this.ammo.stage, this.vitals, this.minimap.stage);
-    this.chrome.addChild(
+    this.stage.addChild(
+      this.ammo.stage,
+      this.vitals,
+      this.minimap.stage,
       this.combat.arcs,
       this.combat.hits,
       this.compass.stage,
@@ -112,7 +109,6 @@ export class PixiHud {
     const textResolution = this.renderer.resolution * Math.max(1, k);
     setHudTextResolution(this.stage, textResolution);
     this.minimap.textResolution = textResolution;
-    this.injury.resize(w, h, k);
     this.feedback.resize(w, h, k);
     this.ammo.stage.position.set(w / k - 26 - AMMO_WIDTH, h / k - 26 - AMMO_HEIGHT);
     this.vitals.position.set(26, h / k - 26 - 112);
@@ -145,13 +141,10 @@ export class PixiHud {
     // Reuse logical inputs, not renderer.screen dimensions rounded through physical pixels.
     if (this.renderer.resolution !== Math.min(devicePixelRatio || 1, 2))
       this.resize(this.viewportWidth, this.viewportHeight, this.stage.scale.x);
-    // Injury opacity stays independent of readout/menu/death fading.
     const alpha = Math.round(opacity * 1000) / 1000;
-    if (this.chrome.alpha !== alpha) this.dirty = true;
-    this.chrome.alpha = alpha;
-    this.chrome.visible = alpha >= 0.004;
-    this.dirty = this.injury.update(health) || this.dirty;
-    const visible = this.chrome.visible || this.injury.mesh.visible;
+    if (this.stage.alpha !== alpha) this.dirty = true;
+    this.stage.alpha = alpha;
+    const visible = alpha >= 0.004;
     setStyle(this.canvas, 'visibility', visible ? '' : 'hidden');
     if (!visible) return;
     this.dirty = this.combat.update(models) || this.dirty;

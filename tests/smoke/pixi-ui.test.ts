@@ -95,7 +95,6 @@ test('the HUD shares the device and lays out at any density', async (): Promise<
     dprView.resize(w, h, resolution ?? 1);
     dprResizes++;
   };
-  dprHud.injury.update = (): boolean => false;
   dprHud.setVisible(true);
   const hiddenFrame = (): void =>
     dprHud.update(

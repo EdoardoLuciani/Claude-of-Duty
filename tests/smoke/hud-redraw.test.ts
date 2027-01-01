@@ -100,12 +100,6 @@ test('the HUD redraws only when something changed', (): void => {
       health.armourShown = 0;
     },
     (): void => {
-      health.flashAlpha = 0.5;
-    },
-    (): void => {
-      health.flashAlpha = 0;
-    },
-    (): void => {
       state.reloading = true;
       state.reloadProgress = 0.4;
     },

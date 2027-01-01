@@ -11,6 +11,7 @@ import assert from 'node:assert/strict';
 import { Object3D } from 'three';
 
 import { AudioSystem } from '../../src/audio/index.ts';
+import reference from '../../src/audio/samples/reference.json';
 import { bindingLabel, DEFAULT_BINDINGS } from '../../src/core/bindings.ts';
 import type { EngineContext } from '../../src/core/context.ts';
 import type { EngineEventMap } from '../../src/core/events.ts';
@@ -18,7 +19,7 @@ import type { Input } from '../../src/core/input.ts';
 import { MarketSystem } from '../../src/market/index.ts';
 import { Health } from '../../src/player/health.ts';
 import type { PlayerSystem } from '../../src/player/index.ts';
-import { HEALING } from '../../src/player/tuning.ts';
+import { HEALING, HEALTH } from '../../src/player/tuning.ts';
 import { UiSystem } from '../../src/ui/index.ts';
 import { Prompt } from '../../src/ui/prompts.ts';
 import { FEED, HEAL_BEATS, HEAL_SECONDS } from '../../src/weapons/bandage-motion.ts';
@@ -56,6 +57,40 @@ test('waiting never restores health and a heal clamps at max', (): void => {
   hp.dead = true;
   hp.value = 0;
   check('heal refuses a dead player', hp.heal(50) === 0 && hp.value === 0);
+});
+
+test('a racing heart still rests longer than the gap inside a beat', (): void => {
+  const hp = makeHealth();
+  hp.setDebugValue(1);
+  let beat = 0;
+  const beats: number[] = [];
+  hp.ctx.events.on('player:heartbeat', (): void => void beats.push(beat));
+  for (; beat < 600; beat++) hp.update(1 / 60);
+  const [lub, dub] = reference.files.heartbeat.pulsePeaksSec;
+  const gap = dub - lub;
+  for (const [i, onset] of HEALTH.effect.thumps.entries()) {
+    const rise = [lub, dub][i] - onset;
+    assert(rise >= 0 && rise < 0.03, 'the lens pulses with the recording');
+  }
+  assert(beats.length > 10, 'the heart keeps beating');
+  for (let i = 1; i < beats.length; i++)
+    assert((beats[i] - beats[i - 1]) / 60 - gap > gap * 1.4, 'thumps stay in pairs');
+});
+
+test('crossfire splashes both sides, then clears', (): void => {
+  const hp = makeHealth();
+  const right = hp.ctx.camera.position.clone(),
+    left = right.clone();
+  right.x += 5;
+  left.x -= 5;
+  hp.damage(20, right);
+  hp.damage(20, left);
+  hp.damage(20, right);
+  const [first, second] = hp.splashes;
+  assert(first.x > 0.9 && second.x < -0.5, 'opposite hits do not cancel');
+  assert(Math.abs(first.y) + Math.abs(second.y) < 1e-6);
+  for (let i = 0; i < 600; i++) hp.update(1 / 60);
+  assert(first.length() + second.length() < 0.001);
 });
 
 test('armour absorbs damage before health', (): void => {
