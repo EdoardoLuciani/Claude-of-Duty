@@ -11,9 +11,8 @@ const _v = new THREE.Vector3();
 const _stop = new THREE.Vector3();
 /** How hard he brakes into the place he is going (m/s²). */
 const BRAKING = 7;
-/** How hard he pulls up to stop or turn back, and how hard he sets off (m/s²). */
-const PULL_UP = 20;
-const PUSH_OFF = 12;
+/** How fast he can change his velocity, to set off, turn or stop (m/s²). */
+const TRACTION = 16;
 
 /** Steers a soldier along its route, around teammates and through the character controller. */
 export class Locomotion {
@@ -22,10 +21,8 @@ export class Locomotion {
   private want = 0;
   /** Fastest he can go and still stop where he means to (m/s). */
   private brake = Infinity;
-  /** Direction he last moved in. */
-  private readonly course = new THREE.Vector3();
-  /** Pulling up along `course` before he stops or turns back. */
-  private halting = false;
+  /** His velocity over the ground. */
+  private readonly motion = new THREE.Vector3();
 
   constructor(private readonly agent: Agent) {}
 
@@ -56,52 +53,29 @@ export class Locomotion {
     this.avoidTeammates();
     if (this.steer.lengthSq() > 1e-6) this.steer.normalize();
     this.face(dt);
-    if (this.pullUp(dt)) {
-      this.move(agent.speed * dt, dt);
-      return;
-    }
 
-    // speed: ease toward the request so starts and stops have weight
     const pace = this.want * (agent.crouch ? 0.42 : 1) * (1 - agent.suppression * 0.25);
-    const targetSpeed = Math.min(pace, this.brake) * this.setOff();
-    const change = (targetSpeed - agent.speed) * Math.min(1, dt * 7);
-    agent.speed += Math.min(change, PUSH_OFF * dt);
-    if (agent.speed < 0.05) agent.speed = 0;
+    const speed = Math.min(pace, this.brake) * this.setOff();
+    // A hit or a recovery may have slowed him since.
+    const motion = this.motion.setLength(agent.speed);
+    _v.copy(this.steer).multiplyScalar(speed).sub(motion);
+    if (this.canCoast()) _v.clampLength(0, TRACTION * dt);
+    agent.speed = motion.add(_v).length();
 
     // Dense corners can be closer than one running frame: never overshoot them.
     this.move(Math.min(agent.speed * dt, distance), dt);
   }
 
-  /** A turn costs him speed. To turn back, or with nowhere left to go, he first brakes the way he
-   * was going, given the room; `steer` then keeps to that line. */
-  private pullUp(dt: number): boolean {
-    const { agent, course, steer } = this;
-    const lost = steer.lengthSq() === 0;
+  /** Whether there is room to keep going his own way while he stops or turns back. */
+  private canCoast(): boolean {
+    const { agent, motion } = this;
     // A pending proof needs him to stay where it started.
-    if (lost && agent.travel.pathPending && agent.travel.waitingNav) {
-      this.halting = false;
-      return false;
-    }
-    const kept = lost ? -1 : course.dot(steer);
-    if (kept >= 0) this.halting = false;
-    else if (!this.halting && agent.speed > 1) {
-      _stop.copy(agent.position).addScaledVector(course, agent.speed ** 2 / (2 * PULL_UP));
-      const { x, y, z } = _stop;
-      this.halting =
-        agent.ai.grid.sampleGround(x, z, y, _stop) !== 0 && y - _stop.y < INFANTRY.stepHeight;
-      if (!this.halting) agent.speed = 0;
-    }
-    if (this.halting) {
-      agent.speed -= PULL_UP * dt;
-      if (agent.speed > 0) {
-        steer.copy(course);
-        return true;
-      }
-      agent.speed = 0;
-      this.halting = false;
-    } else if (kept < 0.7 && course.lengthSq() > 0) agent.speed *= (1 + Math.max(0, kept)) / 2;
-    course.copy(steer);
-    return false;
+    if (agent.travel.pathPending && agent.travel.waitingNav) return false;
+    if (agent.speed < 1 || motion.dot(this.steer) > 0) return true;
+    const { x, y, z } = _stop
+      .copy(agent.position)
+      .addScaledVector(motion, agent.speed / (2 * TRACTION));
+    return agent.ai.grid.sampleGround(x, z, y, _stop) !== 0 && y - _stop.y < INFANTRY.stepHeight;
   }
 
   /** The ladder that starts at the current waypoint, if any. */
@@ -233,12 +207,13 @@ export class Locomotion {
   /** Move `travel` metres through the character controller, noticing whatever is in the way. */
   private move(travel: number, dt: number): void {
     const { agent } = this;
+    const heading = _v.copy(this.motion).normalize();
     const c = agent.controller;
     if (c) {
       const g = agent.phys.gravity;
       agent.velocity.y += g * dt;
       c.setHeight(agent.crouch ? INFANTRY.crouchHeight * agent.scale : agent.height);
-      c.move(this.steer.x * travel, agent.velocity.y * dt, this.steer.z * travel);
+      c.move(heading.x * travel, agent.velocity.y * dt, heading.z * travel);
       agent.position.copy(c.position);
       agent.grounded = c.grounded;
       if (c.grounded && agent.velocity.y < 0) agent.velocity.y = 0;
@@ -249,8 +224,8 @@ export class Locomotion {
       }
       agent.recovery.noteStep(c.lastMoveBlocked && agent.speed > 0.5, dt);
     } else {
-      agent.position.x += this.steer.x * travel;
-      agent.position.z += this.steer.z * travel;
+      agent.position.x += heading.x * travel;
+      agent.position.z += heading.z * travel;
     }
   }
 }
