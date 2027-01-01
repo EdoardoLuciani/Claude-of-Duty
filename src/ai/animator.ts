@@ -189,6 +189,8 @@ export class Animator {
   // The trunk leans with its own inertia, and arms and rifle hang off it with theirs.
   private readonly surge = new Spring(1.9, 0.5);
   private readonly veer = new Spring(1.9, 0.7);
+  /** How far his hips sink to brake or to push off. */
+  private readonly effort = new Spring(2.5, 0.8);
   private readonly heft = new Spring(2.3, 0.45);
   private readonly swivel = new Spring(2, 0.55);
   private spun = 0;
@@ -514,9 +516,10 @@ export class Animator {
     const s = sin(this.yaw),
       c = cos(this.yaw);
     this.surge.step(dt, clamp((acceleration.x * s + acceleration.z * c) * 0.022, -0.26, 0.2));
-    const aside = (acceleration.x * c - acceleration.z * s) * 0.014,
+    const aside = (acceleration.x * c - acceleration.z * s) * 0.022,
       across = (velocity.x * c - velocity.z * s) * 0.065 * (1 - 0.7 * this.run);
-    this.veer.step(dt, -clamp(aside + across, -0.2, 0.2));
+    this.veer.step(dt, -clamp(aside + across, -0.28, 0.28));
+    this.effort.step(dt, min(0.09, 0.006 * hypot(acceleration.x, acceleration.z)));
     this.started = true;
   }
 
@@ -550,14 +553,14 @@ export class Animator {
       lerp(stand, gait.drop, travel) +
       this.ducked * lerp(0.36, 0.06, crouched) +
       0.12 * abs(this.turned) +
-      0.011 * this.breath +
+      0.016 * this.breath +
       0.07 * max(0, footwork.slope) * travel +
       0.04 * this.hurt +
       // Down onto the hurt leg, and up off it.
       0.055 * favour * -over +
       0.025 * abs(this.shift) +
       0.5 * abs(wind) +
-      0.15 * max(0, -this.surge.value) +
+      max(0, this.effort.value) +
       this.sink.value * 0.5 -
       0.1 * hurdle;
     const pelvis = this.joints[this.hips];
@@ -714,7 +717,7 @@ export class Animator {
         0.45 * plunge,
       this.lean() +
         0.45 * aim * this.aimPitch +
-        0.03 * breath +
+        0.045 * breath +
         0.1 * working +
         0.95 * plunge +
         Pose.throwLean(toss) +

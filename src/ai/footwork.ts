@@ -93,10 +93,10 @@ const HEEL = { y: 0, z: -0.055 };
 
 /** Seconds a correcting step takes, and the drift that causes one. */
 const STEP_TIME = 0.3;
-const STEP_DISTANCE = 0.09;
-const STEP_YAW = 0.6;
+const STEP_DISTANCE = 0.12;
+const STEP_YAW = 0.38;
 /** Turning on the spot, a planted boot pivots on its ball once the body has turned this far off it. */
-const PIVOT_YAW = 0.22;
+const PIVOT_YAW = 0.12;
 /** Faster than any soldier moves: he was placed, not walked. */
 const TELEPORT_SPEED = 9;
 
@@ -195,6 +195,9 @@ export class Footwork {
   private readonly course = new THREE.Vector3();
   private placed = false;
   private rising = 0;
+  /** Turn rate of the body, and the way it faced last (rad/s, rad). */
+  private spin = 0;
+  private faced = 0;
   private readonly last = new THREE.Vector3();
   private readonly target = new THREE.Vector3();
   private readonly hit: FloorHit = { y: 0, nx: 0, ny: 1, nz: 0 };
@@ -222,6 +225,8 @@ export class Footwork {
     }
     if (dt <= 0) return;
     this.brace.multiplyScalar(exp(-1.6 * dt));
+    this.spin = damp(this.spin, wrapAngle(yaw - this.faced) / dt, 20, dt);
+    this.faced = yaw;
     this.course.lerp(this.velocity, 1 - exp(-6 * dt));
     this.turnHips(dt, yaw);
     this.mix(crouch);
@@ -260,6 +265,8 @@ export class Footwork {
   private place(root: THREE.Vector3, yaw: number): void {
     this.reset();
     this.placed = true;
+    this.spin = 0;
+    this.faced = yaw;
     for (const foot of this.feet) {
       this.home(foot, root, yaw);
       foot.ground.copy(this.target);
@@ -497,7 +504,8 @@ export class Footwork {
     // One foot at a time, though the second may set off as the first comes down.
     const r = right.swing < 0 ? this.drift(right, root, yaw) : 0,
       l = left.swing < 0 ? this.drift(left, root, yaw) : 0;
-    const next = r > l ? right : left,
+    // The boot on the side he turns to opens the turn.
+    const next = r - 0.05 * this.spin > l ? right : left,
       other = next === right ? left : right;
     if (max(r, l) > 1 && (other.swing < 0 || other.swing > 0.6)) this.liftOff(next);
     for (const foot of feet) {
@@ -508,9 +516,12 @@ export class Footwork {
         this.pivot(foot, Math.sign(off) * turning * (1 - exp(-14 * dt)));
         continue;
       }
-      foot.swing += dt / (STEP_TIME * (1 - 0.3 * hurry));
-      this.home(foot, root, yaw);
-      const facing = yaw + foot.stance.yaw;
+      const time = STEP_TIME * (1 - 0.3 * hurry);
+      foot.swing += dt / time;
+      // Mid-turn he steps to where he will be facing once the boot is down.
+      const ahead = yaw + clamp(this.spin * (1.3 - foot.swing) * time, -0.7, 0.7);
+      this.home(foot, root, ahead);
+      const facing = ahead + foot.stance.yaw;
       if (foot.swing >= 1) this.land(foot, root, facing);
       else this.carry(dt, foot, root, facing, 0.11, 0);
     }
