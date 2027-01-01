@@ -21,8 +21,6 @@ export class Locomotion {
   private want = 0;
   /** Fastest he can go and still stop where he means to (m/s). */
   private brake = Infinity;
-  /** His velocity over the ground. */
-  private readonly motion = new THREE.Vector3();
 
   constructor(private readonly agent: Agent) {}
 
@@ -56,21 +54,21 @@ export class Locomotion {
 
     const pace = this.want * (agent.crouch ? 0.42 : 1) * (1 - agent.suppression * 0.25);
     const speed = Math.min(pace, this.brake) * this.setOff();
-    // A hit or a recovery may have slowed him since.
-    const motion = this.motion.setLength(agent.speed);
-    _v.copy(this.steer).multiplyScalar(speed).sub(motion);
+    _v.copy(this.steer).multiplyScalar(speed).sub(agent.velocity).setY(0);
     if (this.canCoast()) _v.clampLength(0, TRACTION * dt);
-    agent.speed = motion.add(_v).length();
+    const { x, z } = agent.velocity.add(_v);
+    agent.speed = Math.hypot(x, z);
     this.move(distance, dt);
   }
 
   /** Whether there is room to keep going his own way while he stops or turns sharply. */
   private canCoast(): boolean {
-    const { agent, motion } = this;
+    const { agent } = this;
     // A pending proof needs him to stay where it started.
     if (agent.travel.pathPending && agent.travel.waitingNav) return false;
-    if (agent.speed < 1 || motion.dot(this.steer) > 0.7 * agent.speed) return true;
-    _stop.copy(agent.position).addScaledVector(motion, agent.speed / (2 * TRACTION));
+    if (agent.speed < 1 || agent.velocity.dot(this.steer) > 0.7 * agent.speed) return true;
+    _stop.copy(agent.velocity).setY(0);
+    _stop.multiplyScalar(agent.speed / (2 * TRACTION)).add(agent.position);
     return (
       agent.ai.grid.sampleGround(_stop.x, _stop.z, _stop.y, _stop) !== 0 &&
       agent.position.y - _stop.y < INFANTRY.stepHeight
@@ -207,7 +205,7 @@ export class Locomotion {
   private move(distance: number, dt: number): void {
     const { agent } = this;
     // Dense corners can be closer than one running frame: never overshoot them.
-    const step = _v.copy(this.motion).multiplyScalar(dt).clampLength(0, distance);
+    const step = _v.copy(agent.velocity).setY(0).multiplyScalar(dt).clampLength(0, distance);
     const c = agent.controller;
     if (c) {
       const g = agent.phys.gravity;
