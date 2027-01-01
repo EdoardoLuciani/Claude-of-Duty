@@ -23,61 +23,61 @@ const WALK = {
   /** Half the distance between the boots' tracks. */
   track: 0.088,
   /** Pelvis: lowering, vertical bob, sway over the standing leg, and twist with the stride. */
-  drop: 0.035,
-  bob: 0.016,
-  sway: 0.024,
-  twist: 0.12,
-  lean: 0.05,
+  drop: 0.02,
+  bob: 0.022,
+  sway: 0.036,
+  twist: 0.13,
+  lean: 0.11,
   /** Toe-up at heel strike, and heel-up at push-off. */
-  strike: 0.34,
+  strike: 0.4,
   push: 0.85,
   /** How far the heel kicks up behind during the swing. */
-  kick: 0.15,
+  kick: 0.25,
 };
 export type Gait = typeof WALK;
 const JOG: Gait = {
   rate: 1.3,
-  duty: 0.47,
-  reach: 0.42,
+  duty: 0.41,
+  reach: 0.38,
   lift: 0.13,
   track: 0.075,
   drop: 0.06,
-  bob: 0.028,
-  sway: 0.014,
-  twist: 0.16,
-  lean: 0.14,
-  strike: 0.14,
-  push: 0.95,
-  kick: 0.55,
+  bob: 0.034,
+  sway: 0.022,
+  twist: 0.19,
+  lean: 0.26,
+  strike: 0.22,
+  push: 1.05,
+  kick: 0.75,
 };
 const RUN: Gait = {
   rate: 1.6,
   duty: 0.37,
-  reach: 0.4,
-  lift: 0.22,
+  reach: 0.33,
+  lift: 0.15,
   track: 0.06,
-  drop: 0.065,
-  bob: 0.036,
-  sway: 0.008,
-  twist: 0.2,
-  lean: 0.32,
-  strike: 0.06,
-  push: 1,
-  kick: 0.95,
+  drop: 0.06,
+  bob: 0.045,
+  sway: 0.014,
+  twist: 0.26,
+  lean: 0.44,
+  strike: 0.1,
+  push: 1.15,
+  kick: 1.25,
 };
 /** Crouched movement: short, flat-footed steps under a low pelvis. */
 const PROWL: Gait = {
-  rate: 1.05,
+  rate: 0.92,
   duty: 0.64,
   reach: 0.48,
-  lift: 0.1,
+  lift: 0.11,
   track: 0.11,
   drop: 0.27,
-  bob: 0.01,
-  sway: 0.018,
-  twist: 0.1,
-  lean: 0.34,
-  strike: 0.16,
+  bob: 0.016,
+  sway: 0.05,
+  twist: 0.13,
+  lean: 0.56,
+  strike: 0.22,
   push: 0.7,
   kick: 0.1,
 };
@@ -180,6 +180,10 @@ export class Footwork {
   heading = 0;
   /** Travel along the hips: 1 forward, -1 backward. */
   along = 1;
+  /** Steepness of the ground he covers, positive uphill. */
+  slope = 0;
+  /** How badly he favours his left leg, from 0 to 1. */
+  limp = 0;
   private backward = false;
   /** Velocity a few steps ago, to notice a reversal. */
   private readonly course = new THREE.Vector3();
@@ -196,8 +200,9 @@ export class Footwork {
   /** Forget the ground: the next update stands him up wherever he is. */
   reset(): void {
     this.placed = this.moving = this.footfall = false;
-    this.speed = this.heading = 0;
+    this.speed = this.heading = this.slope = 0;
     this.velocity.set(0, 0, 0);
+    this.course.set(0, 0, 0);
     this.acceleration.set(0, 0, 0);
   }
 
@@ -209,10 +214,13 @@ export class Footwork {
       return;
     }
     if (dt <= 0) return;
+    this.course.lerp(this.velocity, 1 - exp(-6 * dt));
     this.turnHips(dt, yaw);
     this.mix(crouch);
     const was = this.moving;
-    this.moving = this.speed > (was ? 0.14 : 0.24);
+    // Braking, he gathers his feet under him before he has quite stopped.
+    const braking = this.velocity.dot(this.acceleration) < -3 * this.speed;
+    this.moving = this.speed > (braking ? 0.8 : was ? 0.14 : 0.24);
     if (this.moving) {
       if (!was) this.start();
       this.stride(dt, root, yaw);
@@ -221,7 +229,8 @@ export class Footwork {
 
   /** Measure travel since the last update. False when he was placed rather than moved. */
   private measure(dt: number, root: THREE.Vector3): boolean {
-    const dx = root.x - this.last.x,
+    const dy = root.y - this.last.y,
+      dx = root.x - this.last.x,
       dz = root.z - this.last.z;
     this.last.copy(root);
     if (!this.placed || hypot(dx, dz) > TELEPORT_SPEED * max(dt, 1 / 30)) return false;
@@ -233,6 +242,8 @@ export class Footwork {
     acceleration.x = damp(acceleration.x, (velocity.x - x) / dt, 8, dt);
     acceleration.z = damp(acceleration.z, (velocity.z - z) / dt, 8, dt);
     this.speed = hypot(velocity.x, velocity.z);
+    const slope = this.speed > 0.5 ? clamp(dy / dt / this.speed, -3, 3) : 0;
+    this.slope = damp(this.slope, slope, 5, dt);
     return true;
   }
 
@@ -256,7 +267,7 @@ export class Footwork {
       const travel = wrapAngle(atan2(this.velocity.x, this.velocity.z) - yaw);
       this.backward = abs(travel) > (this.backward ? 1.5 : 1.85);
       const line = this.backward ? wrapAngle(travel - PI) : travel;
-      want = clamp(line * 0.72, -0.95, 0.95);
+      want = clamp(line * 0.8, -1.1, 1.1);
       this.along = cos(travel - this.heading);
     }
     this.heading = damp(this.heading, want, 8, dt);
@@ -272,7 +283,15 @@ export class Footwork {
     const slow = clamp01(speed / lerp(WALK_SPEED, 0.9, crouch));
     gait.rate *= 0.5 + 0.5 * slow;
     // Hips only turn so far, and legs open less to the side.
-    gait.rate *= 2 - abs(this.along);
+    const aside = 1 - abs(this.along),
+      back = max(0, -this.along),
+      steep = min(1, abs(this.slope));
+    gait.rate *= 1 + aside + 0.8 * steep;
+    gait.track *= 1 + aside + 0.5 * back;
+    gait.lift *= 1 - 0.35 * aside;
+    gait.kick *= 1 - 0.8 * steep;
+    gait.push *= 1 - 0.9 * clamp01(-this.slope);
+    gait.reach += 0.12 * back;
     const size = 0.4 + 0.6 * slow;
     gait.bob *= size;
     gait.twist *= size;
@@ -283,7 +302,6 @@ export class Footwork {
   /** Begin with the boot furthest behind, or with the one already in the air. */
   private start(): void {
     const { right, left, velocity, gait } = this;
-    this.course.copy(velocity);
     let first = right;
     if (left.swing >= 0) first = left;
     else if (right.swing < 0) {
@@ -298,26 +316,28 @@ export class Footwork {
 
   private stride(dt: number, root: THREE.Vector3, yaw: number): void {
     const { gait, velocity } = this;
-    this.mirror(dt);
+    this.mirror();
     const before = this.phase;
-    const advance = dt * gait.rate;
+    const advance = dt * gait.rate * this.haste(dt, root);
     this.phase = (before + advance) % 1;
     this.footfall = Math.floor((before + advance) * 2) > Math.floor(before * 2);
-    const contact = gait.duty / gait.rate;
     const facing = yaw + this.heading;
     for (const foot of this.feet) {
       const phase = (this.phase + (foot === this.left ? 0.5 : 0)) % 1;
-      const planted = phase < gait.duty;
+      // A hurt leg bears him only briefly.
+      const duty = gait.duty + (foot === this.left ? -0.14 : 0.1) * this.limp,
+        contact = duty / gait.rate;
+      const planted = phase < duty;
       // A throttled update can hold a whole swing, and a foot left behind is as good as missed.
-      const skipped = planted && foot.swing < 0 && advance > 0.5 * (1 - gait.duty);
+      const skipped = planted && foot.swing < 0 && advance > 0.5 * (1 - duty);
       if (planted && foot.swing < 0 && !skipped) {
-        this.roll(foot, phase / gait.duty);
+        this.roll(foot, phase / duty);
         continue;
       }
       if (foot.swing < 0) this.liftOff(foot);
       // Land where the hip will be, ahead by its share of the coming contact.
       const time = planted
-        ? contact * gait.reach - (phase / gait.duty) * contact
+        ? contact * gait.reach - (phase / duty) * contact
         : (1 - phase) / gait.rate + contact * gait.reach;
       const lateral = foot.side * gait.track * this.scale;
       this.target.set(
@@ -328,9 +348,9 @@ export class Footwork {
       const toe = facing + foot.side * 0.09;
       if (planted) {
         this.land(foot, root, toe);
-        this.roll(foot, phase / gait.duty);
+        this.roll(foot, phase / duty);
       } else {
-        foot.swing = (phase - gait.duty) / (1 - gait.duty);
+        foot.swing = (phase - duty) / (1 - duty);
         this.carry(dt, foot, root, toe, gait.lift, this.strikePitch());
       }
     }
@@ -338,16 +358,15 @@ export class Footwork {
 
   /** A stride run backward is its mirror image, so a reversal carries on from the same pose
    * instead of dragging the body down over a boot that has just landed ahead. */
-  private mirror(dt: number): void {
+  private mirror(): void {
     const { course, velocity, gait } = this;
-    course.lerp(velocity, 1 - exp(-6 * dt));
-    if (course.dot(velocity) >= 0) return;
+    if (course.dot(velocity) > -0.2 * this.speed) return;
     course.copy(velocity);
     this.phase = (1 + gait.duty - this.phase) % 1;
     for (const foot of this.feet) {
       if (foot.swing < 0) continue;
       // Leave a boot that had only just lifted the time to come down somewhere else.
-      const begun = min(0.7, 1 - foot.swing);
+      const begun = min(0.8, 1 - foot.swing);
       const late = 1 - foot.swing - begun;
       this.phase = (1 + this.phase - late * (1 - gait.duty)) % 1;
       const { landing } = foot;
@@ -358,9 +377,26 @@ export class Footwork {
     }
   }
 
-  /** Toe-up when striding forward; backing up reaches with the ball of the foot instead. */
+  /** Hurry the clock while a planted boot is left further behind than the stride would leave it,
+   * so it lifts before the body sinks to hold on to it. */
+  private haste(dt: number, root: THREE.Vector3): number {
+    const { gait, velocity, speed } = this;
+    let behind = 0;
+    for (const { swing, ground } of this.feet)
+      if (swing < 0)
+        behind = max(
+          behind,
+          ((root.x - ground.x) * velocity.x + (root.z - ground.z) * velocity.z) / speed
+        );
+    const most = speed * (((1 - gait.reach) * gait.duty) / gait.rate + 2 * dt) + 0.08 * this.scale;
+    return clamp(1 + (8 * (behind - most)) / this.scale, 1, 3.5);
+  }
+
+  /** Toe-up when striding forward; backing up or stepping down reaches with the ball instead. */
   private strikePitch(): number {
-    return this.along >= 0 ? -this.gait.strike * this.along : -0.3 * this.along;
+    const { along } = this;
+    if (along < 0) return -0.4 * along;
+    return lerp(-this.gait.strike * along, 0.3, clamp01(-2 * this.slope));
   }
 
   /** Rock a planted boot from its strike, flat, then up over the ball. */
@@ -412,7 +448,7 @@ export class Footwork {
     // Clear a step up early, and come down a step late.
     foot.landing = damp(foot.landing, target.y, 22, dt);
     const rise = foot.landing - from.y;
-    foot.ground.y = from.y + rise * (rise > 0 ? smoothstep(0, 0.6, w) : smoothstep(0.4, 1, w));
+    foot.ground.y = from.y + rise * (rise > 0 ? smoothstep(0, 0.7, w) : smoothstep(0.25, 1, w));
     foot.height = lift * arc(w) + (foot.fromHeight - lift * arc(foot.begun)) * (1 - e);
     foot.yaw = foot.fromYaw + wrapAngle(yaw - foot.fromYaw) * e;
     foot.pitch =
@@ -425,11 +461,12 @@ export class Footwork {
   /** Stand still: finish a step in the air, then correct one drifted boot at a time. */
   private settle(dt: number, root: THREE.Vector3, yaw: number, hurry: number): void {
     const { right, left, feet } = this;
-    if (right.swing < 0 && left.swing < 0) {
-      const r = this.drift(right, root, yaw),
-        l = this.drift(left, root, yaw);
-      if (max(r, l) > 1) this.liftOff(r > l ? right : left);
-    }
+    // One foot at a time, though the second may set off as the first comes down.
+    const r = right.swing < 0 ? this.drift(right, root, yaw) : 0,
+      l = left.swing < 0 ? this.drift(left, root, yaw) : 0;
+    const next = r > l ? right : left,
+      other = next === right ? left : right;
+    if (max(r, l) > 1 && (other.swing < 0 || other.swing > 0.75)) this.liftOff(next);
     for (const foot of feet) {
       if (foot.swing < 0) {
         foot.pitch = damp(foot.pitch, 0, 20, dt);
@@ -439,7 +476,7 @@ export class Footwork {
       this.home(foot, root, yaw);
       const facing = yaw + foot.stance.yaw;
       if (foot.swing >= 1) this.land(foot, root, facing);
-      else this.carry(dt, foot, root, facing, 0.055, 0);
+      else this.carry(dt, foot, root, facing, 0.085, 0);
     }
   }
 

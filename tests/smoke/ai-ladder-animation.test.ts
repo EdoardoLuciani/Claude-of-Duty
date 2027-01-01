@@ -61,17 +61,25 @@ test('ladder bones follow travel, freeze on pause and reset to normal animation'
   const foot = (name: string): number => a.bonePos(name, new THREE.Vector3()).y;
   assert.ok(foot('FootR') > foot('FootL') + 0.15, 'boots alternate rung-reaching height');
   assert.ok(foot('HandL') > 1.55, 'left hand reaches above shoulder');
-  const carry = a.bonePos('HandR', new THREE.Vector3());
-  assert.ok(
-    carry.x < -0.28 && carry.y < 1.1 && a.muzzleDir.y < -0.95,
-    'rifle carried low beside body, muzzle down'
-  );
-  near(rest, at(a, 0.9));
+  assert.ok(a.muzzleDir.y > 0.95, 'rifle upright in the fist that climbs');
+  // A fist or boot on a rung stays there: it sinks past him exactly as fast as he rises.
+  for (const names of [
+    ['HandR', 'HandL'],
+    ['FootR', 'FootL'],
+  ])
+    for (let travel = 0; travel < 1.2; travel += 0.05) {
+      at(a, travel);
+      const before = names.map(foot);
+      at(a, travel + 0.01);
+      const resting = names.filter((n, i): boolean => Math.abs(before[i] - foot(n) - 0.01) < 2e-3);
+      assert.ok(resting.length > 0, `${names.join(' or ')} holds the ladder at ${travel} m`);
+    }
+  near(rest, at(a, 1.2));
   // Going down plays the climb backwards.
-  for (const travel of [0.013, 0.173, 0.317, 0.899999]) {
+  for (const travel of [0.013, 0.173, 0.317, 1.199999]) {
     const sample = at(a, travel);
-    near(sample, at(a, travel + 1.8));
-    near(sample, at(a, 0.9 - travel, 'down'));
+    near(sample, at(a, travel + 2.4));
+    near(sample, at(a, 1.2 - travel, 'down'));
   }
   const held = at(a, 0.15, 'down');
   const beforeProbe = probes;

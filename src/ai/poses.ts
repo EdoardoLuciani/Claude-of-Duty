@@ -12,12 +12,12 @@ type Vec3 = readonly [number, number, number];
 /** Boots at rest: right, then left. Left leads, as for any right-handed shooter. */
 type Stances = readonly [Stance, Stance];
 const EASY: Stances = [
-  { x: -0.125, z: -0.045, yaw: -0.24 },
-  { x: 0.115, z: 0.06, yaw: 0.14 },
+  { x: -0.155, z: -0.06, yaw: -0.3 },
+  { x: 0.145, z: 0.07, yaw: 0.16 },
 ];
 const FIGHTING: Stances = [
-  { x: -0.165, z: -0.16, yaw: -0.42 },
-  { x: 0.14, z: 0.17, yaw: 0.05 },
+  { x: -0.2, z: -0.19, yaw: -0.5 },
+  { x: 0.17, z: 0.19, yaw: 0.06 },
 ];
 /** Right knee down, sitting behind the left boot. */
 const KNEELING: Stances = [
@@ -55,11 +55,11 @@ const LOW_READY: Carry = { x: 0.02, y: -0.035, z: 0.05, yaw: 0.42, pitch: 0.72, 
 /** Hugged to the chest at a run. */
 const PORT: Carry = { x: 0.03, y: -0.11, z: 0.09, yaw: 0.98, pitch: 0.3, roll: -0.3 };
 /** Turned on its side in front of the face to work the magazine. */
-const WORKING: Carry = { x: 0.045, y: -0.005, z: 0.06, yaw: 0.3, pitch: -0.2, roll: 0.5 };
+const WORKING: Carry = { x: 0.045, y: -0.005, z: 0.06, yaw: 0.34, pitch: -0.24, roll: 0.62 };
 /** One-handed, clear of the throwing arm. */
 const LOWERED: Carry = { x: 0, y: -0.07, z: 0.06, yaw: 0.3, pitch: 0.85, roll: -0.2 };
-/** Hanging from the right hand beside the hip, muzzle straight down. */
-const SLUNG: Carry = { x: -0.19, y: -0.19, z: 0.05, yaw: 0, pitch: 1.42, roll: 0 };
+/** Held by the grip against a ladder, muzzle up, while the fist works up the rungs. */
+const SLUNG: Carry = { x: -0.02, y: 0, z: 0.2, yaw: 0, pitch: -1.4, roll: 0 };
 /** Offset of a shouldered rifle: up into the cheek. */
 export const SHOULDERED: Vec3 = [0.022, 0.062, 0.03];
 
@@ -91,7 +91,7 @@ export const RELOAD = { pulled: 0.26, fetched: 0.46, seated: 0.64, bolt: 0.8 };
  * being the foregrip, and how far it has dragged the magazine down. */
 export function reloadHand(
   t: number,
-  out: { mag: number; pouch: number; bolt: number; pull: number }
+  out: { mag: number; pouch: number; bolt: number; pull: number; rack: number }
 ): void {
   const toMag = smoothstep(0.04, 0.15, t),
     toPouch = smoothstep(0.2, 0.42, t),
@@ -101,11 +101,12 @@ export function reloadHand(
   out.pouch = toPouch * (1 - back);
   out.bolt = toBolt * (1 - home);
   out.mag = toMag * (1 - out.pouch) * (1 - toBolt);
+  out.rack = smoothstep(0.765, RELOAD.bolt, t) * (1 - smoothstep(RELOAD.bolt, 0.83, t));
   // Down with the empty, and up from below with the fresh one.
   out.pull = smoothstep(0.16, 0.24, t) * (1 - smoothstep(0.56, RELOAD.seated, t));
 }
 /** Magazine pouches on the plate carrier, and the bolt's place from the firing hand. */
-export const POUCH: Vec3 = [0.1, 1.1, 0.19];
+export const POUCH: Vec3 = [0.15, 0.99, 0.17];
 export const BOLT: Vec3 = [0.045, 0.1, 0.02];
 
 /** Seconds of a grenade throw, and when the grenade leaves the hand. */
@@ -115,11 +116,11 @@ export const THROW_RELEASE = 0.5;
 export const THROW_POINT: Vec3 = [0.19, 1.88, 0.42];
 const THROW_PATH: readonly (readonly [number, ...Vec3])[] = [
   [0, 0.14, 1.12, 0.3],
-  [0.14, 0.24, 1.08, 0.2],
-  [0.32, 0.44, 1.6, -0.14],
+  [0.14, 0.26, 1.02, 0.16],
+  [0.34, 0.46, 1.52, -0.24],
   [THROW_RELEASE / THROW_TIME, ...THROW_POINT],
-  [0.6, -0.02, 1.2, 0.5],
-  [0.78, 0.05, 1.08, 0.34],
+  [0.58, -0.1, 1.16, 0.48],
+  [0.7, -0.2, 0.92, 0.3],
   [1, 0.05, 1.15, 0.32],
 ];
 /** Throwing hand `t` of the way through, from the body's feet. */
@@ -149,7 +150,10 @@ export function throwHand(t: number, out: { set(x: number, y: number, z: number)
 }
 /** Shoulder turn of the throw: wound back, then thrown through. */
 export const throwTwist = (t: number): number =>
-  0.62 * smoothstep(0.05, 0.3, t) - 1.1 * smoothstep(0.36, 0.56, t) + 0.48 * smoothstep(0.65, 1, t);
+  0.72 * smoothstep(0.05, 0.3, t) - 1.5 * smoothstep(0.34, 0.54, t) + 0.78 * smoothstep(0.66, 1, t);
+/** Weight goes onto the back foot to wind up, then drives over the front one. */
+export const throwShift = (t: number): number =>
+  -0.1 * envelope(t / 0.42, 0.6, 0.4) + 0.13 * envelope((t - 0.32) / 0.6, 0.35, 0.55);
 
 /** He leans away to wind up, and over the throw. */
 export const throwLean = (t: number): number =>
@@ -169,24 +173,22 @@ export function vaultFoot(foot: PosedFoot, left: boolean, t: number): void {
     const up = smoothstep(0, 0.38, t),
       down = smoothstep(0.5, 0.95, t);
     foot.x = 0.11;
-    foot.y = 0.44 * up - 0.44 * down;
+    foot.y = 0.56 * smoothstep(0, 0.24, t) - 0.56 * down;
     foot.z = lerp(0.12, 0.5, up) - 0.42 * down;
     foot.pitch = 0.5 * sin(PI * clamp01(t / 0.4)) - 0.35 * sin(PI * clamp01((t - 0.45) / 0.55));
   } else {
     const up = smoothstep(0.12, 0.55, t),
       down = smoothstep(0.66, 1, t);
     foot.x = -0.12 - 0.14 * sin(PI * clamp01((t - 0.2) / 0.7));
-    foot.y = 0.4 * up - 0.38 * down;
+    foot.y = 0.56 * up - 0.54 * down;
     foot.z = lerp(-0.34, -0.22, up) + 0.3 * smoothstep(0.55, 1, t);
     foot.pitch = 0.9 * smoothstep(0, 0.3, t) - 0.6 * down;
   }
 }
 
-/** Climbing, per metre climbed: three 0.30 m rungs a cycle, as
- * the motor is quick. A boot or glove rests on its rung, so it
- * sinks past the body at climbing speed, then reaches for the next. The rifle hand never leaves
- * the rifle. */
-const CYCLE = 0.9;
+/** Climbing, per metre climbed: four 0.30 m rungs a cycle, as the motor is quick. Boots and fists
+ * rest on their rungs, so they sink past the body at climbing speed, then reach for the next. */
+const CYCLE = 1.2;
 export const climbPhase = (travel: number): number => {
   const p = (travel / CYCLE) % 1;
   return p < 0 ? p + 1 : p;
@@ -205,15 +207,20 @@ function rungReach(p: number, duty: number, out: { rise: number; off: number }):
 }
 const _reach = { rise: 0, off: 0 };
 export function climbFoot(foot: PosedFoot, left: boolean, p: number): void {
-  rungReach((p + (left ? 0.25 : 0.75)) % 1, 0.42, _reach);
+  rungReach((p + (left ? 0.25 : 0.75)) % 1, 0.5, _reach);
   foot.x = left ? 0.12 : -0.12;
-  foot.y = 0.12 + _reach.rise;
-  foot.z = 0.3 - 0.1 * _reach.off;
+  foot.y = 0.04 + _reach.rise;
+  foot.z = 0.3 - 0.12 * _reach.off;
   foot.pitch = 0.3 * _reach.off - 0.12;
 }
-export function climbHand(p: number, out: { set(x: number, y: number, z: number): unknown }): void {
-  rungReach((p + 0.9) % 1, 0.5, _reach);
-  out.set(0.17, 1.35 + _reach.rise, 0.41 - 0.12 * _reach.off);
+/** The right fist keeps the rifle. */
+export function climbHand(
+  left: boolean,
+  p: number,
+  out: { set(x: number, y: number, z: number): unknown }
+): void {
+  rungReach((p + (left ? 0.75 : 0.25)) % 1, 0.55, _reach);
+  out.set(left ? 0.18 : -0.2, 1.12 + _reach.rise, 0.4 - 0.13 * _reach.off);
 }
-/** Hip roll of the climb, toward the leg that stands. */
-export const climbSway = (p: number): number => cos((p - 0.25) * 2 * PI);
+/** Lean of the climb toward the leg that stands. */
+export const climbSway = (p: number): number => cos((p - 0.04) * 2 * PI);
