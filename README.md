@@ -35,8 +35,8 @@ streetlights, muzzle flashes and whatever you light yourself.
 
 ## Two ways to play
 
-**Survival.** You start with a P320 pistol, two grenades and a few credits to spend before
-the first wave. Waves get bigger, the clock keeps running, and death ends the run. How long
+**Survival.** You start empty-handed in the shop, with enough credits for a gun and a few
+supplies. Waves get bigger, the clock keeps running, and death ends the run. How long
 can you hold?
 
 **Training Grounds.** A firing range with unlimited credits. Try any build on marked lanes,

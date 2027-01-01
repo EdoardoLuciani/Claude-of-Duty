@@ -46,10 +46,10 @@ test('market purchases, credits, grace period and armour', async (): Promise<voi
     config: createConfig({ deterministic: false }),
   });
   const player = initializePlayer(context);
-  player.health.armour = 0; // spawning issues a plate
   const weapons = new WeaponSystem();
   weapons.ctx = context;
   weapons.player = player;
+  weapons.viewmodel = fixture<Viewmodel>({ anchor: new THREE.Object3D() });
   weapons.setWeaponImmediate = (): void => {};
   providers.weapons = weapons;
   providers.player = player;
@@ -86,12 +86,13 @@ test('market purchases, credits, grace period and armour', async (): Promise<voi
   );
   check('bandage card advertises H hold-to-heal', item('bandage').blurb.includes('hold H'));
   check(
-    'spawn guns: pistol only, other guns available to buy',
-    !weapons.owns('rifle') &&
-      weapons.owns('pistol') &&
-      !weapons.owns('smg') &&
+    'a run starts with empty hands and every gun for sale',
+    weapons.owned.size === 0 &&
+      weapons.grenade.count === 0 &&
+      player.bandages === 0 &&
+      player.health.armour === 0 &&
       item('rifle').action === 'buy' &&
-      item('pistol').action === 'equipped' &&
+      item('pistol').action === 'buy' &&
       item('smg').action === 'buy' &&
       item('lmg').action === 'buy' &&
       item('shotgun').action === 'buy' &&
@@ -99,12 +100,17 @@ test('market purchases, credits, grace period and armour', async (): Promise<voi
   );
 
   // ---- the opening shop ----------------------------------------------------
-  check('survival starts with 500 credits', market.credits === 500);
-  check('opening shop waits for play to begin', !market.open && marketIn() === 3);
-  context.time.elapsed += 3;
+  check('survival starts with 1200 credits', market.credits === 1200);
+  check('opening shop waits for play to begin', !market.open && marketIn() === 1);
+  context.time.elapsed += 1;
   market.update();
   check('shop opens before the first wave', market.open);
+  while (market.buy('armour') || market.buy('grenade') || market.buy('bandage'));
+  check('supplies leave enough for a gun', market.credits === 350 && !weapons.owned.size);
   market.closeShop();
+  check('leaving unarmed buys the pistol', weapons.owns('pistol') && market.credits === 0);
+  player.health.armour = 0;
+  player.healCtrl.bandages = weapons.grenade.count = 0;
   market.update();
   check('opening shop opens once', !market.open);
   market.credits = 0;
@@ -146,14 +152,14 @@ test('market purchases, credits, grace period and armour', async (): Promise<voi
   check(
     'buy bandage adds inventory and does not heal',
     market.buy('bandage') &&
-      player.bandages === 3 &&
+      player.bandages === 1 &&
       market.credits === 250 &&
       player.health.armour === 50
   );
   earn(150);
   check(
     'buy grenade applies +1 for 200 credits',
-    market.buy('grenade') && weapons.grenade.count === 3 && market.credits === 200
+    market.buy('grenade') && weapons.grenade.count === 1 && market.credits === 200
   );
   market.credits = 140;
   check('unaffordable purchase is unchanged', !market.buy('armour') && player.health.armour === 50);
@@ -192,15 +198,17 @@ test('market purchases, credits, grace period and armour', async (): Promise<voi
   check('opens once alive again', market.open === true);
   market.closeShop();
   context.events.emit('game:restart', {});
-  check('restart queues the opening shop again', marketIn() === 3 && market.open === false);
+  check('restart queues the opening shop again', marketIn() === 1 && market.open === false);
+  check('restart empties the hands again', !weapons.owned.size && market.credits === 1200);
 
   // ---- caps ----------------------------------------------------------------
   market.credits = 99999;
   market.openShop(2);
+  check('the pistol is for sale like any gun', buyGun('pistol') && market.credits === 99649);
   for (let i = 0; i < 3; i++) market.buy('armour');
   check('armour caps at 150', player.health.armour === 150);
   check('buy at cap rejected', market.buy('armour') === false);
-  for (let i = 0; i < 3; i++) market.buy('grenade');
+  for (let i = 0; i < 6; i++) market.buy('grenade');
   check('grenades cap at 6', weapons.grenade.count === 6);
   check('buy at cap rejected', market.buy('grenade') === false);
   const bandageCredits = market.credits;
@@ -210,13 +218,13 @@ test('market purchases, credits, grace period and armour', async (): Promise<voi
   check('bandages cap at 4', player.bandages === 4);
   check(
     'bandage buy at cap rejected without charging',
-    market.buy('bandage') === false && market.credits === bandageCredits - 200
+    market.buy('bandage') === false && market.credits === bandageCredits - 400
   );
 
   // ---- primary weapon purchases (buy M4, swap to LMG, and back) ------------
   market.credits = 99999;
-  check('spawn loadout: no primary owned', !weapons.owns('rifle') && !weapons.owns('lmg'));
-  check('M4 buyable at spawn', item('rifle').affordable && item('rifle').action === 'buy');
+  check('no primary owned yet', !weapons.owns('rifle') && !weapons.owns('lmg'));
+  check('M4 buyable', item('rifle').affordable && item('rifle').action === 'buy');
   check(
     'buy M4 equips it and deducts 1150',
     buyGun('rifle') && weapons.owns('rifle') && market.credits === 99999 - 1150
@@ -274,7 +282,7 @@ test('market purchases, credits, grace period and armour', async (): Promise<voi
 
   // ---- secondary weapon purchases replace the equipped secondary -----------
   check(
-    'spawn loadout: pistol owned, SMG and shotgun not',
+    'pistol owned, SMG and shotgun not',
     weapons.owns('pistol') && !weapons.owns('smg') && !weapons.owns('shotgun')
   );
   check(
@@ -393,7 +401,7 @@ test('market purchases, credits, grace period and armour', async (): Promise<voi
   const entries = new Map<WeaponId, WeaponEntry>();
   for (const id of ['rifle', 'lmg'] as const)
     entries.set(id, fixture<WeaponEntry>({ def: weaponState(id).def, ...mountableWeapon(id) }));
-  weapons.viewmodel = fixture<Viewmodel>({ weapons: entries });
+  weapons.viewmodel = fixture<Viewmodel>({ weapons: entries, anchor: new THREE.Object3D() });
   const attachmentAssets = {
     railway: opticAsset(),
     acog: opticAsset(),
@@ -793,7 +801,7 @@ test('market purchases, credits, grace period and armour', async (): Promise<voi
   assert(market.beginBuild('rifle'));
   context.events.emit('game:restart', {});
   assert.equal(market.getHudState().build, null, 'restart drops unconfirmed build');
-  assert.equal(market.credits, 500);
+  assert.equal(market.credits, 1200);
 
   // ---- armour damage -------------------------------------------------------
   let damage: import('../../src/core/events.ts').EngineEventMap['damage:taken'] | undefined;
@@ -835,8 +843,8 @@ test('market purchases, credits, grace period and armour', async (): Promise<voi
   // ---- restart -------------------------------------------------------------
   market.openShop(3);
   context.events.emit('game:restart', {});
-  check('restart restores the starting credits', market.credits === 500);
+  check('restart restores the starting credits', market.credits === 1200);
   check('restart force-closes an open shop', market.open === false);
   earn(100);
-  check('earns again after restart', market.credits === 600);
+  check('earns again after restart', market.credits === 1300);
 });

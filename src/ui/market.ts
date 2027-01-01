@@ -1,8 +1,8 @@
 import type { EngineContext } from '../core/context.ts';
 import { damp } from '../core/math.ts';
-import { MARKET_DELAY, type MarketSystem } from '../market/index.ts';
+import { FALLBACK_GUN, MARKET_DELAY, type MarketSystem } from '../market/index.ts';
 import { SLOTS } from '../weapons/attachment-rules.ts';
-import { isWeaponId } from '../weapons/defs.ts';
+import { isWeaponId, WEAPON_DEFS } from '../weapons/defs.ts';
 import { marketIcon } from './market-icons.ts';
 import { MarketInspection } from './market-inspection.ts';
 import { MarketStats } from './market-stats.ts';
@@ -397,7 +397,9 @@ export class MarketOverlay {
         ? 'You cannot carry more.'
         : item.affordable
           ? 'Bought immediately.'
-          : 'Not enough credits.'
+          : this.market.credits >= item.cost
+            ? 'Keep enough for a gun.'
+            : 'Not enough credits.'
     );
   }
 
@@ -467,7 +469,14 @@ export class MarketOverlay {
     this._pulse = Math.max(0, this._pulse - rawDt * 3);
     setText(this.creditsLabel, creditsText(this.market.credits));
     setStyle(this.creditsLabel, 'color', this._pulse > 0 ? 'var(--ink)' : '');
-    setText(this.waveLabel, this.wave > 0 ? `Wave ${this.wave} cleared` : '');
+    setText(
+      this.waveLabel,
+      this.wave > 0
+        ? `Wave ${this.wave} cleared`
+        : this.market.armed
+          ? ''
+          : `Choose a gun. Leave without one and you get the ${WEAPON_DEFS[FALLBACK_GUN].label}.`
+    );
 
     // The pending spend: a hovered or focused supply, else the selection.
     const supplyToBuy = (id: string | null): MarketItem | undefined =>
@@ -507,7 +516,7 @@ export class MarketOverlay {
         ? ''
         : affordable
           ? `→ ${creditsText(left)}`
-          : `short ${creditsText(-left)}`
+          : `short ${creditsText((pending ? s.reserve : 0) - left)}`
     );
     setClass(this.creditsAfter, 'short', !affordable);
   }

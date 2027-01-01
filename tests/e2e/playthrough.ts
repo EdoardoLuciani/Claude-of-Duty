@@ -48,8 +48,9 @@ try {
   );
   await page.locator('#run-start .start-button').click();
 
-  // The shop before the first wave: spend some of the starting credits, then play.
+  // The shop before the first wave: buy supplies and leave without a gun, which buys the pistol.
   const starting = await page.evaluate((): number => window.__ENGINE__!.ctx.get('market').credits);
+  await page.getByRole('button', { name: /^Purchase Armour/ }).click();
   await page.getByRole('button', { name: /^Purchase Bandage/ }).click();
   await page.waitForFunction(
     (before): boolean => window.__ENGINE__!.ctx.get('market').credits < before,

@@ -56,15 +56,15 @@ export const OPENING_WAVE_DELAY = 15;
 
 /** Survival wave compositions in order. Repeat the last entry to cap the frame cost. */
 export const SURVIVAL_WAVES = [
+  { squads: 1, perSquad: 1 },
+  { squads: 1, perSquad: 2 },
   { squads: 1, perSquad: 3 },
-  { squads: 2, perSquad: 2 },
-  { squads: 2, perSquad: 3 },
-  { squads: 2, perSquad: 3 },
-  { squads: 2, perSquad: 4 },
-  { squads: 2, perSquad: 4 },
-  { squads: 3, perSquad: 3 },
-  { squads: 3, perSquad: 3 },
-  { squads: 3, perSquad: 4 },
+  { squads: 1, perSquad: 3 },
+  { squads: 1, perSquad: 4 },
+  { squads: 1, perSquad: 4 },
+  { squads: 1, perSquad: 5 },
+  { squads: 1, perSquad: 5 },
+  { squads: 1, perSquad: 6 },
 ] as const;
 
 /** Where a squad may appear, metres: from the player, from a spawn point and from other squads. */

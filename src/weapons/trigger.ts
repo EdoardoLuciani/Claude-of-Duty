@@ -70,6 +70,7 @@ export class Trigger {
     return (
       !weapons.disabled &&
       !weapons.player.dead &&
+      weapons.owned.size > 0 &&
       !weapons.switching &&
       !weapons.pumping &&
       this.cooldown <= 0 &&
