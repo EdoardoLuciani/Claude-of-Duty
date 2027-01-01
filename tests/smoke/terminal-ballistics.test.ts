@@ -967,7 +967,7 @@ for (const friendly of [true, false])
       }),
       rifle: { spread: 0, ammo: 10, burstLeft: 3, burstCooldown: 0, fireCooldown: 0, damage: 40 },
     });
-    a.rifle.muzzleAligned = (): boolean => true;
+    a.rifle.muzzleClear = a.rifle.muzzleAligned = (): boolean => true;
     const target = friendly ? makeAgent({ alive: true }) : { isPlayer: true };
     const c = actor(f, 8, { radius: 0.12, owner: target });
     // Scatter at the wood exit is dz/dx = -.03 * (.05 / (.32 * .9)) * 50.

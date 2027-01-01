@@ -54,7 +54,6 @@ export class Rifle {
 
   muzzleAligned(target: THREE.Vector3): boolean {
     const { agent } = this;
-    if (!this.muzzleClear(target)) return false;
     const from = agent.animator.muzzleWorld;
     const dir = agent.animator.muzzleDir;
     const dx = target.x - from.x,
@@ -173,12 +172,13 @@ export class Rifle {
       this.muzzleBlocked = false;
       return;
     }
-    if (t && !this.muzzleAligned(t)) {
+    const clear = !t || this.muzzleClear(t);
+    if (t && !(clear && this.muzzleAligned(t))) {
       this.muzzleBlocked = true;
       this.friendlyBlock = 0;
       // Alignment/raising is not a bad position. Count only sustained actual
       // world obstruction while stationary, not a route already being followed.
-      if (!agent.reposition.active && agent.speed < 0.2 && !this.muzzleClear(t)) {
+      if (!agent.reposition.active && agent.speed < 0.2 && !clear) {
         this.laneBlockedTime = Math.min(TACTICS.blockedFireTime, blockedTime + dt);
         if (this.laneBlockedTime >= TACTICS.blockedFireTime)
           agent.reposition.start('blocked-firing-position');
