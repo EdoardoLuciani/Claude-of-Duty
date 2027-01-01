@@ -34,6 +34,7 @@ export interface ShotOptions {
   when: number;
   distance: number;
   firstPerson?: boolean | undefined;
+  level?: number | undefined;
 }
 
 export interface AudioVoice {

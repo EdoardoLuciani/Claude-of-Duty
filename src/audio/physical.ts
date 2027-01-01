@@ -56,7 +56,7 @@ const GAIT_LEVEL: Record<Gait, number> = {
 };
 const GEAR_LEVEL: Record<Gait, number> = { walk: 0.25, run: 0.7, crouch: 0.08, land: 1 };
 export const FOLEY_MIX = {
-  impactLevel: { concrete: 1.5, asphalt: 1.5, plaster: 1.2, sand: 2 } as Partial<
+  impactLevel: { concrete: 1.25, asphalt: 1.25, plaster: 1.2, sand: 2 } as Partial<
     Record<SurfaceName, number>
   >,
   // The player's own boots, on top of `gait`: barely there, because they never stop. Walking is

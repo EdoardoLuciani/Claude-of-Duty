@@ -19,7 +19,7 @@ export const COMBAT_URLS = {
 } as const;
 export type CombatKind = keyof typeof COMBAT_URLS;
 export const COMBAT_MIX = {
-  whizzLevel: 0.62,
+  whizzLevel: 0.45,
   whizzSend: 0.12,
   casingSend: 0.3,
   dryLevel: 0.45,

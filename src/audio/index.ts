@@ -40,7 +40,12 @@ import {
 } from './settings.ts';
 import { SpatialField } from './spatial.ts';
 import type { AudioVoice, WeaponProfile } from './types.ts';
-import { reportDistanceGain, resolveProfile, WEAPON_PROFILES } from './weapons.ts';
+import {
+  OWN_SUPPRESSED_GAIN,
+  reportDistanceGain,
+  resolveProfile,
+  WEAPON_PROFILES,
+} from './weapons.ts';
 
 const _path = new Line3();
 const _near = new Vector3();
@@ -147,7 +152,9 @@ export class AudioSystem {
   /* per-frame rate limits */
   _budget: AudioBudget = { impact: 0, step: 0, aiStep: 0, whizz: 0 };
   _lastBarkTime: number = -99;
-  /** Each shooter's last round: context time and level at the listener. */
+  /** Context time of the last player cue that enemy fire must not bury. */
+  _enemyYieldAt: number = -99;
+  /** Each shooting enemy's last round: context time and level at the listener. */
   _enemyFire: Map<unknown, { at: number; level: number }> = new Map();
   _lastReactionEnd: number = -99;
   _callouts: CalloutPlayer | null = null;
@@ -387,6 +394,7 @@ export class AudioSystem {
           when,
           distance: dist,
           firstPerson: o.firstPerson,
+          level: o.level,
         });
       case 'whizz':
         return this.samples!.combat('whizz', rng, {
@@ -704,8 +712,13 @@ export class AudioSystem {
 
     if (isPlayerActor(p.actor)) {
       // The complete recording owns its action and decay; no additional body or reverb.
-      this._playDry('shot', { profile, firstPerson: true }, 'weapons', 0);
-      if (suppressed) this._shareEnemyFire(p.actor, 1);
+      this._playDry(
+        'shot',
+        { profile, firstPerson: true, level: suppressed ? OWN_SUPPRESSED_GAIN : 1 },
+        'weapons',
+        0
+      );
+      if (suppressed) this._enemyYieldAt = this.actx!.currentTime;
       mixer.duck(0.55, 0.1, 'weapons');
     } else {
       const dist = this.field!.distanceTo(p.origin);
@@ -718,8 +731,8 @@ export class AudioSystem {
     }
   }
 
-  /** Enemies firing together share the loudness of one, or a squad buries the player's gun. A
-   * suppressed player gun takes a share too; any other is loud enough without.
+  /** Enemies firing together share the loudness of one, or a squad buries the player's gun. They
+   * also give way to a suppressed player gun and to hits on the player.
    * Louder rifles count fully and fainter ones less, so the clearest threat stays on top. */
   _shareEnemyFire(actor: unknown, level: number): number {
     const now = this.actx!.currentTime;
@@ -733,7 +746,8 @@ export class AudioSystem {
       own.at = now;
       own.level = level;
     } else this._enemyFire.set(actor, { at: now, level });
-    return 1 / Math.sqrt(1 + others);
+    const yielding = now - this._enemyYieldAt <= ENEMY_FIRE_HOLD ? 0.5 : 1;
+    return yielding / Math.sqrt(1 + others);
   }
 
   _onReload(p: EngineEventMap['weapon:reload']): void {
@@ -904,8 +918,8 @@ export class AudioSystem {
     // UI is deliberately unducked/unmuffled; one composite has no propagation
     // or room send. A break already includes its plate/gear contact.
     this._playDry('damage', { amount, armourAbsorbed, plateBreak: p.plateBreak }, 'ui', 0);
-    // Gunfire dips too, so a hit reads through the rounds that caused it.
-    this.mixer!.duck(0.6, 0.15, 'ui', 1);
+    this._enemyYieldAt = this.actx!.currentTime;
+    this.mixer!.duck(0.6, 0.15, 'ui');
   }
 
   _onDeath(p: EngineEventMap['actor:death']): void {

@@ -28,6 +28,7 @@ import {
   FixtureAudioBuffer,
   fixtureBuffer,
   fixtureEntries,
+  fixtureMixer,
   fixtureTakes,
 } from '../lib/audio-fixture.ts';
 import { createTestContext, createTestInput } from '../lib/context.ts';
@@ -187,6 +188,19 @@ test('recorded combat foley routes by material, family and timing', (): void => 
   actx.currentTime += 1.5;
   assert.equal(share('faint', 0.1), 1, 'alone again once the others stop');
   assert(share('clear', 0.4) > 0.95, 'a distant or walled-off rifle barely softens a clear one');
+  // A hit on the player pushes enemy fire back; the player's own gun is never turned down.
+  audio.mixer = fixtureMixer(actx);
+  actx.currentTime += 1.5;
+  audio._onDamageTaken({
+    amount: 20,
+    armourAbsorbed: 0,
+    plateBreak: false,
+    health: 80,
+    armour: 0,
+    direction: 0,
+    from: new Vector3(0, 0, -9),
+  });
+  assert.equal(share('clear', 0.4), 0.5);
   // The first state report is not a stance change, so it must not rustle.
   const reported = { sprinting: true, sliding: false, ads: false, grounded: true, mantling: false };
   calls.length = 0;

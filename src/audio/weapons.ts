@@ -15,6 +15,9 @@ const REPORT_DISTANCE = {
   blendEnd: 140,
 } as const;
 
+/** Suppressed recordings sit about 20 dB under open ones; +4 dB keeps the player's own readable. */
+export const OWN_SUPPRESSED_GAIN = 10 ** (4 / 20);
+
 /** sqrt(mean close mono report energy / mean distant mono report energy).
  * Fixed bank-level reference matches, NOT per-take normalization or volume knobs.
  * Frozen full-tail bank energies live in samples/reference.json. */

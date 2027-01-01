@@ -86,12 +86,12 @@ export class TentRadio {
     this._voice = null;
     const t = this.actx.currentTime;
     holdParam(g.gain, t);
-    g.gain.setTargetAtTime(0, t, 0.08);
+    g.gain.setTargetAtTime(0, t, 0.14);
     src.onended = (): void => {
       src.disconnect();
       g.disconnect();
     };
-    src.stop(t + 0.5);
+    src.stop(t + 0.8);
   }
 
   /** The context is closing: drop a pending load. */

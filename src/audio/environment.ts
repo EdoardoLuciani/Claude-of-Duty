@@ -24,7 +24,7 @@ export const ENVIRONMENT_GAIN = {
   dog: 9,
   siren: 7,
   creak: 22.5,
-  settle: 8,
+  settle: 5,
   birds: 4,
   vehicle: 3,
   heli: 6,

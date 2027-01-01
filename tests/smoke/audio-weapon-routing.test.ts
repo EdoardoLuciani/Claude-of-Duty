@@ -65,7 +65,7 @@ test('every firearm bank switches on the next shot at every range', (): void => 
       buffers: sources.slice(before).map((s): string => fixtureBuffer(s.buffer).kind),
     });
     assert.equal(voice.send, 0, 'recorded decay only');
-    assert.equal(voice.node.gain.value, 1, 'no per-profile boost');
+    assert.equal(voice.node.gain.value, options.level ?? 1, 'no per-profile boost');
     return true;
   }
   audio._playDry = (kind, options, bus, send): boolean => {
@@ -142,6 +142,16 @@ test('every firearm bank switches on the next shot at every range', (): void => 
   for (const id of [1, 2, 3]) shoot(id, 10, 1);
   shoot(4, 20, 0);
   assert(at(gains, -1) > 0.9);
+  // A suppressed player gun pushes enemy fire back while it shoots.
+  actx.currentTime += 1;
+  audio._onFire({
+    weapon: { ...WEAPON_DEFS.mcx, muzzleGas: 'trapped' },
+    origin: new Vector3(),
+    actor: { isPlayer: true },
+    dir: new Vector3(),
+  });
+  shoot(4, 20, 0);
+  assert.equal(at(gains, -1), 0.5);
   assert.equal(WEAPON_DEFS.smg.audio, 'mpx');
   assert.equal(resolveProfile(null), WEAPON_PROFILES.rifle);
   assert.equal(resolveProfile('ai_rifle'), WEAPON_PROFILES.rifle);

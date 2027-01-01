@@ -75,7 +75,7 @@ const BUS_DEFS = {
   },
   // Cues and the shop bed support the action rather than matching gunfire.
   ui: { trim: 0.45, comp: null },
-  music: { trim: 0.16, comp: null },
+  music: { trim: 0.13, comp: null },
 };
 export const BUS_NAMES = Object.keys(BUS_DEFS).filter((name): name is BusName =>
   hasOwn(BUS_DEFS, name)
@@ -274,10 +274,9 @@ export class Mixer {
   /**
    * Sidechain duck. `amount` 0..1 of gain reduction, `hold` seconds before it
    * starts floating back. Called on every gunshot, explosion and hit on the player; scaled by the
-   * source category's user volume so a muted category never pumps the others. `weapons` 0..1 is
-   * how much of the dip gunfire takes.
+   * source category's user volume so a muted category never pumps the others.
    */
-  duck(amount: number, hold: number, source: BusName, weapons = 0): void {
+  duck(amount: number, hold: number, source: BusName): void {
     amount *= this.buses[source].volume;
     const t = this.actx.currentTime;
     const apply = (name: BusName, scale: number): void => {
@@ -293,7 +292,6 @@ export class Mixer {
     apply('ambience', 1);
     apply('foley', 0.55);
     apply('voice', 0.4);
-    apply('weapons', weapons);
   }
 
   /**

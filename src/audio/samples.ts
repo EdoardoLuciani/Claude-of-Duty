@@ -355,7 +355,7 @@ export class WeaponSampleBank {
     const src = actx.createBufferSource();
     const buffer = this._nextReport(mix === 1 ? profile.distantSample : profile.sample);
     src.buffer = buffer;
-    const out = gain(actx, 1);
+    const out = gain(actx, o.level ?? 1);
     let duration = buffer.duration;
     // Head-locked reports retain stereo. Only positional emitters downmix.
     if (!o.firstPerson) {

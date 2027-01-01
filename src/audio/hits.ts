@@ -15,8 +15,8 @@ export interface DamageSoundOptions extends CueOptions {
 // Incoming contacts are subjective, headlocked feedback on the existing UI bus.
 // Enemy contacts use the same flesh bank through spatial foley instead.
 export const HIT_MIX = {
-  player: 2.3,
-  plateBreak: 0.65,
+  player: 2.4,
+  plateBreak: 0.8,
   mixedHealth: 0.72,
   mixedArmour: 0.8,
   rateMin: 0.98,
