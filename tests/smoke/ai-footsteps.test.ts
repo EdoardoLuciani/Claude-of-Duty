@@ -174,17 +174,21 @@ test('turning back at a run, he brakes and keeps his boots under him', (): void 
 test('called off mid-run, he brakes to a stop if there is floor to do it on', (): void => {
   for (const floor of [true, false]) {
     const agent = makeAgent();
-    agent.animator.probe = flatGround;
     agent.ai.grid.sampleGround = (x, z, y, out): number => (out.set(x, y, z), floor ? 1 : 0);
     const { travel, position } = agent;
     agent.desiredSpeed = 4.4;
-    travel.path[0] = new THREE.Vector3(40, 0, 0);
-    travel.pathLen = 1;
+    travel.path[0] = new THREE.Vector3(3, 0, 0);
+    travel.path[1] = new THREE.Vector3(40, 0, 0);
+    travel.pathLen = 2;
     travel.hasMoveTarget = true;
-    for (let i = 0; i < 90; i++) agent.locomotion.update(1 / 60);
-    travel.hasMoveTarget = false;
+    let { speed } = agent;
+    for (let i = 0; i < 90; i++) {
+      agent.locomotion.update(1 / 60);
+      assert.ok(agent.speed >= speed - 1e-6, 'he keeps his speed past a waypoint');
+      ({ speed } = agent);
+    }
+    travel.stop();
     const from = position.x;
-    let speed = agent.speed;
     for (let i = 0; i < 30; i++) {
       const { x } = position;
       agent.locomotion.update(1 / 60);

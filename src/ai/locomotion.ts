@@ -61,21 +61,20 @@ export class Locomotion {
     _v.copy(this.steer).multiplyScalar(speed).sub(motion);
     if (this.canCoast()) _v.clampLength(0, TRACTION * dt);
     agent.speed = motion.add(_v).length();
-
-    // Dense corners can be closer than one running frame: never overshoot them.
-    this.move(Math.min(agent.speed * dt, distance), dt);
+    this.move(distance, dt);
   }
 
-  /** Whether there is room to keep going his own way while he stops or turns back. */
+  /** Whether there is room to keep going his own way while he stops or turns sharply. */
   private canCoast(): boolean {
     const { agent, motion } = this;
     // A pending proof needs him to stay where it started.
     if (agent.travel.pathPending && agent.travel.waitingNav) return false;
-    if (agent.speed < 1 || motion.dot(this.steer) > 0) return true;
-    const { x, y, z } = _stop
-      .copy(agent.position)
-      .addScaledVector(motion, agent.speed / (2 * TRACTION));
-    return agent.ai.grid.sampleGround(x, z, y, _stop) !== 0 && y - _stop.y < INFANTRY.stepHeight;
+    if (agent.speed < 1 || motion.dot(this.steer) > 0.7 * agent.speed) return true;
+    _stop.copy(agent.position).addScaledVector(motion, agent.speed / (2 * TRACTION));
+    return (
+      agent.ai.grid.sampleGround(_stop.x, _stop.z, _stop.y, _stop) !== 0 &&
+      agent.position.y - _stop.y < INFANTRY.stepHeight
+    );
   }
 
   /** The ladder that starts at the current waypoint, if any. */
@@ -115,13 +114,13 @@ export class Locomotion {
             INFANTRY.cornerRadius,
             Math.max(0.01, wp.distanceTo(agent.travel.path[agent.travel.pathIndex + 1]) / 2)
           );
-      if (d < radius && (!final || Math.abs(wp.y - agent.position.y) <= INFANTRY.arrivalHeight)) {
-        agent.travel.pathIndex++;
-        if (agent.travel.pathIndex >= agent.travel.pathLen) {
-          agent.travel.hasMoveTarget = false;
-          if (!agent.recovery.active && agent.travel.pathObjective !== 'local')
-            agent.recovery.clearFailures();
-        }
+      const arrived =
+        d < radius && (!final || Math.abs(wp.y - agent.position.y) <= INFANTRY.arrivalHeight);
+      if (arrived) agent.travel.pathIndex++;
+      if (arrived && final) {
+        agent.travel.hasMoveTarget = false;
+        if (!agent.recovery.active && agent.travel.pathObjective !== 'local')
+          agent.recovery.clearFailures();
       } else if (d > 1e-6) {
         to.multiplyScalar(1 / d);
         this.steer.copy(to);
@@ -204,16 +203,17 @@ export class Locomotion {
     agent.turnBody(agent.speed > 0.3 ? 6.5 : 3.4, dt);
   }
 
-  /** Move `travel` metres through the character controller, noticing whatever is in the way. */
-  private move(travel: number, dt: number): void {
+  /** Move through the character controller, noticing whatever is in the way. */
+  private move(distance: number, dt: number): void {
     const { agent } = this;
-    const heading = _v.copy(this.motion).normalize();
+    // Dense corners can be closer than one running frame: never overshoot them.
+    const step = _v.copy(this.motion).multiplyScalar(dt).clampLength(0, distance);
     const c = agent.controller;
     if (c) {
       const g = agent.phys.gravity;
       agent.velocity.y += g * dt;
       c.setHeight(agent.crouch ? INFANTRY.crouchHeight * agent.scale : agent.height);
-      c.move(heading.x * travel, agent.velocity.y * dt, heading.z * travel);
+      c.move(step.x, agent.velocity.y * dt, step.z);
       agent.position.copy(c.position);
       agent.grounded = c.grounded;
       if (c.grounded && agent.velocity.y < 0) agent.velocity.y = 0;
@@ -224,8 +224,8 @@ export class Locomotion {
       }
       agent.recovery.noteStep(c.lastMoveBlocked && agent.speed > 0.5, dt);
     } else {
-      agent.position.x += heading.x * travel;
-      agent.position.z += heading.z * travel;
+      agent.position.x += step.x;
+      agent.position.z += step.z;
     }
   }
 }
