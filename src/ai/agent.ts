@@ -784,7 +784,7 @@ export class Agent {
     // Searching, the rifle stays half up; sprinting without a shot to take, it comes down.
     let aimWeight = relaxed ? 0 : this.aimWeight;
     if (this.state === STATE.ALERT) aimWeight = Math.max(aimWeight, 0.55);
-    if (this.speed > 3.2 && !this.wantFire) aimWeight = Math.min(aimWeight, 0.35);
+    if (this.speed > 3.2 && !this.wantFire) aimWeight = Math.min(aimWeight, 0.1);
     an.setState({
       crouch: this.crouch,
       hurt: this.health < 35,

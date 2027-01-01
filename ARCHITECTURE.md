@@ -323,7 +323,8 @@ GLBs and `tools/build-assets.ts` rebuilds stale ones during dev and build.
   the shadow passes too. Joints match `RIG` by name, and empties mark the rifle's sockets.
 - Soldiers are animated in code, from the ground up. `ai/footwork.ts` plants each boot in the
   world and steps it from the ground travel it measures, so a boot never slides and the strides
-  follow any direction or speed. `ai/animator.ts` then solves the pelvis, torso, rifle and arms,
+  follow any direction or speed. `ai/locomotion.ts` gives the body momentum to match: soldiers
+  brake into a stop or a turn back rather than halting in a frame. `ai/animator.ts` then solves the pelvis, torso, rifle and arms,
   in the body's space; `ai/poses.ts` holds the stances, carries and whole-body moves. Shots leave
   from the animated muzzle, but the AI plans fire lanes from `muzzlePlanned`, where the muzzle
   will be once the rifle is up. A thrown grenade leaves the hand partway through the throw.

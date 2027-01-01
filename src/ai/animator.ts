@@ -515,7 +515,7 @@ export class Animator {
       c = cos(this.yaw);
     this.surge.step(dt, clamp((acceleration.x * s + acceleration.z * c) * 0.022, -0.26, 0.2));
     const aside = (acceleration.x * c - acceleration.z * s) * 0.014,
-      across = (velocity.x * c - velocity.z * s) * 0.065;
+      across = (velocity.x * c - velocity.z * s) * 0.065 * (1 - 0.7 * this.run);
     this.veer.step(dt, -clamp(aside + across, -0.2, 0.2));
     this.started = true;
   }
@@ -541,7 +541,7 @@ export class Animator {
     this.shift = damp(this.shift, stepping * (1 - travel), 9, dt);
     const kneel = crouched * (1 - travel);
     const idle = (1 - travel) * (1 - this.aim) * (1 - crouched) * (1 - this.climb);
-    const shift = sin(this.clock * 0.9) * max(idle, 0.5 * (1 - travel) * (1 - this.climb));
+    const shift = sin(this.clock * 0.9) * max(idle, 0.75 * (1 - travel) * (1 - this.climb));
     const favour = this.hurt * travel;
     const wind = Pose.throwShift(toss);
     const stand = lerp(lerp(0.014, 0.05, this.aim), Pose.KNEEL.drop, crouched);
@@ -704,13 +704,13 @@ export class Animator {
       turns[chest],
       aim * (this.aimYaw * 0.8 - 0.16) +
         // Off the sights the shoulders follow the hips, less the stride's own swing.
-        (1 - aim) * (heading * 0.6 + this.lookYaw * 0.26) -
+        (1 - aim) * (heading * lerp(0.6, 0.9, this.run) + this.lookYaw * 0.26) -
         lerp(1.5, 0.85, aim) * stride +
         this.turned * (1 - 0.35 * aim) +
         0.1 * working +
         Pose.throwTwist(toss) +
         this.twist.value +
-        0.05 * this.recoil.value -
+        0.09 * this.recoil.value -
         0.45 * plunge,
       this.lean() +
         0.45 * aim * this.aimPitch +
@@ -719,7 +719,7 @@ export class Animator {
         0.95 * plunge +
         Pose.throwLean(toss) +
         this.pitch.value -
-        0.04 * this.recoil.value,
+        0.05 * this.recoil.value,
       this.veer.value +
         (0.03 - 0.09 * this.hurt) * over +
         this.roll.value -
@@ -745,6 +745,7 @@ export class Animator {
       0.2 * this.hurt +
       0.6 * max(0, -slope) * travel * (1 - 0.7 * aim) +
       this.nod.value -
+      0.03 * this.recoil.value -
       0.1 * this.climb;
     const reaching = 0.16 * Pose.climbSway(Pose.climbPhase(this.climbTravel)) * this.climb;
     turn(turns[this.head], yaw + reaching, pitch, 0.2 * aim + this.roll.value * 0.5);
@@ -833,7 +834,7 @@ export class Animator {
       _gun,
       yaw + 0.012 * aim * sin(clock * 1.9),
       pitch -
-        0.05 * kick -
+        0.075 * kick -
         this.rise.value -
         0.1 * jolt -
         1.3 * this.lag +
@@ -913,7 +914,9 @@ export class Animator {
     const plan = PLANNED_MUZZLE;
     _v.set(
       plan.side + sin(this.aimYaw) * plan.reach,
-      lerp(plan.height, plan.crouched, this.crouched) - sin(this.aimPitch) * plan.reach,
+      lerp(plan.height, plan.crouched, this.crouched) -
+        lerp(0.37, 0.1, this.crouched) * this.duck.value -
+        sin(this.aimPitch) * plan.reach,
       cos(this.aimYaw) * plan.reach
     );
     this.toWorld(_v, this.muzzlePlanned);

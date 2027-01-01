@@ -137,6 +137,39 @@ test('boots land once per step and stay where they land', (): void => {
     assert.ok(Math.abs(foot.yaw - agent.yaw) < 0.9, 'he steps round to follow his body');
 });
 
+test('turning back at a run, he brakes and keeps his boots under him', (): void => {
+  const dt = 1 / 60;
+  for (let delay = 0; delay < 40; delay += 2) {
+    const agent = makeAgent();
+    const { animator } = agent;
+    animator.probe = flatGround;
+    agent.ai.grid.sampleGround = (x, z, y, out): number => (out.set(x, y, z), 1);
+    const { travel, position } = agent;
+    const before = new THREE.Vector3(),
+      velocity = new THREE.Vector3(),
+      was = new THREE.Vector3();
+    agent.desiredSpeed = 4.4;
+    for (let i = 0; i < 180 + delay; i++) {
+      travel.path[0] = new THREE.Vector3(position.x + (i < 90 + delay ? 20 : -20), 0, 0);
+      travel.pathLen = 1;
+      travel.pathIndex = 0;
+      travel.hasMoveTarget = true;
+      before.copy(position);
+      agent.locomotion.update(dt);
+      agent.drive(dt);
+      was.copy(velocity);
+      velocity.subVectors(position, before).divideScalar(dt);
+      const jolt = velocity.distanceTo(was);
+      assert.ok(jolt < 0.4, `his speed jumps by ${jolt} m/s in a frame`);
+      for (const { ground } of animator.footwork.feet) {
+        const reach = Math.hypot(ground.x - position.x, ground.z - position.z);
+        assert.ok(reach < 1.2, `a boot is ${reach} m away, turning back after ${delay} frames`);
+      }
+    }
+    assert.ok(velocity.x < -4, 'he runs back the other way');
+  }
+});
+
 test('walking reports gait, surface and cadence', (): void => {
   const s = soldier();
   const walked = s.run(4, 1.42);

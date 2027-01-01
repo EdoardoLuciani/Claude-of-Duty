@@ -277,7 +277,10 @@ export class Footwork {
       const travel = wrapAngle(atan2(this.velocity.x, this.velocity.z) - yaw);
       this.backward = abs(travel) > (this.backward ? 1.5 : 1.85);
       const line = this.backward ? wrapAngle(travel - PI) : travel;
-      want = clamp(line * 0.85, -1.25, 1.25);
+      // At a run the legs run straight, whichever way he looks.
+      const run = smoothstep(JOG_SPEED, RUN_SPEED, this.speed),
+        most = lerp(1.25, 1.6, run);
+      want = clamp(line * lerp(0.85, 1, run), -most, most);
       this.along = cos(travel - this.heading);
       this.across = abs(sin(travel));
     }
@@ -294,7 +297,7 @@ export class Footwork {
     const slow = clamp01(speed / lerp(WALK_SPEED, 0.9, crouch));
     gait.rate *= 0.5 + 0.5 * slow;
     // Hips only turn so far, and legs open less to the side.
-    const { across } = this,
+    const across = this.across * (1 - run),
       back = max(0, -this.along),
       steep = min(1, abs(this.slope));
     const downhill = clamp01(-this.slope);
@@ -384,6 +387,8 @@ export class Footwork {
       const { height } = foot;
       this.land(foot, root, foot.yaw);
       foot.height = height;
+      const other = foot === this.right ? this.left : this.right;
+      if (other.swing >= 0) this.liftOff(other);
       this.phase = (gait.duty + (foot === this.right ? 0.5 : 0)) % 1;
       return;
     }
