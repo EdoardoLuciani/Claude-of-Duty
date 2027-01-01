@@ -49,9 +49,7 @@ function drawScreen(
   };
 
   g.font = '700 15px ui-monospace, monospace';
-  const select = marking
-    ? `${bindingLabel('fire')} LAUNCH`
-    : `${bindingLabel('radioUp')}${bindingLabel('radioDown')} ${bindingLabel('radioSend')} SEND`.toUpperCase();
+  const select = `${bindingLabel('fire')} ${marking ? 'LAUNCH' : 'SEND'}`;
   const stow = marking
     ? `${bindingLabel('ads')} CANCEL`
     : `${bindingLabel('slot1')}/${bindingLabel('slot2')} STOW`;

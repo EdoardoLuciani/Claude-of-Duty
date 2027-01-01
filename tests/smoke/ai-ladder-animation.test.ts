@@ -142,3 +142,20 @@ test('ladder bones follow travel, freeze on pause and reset to normal animation'
   a.reload();
   assert.equal(a.reloading, true, 'normal triggers work again');
 });
+
+test('a target behind a soldier never bends the head or gun to the floor', (): void => {
+  for (const clip of ['crouchIdle', 'idle', 'run'] as const)
+    for (const degrees of [90, 150, 179, 180]) {
+      const { bones } = RIG.createSkeleton();
+      new THREE.Group().add(bones[0]);
+      const a = new Animator(RIG, bones);
+      const angle = THREE.MathUtils.degToRad(degrees);
+      const target = new THREE.Vector3(Math.sin(angle) * 40, 1.2, Math.cos(angle) * 40);
+      a.setState({ clip, speed: 0, aimTarget: target, lookTarget: target, aimWeight: 0.55 });
+      a.update(1 / 60);
+      const head = new THREE.Vector3().setFromMatrixColumn(bones[RIG.index('Head')].matrixWorld, 2);
+      const at = `${clip}, target ${degrees} degrees from the front`;
+      assert.ok(head.y > -0.25, `${at}: head dips ${head.y}`);
+      assert.ok(a.muzzleDir.y > -0.25, `${at}: gun dips ${a.muzzleDir.y}`);
+    }
+});

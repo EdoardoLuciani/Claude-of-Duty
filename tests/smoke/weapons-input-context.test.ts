@@ -892,9 +892,9 @@ test('the burst delay survives a mode round trip', (): void => {
   assert.equal(wp.trigger.burstLeft, 2);
 });
 
-// Radio: arrows move the LCD cursor and Enter sends; weapon keys keep selecting weapons.
-test('radio keys move the cursor and send', (): void => {
-  const { wp, tap, prompts } = makeHarness();
+// Radio: the wheel moves the LCD cursor and fire sends; weapon keys keep selecting weapons.
+test('the wheel and fire work the radio', (): void => {
+  const { wp, frame, tap, prompts, shots } = makeHarness();
   let strikes = 0;
   wp.radioSys = fixture<RadioSystem>({
     airborne: false,
@@ -904,35 +904,39 @@ test('radio keys move the cursor and send', (): void => {
     },
   });
   wp.radio.addStrikes(1);
-  tap('KeyX', 'Enter');
-  assert(wp.radioEquipped && strikes === 0, 'opening frame does not immediately send a request');
+  tap('KeyX');
   tap('KeyX');
   assert(wp.radioEquipped, 'X again keeps the radio out');
-  tap('ArrowUp');
+  frame({ wheel: -1 });
   assert.equal(wp.radio.cursor, 0, 'the cursor stops at the first request');
-  tap('ArrowDown');
-  tap('Enter');
-  assert.equal(prompts[prompts.length - 1].key, bindingLabel('radioSend'));
-  assert.equal(prompts[prompts.length - 1].text, 'TOP-SECRET');
-  tap('ArrowDown');
-  tap('ArrowDown');
-  assert.equal(wp.radio.cursor, 2, 'the cursor stops at the last request');
-  tap('ArrowUp');
-  tap('ArrowUp');
-  tap('KeyX', 'Enter');
-  assert(wp.radio.markingTarget && strikes === 0, 'the request only turns the laser on');
+  frame({ wheel: 1 });
+  tap('Mouse0');
   assert.equal(prompts[prompts.length - 1].key, bindingLabel('fire'));
+  assert.equal(prompts[prompts.length - 1].text, 'TOP-SECRET');
+  frame({ wheel: 3 });
+  assert.equal(wp.radio.cursor, 2, 'the cursor stops at the last request');
+  assert(wp.radioEquipped && wp._switchTo === null, 'the wheel leaves the weapons alone');
+  tap('Mouse2');
+  assert(wp.radioEquipped, 'aim does nothing in the request list');
+  frame({ wheel: -2 });
+  tap('Mouse0');
+  assert(wp.radio.markingTarget && strikes === 0, 'the request only turns the laser on');
+  assert.equal(prompts[prompts.length - 1].text, 'LAUNCH AT LASER');
   tap('Mouse2');
   assert(wp.radioEquipped && !wp.radio.markingTarget, 'aim cancels the laser');
-  tap('Enter');
+  tap('Mouse0');
   wp.radio.marked = true;
   tap('Mouse0');
+  assert(wp.radio.markingTarget && strikes === 0, 'a double click does not launch');
+  frame({ dt: 0.3 });
+  tap('Mouse0');
   assert.equal(strikes, 1);
+  assert.equal(shots.fired, 0, 'radio clicks never fire the weapon');
   assert.equal(wp.radio.strikes, 0);
   assert(!wp.radioEquipped);
   tap('KeyX');
   assert.equal(wp.radio.cursor, 0, 'reopening starts on the strike');
-  tap('Enter');
+  tap('Mouse0');
   assert(wp.radioEquipped);
   assert.equal(prompts[prompts.length - 1].text, 'NO CHARGES');
   tap('Digit1');

@@ -210,7 +210,7 @@ for (const guard of ['release', 'frozen', 'disabled', 'dead'])
     );
   });
 
-for (const request of ['flashlight', 'use', 'radioSend'] as const)
+for (const request of ['flashlight', 'use'] as const)
   test(`${request} does not interrupt a heal`, (): void => {
     const { player, input, events } = makePlayer();
     input._pressed.add(DEFAULT_BINDINGS[request][0]);

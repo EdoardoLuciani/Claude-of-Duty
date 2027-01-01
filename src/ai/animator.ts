@@ -148,6 +148,7 @@ export class Animator {
   _pole: THREE.Vector3 = new THREE.Vector3();
   _elbow: THREE.Vector3 = new THREE.Vector3();
   _target: THREE.Vector3 = new THREE.Vector3();
+  _front: THREE.Vector3 = new THREE.Vector3();
   _probeOut: FloorHit = { y: 0, nx: 0, ny: 1, nz: 0 };
   _footY: [number, number] = [0, 0];
   _footN: [THREE.Vector3, THREE.Vector3] = [new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 1, 0)];
@@ -356,8 +357,8 @@ export class Animator {
 
     if (!this.vaulting) this._footIk();
     if (st.aimTarget && st.aimWeight > 0.01 && !this.vaulting)
-      this._aimIk(st.aimTarget, st.aimWeight);
-    if (st.lookTarget) this._lookAt(st.lookTarget, Math.max(0.35, st.aimWeight));
+      this._aimIk(this._ahead(st.aimTarget), st.aimWeight);
+    if (st.lookTarget) this._lookAt(this._ahead(st.lookTarget), Math.max(0.35, st.aimWeight));
     this._supportHandIk();
     this._updateMuzzle();
   }
@@ -420,6 +421,17 @@ export class Animator {
     const cur = this._v5.set(0, 1, 0).applyQuaternion(wq);
     const dq = this._qd.setFromUnitVectors(cur, dir);
     this._applyWorld(i, dq);
+  }
+
+  /** Mirror a target behind the body to the front: the shortest turn to it would dip the head
+   * and gun through the floor. One directly to the side stays put, so crossing over is smooth. */
+  _ahead(target: THREE.Vector3): THREE.Vector3 {
+    const body = this.bones[0].parent;
+    if (!body) return target;
+    const forward = this._v.setFromMatrixColumn(body.matrixWorld, 2).normalize();
+    const origin = this._v2.setFromMatrixPosition(body.matrixWorld);
+    const offset = this._front.copy(target).sub(origin);
+    return offset.dot(forward) < 0 ? offset.reflect(forward).add(origin) : target;
   }
 
   _aimIk(target: THREE.Vector3, weight: number): void {

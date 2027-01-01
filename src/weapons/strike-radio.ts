@@ -15,6 +15,8 @@ export const STRIKES_MAX = 3;
 const DESIGNATOR_RANGE = 300;
 /** Lift off the marked surface, so that surface doesn't shield the blast. */
 const MARK_CLEARANCE = 0.1;
+/** Seconds after the laser comes on before fire launches, so a double click can't. */
+const LAUNCH_DELAY = 0.25;
 
 /** The handheld radio: its request screen, marking laser and missile strikes. */
 export class StrikeRadio {
@@ -25,6 +27,7 @@ export class StrikeRadio {
   readonly mark: THREE.Vector3 = new THREE.Vector3();
   marked = false;
   private marking = false;
+  private launchDelay = 0;
 
   constructor(private readonly weapons: WeaponSystem) {}
 
@@ -33,9 +36,9 @@ export class StrikeRadio {
     this.strikes = Math.min(STRIKES_MAX, this.strikes + n);
   }
 
-  /** X equips the radio; weapon keys stow it. Arrows move the LCD cursor and Enter sends.
+  /** X equips the radio; weapon keys stow it. The wheel moves the LCD cursor and fire sends.
    * The strike request turns the laser on: fire launches at its spot, aim cancels. */
-  update(input: EngineContext['input'], live: boolean): void {
+  update(dt: number, input: EngineContext['input'], live: boolean): void {
     const { weapons } = this;
     if (!live) return;
     if (!weapons.radioEquipped) {
@@ -45,13 +48,12 @@ export class StrikeRadio {
       if (!this.equip()) return;
       weapons.audio.ui('radio_open', 0.9);
     } else if (this.markingTarget) {
+      this.launchDelay -= dt;
       if (input.actionPressed('ads')) this.setMarking(false);
-      else if (input.actionPressed('fire') || input.actionPressed('radioSend')) this.launch();
+      else if (input.actionPressed('fire') && this.launchDelay <= 0) this.launch();
     } else {
-      const step =
-        Number(input.actionPressed('radioDown')) - Number(input.actionPressed('radioUp'));
-      this.cursor = clamp(this.cursor + step, 0, RADIO_REQUESTS - 1);
-      if (input.actionPressed('radioSend')) this.send();
+      this.cursor = clamp(this.cursor + input.wheel, 0, RADIO_REQUESTS - 1);
+      if (input.actionPressed('fire')) this.send();
     }
     // The LCD redraws only when what it shows actually changes.
     weapons.viewmodel.heldRadio.setScreen(this.strikes, this.cursor, this.markingTarget);
@@ -77,6 +79,7 @@ export class StrikeRadio {
   setMarking(on: boolean): void {
     const { weapons } = this;
     this.marking = on;
+    this.launchDelay = LAUNCH_DELAY;
     this.marked = false;
     if (on)
       weapons.ui.setPrompt({
@@ -89,9 +92,8 @@ export class StrikeRadio {
 
   send(): void {
     const strike = this.cursor === 0;
-    if (!strike) this.deny('radioSend', 'TOP-SECRET', 'REQUEST LOCKED BY HIGHER AUTHORITY');
-    else if (this.strikes <= 0)
-      this.deny('radioSend', 'NO CHARGES', 'BUY MISSILE STRIKES AT THE MARKET');
+    if (!strike) this.deny('TOP-SECRET', 'REQUEST LOCKED BY HIGHER AUTHORITY');
+    else if (this.strikes <= 0) this.deny('NO CHARGES', 'BUY MISSILE STRIKES AT THE MARKET');
     else this.setMarking(true);
   }
 
@@ -99,11 +101,11 @@ export class StrikeRadio {
   launch(): void {
     const { weapons } = this;
     if (weapons.radioSys.airborne) {
-      this.deny('fire', 'STAND BY', 'A MISSILE IS ALREADY INBOUND');
+      this.deny('STAND BY', 'A MISSILE IS ALREADY INBOUND');
       return;
     }
     if (!this.marked || !weapons.radioSys.callStrike(this.mark, weapons.ctx.camera.position)) {
-      this.deny('fire', 'NO CLEAR SHOT', 'MARK A SPOT OPEN TO THE SKY');
+      this.deny('NO CLEAR SHOT', 'MARK A SPOT OPEN TO THE SKY');
       return;
     }
     this.strikes--;
@@ -114,10 +116,10 @@ export class StrikeRadio {
     weapons.viewmodel.play('draw');
   }
 
-  private deny(key: 'radioSend' | 'fire', text: string, sub: string): void {
+  private deny(text: string, sub: string): void {
     const { weapons } = this;
     weapons.audio.ui('radio_denied', 0.9);
-    weapons.ui.setPrompt({ key: bindingLabel(key), text, sub });
+    weapons.ui.setPrompt({ key: bindingLabel('fire'), text, sub });
   }
 
   /** Point the radio's laser down the view axis and remember where it lands. */

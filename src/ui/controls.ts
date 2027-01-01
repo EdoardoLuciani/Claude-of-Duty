@@ -42,7 +42,7 @@ export const CONTROL_SECTIONS: ControlSection[] = [
       quick(['slot1', 'slot2'], 'Primary / secondary · stows grenade / radio'),
       {
         keys: ['Mouse wheel'],
-        description: 'Request weapon cycle',
+        description: 'Request weapon cycle (radio stowed)',
       },
     ],
   },
@@ -56,8 +56,9 @@ export const CONTROL_SECTIONS: ControlSection[] = [
       quick(['grenade'], 'Equip grenade (weapon keys stow)'),
       quick(['fire', 'ads'], 'Grenade out: cook long / short (hold); release to throw'),
       quick(['radio'], 'Equip radio (weapon keys stow)'),
-      quick(['radioUp', 'radioDown'], 'Radio out: select request'),
-      quick(['radioSend'], 'Radio out: send selected request'),
+      { keys: ['Mouse wheel'], description: 'Radio out: select request' },
+      quick(['fire'], 'Radio out: send request, then launch at the laser'),
+      quick(['ads'], 'Radio out: turn the laser off'),
     ],
   },
   {
