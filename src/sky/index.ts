@@ -203,7 +203,7 @@ export class SkySystem {
     });
 
     console.info(
-      `[sky] TSL atmosphere ready · lat ${this.celestial.site.latitudeDeg} · ` +
+      `[sky] TSL atmosphere ready · ` +
         `vol ${q.effects ? steps + ' steps' : 'analytic'} · ` +
         `1 unit = ${SCENE_LUX} lx`
     );

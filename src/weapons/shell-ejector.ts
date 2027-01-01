@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
-import { WEAPON_DEFS } from './defs.ts';
-import type { WeaponDef, WeaponId } from './defs.ts';
+import type { EngineEventMap } from '../core/events.ts';
+import type { WeaponId } from './defs.ts';
 import type { WeaponSystem } from './index.ts';
 import type { Viewmodel } from './viewmodel.ts';
 
@@ -10,20 +10,9 @@ export class ShellEjector {
   // `weapon:shell` carries the canonical { position, velocity } plus the real
   // case dimensions and a spin, so fx can size and tumble the brass instead of
   // guessing: a 9x19 case is less than half the length of a 5.56x45 one.
-  private payload: {
-    position: THREE.Vector3;
-    velocity: THREE.Vector3;
-    weapon: WeaponDef;
-    caseLen: number;
-    caseRadius: number;
-    spin: number;
-  } = {
+  private payload: EngineEventMap['weapon:shell'] = {
     position: new THREE.Vector3(),
     velocity: new THREE.Vector3(),
-    weapon: WEAPON_DEFS.rifle,
-    caseLen: 0,
-    caseRadius: 0,
-    spin: 0,
   };
   // A case leaves the port a few ms after its shot.
   queue: Array<{ t: number; weapon: WeaponId | null }> = Array.from(

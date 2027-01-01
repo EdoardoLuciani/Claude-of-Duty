@@ -88,6 +88,11 @@ const SUPPRESSED_WEAPON_PROFILES = {
   shotgun: { sample: 'shotgun-suppressed', distantSample: 'shotgun-suppressed-distant' },
 } satisfies Record<string, WeaponProfile>;
 
+export const REPORTS: readonly WeaponProfile[] = [
+  ...Object.values(WEAPON_PROFILES),
+  ...Object.values(SUPPRESSED_WEAPON_PROFILES),
+];
+
 /** Read the effective weapon state on every shot; unsupported suppressed identities stay silent. */
 export function resolveProfile(name?: string | null, suppressed = false): WeaponProfile | null {
   if (suppressed)

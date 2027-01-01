@@ -33,7 +33,6 @@ type WorldMesh = THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
  */
 
 export class WorldSystem {
-  declare ctx: EngineContext;
   declare materials: EngineSystems['materials'];
   meshes: WorldMesh[] = [];
   _v: THREE.Vector3 = new THREE.Vector3();
@@ -62,7 +61,6 @@ export class WorldSystem {
   static readonly deps: SystemId[] = ['materials', 'physics', 'models'];
 
   async init(ctx: EngineContext): Promise<void> {
-    this.ctx = ctx;
     ctx.rng.fork(); // preserve the subsystem RNG fork order
     this.materials = ctx.get('materials');
     const render = ctx.get('render');

@@ -27,7 +27,7 @@ import { REACTION_MIX, REACTION_URLS, reactionBank, type ReactionKind } from './
 import { recordingUrl, recordingUrls } from './recordings.ts';
 import { RELOAD_MIX, RELOAD_URLS, type ReloadKind, reloadKind } from './reloads.ts';
 import type { AudioVoice, CueOptions, SampleKind, ShotOptions, WeaponProfile } from './types.ts';
-import { REPORT_DISTANT_MATCH, reportDistantMix } from './weapons.ts';
+import { REPORT_DISTANT_MATCH, reportDistantMix, REPORTS } from './weapons.ts';
 
 /*
  * Legacy firearm bank: PRIVATE local-only review Opus delivery copies, served from public/.
@@ -41,38 +41,12 @@ import { REPORT_DISTANT_MATCH, reportDistantMix } from './weapons.ts';
  * The MCX/MPX reports and all suppressed reports are cleared edited
  * derivatives documented in samples/weapon-reports-provenance.json.
  */
-const URLS = {
-  mpx: recordingUrls('mpx', 3),
-  'rifle-distant': recordingUrls('rifle-distant', 2),
-  'pistol-distant': recordingUrls('pistol-distant', 2),
-  'lmg-distant': recordingUrls('lmg-distant', 2),
-  'sniper-distant': recordingUrls('sniper-distant', 2),
-  'shotgun-distant': recordingUrls('shotgun-distant', 2),
-  mcx: recordingUrls('mcx', 3),
-  'mcx-distant': recordingUrls('mcx-distant', 2),
-  'mpx-distant': recordingUrls('mpx-distant', 2),
-  'rifle-suppressed': recordingUrls('rifle-suppressed', 3),
-  'rifle-suppressed-distant': recordingUrls('rifle-suppressed-distant', 2),
-  'mcx-suppressed': recordingUrls('mcx-suppressed', 3),
-  'mcx-suppressed-distant': recordingUrls('mcx-suppressed-distant', 2),
-  'mpx-suppressed': recordingUrls('mpx-suppressed', 3),
-  'mpx-suppressed-distant': recordingUrls('mpx-suppressed-distant', 2),
-  'lmg-suppressed': recordingUrls('lmg-suppressed', 3),
-  'lmg-suppressed-distant': recordingUrls('lmg-suppressed-distant', 2),
-  'sniper-suppressed': recordingUrls('sniper-suppressed', 3),
-  'sniper-suppressed-distant': recordingUrls('sniper-suppressed-distant', 2),
-  'pistol-suppressed': recordingUrls('pistol-suppressed', 3),
-  'pistol-suppressed-distant': recordingUrls('pistol-suppressed-distant', 2),
-  'shotgun-suppressed': recordingUrls('shotgun-suppressed', 3),
-  'shotgun-suppressed-distant': recordingUrls('shotgun-suppressed-distant', 2),
-  rifle: recordingUrls('rifle', 3),
-  sniper: recordingUrls('sniper', 3),
-  ak: recordingUrls('ak', 3),
-  'ak-distant': recordingUrls('ak-distant', 2),
-  lmg: recordingUrls('lmg', 3),
-  pistol: recordingUrls('pistol', 3),
-  shotgun: recordingUrls('shotgun', 3),
-} satisfies Record<SampleKind, readonly string[]>;
+const URLS: Record<string, readonly string[]> = Object.fromEntries(
+  REPORTS.flatMap(({ sample, distantSample }): [SampleKind, readonly string[]][] => [
+    [sample, recordingUrls(sample, 3)],
+    [distantSample, recordingUrls(distantSample, 2)],
+  ])
+);
 
 const HEARTBEAT_URL = recordingUrl('heartbeat');
 

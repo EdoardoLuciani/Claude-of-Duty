@@ -118,9 +118,6 @@ export class Viewmodel {
   // the pistol supplies a less-bladed one in its definition.
   shoulderR: THREE.Vector3 = new THREE.Vector3(0.205, -0.2, 0.28);
   shoulderL: THREE.Vector3 = new THREE.Vector3(-0.2, -0.22, 0.02);
-  _adsPos: THREE.Vector3 = new THREE.Vector3();
-  _adsQuat: THREE.Quaternion = new THREE.Quaternion();
-  _sightLocal: THREE.Vector3 = new THREE.Vector3();
   // Each part owns its state; what they share is in this class.
   readonly heldGrenade: HeldGrenade;
   readonly heldRadio: HeldRadio;
@@ -136,10 +133,6 @@ export class Viewmodel {
   _baseQuat: THREE.Quaternion = new THREE.Quaternion();
   _handPos: THREE.Vector3 = new THREE.Vector3();
   _handQuat: THREE.Quaternion = new THREE.Quaternion();
-  _handPosL: THREE.Vector3 = new THREE.Vector3();
-  _handQuatL: THREE.Quaternion = new THREE.Quaternion();
-  _tmpPos: THREE.Vector3 = new THREE.Vector3();
-  _tmpQuat: THREE.Quaternion = new THREE.Quaternion();
   adsT: number = 0;
   // clip playback
   clip: Clip | null = null;
@@ -373,35 +366,26 @@ export class Viewmodel {
     this._baseQuat.setFromEuler(_e);
 
     // Sprint / low-ready poses replace the hip pose.
-    if (this.sprintT > 1e-3) {
-      const p = def.sprintPos;
-      const r = def.sprintRot;
-      this._tmpPos.set(p[0], p[1], p[2]);
-      _e.set(r[0], r[1], r[2], 'XYZ');
-      this._tmpQuat.setFromEuler(_e);
-      this._basePos.lerp(this._tmpPos, this.sprintT);
-      this._baseQuat.slerp(this._tmpQuat, this.sprintT);
-    }
-    if (this.lowReadyT > 1e-3) {
-      const p = def.lowReadyPos;
-      const r = def.lowReadyRot;
-      this._tmpPos.set(p[0], p[1], p[2]);
-      _e.set(r[0], r[1], r[2], 'XYZ');
-      this._tmpQuat.setFromEuler(_e);
-      this._basePos.lerp(this._tmpPos, this.lowReadyT);
-      this._baseQuat.slerp(this._tmpQuat, this.lowReadyT);
-    }
+    this.blendBase(def.sprintPos, def.sprintRot, this.sprintT);
+    this.blendBase(def.lowReadyPos, def.lowReadyRot, this.lowReadyT);
 
     if (ads > 1e-4) {
       const cant = def.adsCant;
       _e.set(cant[0], cant[1], cant[2], 'XYZ');
-      this._adsQuat.setFromEuler(_e);
+      _q.setFromEuler(_e);
       // sight point in rig space, then the translation that lands it on axis
-      this._sightLocal.copy(w.sight).applyQuaternion(this._adsQuat);
-      this._adsPos.set(0, 0, -w.eyeRelief).sub(this._sightLocal);
-      this._basePos.lerp(this._adsPos, ads);
-      this._baseQuat.slerp(this._adsQuat, ads);
+      _v.copy(w.sight).applyQuaternion(_q);
+      this._basePos.lerp(_v2.set(0, 0, -w.eyeRelief).sub(_v), ads);
+      this._baseQuat.slerp(_q, ads);
     }
+  }
+
+  /** Blend the rest pose toward another by `t`. */
+  private blendBase(pos: number[], rot: number[], t: number): void {
+    if (t <= 1e-3) return;
+    _e.set(rot[0], rot[1], rot[2], 'XYZ');
+    this._basePos.lerp(_v.fromArray(pos), t);
+    this._baseQuat.slerp(_q.setFromEuler(_e), t);
   }
 
   /** Rest pose plus this frame's offset. */
@@ -487,9 +471,9 @@ export class Viewmodel {
     if (w.lhandPose !== this.armL.pose) this.armL.setPose(w.lhandPose, 0.1);
     w.animation.handTarget('right', this._handPos, this._handQuat);
     this.armR.solve(this._handPos, this._handQuat);
-    w.animation.handTarget('left', this._handPosL, this._handQuatL);
-    w.foregripMotion?.target(w.animation, this.rig, this._handPosL, this._handQuatL, dt);
-    this.armL.solve(this._handPosL, this._handQuatL);
+    w.animation.handTarget('left', this._handPos, this._handQuat);
+    w.foregripMotion?.target(w.animation, this.rig, this._handPos, this._handQuat, dt);
+    this.armL.solve(this._handPos, this._handQuat);
     w.animation.applyHands(this.armL, this.armR);
     w.foregripMotion?.apply(w.animation, this.armL);
   }
@@ -531,7 +515,7 @@ export class Viewmodel {
     const w = this.active;
     if (!w) return out.set(0, 0, -1);
     out.set(0, 0, -1);
-    out.applyQuaternion(w.animation.poseQ);
+    out.applyQuaternion(w.model.root.quaternion);
     out.transformDirection(w.group.matrixWorld).normalize();
     return out;
   }

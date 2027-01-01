@@ -9,8 +9,7 @@ import {
   REPORT_DISTANT_MATCH,
   reportDistanceGain,
   reportDistantMix,
-  resolveProfile,
-  WEAPON_PROFILES,
+  REPORTS,
 } from '../../src/audio/weapons.ts';
 import { hasOwn } from '../../src/core/guards.ts';
 import { Rng } from '../../src/core/rng.ts';
@@ -22,13 +21,7 @@ import {
 } from '../lib/audio-fixture.ts';
 
 test('gunshots play full stereo takes within budget at every distance', (): void => {
-  const profiles: WeaponProfile[] = [
-    ...Object.values(WEAPON_PROFILES),
-    ...Object.keys(WEAPON_PROFILES).flatMap(
-      (name): WeaponProfile | never[] => resolveProfile(name, true) ?? []
-    ),
-  ];
-  for (const profile of profiles) {
+  for (const profile of REPORTS) {
     const kind = profile.sample;
     const { actx: ctx, sources } = audioFixture(3);
     let filters = 0;

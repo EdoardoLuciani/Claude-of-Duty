@@ -1,3 +1,4 @@
+import type { Rng } from '../core/rng.ts';
 import { INTEL } from './tuning.ts';
 
 interface HorizontalPoint {
@@ -10,17 +11,9 @@ export interface IntelMarker extends HorizontalPoint {
   y: number;
 }
 
-interface BudgetRandomSource {
-  u32(): number;
-}
-
-interface MarkerRandomSource extends BudgetRandomSource {
-  float(): number;
-}
-
 /** Inclusive roll of the run's cache budget. */
-export function rollBudget(rng: BudgetRandomSource): number {
-  return INTEL.budgetMin + (rng.u32() % (INTEL.budgetMax - INTEL.budgetMin + 1));
+export function rollBudget(rng: Pick<Rng, 'int'>): number {
+  return rng.int(INTEL.budgetMin, INTEL.budgetMax);
 }
 
 /** Seeded uniform pick among unused, separated sites. No candidate-array allocation.
@@ -33,7 +26,7 @@ export function randomMarker(
   used: ReadonlySet<string>,
   feet: HorizontalPoint,
   alive: readonly HorizontalPoint[],
-  rng: MarkerRandomSource,
+  rng: Pick<Rng, 'float'>,
   recent: readonly string[] | null = null
 ): IntelMarker | null {
   for (let scale = 1; scale >= 0; scale -= 0.5) {

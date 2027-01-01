@@ -7,7 +7,6 @@ import type { Viewmodel } from '../weapons/viewmodel.ts';
 import { stageFirefight } from './ai-stage.ts';
 import { stageFxBurst, stopFxBurst } from './fx-stage.ts';
 import type { LuxSample } from './lux-meter.ts';
-import { rendererCounters } from './render-info.ts';
 
 type ShotOptions = NonNullable<Parameters<WeaponSystem['debugPose']>[1]>;
 type ShotResult =
@@ -264,13 +263,22 @@ const SHOTS: Record<string, ShotDefinition> = {
   },
 };
 
+/** Three resets the per-frame counters before the next frame; read them after rendering.
+ * Diagnostic snapshots only: never reset renderer.info to obtain convenient counts. */
 function shotRenderInfo(engine: Engine): Record<string, number> {
-  const { renderer } = engine.ctx.get('render');
+  const { info } = engine.ctx.get('render').renderer;
   return {
     frame: engine.time.frame,
-    ...rendererCounters(renderer),
-    textures: renderer.info.memory.textures,
-    geometries: renderer.info.memory.geometries,
+    rendererFrame: info.frame,
+    renderCallsTotal: info.render.calls,
+    renderCallsFrame: info.render.frameCalls,
+    drawCallsFrame: info.render.drawCalls,
+    triangles: info.render.triangles,
+    computeCallsTotal: info.compute.calls,
+    computeCallsFrame: info.compute.frameCalls,
+    shaderStagesLive: info.memory.programs,
+    textures: info.memory.textures,
+    geometries: info.memory.geometries,
     ms: engine.time.dt * 1000,
   };
 }

@@ -7,7 +7,7 @@ import { AudioSystem } from '../../src/audio/index.ts';
 import { WeaponSampleBank } from '../../src/audio/samples.ts';
 import type { SpatialField } from '../../src/audio/spatial.ts';
 import type { WeaponProfile } from '../../src/audio/types.ts';
-import { resolveProfile, WEAPON_PROFILES } from '../../src/audio/weapons.ts';
+import { REPORTS, resolveProfile, WEAPON_PROFILES } from '../../src/audio/weapons.ts';
 import { Rng } from '../../src/core/rng.ts';
 import type { MuzzleGas } from '../../src/weapons/attachment-rules.ts';
 import { WEAPON_DEFS } from '../../src/weapons/defs.ts';
@@ -26,13 +26,7 @@ test('every firearm bank switches on the next shot at every range', (): void => 
   const { actx, sources } = audioFixture(3);
   const audio = new AudioSystem(),
     samples = new WeaponSampleBank(actx);
-  const profiles: WeaponProfile[] = [
-    ...Object.values(WEAPON_PROFILES),
-    ...Object.keys(WEAPON_PROFILES).flatMap(
-      (name): WeaponProfile | never[] => resolveProfile(name, true) ?? []
-    ),
-  ];
-  for (const profile of profiles) {
+  for (const profile of REPORTS) {
     samples.buffers[profile.sample] = [
       new FixtureAudioBuffer({ duration: 3, kind: profile.sample }),
     ];

@@ -131,7 +131,7 @@ export class MarketOverlay {
       clear.type = 'button';
       clear.onclick = (): void =>
         this.run('clearImpactMarks', (): void => {
-          this.ctx.get('fx').clearDecals();
+          this.ctx.get('fx').decals.clear();
           this.setStatus('Impact marks cleared.');
         });
     }

@@ -49,6 +49,19 @@ interface ClimbMotion {
   nz: number;
 }
 
+const IDLE_INPUT: Readonly<MovementInput> = {
+  x: 0,
+  y: 0,
+  jump: false,
+  jumpHeld: false,
+  crouchPressed: false,
+  pronePressed: false,
+  sprintHeld: false,
+  leanL: false,
+  leanR: false,
+  ads: false,
+};
+
 export class Movement {
   declare ctx: EngineContext;
   declare physics: PhysicsSystem;
@@ -63,7 +76,6 @@ export class Movement {
   sprinting: boolean = false;
   sliding: boolean = false;
   grounded: boolean = true;
-  wasGrounded: boolean = true;
   airTime: number = 0;
   horizontalSpeed: number = 0;
   // ---- yaw/pitch are owned here so movement and camera never disagree --
@@ -94,25 +106,15 @@ export class Movement {
   _climbCooldown: number = 0;
   _ledgeProbeTimer: number = 0;
   _stepDistance: number = 0;
-  _bobPhase: number = 0;
+  /** Radians of gait; pi per footfall. Drives the camera's figure-eight. */
+  stepPhase: number = 0;
   _footLeft: boolean = false;
   _footHold: number = 0;
   /** One-shot flags consumed (and cleared) by PlayerSystem each frame. */
   jumped: boolean = false;
   slideStarted: boolean = false;
   // ---- input snapshot (latched once per rendered frame) ---------------
-  cmd: MovementInput = {
-    x: 0,
-    y: 0,
-    jump: false,
-    jumpHeld: false,
-    crouchPressed: false,
-    pronePressed: false,
-    sprintHeld: false,
-    leanL: false,
-    leanR: false,
-    ads: false,
-  };
+  cmd: MovementInput = { ...IDLE_INPUT };
   _cmdFrame: number = -1;
   _prevHeld: HeldInput = {
     jump: false,
@@ -156,13 +158,9 @@ export class Movement {
     });
     this.character = character;
     character.teleport(spawn.x, spawn.y, spawn.z);
-    this.position.set(character.position.x, character.position.y, character.position.z);
+    this.position.copy(character.position);
     this.prevPosition.copy(this.position);
     this.renderPosition.copy(this.position);
-  }
-
-  get stanceDef(): (typeof STANCE)[PlayerStance] {
-    return STANCE[this.stance];
   }
 
   /** Eye height for the *current* stance, before camera smoothing. */
@@ -183,16 +181,7 @@ export class Movement {
     const prev = this._prevHeld;
 
     if (!this.controlEnabled || !input.enabled) {
-      cmd.x = 0;
-      cmd.y = 0;
-      cmd.jump = false;
-      cmd.jumpHeld = false;
-      cmd.crouchPressed = false;
-      cmd.pronePressed = false;
-      cmd.sprintHeld = false;
-      cmd.leanL = false;
-      cmd.leanR = false;
-      cmd.ads = false;
+      Object.assign(cmd, IDLE_INPUT);
       prev.jump = prev.crouch = prev.prone = false;
       this._jumpBuffer = 0;
       return;
@@ -320,14 +309,14 @@ export class Movement {
     v.y = c.velocity.y;
     v.z = c.velocity.z;
 
-    this.wasGrounded = this.grounded;
+    const wasGrounded = this.grounded;
     this.grounded = c.grounded;
-    this.position.set(c.position.x, c.position.y, c.position.z);
+    this.position.copy(c.position);
 
     if (c.touchingCeiling && v.y > 0) v.y = 0;
 
     // ---- post-move bookkeeping ------------------------------------------
-    this._postMove();
+    this._postMove(wasGrounded);
     this._updateLean(h, cmd);
     this._resolveState();
   }
@@ -374,7 +363,7 @@ export class Movement {
     if (this.stanceWant === this.stance) return;
     const { height } = STANCE[this.stanceWant];
     // Shrinking always succeeds.
-    if (height <= this.stanceDef.height || this.character.canFit(height)) {
+    if (height <= STANCE[this.stance].height || this.character.canFit(height)) {
       this._setStance(this.stanceWant);
     }
     // else: blocked by a ceiling — keep asking every step until it clears.
@@ -451,7 +440,6 @@ export class Movement {
     this.sprinting = false;
     // Force the capsule down immediately; a slide is a commitment.
     this._setStance('crouch');
-    this.state = 'slide';
     this.slideStarted = true;
   }
 
@@ -539,7 +527,6 @@ export class Movement {
     this.grounded = false;
     this.character.grounded = false;
     this.jumped = true;
-    this.state = 'jump';
   }
 
   targetSpeed(): number {
@@ -645,7 +632,6 @@ export class Movement {
     m.y = p.y < ladder.y0 ? ladder.y0 : p.y > ladder.y1 ? ladder.y1 : p.y;
     this.velocity.set(0, 0, 0);
     this.sprinting = false;
-    this.sliding = false;
     this._jumpBuffer = 0;
     this._setStance('stand');
     this.character.setPosition(m.x, m.y, m.z);
@@ -683,13 +669,7 @@ export class Movement {
       this._leaveClimb(m.x + m.nx * d, m.y0, m.z + m.nz * d, 0, 0, 0);
       return;
     }
-    if (m.y < m.y0) m.y = m.y0;
-    if (m.y > m.y1) m.y = m.y1;
     c.setPosition(m.x, m.y, m.z);
-    this.velocity.set(0, 0, 0);
-    this.wasGrounded = this.grounded;
-    this.grounded = false;
-    this.state = 'climb';
   }
 
   _leaveClimb(x: number, y: number, z: number, vx: number, vy: number, vz: number): void {
@@ -699,10 +679,9 @@ export class Movement {
     c.setPosition(x, y, z);
     c.depenetrate(4);
     c.probeGround();
-    this.position.set(c.position.x, c.position.y, c.position.z);
+    this.position.copy(c.position);
     this.velocity.set(vx, vy, vz);
     this.grounded = c.grounded;
-    this.wasGrounded = true;
     this._jumpBuffer = 0;
     this._jumpCooldown = 0.2;
     this._climbCooldown = MOVE.climb.cooldown;
@@ -800,7 +779,6 @@ export class Movement {
     this.leanOffsetZ = this._right.z * this.leanAmount * MOVE.lean.offset;
     const alive = m.step(h);
     c.setPosition(m.px, m.py, m.pz);
-    this.wasGrounded = this.grounded;
     this.grounded = false;
     if (!alive) {
       m.end();
@@ -808,7 +786,6 @@ export class Movement {
       c.depenetrate(4);
       c.probeGround();
       this.grounded = c.grounded;
-      this.wasGrounded = true; // suppress a bogus landing event
       const v = this.velocity;
       v.x = m.fx * m.exitSpeed;
       v.z = m.fz * m.exitSpeed;
@@ -867,13 +844,13 @@ export class Movement {
     return 0;
   }
 
-  _postMove(): void {
+  _postMove(wasGrounded: boolean): void {
     const c = this.character;
     const v = this.velocity;
     this.horizontalSpeed = Math.hypot(v.x, v.z);
 
     // ---- landing ---------------------------------------------------------
-    if (this.grounded && !this.wasGrounded) {
+    if (this.grounded && !wasGrounded) {
       const speed = Math.max(c.landingSpeed, -Math.min(0, this._prevVy));
       this.landEvent = { speed, surface: c.groundSurfaceName };
       this._footHold = FOOTSTEP.landHold;
@@ -890,8 +867,8 @@ export class Movement {
       const stride = STANCE[this.stance].strideLength * (this.sprinting ? 1.28 : 1);
       // One footfall = pi of bob phase, so the camera's horizontal extreme and
       // the footstep event are the same event by construction.
-      this._bobPhase += (moved / stride) * Math.PI;
-      if (this._bobPhase > Math.PI * 4) this._bobPhase -= Math.PI * 4;
+      this.stepPhase += (moved / stride) * Math.PI;
+      if (this.stepPhase > Math.PI * 4) this.stepPhase -= Math.PI * 4;
       if (this._stepDistance >= stride && this.horizontalSpeed > 0.55 && this._footHold <= 0) {
         this._stepDistance -= stride;
         this._footLeft = !this._footLeft;
@@ -940,7 +917,7 @@ export class Movement {
 
   _publish(): void {
     const c = this.character;
-    this.position.set(c.position.x, c.position.y, c.position.z);
+    this.position.copy(c.position);
     const v = this.velocity;
     this.horizontalSpeed = Math.hypot(v.x, v.z);
   }
@@ -960,28 +937,18 @@ export class Movement {
     this._setStance('stand');
     this.character.teleport(x, y, z);
     this.velocity.set(0, 0, 0);
-    this.position.set(
-      this.character.position.x,
-      this.character.position.y,
-      this.character.position.z
-    );
+    this.position.copy(this.character.position);
     this.prevPosition.copy(this.position);
     this.renderPosition.copy(this.position);
     this.groundRise = this.prevGroundRise = 0;
     this.grounded = this.character.grounded;
-    this.wasGrounded = this.grounded;
     this.leanAmount = 0;
     this.leanOffsetX = this.leanOffsetZ = 0;
     this._stepDistance = 0;
-    this._bobPhase = 0;
+    this.stepPhase = 0;
     this._footHold = 0;
     this._jumpBuffer = 0;
     this.landEvent = this.stepEvent = null;
     this.state = 'stand';
-  }
-
-  /** Radians of gait phase; pi per footfall. Drives the camera's figure-eight. */
-  get stepPhase(): number {
-    return this._bobPhase;
   }
 }
