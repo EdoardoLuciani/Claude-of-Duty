@@ -6,10 +6,10 @@ import type { Vector3Like } from 'three';
 import { Vector3 } from 'three';
 
 import type { Agent } from '../../src/ai/agent.ts';
-import { AttachmentQueries } from '../../src/ai/attachment-queries.ts';
+import { AttachmentQueries, NAV_CANCELLED, NAV_PENDING } from '../../src/ai/attachment-queries.ts';
 import type { LadderQuery, QueryRequest } from '../../src/ai/attachment-types.ts';
 import type { NavCache, NavRoute } from '../../src/ai/nav.ts';
-import { NAV_CANCELLED, NAV_PENDING, SurfaceNav } from '../../src/ai/nav.ts';
+import { SurfaceNav } from '../../src/ai/nav.ts';
 import { validateNativeNav, validateNav } from '../../tools/lib/nav-format.ts';
 import { makeAgent, makeAi } from '../lib/agent-fixture.ts';
 import { RecordingWorker } from '../lib/attachment-worker-fixture.ts';

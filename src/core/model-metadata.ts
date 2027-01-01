@@ -80,7 +80,6 @@ export interface WorldManifest {
         sha256: string;
         polygons?: number | undefined;
         components?: number | undefined;
-        coverPoints?: number | undefined;
       }
     | undefined;
   transform: number[];

@@ -1,11 +1,8 @@
 import * as THREE from 'three';
 
-import { STATE } from '../../src/ai/agent-state.ts';
 import type { Agent } from '../../src/ai/agent.ts';
 import { Animator } from '../../src/ai/animator.ts';
 import { AiSystem } from '../../src/ai/index.ts';
-import type { BakedCoverPoint } from '../../src/ai/nav-format.ts';
-import type { CoverMap } from '../../src/ai/nav.ts';
 import { RIG } from '../../src/ai/rig.ts';
 import type { EventBus } from '../../src/core/registry.ts';
 import { Rng } from '../../src/core/rng.ts';
@@ -16,8 +13,8 @@ import { Movement } from '../../src/player/movement.ts';
 import type { PlayerStance } from '../../src/player/tuning.ts';
 import {
   type AgentPatch,
-  emptyCover,
   emptyNav,
+  giveBrain,
   makeAgent,
   makeAi,
   makeRng,
@@ -52,36 +49,7 @@ export function eventPhysics(events: EventBus): PhysicsSystem {
   return physics;
 }
 
-export function makeCombatAgent(
-  defaults: AgentPatch,
-  ...overrides: AgentPatch[]
-): { agent: Agent; cover: CoverMap } {
-  const ai = makeAi();
-  const phys = brainPhysics();
-  const cover = emptyCover(phys);
-  ai.cover = cover;
-  const agent = makeAgent(
-    {
-      state: STATE.COMBAT,
-      stateTime: 2,
-      hasTarget: true,
-      lastKnownKind: 'visual',
-      ai,
-      phys,
-      grenade: { held: false, cooldown: 99 },
-      combat: { wrapDone: true },
-      travel: { repathTimer: 5 },
-    },
-    defaults,
-    ...overrides
-  );
-  cover.protects = (): boolean => true;
-  const claimed = overrides.findLast((o): boolean => !!o.cover)?.cover;
-  if (claimed) agent.coverPos.set(claimed.x, claimed.y, claimed.z);
-  return { agent, cover };
-}
-
-/** A soldier with working senses and navigation, registered in its AI, for patrol and search. */
+/** A soldier with working senses and navigation, registered in its AI. */
 export function trackingAgent(over: AgentPatch = {}): Agent {
   const ai = over.ai ?? makeAi();
   const agent = makeAgent(
@@ -91,27 +59,11 @@ export function trackingAgent(over: AgentPatch = {}): Agent {
       ai,
       phys: brainPhysics(),
       animator: brainAnimator({ muzzleWorld: new THREE.Vector3(0, 1.4, 0) }),
-      travel: { repathTimer: 5 },
     },
     over
   );
   if (!ai.agents.includes(agent)) ai.agents.push(agent);
   return agent;
-}
-
-export function coverPoint(over: Partial<BakedCoverPoint> = {}): BakedCoverPoint {
-  return {
-    x: 0,
-    y: 0,
-    z: 0,
-    dx: 0,
-    dz: 1,
-    high: false,
-    claimed: -1,
-    dist: 0,
-    surface: 1,
-    ...over,
-  };
 }
 
 /** A real player posed without running movement: set `position`, then `_syncHitbox()`. */
@@ -148,7 +100,7 @@ export function brainAi(
   ai.ctx.time.dt = 1 / 60;
   ai.phys = physics;
   ai.grid = emptyNav();
-  ai.cover = emptyCover(physics);
+  giveBrain(ai);
   return ai;
 }
 

@@ -1,6 +1,7 @@
 #!/usr/bin/env bun
 /** Plays a real-time Survival session the way a player does: every action is a browser click,
- * key or mouse move. Only the enemy is placed by hand, so the fight does not wait for a wave. */
+ * key or mouse move. Only the enemy is placed by hand, so the fight does not wait for a wave, and
+ * the player is kept alive until it drops. */
 import assert from 'node:assert/strict';
 
 import { DEFAULT_PLAYABLE_MAP } from '../../src/core/playable-maps.ts';
@@ -115,6 +116,8 @@ try {
         enemy = ctx.get('ai').agents[0];
       if (player.dead) throw Error('the player died');
       if (!enemy.alive) return null;
+      // At this range soldiers often win against a pistol; who wins is not what this checks.
+      player.health.value = 100;
       // The live hitbox: a leaning or peeking body is not above its feet.
       const torso = enemy.colliders.find((c): boolean => c.part === 'torso')!;
       const to = camera.position

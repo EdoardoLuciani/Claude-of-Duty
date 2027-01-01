@@ -6,39 +6,16 @@ import * as THREE from 'three';
 
 import { bakePhysicsNav } from '#worldgen/nav-bake';
 
-import { STATE } from '../../src/ai/agent-state.ts';
-import type { Agent } from '../../src/ai/agent.ts';
 import { AttachmentQueries } from '../../src/ai/attachment-queries.ts';
 import { AiSystem } from '../../src/ai/index.ts';
-import { INTENT } from '../../src/ai/intent.ts';
-import type { BakedCoverPoint } from '../../src/ai/nav-format.ts';
-import { CoverMap, SurfaceNav } from '../../src/ai/nav.ts';
+import { SurfaceNav } from '../../src/ai/nav.ts';
 import { createPathCompletion, type PathResult } from '../../src/ai/path-result.ts';
-import { Squad } from '../../src/ai/squad.ts';
 import { EventBus } from '../../src/core/registry.ts';
-import { PhysicsSystem } from '../../src/physics/index.ts';
-import {
-  type AgentPatch,
-  emptyCover,
-  makeAgent,
-  makeAi as fixtureAi,
-} from '../lib/agent-fixture.ts';
-import {
-  brainAi,
-  brainAnimator,
-  BrainPlayer,
-  coverPoint,
-  eventPhysics,
-  makeCombatAgent,
-  midpointRng,
-} from '../lib/ai-brain-fixture.ts';
+import { makeAgent, makeAi } from '../lib/agent-fixture.ts';
+import { brainAi, BrainPlayer, eventPhysics } from '../lib/ai-brain-fixture.ts';
 import { synthetic } from '../lib/nav240/fixtures.ts';
 
 const events = new EventBus();
-const rng = midpointRng();
-
-const makeAi = (player: BrainPlayer | null, phys: PhysicsSystem): AiSystem =>
-  brainAi(phys, player, events);
 
 const dealt: unknown[] = [];
 events.on('damage:dealt', (e): number => dealt.push(e));
@@ -58,38 +35,6 @@ function fireAt(ai: AiSystem, y: number): { t: number | null; n: number } {
   return { t: hit ? 8 - hit.point.z : null, n: dealt.length };
 }
 
-function stubAgent(over: AgentPatch = {}): Agent {
-  const { agent: a, cover } = makeCombatAgent(
-    {
-      lastKnown: new THREE.Vector3(0, 1, 12),
-      lastKnownAge: 0.3,
-      position: new THREE.Vector3(),
-      cover: coverPoint({ x: 0, y: 0, z: 0, dx: 0, dz: 1, high: false }),
-      crouch: true,
-      eyeHeight: 1.5,
-      rng,
-      animator: brainAnimator({
-        muzzleWorld: new THREE.Vector3(0.95, 1.4, 0.2),
-      }),
-      peek: { timer: 0 },
-    },
-    over
-  );
-
-  cover.pick = (): BakedCoverPoint | null => a.cover;
-  cover.peekOffset = (c, _t, _e, out): number => {
-    out.set(c.x + 0.95, c.y, c.z);
-    return 1;
-  };
-  return a;
-}
-
-function deadAgent(id: number, cover: CoverMap): Agent {
-  const a = makeAgent({ id });
-  a.ai.cover = cover;
-  return a;
-}
-
 for (const s of [
   { stance: 'stand', through: 1.35, above: 2.2 },
   { stance: 'crouch', through: 0.6, above: 1.35 },
@@ -98,7 +43,7 @@ for (const s of [
   test(`${s.stance} player takes hits on the exposed body`, (): void => {
     const phys = eventPhysics(events);
     const player = new BrainPlayer(phys, s.stance);
-    const ai = makeAi(player, phys);
+    const ai = brainAi(phys, player, events);
     const body = ai.playerPosition(new THREE.Vector3());
     assert.ok(body.y < player.height, `${s.stance} body y=${body.y}`);
 
@@ -110,132 +55,6 @@ for (const s of [
     assert.equal(miss.t, null, `${s.stance} ${s.above} m misses`);
     assert.equal(miss.n, 0);
   });
-
-test('cover peek is a real exposure', (): void => {
-  const low = stubAgent();
-  low.combat.update(0.05);
-  assert.equal(low.peek.active, true, 'recent contact exposes without hide-LOS');
-  assert.ok(low.peek.firePos.distanceTo(low.coverPos) > 0.85);
-  assert.equal(low.crouch, false, 'low cover stands to expose');
-  assert.equal(low.wantFire, false, 'no shot until at fire pos');
-  assert.equal(low.travel.hasMoveTarget, true);
-
-  low.position.copy(low.peek.firePos);
-  low.combat.update(0.05);
-  assert.equal(low.wantFire, true, 'cleared muzzle may fire');
-
-  low.phys.lineOfSight = (): boolean => false;
-  low.peek.timer = 1;
-  // Allow the bounded weapon-raise interval; it must never authorize fire.
-  for (let i = 0; i < 8; i++) {
-    low.combat.update(0.05);
-    assert.equal(low.wantFire, false);
-  }
-  low.rifle.updateFireBlock();
-  assert.equal(low.peek.active, false, 'blocked muzzle abandons');
-  assert.equal(low.wantFire, false);
-  assert.equal(low.peek.returning, true);
-  assert.equal(low.rifle.fireBlock, 'muzzle', 'muzzle fail is not relocating');
-
-  const high = stubAgent({
-    cover: coverPoint({ x: 0, y: 0, z: 0, dx: 0, dz: 1, high: true }),
-    crouch: false,
-  });
-  high.combat.update(0.05);
-  assert.equal(high.crouch, false, 'high cover stays standing');
-  assert.ok(high.peek.firePos.distanceTo(high.coverPos) > 0.85);
-
-  const hide = stubAgent({ peek: { timer: 2 } });
-  hide.combat.update(0.05);
-  assert.equal(hide.peek.active, false);
-  assert.equal(hide.crouch, true, 'low cover crouches while hidden');
-
-  const walker = stubAgent();
-  walker.ai.agents = [walker];
-  let fired = 0;
-  let closest = Infinity;
-  for (let i = 0; i < 240; i++) {
-    walker.peek.timer -= 1 / 60;
-    walker.think(1 / 60);
-    walker.locomotion.update(1 / 60);
-    closest = Math.min(closest, walker.position.distanceTo(walker.peek.firePos));
-    if (walker.wantFire) fired++;
-  }
-  assert.ok(fired > 0, `peek while moving never fired (closest=${closest})`);
-
-  const open = stubAgent({ cover: null, targetVisible: true });
-  open.combat.update(0.05);
-  assert.equal(open.wantFire, true, 'no cover still fires at a visible target');
-});
-
-test('leaving combat clears a stale firing intent', (): void => {
-  const a = stubAgent({ wantFire: true, hasTarget: false, lastKnownAge: 10 });
-  a.think(0.05);
-  assert.equal(a.state, STATE.ALERT);
-  assert.equal(a.wantFire, false, 'combat → alert clears fire');
-  a.stateTime = 13;
-  a.patrol.points = [new THREE.Vector3(1, 0, 0)];
-  a.think(0.05);
-  assert.equal(a.state, STATE.PATROL);
-  assert.equal(a.wantFire, false);
-
-  const idle = stubAgent({ wantFire: true, state: STATE.IDLE, hasTarget: false });
-  idle.think(0.05);
-  assert.equal(idle.wantFire, false);
-});
-
-test('peek tokens are bound to actual exposure', (): void => {
-  const sq = new Squad(fixtureAi(), rng);
-  sq.peekTokens = 1;
-  const a1 = stubAgent({ id: 1 });
-  const a2 = stubAgent({ id: 2 });
-  const a3 = stubAgent({ id: 3 });
-  sq.members = [a1, a2, a3];
-  sq.time = 10;
-  assert.equal(sq.requestPeek(a1), true);
-  assert.equal(sq.requestPeek(a2), false, 'cap holds while a1 is exposed');
-  sq.update(0.2);
-  assert.equal(sq.peekHolders.has(1), true, 'update must not drop a live exposure');
-  assert.equal(sq.requestPeek(a2), false);
-  sq.releasePeek(a1);
-  assert.equal(sq.requestPeek(a1), false, 'just-exposed member yields');
-  assert.equal(sq.requestPeek(a2), true);
-  sq.releasePeek(a2);
-  sq.time = 12;
-  assert.equal(sq.requestPeek(a3), true, 'every member eventually peeks');
-  sq.remove(a1);
-  assert.equal(sq.peekHolders.has(1), false);
-
-  const ready = stubAgent({ id: 10 });
-  const traveler = stubAgent({ id: 11, position: new THREE.Vector3(15, 0, 0) });
-  const sq2 = new Squad(fixtureAi(), rng);
-  sq2.peekTokens = 1;
-  sq2.members = [ready, traveler];
-  sq2.time = 10;
-  assert.equal(sq2.requestPeek(ready), true);
-  sq2.releasePeek(ready);
-  sq2.time = 11;
-  assert.equal(sq2.requestPeek(ready), true, 'a 15 m traveler must not starve a ready peeker');
-
-  const A = stubAgent({ id: 21 });
-  const B = stubAgent({ id: 22 });
-  const sq3 = new Squad(fixtureAi(), rng);
-  sq3.peekTokens = 1;
-  sq3.add(A);
-  sq3.add(B);
-  A.peek.firePos.set(0.95, 0, 0);
-  A.position.copy(A.peek.firePos);
-  A.peek.active = true;
-  sq3.peekHolders.add(A.id);
-  A.combat.update(0.05);
-  assert.equal(A.peek.returning, true);
-  assert.equal(sq3.peekHolders.has(A.id), true, 'token held while returning');
-  assert.equal(sq3.requestPeek(B), false, 'cap holds until the peeker is hidden');
-  A.position.copy(A.coverPos);
-  A.combat.update(0.05);
-  assert.equal(A.peek.returning, false);
-  assert.equal(sq3.peekHolders.has(A.id), false);
-});
 
 test('string-pull keeps the corner-cut detour', async (): Promise<void> => {
   const fixture = synthetic(),
@@ -262,14 +81,14 @@ test('string-pull keeps the corner-cut detour', async (): Promise<void> => {
     prev = out[i];
   }
 
-  const ai = fixtureAi(g);
+  const ai = makeAi(g);
   const first = createPathCompletion(),
     second = createPathCompletion();
-  const walker = stubAgent({ position: from.clone() }),
+  const walker = makeAgent({ position: from.clone() }),
     savedRoute = walker.travel.path;
   const success = ai.requestPath(walker, to.clone().setY(0.1), first);
   assert.equal(success.outcome, 'success');
-  const invalid = ai.requestPath(stubAgent({ position: from.clone() }), to.clone().setY(2), second);
+  const invalid = ai.requestPath(makeAgent({ position: from.clone() }), to.clone().setY(2), second);
   assert.equal(invalid.outcome, 'invalid');
   assert.equal(second.count, 0);
   assert.equal(success.outcome, 'success', 'a second caller cannot overwrite the first result');
@@ -281,7 +100,6 @@ test('string-pull keeps the corner-cut detour', async (): Promise<void> => {
   });
   assert.deepEqual(first, saved);
   assert.deepEqual(savedRoute, savedPoints);
-  assert.equal(ai.stats.pathsDeferred, 1);
 
   const worker = new AttachmentQueries(g);
   g.worker = worker;
@@ -310,70 +128,4 @@ test('string-pull keeps the corner-cut detour', async (): Promise<void> => {
   } finally {
     g.dispose();
   }
-});
-
-test('dispose and reset release cover reservations', (): void => {
-  const cover = emptyCover(eventPhysics(events));
-  cover.points = [
-    coverPoint({ x: 0, y: 0, z: 0, dx: 0, dz: 1, high: true, claimed: 7 }),
-    coverPoint({ x: 4, y: 0, z: 0, dx: 1, dz: 0, high: false, claimed: 8 }),
-  ];
-  deadAgent(7, cover).dispose();
-  assert.equal(cover.points[0].claimed, -1);
-  assert.equal(cover.points[1].claimed, 8);
-
-  const ai = makeAi(null, eventPhysics(events));
-  ai.cover = cover;
-  ai.agents = [deadAgent(8, cover)];
-  ai.resetForNewGame();
-  assert.ok(cover.points.every((p): boolean => p.claimed === -1));
-  ai.resetForNewGame();
-  assert.ok(cover.points.every((p): boolean => p.claimed === -1));
-});
-
-test('flush falls back when the throw cannot execute', (): void => {
-  const sq = new Squad(fixtureAi(), rng);
-  const a = stubAgent({
-    lastKnown: new THREE.Vector3(0, 0, 15),
-    lastKnownAge: 0.2,
-    squad: sq,
-    grenade: { held: true, cooldown: 0 },
-  });
-  let thrown = 0;
-  a.grenade.unsafe = (): boolean => true;
-  a.grenade.launch = (): void => {
-    thrown++;
-  };
-  sq.add(a);
-  sq.wantFlush = true;
-  sq.planted = true;
-  sq.plantAge = 0.4;
-  sq.hasContact = true;
-  sq.contactAge = 0;
-  sq.contact.set(0, 0, 15);
-  for (let i = 0; i < 8; i++) {
-    a.grenade.cooldown = 0;
-    a.combat.update(0.05);
-  }
-  assert.equal(thrown, 0);
-  sq._updateIntent();
-  assert.equal(sq.intent, INTENT.WRAP, 'unsafe flush hands off to wrap');
-
-  const g = stubAgent({
-    lastKnown: new THREE.Vector3(0, 0, 15),
-    lastKnownAge: 0.2,
-    grenade: { held: true, cooldown: 0 },
-  });
-  let didThrow = 0;
-  g.grenade.unsafe = (): boolean => false;
-  g.grenade.launch = (): void => {
-    didThrow++;
-    g.grenade.held = false;
-  };
-  const sq2 = new Squad(fixtureAi(), rng);
-  sq2.wantFlush = true;
-  g.squad = sq2;
-  sq2.add(g);
-  g.combat.update(0.05);
-  assert.equal(didThrow, 1, 'a clear throw still executes');
 });

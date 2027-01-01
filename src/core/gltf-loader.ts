@@ -24,8 +24,15 @@ function download(url: string, init?: RequestInit): Promise<ArrayBuffer> {
 
 /** Start downloads before their system's turn in boot; each URL's next load claims its
  * bytes. Low priority leaves the bandwidth to the world files the earlier systems await. */
-export function prefetchGLTFs(urls: readonly string[]): void {
+export function prefetchAssets(urls: readonly string[]): void {
   for (const url of urls) prefetched.set(url, download(url, { priority: 'low' }));
+}
+
+/** A file's bytes, from its prefetch if there was one. */
+export function claimAsset(url: string): Promise<ArrayBuffer> {
+  const bytes = prefetched.get(url) ?? download(url);
+  prefetched.delete(url);
+  return bytes;
 }
 
 function sessionFor(renderer: FeatureRenderer): LoaderSession {
@@ -75,8 +82,7 @@ function createSession(renderer: FeatureRenderer): LoaderSession {
  */
 export function loadGLTF(renderer: FeatureRenderer, url: string): Promise<GLTF> {
   const session = sessionFor(renderer);
-  const bytes = prefetched.get(url) ?? download(url);
-  prefetched.delete(url);
+  const bytes = claimAsset(url);
   const loaded = session.tail.then(async (): Promise<GLTF> =>
     parseGLTF(session.decoder, await bytes, LoaderUtils.extractUrlBase(url))
   );

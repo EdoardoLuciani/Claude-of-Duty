@@ -1,6 +1,6 @@
-/** Enemy body, perception, combat and per-bone damage.
+/** Enemy body, perception and per-bone damage.
  * Sight requires cone/LOS plus a reaction delay; hearing supplies uncertain evidence.
- * Squad intent coordinates cover, peeking, suppression, grenades and repositioning.
+ * The brain (squad-brain.ts) gives every order.
  * Death transfers the live skeleton and impact impulse to physics.
  */
 
@@ -11,29 +11,21 @@ import type { EngineEventMap } from '../core/events.ts';
 import { clamp, wrapAngle } from '../core/math.ts';
 import type { Rng } from '../core/rng.ts';
 import type { PhysicsSystem } from '../physics/index.ts';
-import { EVIDENCE, STATE } from './agent-state.ts';
-import type { AiState, EvidenceKind } from './agent-state.ts';
 import { Animator } from './animator.ts';
 import { INFANTRY } from './capabilities.ts';
-import { Combat, RELOCATE_GIVE_UP } from './combat.ts';
-import { CoverPeek } from './cover-peek.ts';
-import { FiringPositions } from './firing-positions.ts';
+import { EVIDENCE, type EvidenceKind } from './evidence.ts';
 import { GrenadeThrow } from './grenade-throw.ts';
 import type { AiSystem } from './index.ts';
 import { LadderClimb } from './ladder-climb.ts';
 import { Locomotion } from './locomotion.ts';
-import type { BakedCoverPoint } from './nav-format.ts';
 import type { NavCache } from './nav.ts';
-import { Patrol } from './patrol.ts';
 import { StuckRecovery } from './recovery.ts';
-import { Reposition } from './reposition.ts';
 import { Rifle } from './rifle.ts';
 import { RIG } from './rig.ts';
-import { EVIDENCE_TTL, Search, SEARCH_DURATION, SEARCH_RADIUS } from './search.ts';
 import type { SoldierModel, VariantName } from './soldier.ts';
-import type { Squad } from './squad.ts';
+import { CROUCHED_EYE } from './squad-map.ts';
 import { Travel } from './travel.ts';
-import { acquireSeconds, COMBAT, COVER_ARRIVE, TACTICS } from './tuning.ts';
+import { acquireSeconds, COMBAT } from './tuning.ts';
 import { Vault } from './vault.ts';
 
 const VISUAL_LOCK = 2;
@@ -67,7 +59,6 @@ export interface AgentOptions {
   position?: THREE.Vector3;
   yaw?: number;
   silentDeath?: boolean;
-  patrol?: THREE.Vector3[] | null;
 }
 
 export class Agent {
@@ -96,9 +87,6 @@ export class Agent {
   colliders: ReturnType<PhysicsSystem['addCollider']>[] = [];
   health: number = 100;
   alive: boolean = true;
-  state: AiState = STATE.IDLE;
-  stateTime: number = 0;
-  squad: Squad | null = null;
   declare silentDeath: boolean;
   declare eyeHeight: number;
   viewRange: number = COMBAT.viewRange;
@@ -109,7 +97,7 @@ export class Agent {
   lastKnown: THREE.Vector3 = new THREE.Vector3();
   lastKnownAge: number = Infinity;
   lastKnownKind: EvidenceKind | null = null;
-  visualAge: number = Infinity; // independent of hearing, reports and HUD sightings
+  visualAge: number = Infinity; // independent of hearing and HUD sightings
   lastSeen: number = -Infinity;
   lastFired: number = -Infinity;
   lastSeenX: number = 0;
@@ -117,21 +105,23 @@ export class Agent {
   fireX: number = 0;
   fireZ: number = 0;
   suppression: number = 0;
-  /** Shots that already suppressed this actor: the 96 live projectile slots plus instantaneous AI rounds. */
-  private suppressedShots: Float64Array = new Float64Array(128);
-  private suppressedCursor: number = 0;
+  /** Something was fired at this soldier; the brain clears it once noted. */
+  shotAt: boolean = false;
+  /** A contact was recorded; the brain clears it once noted. */
+  informed: boolean = false;
+  /** The player came into view after a while without; the brain clears it once noted. */
+  spotted: boolean = false;
+  /** Seconds since the player was last in view. */
+  unseen: number = Infinity;
   alertness: number = 0;
-  private _impactCooldown: number = 0;
   aimTarget: THREE.Vector3 = new THREE.Vector3();
   aimWeight: number = 0;
   wantFire: boolean = false;
-  role: string = 'pin';
+  /** What the soldier is doing, for telemetry. */
   combatAction: string | null = null;
   desiredSpeed: number = 0;
   speed: number = 0;
   crouch: boolean = false;
-  cover: BakedCoverPoint | null = null;
-  coverPos: THREE.Vector3 = new THREE.Vector3();
   /** set by AiSystem._updateRelevance: nothing this actor does reaches a pixel */
   lodIrrelevant: boolean = false;
   /** Level of detail the mesh shows; see AiSystem._updateRelevance. */
@@ -157,12 +147,6 @@ export class Agent {
   readonly climb: LadderClimb;
   readonly vault: Vault;
   readonly recovery: StuckRecovery;
-  readonly patrol: Patrol;
-  readonly search: Search;
-  readonly positions: FiringPositions;
-  readonly combat: Combat;
-  readonly peek: CoverPeek;
-  readonly reposition: Reposition;
   readonly rifle: Rifle;
   readonly grenade: GrenadeThrow;
 
@@ -250,19 +234,14 @@ export class Agent {
     this.climb = new LadderClimb(this);
     this.vault = new Vault(this);
     this.recovery = new StuckRecovery(this);
-    this.patrol = new Patrol(this, opts.patrol ?? null);
-    this.search = new Search(this);
-    this.positions = new FiringPositions(this);
-    this.combat = new Combat(this);
-    this.reposition = new Reposition(this);
-    // These three draw from the actor's seeded stream, in this order.
     this.rifle = new Rifle(this);
-    this.peek = new CoverPeek(this);
     this.grenade = new GrenadeThrow(this);
   }
 
   get eye(): THREE.Vector3 {
-    return this._eye.set(this.position.x, this.position.y + this.eyeHeight, this.position.z);
+    // Crouched, they see what their gun can reach.
+    const height = this.crouch ? CROUCHED_EYE * this.scale : this.eyeHeight;
+    return this._eye.set(this.position.x, this.position.y + height, this.position.z);
   }
 
   update(dt: number): void {
@@ -275,7 +254,8 @@ export class Agent {
     if (this.climb.live) {
       // Perception is suspended, but retained visual acquisition still expires.
       this.visualAge += dt;
-      if (this.visualAge > TACTICS.visualMemory) this.hasTarget = false;
+      this.unseen += dt;
+      if (this.visualAge > COMBAT.visualMemory) this.hasTarget = false;
       this.climb.update(dt);
       this.drive(dt);
       return;
@@ -286,38 +266,33 @@ export class Agent {
       this.die(this.position, null, 0);
       return;
     }
-    this.stateTime += dt;
     this.suppression = Math.max(0, this.suppression - dt * COMBAT.suppressDecay);
-    this._impactCooldown = Math.max(0, this._impactCooldown - dt);
     this.grenade.update(dt);
-    this.peek.timer -= dt;
-    this.travel.repathTimer -= dt;
     this.vault.cooldown -= dt;
 
     // a path the frame budget deferred: ask again before anything else does
     if (this.travel.pathPending) this.travel.goTo(this.travel.pendingDest);
 
     this.sense(dt);
-    if (this.reposition.plan) this.reposition.finishPlan();
     if (this.recovery.active || this.vault.active) {
       this.wantFire = false;
       this.crouch = false;
       this.desiredSpeed = 1.5;
-    } else this.think(dt);
+    } else this.ai.brain.drive(this, dt);
     this.locomotion.update(dt);
     this.recovery.update(dt);
     this.rifle.update(dt);
-    this.rifle.updateFireBlock();
     this.drive(dt);
   }
 
   sense(dt: number): void {
     this.visualAge += dt;
+    this.unseen += dt;
     const disabled = this.ai.ctx.get('player').hitbox?.enabled === false;
     let player = disabled ? null : this.ai.playerPosition(_v3);
     if (!player) {
       this.targetVisible = false;
-      if (this.visualAge > TACTICS.visualMemory) this.hasTarget = false;
+      if (this.visualAge > COMBAT.visualMemory) this.hasTarget = false;
       return;
     }
     const eye = this.eye;
@@ -355,9 +330,16 @@ export class Agent {
           });
         this.hasTarget = true;
       }
+      if (this.hasTarget) {
+        if (this.unseen > COMBAT.resight) {
+          this.spotted = true;
+          this.rifle.unsteady = Math.max(this.rifle.unsteady, COMBAT.firstSight);
+        }
+        this.unseen = 0;
+      }
     } else {
       this.awareness = Math.max(0, this.awareness - dt * COMBAT.acquireDecay);
-      if (this.hasTarget && this.visualAge > TACTICS.visualMemory) this.hasTarget = false;
+      if (this.hasTarget && this.visualAge > COMBAT.visualMemory) this.hasTarget = false;
     }
   }
 
@@ -374,262 +356,59 @@ export class Agent {
     this.noteEvidence(_v, kind, 0);
     // hearing alone never grants a target; it turns the head and the body
     if (this.awareness < 0.85) this.awareness = Math.min(0.85, this.awareness + strength * 0.5);
-    if (this.state === STATE.IDLE || this.state === STATE.PATROL) this.setState(STATE.ALERT);
   }
 
-  /** Impact locations are danger, not shooter locations. Penetration exits
-   * cannot stack a dozen suppression impulses from one round in one frame. */
+  /** Impact locations are danger, not shooter locations. */
   hearImpact(pos: THREE.Vector3): void {
     const d = this.position.distanceTo(pos);
     if (d >= 12) return;
     this.alertness = Math.max(this.alertness, 0.5);
-    if (d < 3.2 && this._impactCooldown <= 0) {
-      this.suppress(0.5 * (1 - d / 3.2));
-      this._impactCooldown = TACTICS.impactInterval;
-    }
+    if (d < 3.2) this.nearMiss();
   }
 
-  /** Record a contact. Reports never rejuvenate an unexpired clock. */
-  noteEvidence(pos: THREE.Vector3, kind: EvidenceKind, age: number): boolean {
-    const had = this.lastKnownAge < 1e6;
+  /** Record a contact, unless what is already known is better. */
+  noteEvidence(pos: THREE.Vector3, kind: EvidenceKind, age: number): void {
     // A crack never blocks better evidence, such as the direction of the hit that follows it.
-    const located = had && this.lastKnownKind !== EVIDENCE.CRACK;
-    if (kind === EVIDENCE.REPORT) {
-      if (located && this.lastKnownAge < EVIDENCE_TTL) return false;
-    } else {
-      if (kind === EVIDENCE.CRACK && located && this.lastKnownAge < TACTICS.gunfireLock)
-        return false;
-      if (
-        this.lastKnownKind === EVIDENCE.GUNFIRE &&
-        kind === EVIDENCE.SOUND &&
-        this.lastKnownAge < TACTICS.gunfireLock
-      )
-        return false;
-      if (located && age > this.lastKnownAge) return false;
-      if (
-        this.lastKnownKind === EVIDENCE.VISUAL &&
-        this.lastKnownAge < VISUAL_LOCK &&
-        kind !== EVIDENCE.VISUAL
-      )
-        return false;
-    }
-
-    const jump = !had || this.lastKnown.distanceToSquared(pos) > 4;
+    const located = this.lastKnownAge < 1e6 && this.lastKnownKind !== EVIDENCE.CRACK;
+    if (kind === EVIDENCE.CRACK && located && this.lastKnownAge < COMBAT.gunfireLock) return;
+    if (
+      this.lastKnownKind === EVIDENCE.GUNFIRE &&
+      (kind === EVIDENCE.SOUND || kind === EVIDENCE.BLAST) &&
+      this.lastKnownAge < COMBAT.gunfireLock
+    )
+      return;
+    if (located && age > this.lastKnownAge) return;
+    if (
+      this.lastKnownKind === EVIDENCE.VISUAL &&
+      this.lastKnownAge < VISUAL_LOCK &&
+      kind !== EVIDENCE.VISUAL
+    )
+      return;
     this.lastKnown.copy(pos);
     this.lastKnownKind = kind;
     this.lastKnownAge = age;
+    this.informed = true;
     if (kind === EVIDENCE.VISUAL) this.visualAge = age;
-
-    if (kind === EVIDENCE.REPORT) return true;
-    if (this.state === STATE.ALERT) {
-      if (this.search.until <= 0) this.search.begin();
-      else if (
-        jump &&
-        !this.climb.live &&
-        !this.recovery.active &&
-        !this.vault.active &&
-        ((!this.travel.hasMoveTarget && !this.travel.pathPending) ||
-          this.search.origin.distanceToSquared(pos) > (SEARCH_RADIUS * 2) ** 2)
-      ) {
-        // Noisy nearby sounds update evidence without cancelling a valid route.
-        if (age < 0.25) this.search.until = this.stateTime + SEARCH_DURATION;
-        this.search.rebuild();
-      }
-    }
-    return true;
   }
 
-  /** Give up the claimed cover point, so another soldier can take it. */
-  releaseCover(): void {
-    this.ai.cover.release(this.id);
-    this.cover = null;
-  }
-
-  /** Rounds cracking past raise suppression, which drives the flinch + duck. */
+  /** Raise suppression, which drives the flinch + duck. */
   suppress(amount: number): void {
     if (!this.alive) return;
+    this.shotAt = true;
     this.suppression = Math.min(COMBAT.suppressMax, this.suppression + amount);
     this.alertness = 1;
   }
 
-  /** Suppress once per shot, however many segments of its flight pass by. */
-  suppressByShot(shot: number | undefined, amount: number): void {
-    if (shot) {
-      if (this.suppressedShots.includes(shot)) return;
-      this.suppressedShots[this.suppressedCursor++ % this.suppressedShots.length] = shot;
-    }
-    this.suppress(amount);
-  }
-
-  setState(s: AiState): void {
-    if (this.climb.live) return;
-    if (this.state === s) return;
-    const prev = this.state;
-    this.state = s;
-    this.stateTime = 0;
-    this.wantFire = false;
-    this.combat.relocateWait = 0;
-    this.peek.wait = 0;
-    this.combat.coverHold = 0;
-    if (s !== STATE.COMBAT) {
-      this.peek.end();
-      this.reposition.active = false;
-    }
-    if (s === STATE.SUPPRESSED) this.travel.repathTimer = 0;
-    if (s === STATE.ALERT) this.search.begin();
-    else if (prev === STATE.ALERT) this.search.finish();
-    if (s === STATE.COMBAT || s === STATE.ALERT) {
-      this.patrol.holding = false;
-      this.patrol.wait = 0;
-      this.patrol.failStreak = 0;
-    }
-  }
-
-  think(dt: number): void {
-    this.wantFire = false;
-    this.combatAction = null;
-    this.combat.clock += dt;
-    // Incoming fire sends a covered fighter back to protection before another
-    // peek. Without cover, keep fighting while the normal picker finds shelter.
-    if (
-      this.state === STATE.COMBAT &&
-      this.cover &&
-      this.suppression >= TACTICS.strongSuppression
-    ) {
-      this.setState(STATE.SUPPRESSED);
-    }
-    if (this.reposition.update()) return;
-    if (this.combat.engageClose(dt)) return;
-    if (this.combat.tryElevation(dt)) return;
-    switch (this.state) {
-      case STATE.IDLE:
-        this.desiredSpeed = 0;
-        this.crouch = false;
-        if (this.hasTarget && this.canFireAtLastKnown()) this.combat.enter();
-        else if (this.patrol.points && this.stateTime > 2.5) this.setState(STATE.PATROL);
-        break;
-
-      case STATE.PATROL:
-        this.crouch = false;
-        if (this.hasTarget && this.canFireAtLastKnown()) this.combat.enter();
-        else this.patrol.update(dt);
-        break;
-
-      case STATE.ALERT: {
-        this.crouch = false;
-        // Seeing over a roof edge is not a firing position. Finish the useful
-        // approach until the rifle lane clears instead of cancelling the climb.
-        const ready =
-          this.hasTarget &&
-          this.canFireAtLastKnown() &&
-          (!(this.travel.hasMoveTarget || this.travel.pathPending || this.search.firing) ||
-            this.rifle.laneClear(this.lastKnown));
-        this.search.laneTime = ready ? this.search.laneTime + dt : 0;
-        // Recovery needs a stable lane, not one clear animation frame that
-        // abandons the approach at the same ineffective position again.
-        if (ready && (!this.search.firing || this.search.laneTime >= TACTICS.firingLaneSettle)) {
-          this.combat.enter();
-          break;
-        }
-        if (this.search.until > 0) {
-          this.search.update(dt);
-          if (this.search.until <= 0) {
-            this.setState(this.patrol.points ? STATE.PATROL : STATE.IDLE);
-          }
-          break;
-        }
-        this.desiredSpeed = 0;
-        if (this.stateTime > 12) this.setState(this.patrol.points ? STATE.PATROL : STATE.IDLE);
-        break;
-      }
-
-      case STATE.COMBAT:
-        this.combat.update(dt);
-        break;
-
-      case STATE.SUPPRESSED: {
-        const height = INFANTRY.crouchHeight * this.scale;
-        if (!this.cover || !this.ai.cover.protects(this.coverPos, this.lastKnown, height)) {
-          this.releaseCover();
-          this.setState(STATE.COMBAT);
-          this.combat.update(dt);
-          break;
-        }
-        const safe =
-          this.position.distanceTo(this.coverPos) < COVER_ARRIVE &&
-          this.ai.cover.protects(this.position, this.lastKnown, height);
-        this.crouch = safe;
-        this.aimWeight = safe ? 0.55 : 1;
-        this.combatAction = safe ? 'suppressed-hide' : 'suppressed-move';
-        this.desiredSpeed = safe ? 0 : TACTICS.suppressedMoveSpeed;
-        if (
-          !safe &&
-          !this.travel.pathPending &&
-          this.travel.repathTimer <= 0 &&
-          (!this.travel.hasMoveTarget ||
-            this.travel.moveTarget.distanceToSquared(this.coverPos) > 0.01)
-        ) {
-          this.travel.goTo(this.coverPos);
-          this.travel.repathTimer = 0.5;
-        }
-        if (this.suppression < TACTICS.suppressionRelease) this.setState(STATE.COMBAT);
-        break;
-      }
-
-      case STATE.FLANK: {
-        this.crouch = false;
-        this.desiredSpeed = 4.4;
-        if (
-          this.position.distanceTo(this.travel.moveTarget) < 1.2 ||
-          (!this.travel.hasMoveTarget && !this.travel.pathPending) ||
-          this.stateTime > 20 ||
-          (this.travel.pathPending &&
-            !this.travel.hasMoveTarget &&
-            this.stateTime > RELOCATE_GIVE_UP)
-        ) {
-          if (this.travel.pathPending && !this.travel.hasMoveTarget)
-            this.travel.pathPending = false;
-          this.setState(STATE.COMBAT);
-          this.cover = null;
-        }
-        if (this.suppression > 1.0) this.setState(STATE.COMBAT);
-        break;
-      }
-
-      case STATE.RETREAT: {
-        this.crouch = false;
-        this.desiredSpeed = 4.6;
-        if (!this.travel.hasMoveTarget || this.position.distanceTo(this.travel.moveTarget) < 1.2) {
-          this.setState(STATE.COMBAT);
-        }
-        if (this.health > 45 && this.stateTime > 4) this.setState(STATE.COMBAT);
-        break;
-      }
-    }
-
-    // Suppression is not a firing veto. Outside verified protection, retain
-    // acquired defensive fire without cancelling the route to shelter/retreat.
-    if (
-      (this.state === STATE.SUPPRESSED && !this.crouch) ||
-      (this.suppression >= TACTICS.strongSuppression &&
-        (this.state === STATE.COMBAT || this.state === STATE.FLANK || this.state === STATE.RETREAT))
-    ) {
-      this.wantFire =
-        this.hasTarget &&
-        this.position.distanceTo(this.lastKnown) < this.rifle.range &&
-        this.canFireAtLastKnown();
-      this.aimWeight = this.wantFire ? 1 : 0.55;
-      this.combatAction =
-        this.desiredSpeed > 0 && (this.travel.hasMoveTarget || this.travel.pathPending)
-          ? 'suppressed-move'
-          : 'suppressed-engage';
-    }
+  /** A round that did not hit leaves the aim alone: the brain decides what to do about it. */
+  nearMiss(): void {
+    this.shotAt = true;
+    this.alertness = 1;
   }
 
   canFireAtLastKnown(): boolean {
     return (
       this.targetVisible ||
-      (this.lastKnownKind === EVIDENCE.VISUAL && this.lastKnownAge < TACTICS.suppressFireAge)
+      (this.lastKnownKind === EVIDENCE.VISUAL && this.lastKnownAge < COMBAT.suppressFireAge)
     );
   }
 
@@ -649,7 +428,6 @@ export class Agent {
       _v.copy(point).addScaledVector(dir, -14);
       this.noteEvidence(_v, EVIDENCE.FIRE, 0.4);
     }
-    if (this.state === STATE.IDLE || this.state === STATE.PATROL) this.setState(STATE.ALERT);
 
     if (this.health <= 0) {
       this.die(point, dir ?? null, amount);
@@ -691,8 +469,6 @@ export class Agent {
   private detach(): void {
     this.climb.release();
     this.travel.cancelProof();
-    this.peek.end();
-    this.search.clear();
     this.alive = false;
     this.wantFire = false;
     this.controller = null;
@@ -708,9 +484,6 @@ export class Agent {
       this.drive(0);
     }
     this.detach();
-    this.squad?.noteDeath(this);
-    this.state = STATE.DEAD;
-    this.ai.cover.release(this.id);
 
     // Impulse is N·s, and the ragdoll turns it into a velocity change on the
     // particles it lands near: a 5.56 round carries ~4 N·s, so anything in the
@@ -777,18 +550,14 @@ export class Agent {
     this.group.updateMatrixWorld(true);
 
     const an = this.animator;
-    const relaxed = this.state === STATE.IDLE || this.state === STATE.PATROL;
-    // Searching, the rifle stays half up; sprinting without a shot to take, it comes down.
-    let aimWeight = relaxed ? 0 : this.aimWeight;
-    if (this.state === STATE.ALERT) aimWeight = Math.max(aimWeight, 0.55);
-    if (this.speed > 3.2 && !this.wantFire) aimWeight = Math.min(aimWeight, 0.1);
+    // Sprinting without a shot to take, the rifle comes down.
+    const sprinting = this.speed > 3.2 && !this.wantFire;
     an.setState({
       crouch: this.crouch,
       hurt: this.health < 35,
       aimTarget: this.aimTarget,
-      lookTarget:
-        this.hasTarget || this.lastKnownAge < 4 || this.search.until > 0 ? this.lastKnown : null,
-      aimWeight,
+      lookTarget: this.hasTarget || this.lastKnownAge < 4 ? this.lastKnown : null,
+      aimWeight: sprinting ? Math.min(this.aimWeight, 0.1) : this.aimWeight,
       suppress: this.suppression * 0.8,
     });
 
@@ -839,7 +608,6 @@ export class Agent {
 
   dispose(): void {
     this.detach();
-    this.releaseCover();
     this.travel.stop();
     if (this.ragdoll) this.phys.removeRagdoll(this.ragdoll);
     this.ragdoll = null;

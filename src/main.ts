@@ -1,5 +1,6 @@
 import { AiSystem } from './ai/index.ts';
 import { prefetchSoldiers, SoldierSystem } from './ai/soldier.ts';
+import { prefetchSquad } from './ai/squad-assets.ts';
 import { AudioSystem } from './audio/index.ts';
 import { recordGameEvent } from './core/analytics.ts';
 import { createConfig, QUALITY_PRESETS } from './core/config.ts';
@@ -171,6 +172,7 @@ async function bootSession(map: PlayableMap): Promise<void> {
   if (survivalSystems) prefetchSoldiers();
   prefetchWeaponAssets();
   if (survivalSystems) prefetchIntelCase();
+  if (survivalSystems) prefetchSquad();
   await init;
 
   const pump = capture ? (await import('./dev/shots.ts')).installShotApi(engine) : null;

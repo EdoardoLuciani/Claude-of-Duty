@@ -10,7 +10,7 @@ import { SurfaceNav } from '../../src/ai/nav.ts';
 import { type SoldierModel, VARIANT_NAMES, VARIANTS } from '../../src/ai/soldier.ts';
 import { Rng } from '../../src/core/rng.ts';
 import { makeHitRecord } from '../../src/physics/math.ts';
-import { emptyCover, emptyNav, testSoldier } from '../lib/agent-fixture.ts';
+import { emptyNav, giveBrain, testSoldier } from '../lib/agent-fixture.ts';
 import { createTestContext } from '../lib/context.ts';
 import { fixture } from '../lib/fixture.ts';
 import { loadMap, type NavigationCase, stairCases, synthetic } from '../lib/nav240/fixtures.ts';
@@ -23,8 +23,8 @@ const ai = fixture<AiSystem>({
   rng: new Rng(305),
   agents: [],
   grid: emptyNav(),
-  cover: emptyCover(f.physics),
 });
+giveBrain(ai);
 
 for (const name of VARIANT_NAMES)
   test(`${name} fits the baked infantry profile`, (): void => {

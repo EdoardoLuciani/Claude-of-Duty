@@ -11,7 +11,7 @@ import { materialColor } from 'three/tsl';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
 
 import type { EngineContext } from '../core/context.ts';
-import { loadGLTF, prefetchGLTFs } from '../core/gltf-loader.ts';
+import { loadGLTF, prefetchAssets } from '../core/gltf-loader.ts';
 import { adoptSurface } from '../core/packed-surface.ts';
 import { isSingleMaterialMesh } from '../core/three-guards.ts';
 import { autoDimmer } from '../render/pre-gain.ts';
@@ -22,7 +22,7 @@ const INTEL_CASE_URL = 'models/props/intel-case.runtime.glb';
 
 /** Boot-only: start the download the intel system claims in init. */
 export function prefetchIntelCase(): void {
-  prefetchGLTFs([INTEL_CASE_URL]);
+  prefetchAssets([INTEL_CASE_URL]);
 }
 
 export async function loadIntelScene(ctx: EngineContext): Promise<Group> {

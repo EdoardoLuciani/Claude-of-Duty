@@ -6,11 +6,9 @@ import * as THREE from 'three';
 
 import { AiSystem } from '../../src/ai/index.ts';
 import { THROW_POINT } from '../../src/ai/poses.ts';
-import { Squad } from '../../src/ai/squad.ts';
 import { GRENADE } from '../../src/ai/tuning.ts';
 import type { EngineEventMap } from '../../src/core/events.ts';
 import { GRENADE_BODY, GRENADE_FUSE, updateGrenades } from '../../src/core/grenades.ts';
-import { Rng } from '../../src/core/rng.ts';
 import { PhysicsSystem } from '../../src/physics/index.ts';
 import { WeaponSystem } from '../../src/weapons/index.ts';
 import { WorldSystem } from '../../src/world/index.ts';
@@ -188,26 +186,13 @@ test('throws clear ceilings, walls and allies at any elevation and land as plann
   );
 });
 
-test('a throw he has to call off is given back to the squad', (): void => {
-  const a = makeAgent({
-    hasTarget: true,
-    lastKnownKind: 'visual',
-    lastKnownAge: 0,
-    grenade: { cooldown: 0 },
-  });
-  const squad = new Squad(a.ai, new Rng(1));
-  squad.add(a);
-  squad.grenadeCooldown = 0;
-  squad.wantFlush = true;
+test('a throw he has to call off keeps the grenade', (): void => {
+  const a = makeAgent();
   let clear = true;
   a.grenade.unsafe = (): boolean => !clear;
-  const target = new THREE.Vector3(0, 0, 12);
-  a.grenade.tryThrow(target, 12);
-  assert.ok(squad.flushUsed && squad.grenadeCooldown > 0, 'the throw is claimed');
+  a.grenade.launch(new THREE.Vector3(0, 0, 12));
+  assert.ok(a.animator.throwing);
   clear = false;
   for (let i = 0; i < 40; i++) a.grenade.update(1 / 60);
   assert.ok(a.grenade.held);
-  assert.equal(squad.flushUsed, false);
-  assert.equal(squad.flushFails, 1);
-  assert.ok(squad.grenadeCooldown <= 0, 'another may be tried at once');
 });
