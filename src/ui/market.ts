@@ -397,7 +397,9 @@ export class MarketOverlay {
         ? 'You cannot carry more.'
         : item.affordable
           ? 'Bought immediately.'
-          : 'Not enough credits.'
+          : this.market.credits >= item.cost
+            ? 'Keep enough for a gun.'
+            : 'Not enough credits.'
     );
   }
 
@@ -467,7 +469,14 @@ export class MarketOverlay {
     this._pulse = Math.max(0, this._pulse - rawDt * 3);
     setText(this.creditsLabel, creditsText(this.market.credits));
     setStyle(this.creditsLabel, 'color', this._pulse > 0 ? 'var(--ink)' : '');
-    setText(this.waveLabel, this.wave > 0 ? `Wave ${this.wave} cleared` : '');
+    setText(
+      this.waveLabel,
+      this.wave > 0
+        ? `Wave ${this.wave} cleared`
+        : this.market.armed
+          ? ''
+          : 'Choose a gun. Leave without one and you get the P320.'
+    );
 
     // The pending spend: a hovered or focused supply, else the selection.
     const supplyToBuy = (id: string | null): MarketItem | undefined =>

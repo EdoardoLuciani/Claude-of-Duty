@@ -1,8 +1,8 @@
 /** Market credits and shop sessions.
  * Score deltas fund credits 1:1; intel credits are independent. Purchases do not alter score.
- * The session mode sets starting credits. A Survival run opens one shop session before its
- * first wave. A wave clear starts the looting grace period, then opens another; the market
- * overlay owns the gameplay pause.
+ * The session mode sets starting credits. A Survival run starts empty-handed in a shop session
+ * before its first wave, and never leaves it without a gun. A wave clear starts the looting
+ * grace period, then opens another; the market overlay owns the gameplay pause.
  * HUD snapshots are pooled; copy rather than retain them.
  */
 
@@ -61,8 +61,11 @@ interface HudState {
 
 /** Looting time after a wave clear, before the shop pauses the wave countdown. */
 export const MARKET_DELAY = 15;
-/** Seconds of play before the shop that precedes the first wave. */
-const OPENING_MARKET_DELAY = 3;
+/** Seconds of play before the shop that precedes the first wave: just enough to draw the scene. */
+const OPENING_MARKET_DELAY = 0.1;
+/** Bought for a player who leaves the shop without a gun. */
+const FALLBACK_GUN = 'pistol';
+const FALLBACK_COST = 350;
 
 /** Price of filling an empty reserve. A refill charges only for the missing share. */
 const FULL_AMMO_COST = 300;
@@ -110,8 +113,8 @@ const CATALOG = [
     blurb: 'Dressing · hold H · +50 HP',
   },
   {
-    id: 'pistol',
-    cost: 350,
+    id: FALLBACK_GUN,
+    cost: FALLBACK_COST,
     step: 1,
     max: 1,
     blurb: 'Semi-auto · 9×19',
@@ -232,6 +235,10 @@ export class MarketSystem {
     ctx.events.on('game:restart', (): void => this.reset());
   }
 
+  get armed(): boolean {
+    return this.weapons.owned.size > 0;
+  }
+
   _level(itemId: MarketItemId): number {
     if (itemId === 'grenade') return this.weapons.grenade.count;
     if (itemId === 'armour') return this.health.armour;
@@ -262,6 +269,7 @@ export class MarketSystem {
 
   /** End the session. The wave countdown continues where the pause froze it. */
   closeShop(): void {
+    if (this.open && !this.armed && this.beginBuild(FALLBACK_GUN)) this.confirmBuild();
     this.cancelBuild();
     if (!this.open) return;
     this.open = false;
@@ -358,12 +366,14 @@ export class MarketSystem {
   /** Stable snapshot polled by the shop overlay. */
   getHudState(): HudState {
     const h = this._hud;
+    // Supplies leave an unarmed player enough for a gun.
+    const spare = this.credits - (this.armed ? 0 : FALLBACK_COST);
     for (const it of h.items) {
       const lvl = this._level(it.id);
       it.level = lvl;
       if (it.id === 'ammo') it.cost = ammoCost(lvl);
-      it.affordable = lvl < it.max && this.credits >= it.cost;
       const gun = it.slot === 'primary' || it.slot === 'secondary';
+      it.affordable = lvl < it.max && (gun ? this.credits : spare) >= it.cost;
       it.action = lvl < it.max ? 'buy' : gun ? 'equipped' : 'max';
     }
     this._updateBuild();
@@ -376,12 +386,15 @@ export class MarketSystem {
   }
 
   reset(): void {
+    this.closeShop();
     const { config, time } = this.ctx;
     const { startingCredits, survivalSystems } = SESSION_MODE_POLICY[config.mode];
+    const opening = survivalSystems && !config.deterministic;
     this.credits = startingCredits;
     this._pendingWave = 0;
-    this._marketAt =
-      survivalSystems && !config.deterministic ? time.elapsed + OPENING_MARKET_DELAY : 0;
-    this.closeShop();
+    this._marketAt = opening ? time.elapsed + OPENING_MARKET_DELAY : 0;
+    if (!opening) return;
+    this.weapons.disarm();
+    this.health.armour = this.player.healCtrl.bandages = 0;
   }
 }

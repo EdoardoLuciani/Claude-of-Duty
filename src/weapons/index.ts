@@ -125,7 +125,7 @@ export class WeaponSystem {
   states: Map<WeaponId, WeaponState> = new Map(
     WEAPON_IDS.map((id): [WeaponId, WeaponState] => [id, this._makeState(id)])
   );
-  /** One primary plus one secondary; the player starts with the pistol only. */
+  /** One primary plus one secondary. Starts with the pistol, unless the market takes it. */
   owned: Set<WeaponId> = new Set(['pistol']);
   activeId: WeaponId = 'pistol';
   debugMode: string | null = null;
@@ -620,6 +620,13 @@ export class WeaponSystem {
     vm.play('draw');
   }
 
+  /** Empty hands and pouches, until the market sells the first gun. */
+  disarm(): void {
+    this.owned.clear();
+    this.grenade.count = 0;
+    this.viewmodel.anchor.visible = false;
+  }
+
   setWeapon(id: WeaponId): boolean {
     if (this.disabled || !this.owned.has(id) || this._switchTo) return false;
     if (id === this.activeId) {
@@ -977,6 +984,7 @@ export class WeaponSystem {
     // shootable the moment the shop closes.
     this.viewmodel.stopClip();
     this.viewmodel.recoil.reset();
+    this.viewmodel.anchor.visible = true;
     this.viewmodel.setActive(id);
     this.player.clearFireVibe();
     this.trigger.cooldown = 0;
