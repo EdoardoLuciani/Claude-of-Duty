@@ -71,10 +71,6 @@ fn relErr(diff: vec3f, base: vec3f, eps: f32) -> f32 {
 fn hdrWeight(y: f32) -> f32 {
   return smoothstep(4.0, 12.0, y);
 }
-// Rescale rgb (luma yRef) to luma y, preserving chromaticity.
-fn withLuma(rgb: vec3f, yRef: f32, y: f32) -> vec3f {
-  return select(vec3f(y), rgb * (y / yRef), yRef > 1e-6);
-}
 fn cubicCross(hist: texture_2d<f32>, linear: sampler, p: vec2f, invSize: vec2f) -> vec3f {
   let base = floor(p) + 0.5;
   let f = fract(p);
@@ -90,15 +86,6 @@ fn cubicCross(hist: texture_2d<f32>, linear: sampler, p: vec2f, invSize: vec2f) 
          + textureSampleLevel(hist, linear, vec2f(mid.x, (base.y + 2) * invSize.y), 0).rgb * d.y;
   return xy + lr + ud;
 }
-fn hermiteBasis(t: f32) -> vec4f {
-  let t2 = t * t;
-  let t3 = t2 * t;
-  return vec4f(2.0 * t3 - 3.0 * t2 + 1.0, t3 - 2.0 * t2 + t, -2.0 * t3 + 3.0 * t2, t3 - t2);
-}
-fn hermiteDeriv(t: f32) -> vec4f {
-  let t2 = t * t;
-  return vec4f(6.0 * t2 - 6.0 * t, 3.0 * t2 - 4.0 * t + 1.0, -6.0 * t2 + 6.0 * t, 3.0 * t2 - 2.0 * t);
-}
 fn resampleJet(hist: texture_2d<f32>, gradHist: texture_2d<u32>, prev: vec2f) -> JetSample {
   let dim = vec2i(textureDimensions(hist));
   let dstMax = dim - vec2i(1);
@@ -111,16 +98,22 @@ fn resampleJet(hist: texture_2d<f32>, gradHist: texture_2d<u32>, prev: vec2f) ->
   let y0 = clamp(b.y, 0, dstMax.y);
   let y1 = clamp(b.y + 1, 0, dstMax.y);
 
-  let h00 = textureLoad(hist, vec2i(x0, y0), 0).rgb;
-  let h10 = textureLoad(hist, vec2i(x1, y0), 0).rgb;
-  let h01 = textureLoad(hist, vec2i(x0, y1), 0).rgb;
-  let h11 = textureLoad(hist, vec2i(x1, y1), 0).rgb;
-  let rgbBil = mix(mix(h00, h10, f.x), mix(h01, h11, f.x), f.y);
+  let c00 = textureLoad(hist, vec2i(x0, y0), 0).rgb;
+  let c10 = textureLoad(hist, vec2i(x1, y0), 0).rgb;
+  let c01 = textureLoad(hist, vec2i(x0, y1), 0).rgb;
+  let c11 = textureLoad(hist, vec2i(x1, y1), 0).rgb;
+  let rgbBil = mix(mix(c00, c10, f.x), mix(c01, c11, f.x), f.y);
+  let y = vec4f(luma(c00), luma(c10), luma(c01), luma(c11));
 
-  let f00 = luma(h00);
-  let f10 = luma(h10);
-  let f01 = luma(h01);
-  let f11 = luma(h11);
+  // Least-squares colour change per unit of luma over the cell. Moving along it to the
+  // Hermite luma keeps coloured edges saturated; flat cells scale the bilinear colour.
+  let yBil = luma(rgbBil);
+  let dy = y - dot(y, vec4f(0.25));
+  let cov = c00 * dy.x + c10 * dy.y + c01 * dy.z + c11 * dy.w;
+  let lam = 1e-3 * yBil * yBil + 1e-5;
+  let chroma = select(vec3f(1.0), rgbBil / yBil, yBil > 1e-6);
+  let slope = (cov + lam * chroma) / (dot(dy, dy) + lam);
+
   let g00 = unpack2x16float(textureLoad(gradHist, vec2i(x0, y0), 0).x);
   let g10 = unpack2x16float(textureLoad(gradHist, vec2i(x1, y0), 0).x);
   let g01 = unpack2x16float(textureLoad(gradHist, vec2i(x0, y1), 0).x);
@@ -128,24 +121,28 @@ fn resampleJet(hist: texture_2d<f32>, gradHist: texture_2d<u32>, prev: vec2f) ->
 
   // Estimate cell mixed partial f_xy from the four already-loaded gradients.
   let fxy = 0.25 * ((g01.x - g00.x + g11.x - g10.x) + (g10.y - g00.y + g11.y - g01.y));
-  let hx = hermiteBasis(f.x);
-  let hy = hermiteBasis(f.y);
-  let dhx = hermiteDeriv(f.x);
-  let dhy = hermiteDeriv(f.y);
+  // Cubic Hermite basis and derivatives: h00 = 1 - h01, dh00 = -dh01.
+  let fm1 = f - 1.0;
+  let h01 = f * f * (3.0 - 2.0 * f);
+  let h11 = f * f * fm1;
+  let h10 = f * fm1 * fm1;
+  let dh01 = -6.0 * f * fm1;
+  let dh11 = f * (3.0 * f - 2.0);
+  let dh10 = fm1 * (3.0 * f - 1.0);
 
   // Hermite rows along x: values with x-slopes, y-slopes with the twist.
-  let v0 = vec4f(f00, g00.x, f10, g10.x);
-  let v1 = vec4f(f01, g01.x, f11, g11.x);
-  let s0 = vec4f(g00.y, fxy, g10.y, fxy);
-  let s1 = vec4f(g01.y, fxy, g11.y, fxy);
-  let fx0 = dot(hx, v0);
-  let fx1 = dot(hx, v1);
-  let gy0 = dot(hx, s0);
-  let gy1 = dot(hx, s1);
-  let yH = max(0.0, dot(hy, vec4f(fx0, gy0, fx1, gy1)));
-  let gxH = dot(hy, vec4f(dot(dhx, v0), dot(dhx, s0), dot(dhx, v1), dot(dhx, s1)));
-  let gyH = dot(dhy, vec4f(fx0, gy0, fx1, gy1));
-  return JetSample(withLuma(rgbBil, luma(rgbBil), yH), vec2f(gxH, gyH));
+  let fx0 = mix(y.x, y.y, h01.x) + h10.x * g00.x + h11.x * g10.x;
+  let fx1 = mix(y.z, y.w, h01.x) + h10.x * g01.x + h11.x * g11.x;
+  let gy0 = mix(g00.y, g10.y, h01.x) + (h10.x + h11.x) * fxy;
+  let gy1 = mix(g01.y, g11.y, h01.x) + (h10.x + h11.x) * fxy;
+  let yH = max(0.0, mix(fx0, fx1, h01.y) + h10.y * gy0 + h11.y * gy1);
+  let dfx0 = dh01.x * (y.y - y.x) + dh10.x * g00.x + dh11.x * g10.x;
+  let dfx1 = dh01.x * (y.w - y.z) + dh10.x * g01.x + dh11.x * g11.x;
+  let dgy0 = dh01.x * (g10.y - g00.y) + (dh10.x + dh11.x) * fxy;
+  let dgy1 = dh01.x * (g11.y - g01.y) + (dh10.x + dh11.x) * fxy;
+  let gxH = mix(dfx0, dfx1, h01.y) + h10.y * dgy0 + h11.y * dgy1;
+  let gyH = dh01.y * (fx1 - fx0) + dh10.y * gy0 + dh11.y * gy1;
+  return JetSample(max(vec3f(0.0), rgbBil + slope * (yH - yBil)), vec2f(gxH, gyH));
 }
 // Previous-frame UV of a sample at display uv. The sky never writes object
 // velocity: reproject its view direction instead.
@@ -166,7 +163,7 @@ fn srWeight(s: vec2f) -> vec2f {
   return vec2f(box, max(box, exp(-3.0 * dot(s, s))));
 }
 fn limitedSlope(left: vec3f, right: vec3f) -> vec3f {
-  return (sign(left) + sign(right)) * 0.5 * min(abs(left), abs(right));
+  return clamp(left, min(right, vec3f(0.0)), max(right, vec3f(0.0)));
 }
 // Stochastic rounding *before* the rgba16float store: sub-ULP innovations
 // survive long histories, regardless of the device's storage rounding mode.
@@ -331,9 +328,10 @@ const resolve = wgslFn(
         break;
       }
     }
-    if (!guideHit && still > 0.0) {
+    // Neighbours (bit k) where the history already held the current surface.
+    var border = 0u;
+    if (!guideHit) {
       let corStep = i32(ceil(max(invScale.x, invScale.y)));
-      var hit = 0u;
       for (var k = 0; k < 4; k++) {
         let z1 = surfaceZ(textureLoad(hist, clamp(hIdx + offsets[k], vec2i(0), dstMax), 0).a);
         var m = sameSurface(z, z1, ray.w, eyeShift);
@@ -341,10 +339,21 @@ const resolve = wgslFn(
           let z2 = surfaceZ(textureLoad(hist, clamp(hIdx + offsets[k] * corStep, vec2i(0), dstMax), 0).a);
           m = m || sameSurface(z, z2, ray.w, eyeShift);
         }
-        if (m) { hit |= 1u << u32(k); }
+        if (m) { border |= 1u << u32(k); }
       }
       let closer = z > 0.0 && (prevZ == 0.0 || z < prevZ);
-      if (select((hit & 3u) == 3u || (hit & 12u) == 12u, hit != 0u, closer)) { correspondence = still; }
+      if (select((border & 3u) == 3u || (border & 12u) == 12u, border != 0u, closer)) { correspondence = still; }
+    }
+    // Layers that move together (fronds, railings) can't uncover each other, so a
+    // mismatch on their border is jitter aliasing: keep history instead of reseeding.
+    // Away from a border the old surface really left.
+    if (correspondence <= 0.0 && edgeCell && border != 0u) {
+      var spread = 0.0;
+      for (var k = 0; k < 4; k++) {
+        let alt = prevUV(motion, iCell[k], uv, zCell[k], ray);
+        spread = max(spread, length((alt - prev) * dstSize));
+      }
+      correspondence = 1.0 - smoothstep(0.25, 1.0, spread);
     }
     if (correspondence <= 0.0) {
       return seed(beauty, linear, p, invIn, lo, hi, z);
@@ -399,7 +408,7 @@ const resolve = wgslFn(
   var wSum = 0.0;
   var errSum = 0.0;
   var gNum = vec2f(0.0);
-  var gDen = 0.0;
+  var gDen = vec2f(0.0);
   if (hdrGuard < 1.0) {
     for (var k = 0; k < 4; k++) {
       let rk = textureLoad(residual, iCell[k], 0);
@@ -413,7 +422,7 @@ const resolve = wgslFn(
       wSum += w;
       errSum += rk.a * w;
       gNum += (wkSr * luma(rk.rgb)) * sk;
-      gDen += wkSr * dot(sk, sk);
+      gDen += wkSr * sk * sk;
     }
   }
 
@@ -458,27 +467,26 @@ const resolve = wgslFn(
   let stillTrust = still * jetW * histAgree;
   let effAgree = mix(agreeJet, 1.0, 0.75 * stillTrust);
   let confidence = min(oldMass, mix(4.0, 15.0, still)) * effAgree * correspondence;
-  let retained = confidence * (1.0 + area * still * smoothstep(8.0, 15.0, confidence));
+  // Each resampling of moving, upscaled history adds error, so it weighs less than its mass.
+  let prior = confidence / (1.0 + 0.35 * (1.0 - area) * (1.0 - still) * confidence);
+  let retained = prior * (1.0 + area * still * smoothstep(8.0, 15.0, confidence));
 
   let wBp = mix(wMove, inBox, still);
-
-  let unlock = max(locusAgree, stillTrust);
-  let hBase = mix(rect1x, h, unlock);
-  let shift = hBase - h;
-  let stillHit = still * inBox;
-  let resBp = mix(resMove - shift, c - hBase, stillHit);
-  let hBp = max(vec3f(0.0), hBase + resBp * (wBp / max(retained + wBp, 0.0001)));
 
   let massHit = mix(wNearest, inBox, still);
   let wFall = max(massHit, (1.0 - agree1x) * (1.0 - stillTrust));
   // A jitter sample is an observation, not a blurred 3x3 image. Transport a
   // local ramp to the output centre, but don't extrapolate across extrema.
   let obs = clamp(c + limitedSlope(c - l, r - c) * delta.x + limitedSlope(c - t, b - c) * delta.y, lo, hi);
-  let obsFall = mix(obs, c, stillHit);
-  let hFallback = (hBase * retained + obsFall * wFall) / max(retained + wFall, 0.0001);
 
+  // One weighted update from the rectified history: the observation, replaced by
+  // back-projected residuals as they earn trust, or by the raw sample when still.
   let trust = select(0.0, agreeJet * jetW, hasRes);
-  let result = mix(hFallback, hBp, trust);
+  let hBase = mix(rect1x, h, max(locusAgree, stillTrust));
+  let moving = mix(obs - hBase, resMove + h - hBase, trust);
+  let innovation = mix(moving, c - hBase, still * inBox);
+  let wObs = mix(wFall, wBp, trust);
+  let result = max(vec3f(0.0), hBase + innovation * (wObs / max(retained + wObs, 0.0001)));
 
   // 2x2 adjoint gradient update driven by the exact Hermite residuals along sk.
   let nEff = max(retained * mix(1.0, 0.5, still), 2.0);
