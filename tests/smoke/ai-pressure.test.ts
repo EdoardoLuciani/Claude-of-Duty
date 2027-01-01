@@ -17,8 +17,6 @@ function fighter(): Agent {
   const ai = makeAi();
   const a = makeAgent({
     ai,
-    state: 'combat',
-    stateTime: 2,
     hasTarget: true,
     targetVisible: true,
     lastKnownKind: 'visual',
@@ -119,7 +117,6 @@ test('the firing guard refuses a shot that would penetrate into an ally', (): vo
     ai,
     phys,
     animator: brainAnimator(),
-    rifle: { damage: 25 },
   });
   // The muzzle can start inside the shooter's own animated capsule. It must
   // not hide an ally's head from the safety query.
@@ -168,7 +165,7 @@ test('the firing guard refuses a shot that would penetrate into an ally', (): vo
     origin,
     dir,
     shooter: a,
-    damage: a.rifle.damage,
+    damage: COMBAT.damage,
     penetration: 0.9,
     speed: 800,
     dragK: 0,
@@ -181,5 +178,5 @@ test('the firing guard refuses a shot that would penetrate into an ally', (): vo
     'physical result includes the ally beyond wood'
   );
   assert.equal(damage.length, 1, 'control shot registers friendly damage');
-  assert.ok(damage[0] > 0 && damage[0] < a.rifle.damage);
+  assert.ok(damage[0] > 0 && damage[0] < COMBAT.damage);
 });

@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 
-import { STATE } from './agent-state.ts';
 import type { Agent } from './agent.ts';
 import { INFANTRY } from './capabilities.ts';
 
@@ -19,6 +18,7 @@ export class StuckRecovery {
   private time: number = 0;
   wait: number = 0;
   noRouteTime: number = 0;
+  /** Attempts since the soldier last got somewhere. */
   count: number = 0;
   readonly origin: THREE.Vector3;
   readonly safePosition: THREE.Vector3;
@@ -107,17 +107,12 @@ export class StuckRecovery {
     return true;
   }
 
-  /** The soldier physically got somewhere: past failures no longer count against it. */
-  clearFailures(): void {
-    this.count = this.agent.patrol.failStreak = 0;
-  }
-
   /** Watch from the current position afresh, on whatever surface it now stands. */
   restart(): void {
     this.safeSurface = 0;
     this.progressPos.copy(this.agent.position);
     this.noProgressTime = this.noRouteTime = this.stuckTimer = this.stuckHits = 0;
-    this.clearFailures();
+    this.count = 0;
     this.rememberSafePosition();
   }
 
@@ -174,7 +169,7 @@ export class StuckRecovery {
       !this.active &&
       agent.position.distanceToSquared(this.origin) >= INFANTRY.recoveryResetDistance ** 2
     )
-      this.clearFailures();
+      this.count = 0;
     if (!this.safeSurface || agent.position.distanceToSquared(this.progressPos) >= 0.25)
       this.rememberSafePosition();
     if (this.active) {
@@ -193,7 +188,6 @@ export class StuckRecovery {
     }
     const { reason } = agent.travel.completion;
     const stranded =
-      agent.state !== STATE.IDLE &&
       !agent.travel.hasMoveTarget &&
       (reason === 'start-attachment' ||
         reason === 'disconnected' ||

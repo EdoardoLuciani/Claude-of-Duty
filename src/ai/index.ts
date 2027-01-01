@@ -25,6 +25,17 @@ import { BASE_ATTACHMENTS, buildDef } from '../weapons/attachment-rules.ts';
 import { Agent } from './agent.ts';
 import type { AgentOptions } from './agent.ts';
 import { AttachmentQueries, NAV_CANCELLED, NAV_PENDING } from './attachment-queries.ts';
+import {
+  FIRE_RANGE,
+  FIRE_TTL,
+  fireJitter,
+  HEAR_CADENCE,
+  HEAR_RANGE,
+  HEAR_SPEED,
+  hudContact,
+  LOS_GRACE,
+  LOS_RANGE,
+} from './contact.ts';
 import type { FloorHit } from './footwork.ts';
 import { GroundShadows } from './grounding.ts';
 import type { LadderDescriptor } from './ladder.ts';
@@ -58,21 +69,9 @@ export interface WaveHudState {
   waveIncoming: boolean;
   nextWaveIn: number;
 }
-interface SpawnAnchor {
-  position: THREE.Vector3;
-  yaw: number;
-}
-import {
-  FIRE_RANGE,
-  FIRE_TTL,
-  fireJitter,
-  HEAR_CADENCE,
-  HEAR_RANGE,
-  HEAR_SPEED,
-  hudContact,
-  LOS_GRACE,
-  LOS_RANGE,
-} from './contact.ts';
+
+/** How many random places are looked at to hide one soldier. */
+const SPOT_TRIES = 300;
 
 const newLadderQueue = (): Agent[] => []; // no closure per claim
 
@@ -135,7 +134,6 @@ export class AiSystem {
   _lastHeardPing: number = -Infinity;
   /** Seconds a corpse stays before it despawns (shrinks and is removed). */
   corpseTtl: number = 30;
-  stats = { pathsDeferred: 0 };
   /* scratch */
   _v: THREE.Vector3 = new THREE.Vector3();
   _v2: THREE.Vector3 = new THREE.Vector3();
@@ -198,8 +196,7 @@ export class AiSystem {
     for (const [name, model] of ctx.get('soldiers').models) this._variants.set(name, await model);
 
     // Validate/import navigation and warm character shaders before control is
-    // handed to the player. Missing or incompatible cooked data fails boot;
-    // there is deliberately no first-frame bake or legacy-grid fallback.
+    // handed to the player. Missing or incompatible cooked data fails boot.
     const [map] = await Promise.all([
       SquadMap.load('models/squads/squads.bin.gz'),
       this._buildNav(),
@@ -462,59 +459,29 @@ export class AiSystem {
   }
 
   /**
-   * Spawn `count` soldiers on patrol routes drawn from the world's own spawn points, apart from
-   * each other and far enough from the player to be found rather than spawned on top of. The
-   * wave director calls this; it deliberately does not advance wave state by
-   * itself, so failed spawn attempts cannot skip a wave number.
+   * Spawn up to `count` soldiers out of the player's sight and apart from each other. The wave
+   * director calls this; it does not advance the wave, so failed attempts cannot skip one.
    */
   populate(count: number): number {
-    const spawns = this.ctx.get('world').spawnPoints;
-    const player = this.playerPosition(this._v3);
-    const far = spawns.filter((s): boolean => s.position.distanceTo(player) > 18);
-    if (!far.length) return 0;
-
-    const reachCache = new Map<THREE.Vector3, number>();
-    const taken: THREE.Vector3[] = [];
     const eye = this.playerPosition(new THREE.Vector3(), 1);
-    let made = 0;
+    const taken: THREE.Vector3[] = [];
     for (let i = 0; i < count; i++) {
-      const anchor = this.hiddenAnchor(spawns, eye, taken) ?? this.rng.pick(far)!;
-      taken.push(anchor.position);
-      // patrol locally around this anchor, not along the far-spawn spine
-      const route = [anchor.position.clone()];
-      const others = spawns
-        .filter((s): boolean => s !== anchor)
-        .sort(
-          (a, b): number =>
-            a.position.distanceTo(anchor.position) - b.position.distanceTo(anchor.position)
-        )
-        .slice(0, 2);
-      for (const o of others) route.push(o.position.clone());
-
-      let p = this._pickSpawnNear(anchor, route, reachCache);
-      for (let tries = 0; tries < 12 && p && this.inSight(eye, p); tries++)
-        p = this._pickSpawnNear(anchor, route, reachCache);
-      if (!p) continue;
-      const usable = this._usablePatrol(p, route, reachCache);
-      if (!usable.length) continue;
-      this.spawn(VARIANT_NAMES[i % VARIANT_NAMES.length], p, anchor.yaw + this.rng.signed() * 0.7, {
-        patrol: usable,
-      });
-      made++;
+      const at = this.hiddenSpot(eye, taken);
+      if (!at) break;
+      taken.push(at);
+      const yaw = this.rng.range(-Math.PI, Math.PI);
+      this.spawn(VARIANT_NAMES[i % VARIANT_NAMES.length], at, yaw);
     }
-    return made;
+    return taken.length;
   }
 
   /** Somewhere at random the player cannot see, not too near and apart from the others. */
-  private hiddenAnchor(
-    spawns: readonly SpawnAnchor[],
-    eye: THREE.Vector3,
-    taken: readonly THREE.Vector3[]
-  ): SpawnAnchor | null {
+  private hiddenSpot(eye: THREE.Vector3, taken: readonly THREE.Vector3[]): THREE.Vector3 | null {
     const { rng, grid } = this,
+      { spawnPoints } = this.ctx.get('world'),
       p = new THREE.Vector3();
-    for (let i = 0; i < 60; i++) {
-      const { position, yaw } = rng.pick(spawns)!;
+    for (let i = 0; i < SPOT_TRIES; i++) {
+      const { position } = rng.pick(spawnPoints)!;
       const a = rng.range(0, Math.PI * 2),
         r = rng.range(0, WAVE_SPAWN.spread);
       const x = position.x + Math.cos(a) * r,
@@ -527,8 +494,7 @@ export class AiSystem {
       if (this.inSight(eye, p)) continue;
       // Some yards are walled off from the rest of the map.
       const home = grid.project(position, this._v2);
-      if (home && grid.components.get(ref) === grid.components.get(home))
-        return { position: p, yaw };
+      if (home && grid.components.get(ref) === grid.components.get(home)) return p;
     }
     return null;
   }
@@ -538,52 +504,6 @@ export class AiSystem {
     return [0.3, 1, 1.7].some((h): boolean =>
       this.phys.lineOfSight(eye, this._v2.set(p.x, p.y + h, p.z), this.phys.MASK.SIGHT)
     );
-  }
-
-  /** Physically attached, connected patrol candidates. Actual solves stay budgeted. */
-  _usablePatrol(
-    from: THREE.Vector3,
-    route: THREE.Vector3[] | null,
-    cache: Map<THREE.Vector3, number> | null
-  ): THREE.Vector3[] {
-    const nav = this.grid;
-    if (!route?.length) return [];
-    const ref = nav.project(from, this._v);
-    if (!ref) return [];
-    const component = nav.components.get(ref),
-      out = [];
-    const project = (dest: THREE.Vector3): number => nav.project(dest, this._v2, null, true);
-    for (const dest of route) {
-      if (Math.hypot(dest.x - from.x, dest.z - from.z) < 0.8 && Math.abs(dest.y - from.y) < 0.18)
-        continue;
-      const goal = cache ? cache.getOrInsertComputed(dest, project) : project(dest);
-      if (goal && nav.components.get(goal) === component) out.push(dest);
-    }
-    return out;
-  }
-
-  /** Jittered walkable point near `anchor` that can actually reach `route`. */
-  _pickSpawnNear(
-    anchor: SpawnAnchor,
-    route: THREE.Vector3[] | null = null,
-    cache: Map<THREE.Vector3, number> | null = null
-  ): THREE.Vector3 | null {
-    const grid = this.grid;
-    const p = new THREE.Vector3();
-    const refY = anchor.position.y;
-    const place = (x: number, z: number): boolean => {
-      if (!grid.sampleGround(x, z, refY, p)) return false;
-      if (Math.abs(p.y - refY) > 1.4) return false;
-      if (route?.length && !this._usablePatrol(p, route, cache).length) return false;
-      return true;
-    };
-    for (let i = 0; i < 10; i++) {
-      const a = this.rng.range(0, Math.PI * 2);
-      const rad = this.rng.range(0.8, 3.2);
-      if (place(anchor.position.x + Math.cos(a) * rad, anchor.position.z + Math.sin(a) * rad))
-        return p;
-    }
-    return place(anchor.position.x, anchor.position.z) ? p : null;
   }
 
   /** Materialise and publish a wave. Returns zero when no valid spawn exists. */
@@ -599,7 +519,7 @@ export class AiSystem {
     return made;
   }
 
-  /** Minimap contacts: nearby combat LOS or fired-within-45 m. Pooled — copy, don't retain. */
+  /** Minimap contacts: nearby and in view, or fired within 45 m. Pooled — copy, don't retain. */
   getHudActors(): Agent[] {
     const out = this._hudList;
     const now = this.ctx.time.elapsed;
@@ -636,7 +556,7 @@ export class AiSystem {
       const dx = a.position.x - player.x;
       const dz = a.position.z - player.z;
       const distSq = dx * dx + dz * dz;
-      if (distSq <= losRangeSq && a.state === 'combat') {
+      if (distSq <= losRangeSq) {
         const crouchDrop = a.crouch ? 0.31 * a.scale : 0;
         chest.set(a.position.x, a.position.y + 1.25 * a.scale - crouchDrop, a.position.z);
         head.set(a.position.x, a.position.y + 1.62 * a.scale - crouchDrop, a.position.z);
@@ -718,7 +638,7 @@ export class AiSystem {
       dir,
       shooter: agent,
       weapon: 'ai_rifle',
-      damage: agent.rifle.damage,
+      damage: COMBAT.damage,
       penetration: COMBAT.penetration,
       maxDist: COMBAT.maxRange,
       dragK: BULLET_DRAG,
@@ -912,7 +832,7 @@ export class AiSystem {
         const w = this._wave + 1;
         const made = this.startWave(w);
         if (made <= 0) {
-          // Nothing to spawn into (nav not ready) — retry shortly.
+          // Everywhere is in view: try again shortly.
           this._nextWaveAt = ctx.time.elapsed + 2;
         }
       }
@@ -943,16 +863,11 @@ export class AiSystem {
   /** Ration completed solves; deferrals preserve the actor's route and completion for retry. */
   requestPath(actor: Agent, dest: THREE.Vector3, completion: PathCompletion): PathResult {
     const { grid } = this;
-    if (this._pathBudget <= 0) {
-      this.stats.pathsDeferred++;
-      return PATH_DEFERRED.budget;
-    }
+    if (this._pathBudget <= 0) return PATH_DEFERRED.budget;
     const solve = (): number => grid.findRoute(actor.position, dest, actor.travel.route, actor);
     const n = grid.worker ? grid.worker.run(actor.id, 'path', solve, actor.position) : solve();
-    if (n === NAV_PENDING || n === NAV_CANCELLED) {
-      this.stats.pathsDeferred++;
-      return n === NAV_PENDING ? PATH_DEFERRED.pending : PATH_DEFERRED.superseded;
-    }
+    if (n === NAV_PENDING) return PATH_DEFERRED.pending;
+    if (n === NAV_CANCELLED) return PATH_DEFERRED.superseded;
     this._pathBudget--;
     completion.count = n;
     completion.outcome = grid.lastOutcome;

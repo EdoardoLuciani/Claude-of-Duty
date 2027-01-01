@@ -6,7 +6,9 @@ import type { Agent } from './agent.ts';
 import { LadderMotor, ladderPhase, ladderSupported, ladderTraversalPoint } from './ladder.ts';
 import type { LadderCursor, LadderDescriptor } from './ladder.ts';
 import type { NavLadderStep, SurfaceNav } from './nav.ts';
-import { PATH_FAIL_WAIT } from './tuning.ts';
+
+/** Seconds before asking again for a way that was blocked. */
+const RETRY = 0.35;
 
 const _path = new THREE.Line3();
 const _feet = new THREE.Vector3();
@@ -225,7 +227,6 @@ export class LadderClimb {
     agent.crouch = false;
     agent.speed = agent.desiredSpeed = 0;
     agent.velocity.set(0, 0, 0);
-    agent.rifle.fireBlock = 'ladder';
     agent.combatAction = 'ladder';
     agent.targetYaw = Math.atan2(-l.descriptor.normal.x, -l.descriptor.normal.z);
     agent.turnBody(8, dt);
@@ -240,7 +241,7 @@ export class LadderClimb {
       if (!l.hold) {
         if (l.retry > 0) return;
         l.hold = this.findHold(l);
-        l.retry = PATH_FAIL_WAIT;
+        l.retry = RETRY;
       }
       l.deferred = true;
       if (!l.hold || !this.moveLanding(l.hold, dt)) return;
@@ -253,7 +254,7 @@ export class LadderClimb {
     if (l.hold && !this.moveLanding(l.hold, dt)) return;
     if (!l.claimed) {
       if (l.retry > 0) return;
-      l.retry = PATH_FAIL_WAIT;
+      l.retry = RETRY;
       if (!agent.ai.claimLadder(agent, l.descriptor)) {
         if (
           !l.hold &&
@@ -265,8 +266,7 @@ export class LadderClimb {
             // Unmounted and supported: abandon this approach, never strand a shaft owner.
             this.release();
             agent.travel.stop();
-            agent.patrol.noteRouteFailure();
-            agent.recovery.wait = PATH_FAIL_WAIT;
+            agent.recovery.wait = RETRY;
           }
         }
         return;
@@ -283,7 +283,7 @@ export class LadderClimb {
       if (l.retry > 0) return;
       c.setHeight(agent.height);
       if (c.height !== agent.height || !this.supported()) {
-        l.retry = PATH_FAIL_WAIT;
+        l.retry = RETRY;
         return;
       }
       const p = l.descriptor.points[l.step.direction === 'up' ? 0 : 3];
@@ -294,7 +294,7 @@ export class LadderClimb {
       if (distance > 1e-6) {
         this.span[1].copy(p);
         this.moveLanding(this.span[1], dt);
-        if (agent.position.distanceTo(this.span[1]) >= distance - 1e-9) l.retry = PATH_FAIL_WAIT;
+        if (agent.position.distanceTo(this.span[1]) >= distance - 1e-9) l.retry = RETRY;
         this.pose(l);
         return;
       }
@@ -315,11 +315,11 @@ export class LadderClimb {
       if (status === 'active') return;
       l.cursor = { ...l.motor.cursor };
       l.motor = null;
-      l.retry = PATH_FAIL_WAIT;
+      l.retry = RETRY;
       return;
     }
     if (l.retry > 0) return;
-    l.retry = PATH_FAIL_WAIT;
+    l.retry = RETRY;
     // Fresh full-budget proof from actual foot, exact geometry and current
     // settings. Off-trajectory native failures remain explicitly fail-closed.
     if (!this.resumeCursor(l)) return;

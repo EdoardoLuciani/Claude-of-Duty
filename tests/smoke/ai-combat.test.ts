@@ -100,7 +100,6 @@ test('string-pull keeps the corner-cut detour', async (): Promise<void> => {
   });
   assert.deepEqual(first, saved);
   assert.deepEqual(savedRoute, savedPoints);
-  assert.equal(ai.stats.pathsDeferred, 1);
 
   const worker = new AttachmentQueries(g);
   g.worker = worker;

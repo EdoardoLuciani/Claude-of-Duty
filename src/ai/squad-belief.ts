@@ -10,6 +10,8 @@ import type { SquadMap, Stance } from './squad-map.ts';
 export const TRACK = 0.5;
 /** Most places a sample holds. */
 const SUPPORT = 32;
+/** What `contactAge` starts from, seconds. */
+export const NO_CONTACT = 20;
 /** Share of the enemy that moves on in one update, now and when looking ahead. */
 const MOVES = 0.6;
 const MOVES_AHEAD = 0.7;
@@ -174,7 +176,7 @@ export class Outlook {
   /** Mean distance of the likely places from their center. */
   spread = 0;
   /** Seconds since anyone had an enemy in view. */
-  contactAge = 20;
+  contactAge = NO_CONTACT;
   private ahead: Float64Array;
   private spare: Float64Array;
 

@@ -58,22 +58,12 @@ function squad(
   };
 }
 
-test('soldiers keep to their patrol until one of them has a sign of the player', (): void => {
-  const { ai, soldiers, run } = squad({ [RUN]: 50 }, [-4, -4], [4, -4]);
-  run(5);
-  expect(soldiers.map((a): string => a.state)).toEqual(['idle', 'idle']);
-  soldiers[0].hear(new THREE.Vector3(0, 0, 5), 40, 'gunfire');
+test('the network gives orders before there is any sign of the player', (): void => {
+  const { soldiers, run } = squad({ [RUN]: 50 }, [-4, -4], [4, -4]);
   run(3);
-  expect(soldiers.map((a): string => a.state)).toEqual(['combat', 'combat']);
   expect(soldiers.map((a): string | null => a.combatAction)).toEqual(['run', 'run']);
   for (const [i, { position }] of soldiers.entries())
     expect(position.distanceTo(new THREE.Vector3(i ? 4 : -4, 0, -4))).toBeGreaterThan(0.5);
-
-  run(70);
-  expect(ai.brain.engaged).toBe(true); // they do not give up
-  for (const a of soldiers) a.alive = false;
-  run(DT);
-  expect(ai.brain.engaged).toBe(false);
 });
 
 test('the network picks the option it scores highest', (): void => {

@@ -49,7 +49,7 @@ export function eventPhysics(events: EventBus): PhysicsSystem {
   return physics;
 }
 
-/** A soldier with working senses and navigation, registered in its AI, for patrol. */
+/** A soldier with working senses and navigation, registered in its AI. */
 export function trackingAgent(over: AgentPatch = {}): Agent {
   const ai = over.ai ?? makeAi();
   const agent = makeAgent(

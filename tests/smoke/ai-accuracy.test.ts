@@ -4,7 +4,6 @@ import assert from 'node:assert/strict';
 
 import * as THREE from 'three';
 
-import { STATE } from '../../src/ai/agent-state.ts';
 import type { Agent } from '../../src/ai/agent.ts';
 import { Animator } from '../../src/ai/animator.ts';
 import { AiSystem } from '../../src/ai/index.ts';
@@ -147,7 +146,6 @@ function range(
   const phys = eventPhysics(events);
   const ai = makeAi(new BrainPlayer(phys, stance), phys);
   const a = makeShooter(ai, dist, new Rng(SEEDS[0]), {
-    state: STATE.COMBAT,
     hasTarget: true,
     wantFire: true,
     rifle: { burstLeft: 2000, ammo: 2000 },
@@ -258,7 +256,6 @@ test('walls block acquisition and rounds', (): void => {
   }
   assert.equal(a.hasTarget, false, 'must not acquire through a wall');
   a.hasTarget = true;
-  a.state = STATE.COMBAT;
   a.wantFire = true;
   a.rifle.burstLeft = 40;
   const shots = recordShots(ai);

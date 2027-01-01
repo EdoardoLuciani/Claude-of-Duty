@@ -35,7 +35,6 @@ const BODY = [
 
 interface Place {
   p: THREE.Vector3;
-  component: number;
 }
 
 const out = 'public/models/squads';
@@ -72,9 +71,11 @@ for (let x = AREA.x0; x <= AREA.x1; x += SPACING)
       const floor = physics.groundHeight(x, z, y);
       if (!Number.isFinite(floor)) break;
       const p = new THREE.Vector3();
-      const surface = nav.sampleGround(x, z, floor, p);
-      if (surface && !places.some((q): boolean => q.p.distanceToSquared(p) < 0.5))
-        places.push({ p, component: nav.components.get(surface)! });
+      if (
+        nav.sampleGround(x, z, floor, p) &&
+        !places.some((q): boolean => q.p.distanceToSquared(p) < 0.5)
+      )
+        places.push({ p });
       y = floor - 0.4;
     }
   }
@@ -202,7 +203,7 @@ for (const d of nav.ladders) {
   const nearest = (p: { x: number; y: number; z: number }): [number, number] => {
     let best = -1,
       distance = 4;
-    const from: Place = { p: new THREE.Vector3().copy(p), component: 0 };
+    const from: Place = { p: new THREE.Vector3().copy(p) };
     for (let i = 0; i < places.length; i++) {
       if (places[i].p.distanceTo(from.p) >= distance) continue;
       const length = walk(from, places[i]);

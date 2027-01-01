@@ -1,3 +1,4 @@
+import type { Agent } from '../../ai/agent.ts';
 import type { ActionId } from '../../core/bindings.ts';
 import { DEFAULT_BINDINGS } from '../../core/bindings.ts';
 import type { EngineContext } from '../../core/context.ts';
@@ -54,6 +55,16 @@ export function samplePlayer(ctx: EngineContext, stamp: TelemetryStamp): PlayerS
   };
 }
 
+/** What keeps a soldier from firing, if anything. */
+function fireBlock({ climb, animator, rifle, wantFire }: Agent): string | null {
+  if (climb.live) return 'ladder';
+  if (animator.reloading) return 'reload';
+  if (rifle.friendlyBlock) return 'friendly';
+  if (rifle.muzzleBlocked) return 'muzzle';
+  if (!wantFire) return 'acquiring';
+  return rifle.burstLeft <= 0 && rifle.burstCooldown > 0 ? 'burst' : null;
+}
+
 /** Samples every living soldier, repeating its AI internals only when they change. */
 export class SoldierSampler {
   private readonly details = new Map<number, string>();
@@ -74,7 +85,6 @@ export class SoldierSampler {
         contactKind: a.lastKnownKind,
         vault: a.vault.outcome,
         pathOutcome: travel.pathOutcome,
-        pathObjective: travel.pathObjective,
         pathReason: travel.completion.reason,
         recovery: recovery.outcome,
         recoveryAttempts: recovery.attempts || null,
@@ -96,12 +106,11 @@ export class SoldierSampler {
         suppression: n3(a.suppression),
         rounds: a.rifle.ammo,
         reloading: a.animator.reloading,
-        state: a.state,
         hasTarget: a.hasTarget,
         targetVisible: a.targetVisible,
         lastKnown: vec(a.lastKnown),
         lastKnownAge: n3(a.lastKnownAge),
-        fireBlock: a.rifle.fireBlock,
+        fireBlock: fireBlock(a),
         moveTarget: travel.hasMoveTarget ? vec(travel.moveTarget) : null,
         onMinimap: shown.has(a),
         ...(changed && {

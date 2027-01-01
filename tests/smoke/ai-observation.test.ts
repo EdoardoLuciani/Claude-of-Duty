@@ -282,7 +282,6 @@ test('on a ladder, what a soldier saw grows old', (): void => {
       ai,
       phys: map.physics,
       position: v().copy(descriptor.points[0]),
-      state: 'combat',
       hasTarget: true,
       targetVisible: true,
       lastKnown: v(0, 1.1, 10),
@@ -311,7 +310,7 @@ test('on a ladder, what a soldier saw grows old', (): void => {
   assert.ok(a.climb.live, 'mount the real route traversal');
   assert.equal(a.targetVisible, false, 'mounting immediately suspends current visibility');
   a.sense =
-    a.think =
+    ai.brain.drive =
     a.rifle.update =
       (): never => assert.fail('ladder bypassed exclusive traversal');
   a.update(0.25);

@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 
-import { STATE } from './agent-state.ts';
 import type { Agent } from './agent.ts';
 import type { NavRoute } from './nav.ts';
 import { createPathCompletion } from './path-result.ts';
@@ -19,7 +18,6 @@ export class Travel {
   /** The last resolved request; deferrals leave it alone. */
   readonly completion = createPathCompletion();
   pathOutcome: string | null = null;
-  pathObjective: 'patrol' | 'move' | null = null;
   /** The pending request waits on background proofs from the actor's current foot position. */
   waitingNav = false;
 
@@ -54,7 +52,6 @@ export class Travel {
       return false;
     }
     if (!this.pathPending) this.waitingNav = false;
-    this.pathObjective = agent.state === STATE.PATROL ? 'patrol' : 'move';
     this.pendingDest.copy(dest);
     // Validate actual feet and goal; do not hide a bad start by snapping it.
     const result = agent.ai.requestPath(agent, dest, this.completion);
@@ -69,16 +66,13 @@ export class Travel {
     this.pathPending = false;
     this.waitingNav = false;
     if (n === 0) {
-      this.fail();
+      this.stop();
       return false;
     }
     this.pathLen = n;
     this.pathIndex = 0;
     this.moveTarget.copy(this.path[n - 1]);
     this.hasMoveTarget = true;
-    // Query success cannot erase execution failures without physical progress.
-    if (!agent.recovery.count) agent.patrol.failStreak = 0;
-    agent.patrol.wait = 0;
     return true;
   }
 
@@ -86,12 +80,7 @@ export class Travel {
   failExecution(): void {
     this.pathOutcome = 'invalid';
     this.completion.reason = 'execution-blocked';
-    this.fail();
-  }
-
-  private fail(): void {
     this.stop();
-    this.agent.patrol.noteRouteFailure();
   }
 
   cancelProof(): void {

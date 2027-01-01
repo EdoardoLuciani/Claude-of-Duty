@@ -81,13 +81,11 @@ test('a stuck actor recovers by moving, bounded and without teleporting', async 
   a.recovery.wait = 0;
   a.speed = 0;
   a.travel.completion.reason = 'disconnected';
-  a.travel.pathObjective = 'patrol';
   a.recovery.update(3.1);
   assert.equal(a.recovery.attempts, 3, 'stationary failed routes get a bounded physical retry');
   assert.equal(a.recovery.outcome, 'moving');
   assert.equal(a.recoveries.length, 0);
   a.recovery.update(3.1);
-  a.travel.pathObjective = 'patrol';
   a.recovery.wait = 0;
   a.recovery.update(3.1);
   assert.equal(a.recovery.outcome, 'failed', 'exhausted recovery fails closed instead of looping');
@@ -126,7 +124,6 @@ test('a stuck actor recovers by moving, bounded and without teleporting', async 
   assert.equal(a.recovery.noProgressTime, 0, 'deliberate dwell is not a movement stall');
   a.recovery.noRouteTime = 2;
   a.travel.completion.reason = 'start-attachment';
-  a.travel.pathObjective = 'patrol';
   a.travel.pathPending = true;
   a.recovery.update(0.2);
   assert.equal(
@@ -141,25 +138,20 @@ test('a stuck actor recovers by moving, bounded and without teleporting', async 
   a.travel.pathIndex = 0;
   a.travel.pathLen = 1;
   a.travel.path[0].copy(a.position);
-  a.travel.pathObjective = 'patrol';
   a.recovery.count = 3;
-  a.patrol.failStreak = 2;
   a.locomotion.update(0);
   assert.equal(a.recovery.count, 0, 'real objective arrival restores the local recovery allowance');
-  assert.equal(a.patrol.failStreak, 0, 'real objective arrival clears patrol failure history');
   a.travel.stepTo(a.position.clone().add(new Vector3(0.2, 0, 0)));
   a.recovery.active = true;
   a.recovery.count = 3;
-  a.patrol.failStreak = 2;
   a.locomotion.update(0);
   assert.equal(
     a.travel.hasMoveTarget,
     true,
-    'a patrol recovery sidestep retains the tighter local arrival radius'
+    'a recovery sidestep retains the tighter local arrival radius'
   );
   a.travel.stepTo(a.position);
   a.locomotion.update(0);
   assert.equal(a.recovery.count, 3, 'a local sidestep does not erase repeated objective failure');
-  assert.equal(a.patrol.failStreak, 2, 'a recovery sidestep must not clear patrol failure history');
   grid.dispose();
 });

@@ -127,7 +127,3 @@ export function applySpread(
   dir.y /= m;
   dir.z /= m;
 }
-
-/** Seconds before asking again after a failed path, and the longest such wait. */
-export const PATH_FAIL_WAIT = 0.35;
-export const PATH_FAIL_WAIT_MAX = 2.5;

@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 
-import { STATE } from '../../../src/ai/agent-state.ts';
 import { Agent } from '../../../src/ai/agent.ts';
 import { INFANTRY } from '../../../src/ai/capabilities.ts';
 import type { AiSystem } from '../../../src/ai/index.ts';
@@ -88,7 +87,6 @@ export function makeWalker(
     id,
     ai,
     phys: physics,
-    state: STATE.COMBAT,
     position: from.clone(),
     scale,
     radius,

@@ -8,7 +8,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { Agent } from '../../src/ai/agent.ts';
 import type { Animator } from '../../src/ai/animator.ts';
 import { AiSystem } from '../../src/ai/index.ts';
-import type { Rifle } from '../../src/ai/rifle.ts';
+import { COMBAT } from '../../src/ai/tuning.ts';
 import { AudioSystem } from '../../src/audio/index.ts';
 import type { EngineContext } from '../../src/core/context.ts';
 import type { BulletSegmentEvent, EngineEventMap } from '../../src/core/events.ts';
@@ -910,14 +910,13 @@ for (const staged of [false, true])
         id: 1,
         ...(staged ? { staged: { update: (): void => {} } } : {}),
         animator: checkedFixture<Animator>({ ejectWorld: v() }),
-        rifle: checkedFixture<Rifle>({ damage: 17 }),
       },
       ['staged']
     );
     actor(f, 0, { radius: 0.3, owner: agent });
     ai.onAgentFire(agent, v(), v(1, 0));
     assert.equal(f.damage.length, staged ? 0 : 1);
-    if (!staged) assert.ok(f.damage[0].amount < 17);
+    if (!staged) assert.ok(f.damage[0].amount < COMBAT.damage);
   });
 
 // Penetration can leave a straight safe lane and reach an ally. Resolve once;
@@ -948,7 +947,6 @@ for (const friendly of [true, false])
       phys: f.phys,
       ctx: ai.ctx,
       alive: true,
-      state: 'combat',
       wantFire: true,
       hasTarget: true,
       targetVisible: true,
@@ -966,7 +964,7 @@ for (const friendly of [true, false])
           recoil++;
         },
       }),
-      rifle: { spread: 0, ammo: 10, burstLeft: 3, burstCooldown: 0, fireCooldown: 0, damage: 40 },
+      rifle: { ammo: 10, burstLeft: 3, burstCooldown: 0, fireCooldown: 0 },
     });
     a.rifle.muzzleClear = a.rifle.muzzleAligned = (): boolean => true;
     const target = friendly ? makeAgent({ alive: true }) : { isPlayer: true };

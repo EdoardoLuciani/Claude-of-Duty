@@ -4,7 +4,6 @@ import assert from 'node:assert/strict';
 
 import * as THREE from 'three';
 
-import { STATE } from '../../src/ai/agent-state.ts';
 import type { Agent } from '../../src/ai/agent.ts';
 import { AiSystem } from '../../src/ai/index.ts';
 import { EventBus } from '../../src/core/registry.ts';
@@ -33,7 +32,7 @@ function range(agents: Agent[]): { events: EventBus; sim: ProjectileSim } {
 }
 
 test('a soldier notices a near miss but keeps a steady aim', (): void => {
-  const near = makeAgent({ position: v(5, 1, 1), state: STATE.COMBAT });
+  const near = makeAgent({ position: v(5, 1, 1) });
   const far = makeAgent({ position: v(5, 1, 9) });
   const { sim } = range([near, far]);
   sim.spawn(v(0, 2), v(1, 0), buildDef('rifle', BASE_ATTACHMENTS), 0, {});

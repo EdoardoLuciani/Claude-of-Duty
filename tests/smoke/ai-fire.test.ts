@@ -4,7 +4,6 @@ import assert from 'node:assert/strict';
 
 import * as THREE from 'three';
 
-import { STATE } from '../../src/ai/agent-state.ts';
 import type { Agent } from '../../src/ai/agent.ts';
 import { COMBAT } from '../../src/ai/tuning.ts';
 import { type AgentPatch, makeAgent } from '../lib/agent-fixture.ts';
@@ -23,7 +22,6 @@ const rng = midpointRng();
 function shooter(...over: AgentPatch[]): Agent {
   const a = makeAgent(
     {
-      state: STATE.COMBAT,
       hasTarget: true,
       targetVisible: true,
       wantFire: true,
@@ -40,7 +38,7 @@ function shooter(...over: AgentPatch[]): Agent {
         muzzleWorld: new THREE.Vector3(0.15, 1.42, 10),
         muzzleDir: new THREE.Vector3(0, 0, -1),
       }),
-      rifle: { spread: 0, burstCooldown: 0 },
+      rifle: { burstCooldown: 0 },
     },
     ...over
   );
@@ -75,10 +73,8 @@ for (const reason of ['muzzle', 'alignment', 'friendly', 'reload', 'vault', null
     aimMuzzle(a);
     if (reason === 'alignment') a.animator.muzzleDir.set(1, 0, 0);
     a.rifle.update(DT);
-    a.rifle.updateFireBlock();
     assert.equal(shots.length, reason ? 0 : 1);
-    if (reason !== 'vault')
-      assert.equal(a.rifle.fireBlock, reason === 'alignment' ? 'muzzle' : reason);
+    assert.equal(a.rifle.muzzleBlocked, reason === 'muzzle' || reason === 'alignment');
   });
 
 // Issue 605. Fire eligibility is held fixed.
@@ -118,7 +114,7 @@ test('fire cadence is independent of frame rate', (): void => {
     for (const [label, nextDt] of FRAME_SOURCES) {
       const { a, times, step } = gun({
         rng: endless,
-        rifle: { fireRate, ammo: 1e6, magSize: 1e6 },
+        rifle: { fireRate, ammo: 1e6 },
       });
       while (times.length < 2 || lastShot(times) - times[0] < 10) step(nextDt());
       const expected = 1 + (lastShot(times) - times[0]) * fireRate;
@@ -139,7 +135,7 @@ test('fire cadence is independent of frame rate', (): void => {
   // rate, and the next burst starts no sooner than the gap after the last.
   const gap = (COMBAT.burstGapMin + COMBAT.burstGapMax) * 0.5;
   for (const [label, nextDt] of FRAME_SOURCES) {
-    const { times, step } = gun({ rifle: { ammo: 1e6, magSize: 1e6 } });
+    const { times, step } = gun({ rifle: { ammo: 1e6 } });
     let maxDt = 0;
     while (times.length < 10 * COMBAT.burstMin) step((maxDt = Math.max(maxDt, nextDt())));
     for (let b = 0; b < 10; b++) {
@@ -158,7 +154,7 @@ test('fire cadence is independent of frame rate', (): void => {
   // Friendly holds and reloads do not bank rounds: the first clear frame fires
   // at most once and the authored interval follows.
   for (const name of ['friendly hold', 'reload']) {
-    const { a, times, step } = gun({ rng: endless, rifle: { ammo: 1e6, magSize: 1e6 } });
+    const { a, times, step } = gun({ rng: endless, rifle: { ammo: 1e6 } });
     for (let i = 0; i < 30; i++) step(DT);
     if (name === 'reload') a.rifle.ammo = 0;
     else held.add(a);
@@ -167,7 +163,7 @@ test('fire cadence is independent of frame rate', (): void => {
     assert.equal(times.length, before, `${name}: no rounds during the block`);
     assert.equal(
       a.rifle.ammo,
-      name === 'reload' ? a.rifle.magSize : 1e6 - before,
+      name === 'reload' ? COMBAT.magSize : 1e6 - before,
       `${name}: ammo kept`
     );
     held.delete(a);
@@ -191,7 +187,7 @@ test('fire cadence is independent of frame rate', (): void => {
 
   // Overload: a 1 s hitch fires at most maxShotsPerFrame rounds; no backlog.
   {
-    const { a, step } = gun({ rng: endless, rifle: { ammo: 1e6, magSize: 1e6 } });
+    const { a, step } = gun({ rng: endless, rifle: { ammo: 1e6 } });
     step(DT);
     assert.equal(step(1), COMBAT.maxShotsPerFrame, 'AI hitch catches up to the bound');
     assert.equal(step(DT), 1, 'the next frame fires one due round');
@@ -205,7 +201,6 @@ function rifleman(over: AgentPatch = {}): Agent {
   const a = makeAgent(
     {
       phys: brainPhysics(),
-      state: STATE.COMBAT,
       hasTarget: true,
       targetVisible: true,
       wantFire: true,

@@ -1,12 +1,3 @@
-export const STATE = {
-  IDLE: 'idle',
-  PATROL: 'patrol',
-  COMBAT: 'combat',
-  DEAD: 'dead',
-} as const;
-
-export type AiState = (typeof STATE)[keyof typeof STATE];
-
 /** What told a soldier where the enemy is. */
 export const EVIDENCE = {
   VISUAL: 'visual',

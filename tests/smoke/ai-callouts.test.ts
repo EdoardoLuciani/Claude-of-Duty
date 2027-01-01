@@ -11,8 +11,8 @@ import { makeAgent, makeAi } from '../lib/agent-fixture.ts';
 import { brainPhysics, BrainPlayer } from '../lib/ai-brain-fixture.ts';
 import { createTestContext } from '../lib/context.ts';
 
-test('visual acquisition, reloads and throws bark once, with voices spread over the squad', (): void => {
-  const a = makeAgent({ yaw: 0, state: 'combat' });
+test('visual acquisition, reloads and throws bark once, with voices spread over the soldiers', (): void => {
+  const a = makeAgent({ yaw: 0 });
   const heard: EngineEventMap['ai:bark'][] = [];
   a.ctx.events.on('ai:bark', (p): number => heard.push({ ...p }));
   a.ai.playerPosition = (out): THREE.Vector3 => out.set(0, 1.2, 8);

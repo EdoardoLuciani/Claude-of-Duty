@@ -111,7 +111,6 @@ interface SoldierSample {
   suppression: number | null;
   rounds: number;
   reloading: boolean;
-  state: string;
   hasTarget: boolean;
   targetVisible: boolean;
   lastKnown: RecordedVector;

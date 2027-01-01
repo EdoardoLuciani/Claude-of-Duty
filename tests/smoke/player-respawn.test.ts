@@ -59,7 +59,7 @@ function fixture(dead: boolean, stance: PlayerStance): RespawnFixture {
   const placementOrigins: THREE.Vector3[] = [];
   ai.playerPosition = function (out, sample): THREE.Vector3 {
     const result = AiSystem.prototype.playerPosition.call(this, out, sample);
-    if (!sample) placementOrigins.push(result.clone());
+    placementOrigins.push(result.clone());
     return result;
   };
   // Exercise populate's actual origin selection, without constructing/rendering soldiers.
@@ -103,7 +103,7 @@ for (const dead of [true, false])
       assertReset(player);
       assert.equal(respawns, dead ? 1 : 0, 'living respawn retains its no-death-event behavior');
       assert.equal(placementOrigins.length, dead ? 2 : 1);
-      const expectedY = 2.03 + STANCE.stand.height * 0.62;
+      const expectedY = 2.03 + STANCE.stand.height - 0.12;
       for (const origin of placementOrigins) {
         assert.deepEqual(
           origin.toArray(),

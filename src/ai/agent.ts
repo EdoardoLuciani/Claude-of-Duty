@@ -1,6 +1,6 @@
 /** Enemy body, perception and per-bone damage.
  * Sight requires cone/LOS plus a reaction delay; hearing supplies uncertain evidence.
- * Soldiers patrol until there is a sign of the player; from then on the brain gives the orders.
+ * The brain (squad-brain.ts) gives every order.
  * Death transfers the live skeleton and impact impulse to physics.
  */
 
@@ -11,16 +11,14 @@ import type { EngineEventMap } from '../core/events.ts';
 import { clamp, wrapAngle } from '../core/math.ts';
 import type { Rng } from '../core/rng.ts';
 import type { PhysicsSystem } from '../physics/index.ts';
-import { EVIDENCE, STATE } from './agent-state.ts';
-import type { AiState, EvidenceKind } from './agent-state.ts';
 import { Animator } from './animator.ts';
 import { INFANTRY } from './capabilities.ts';
+import { EVIDENCE, type EvidenceKind } from './evidence.ts';
 import { GrenadeThrow } from './grenade-throw.ts';
 import type { AiSystem } from './index.ts';
 import { LadderClimb } from './ladder-climb.ts';
 import { Locomotion } from './locomotion.ts';
 import type { NavCache } from './nav.ts';
-import { Patrol } from './patrol.ts';
 import { StuckRecovery } from './recovery.ts';
 import { Rifle } from './rifle.ts';
 import { RIG } from './rig.ts';
@@ -60,7 +58,6 @@ export interface AgentOptions {
   position?: THREE.Vector3;
   yaw?: number;
   silentDeath?: boolean;
-  patrol?: THREE.Vector3[] | null;
 }
 
 export class Agent {
@@ -89,8 +86,6 @@ export class Agent {
   colliders: ReturnType<PhysicsSystem['addCollider']>[] = [];
   health: number = 100;
   alive: boolean = true;
-  state: AiState = STATE.IDLE;
-  stateTime: number = 0;
   declare silentDeath: boolean;
   declare eyeHeight: number;
   viewRange: number = COMBAT.viewRange;
@@ -115,6 +110,7 @@ export class Agent {
   aimTarget: THREE.Vector3 = new THREE.Vector3();
   aimWeight: number = 0;
   wantFire: boolean = false;
+  /** What the soldier is doing, for telemetry. */
   combatAction: string | null = null;
   desiredSpeed: number = 0;
   speed: number = 0;
@@ -144,7 +140,6 @@ export class Agent {
   readonly climb: LadderClimb;
   readonly vault: Vault;
   readonly recovery: StuckRecovery;
-  readonly patrol: Patrol;
   readonly rifle: Rifle;
   readonly grenade: GrenadeThrow;
 
@@ -232,7 +227,6 @@ export class Agent {
     this.climb = new LadderClimb(this);
     this.vault = new Vault(this);
     this.recovery = new StuckRecovery(this);
-    this.patrol = new Patrol(this, opts.patrol ?? null);
     this.rifle = new Rifle(this);
     this.grenade = new GrenadeThrow(this);
   }
@@ -264,7 +258,6 @@ export class Agent {
       this.die(this.position, null, 0);
       return;
     }
-    this.stateTime += dt;
     this.suppression = Math.max(0, this.suppression - dt * COMBAT.suppressDecay);
     this.grenade.update(dt);
     this.vault.cooldown -= dt;
@@ -277,11 +270,10 @@ export class Agent {
       this.wantFire = false;
       this.crouch = false;
       this.desiredSpeed = 1.5;
-    } else this.think(dt);
+    } else this.ai.brain.drive(this, dt);
     this.locomotion.update(dt);
     this.recovery.update(dt);
     this.rifle.update(dt);
-    this.rifle.updateFireBlock();
     this.drive(dt);
   }
 
@@ -396,30 +388,6 @@ export class Agent {
     this.alertness = 1;
   }
 
-  setState(s: AiState): void {
-    if (this.climb.live) return;
-    if (this.state === s) return;
-    this.state = s;
-    this.stateTime = 0;
-    this.wantFire = false;
-  }
-
-  think(dt: number): void {
-    this.wantFire = false;
-    this.combatAction = null;
-    const { brain } = this.ai;
-    if (brain.engaged) {
-      brain.drive(this, dt);
-      return;
-    }
-    this.crouch = false;
-    if (this.state === STATE.PATROL) this.patrol.update(dt);
-    else {
-      this.desiredSpeed = 0;
-      if (this.patrol.points && this.stateTime > 2.5) this.setState(STATE.PATROL);
-    }
-  }
-
   canFireAtLastKnown(): boolean {
     return (
       this.targetVisible ||
@@ -499,7 +467,6 @@ export class Agent {
       this.drive(0);
     }
     this.detach();
-    this.state = STATE.DEAD;
 
     // Impulse is N·s, and the ragdoll turns it into a velocity change on the
     // particles it lands near: a 5.56 round carries ~4 N·s, so anything in the
@@ -566,16 +533,14 @@ export class Agent {
     this.group.updateMatrixWorld(true);
 
     const an = this.animator;
-    const relaxed = this.state === STATE.IDLE || this.state === STATE.PATROL;
     // Sprinting without a shot to take, the rifle comes down.
-    let aimWeight = relaxed ? 0 : this.aimWeight;
-    if (this.speed > 3.2 && !this.wantFire) aimWeight = Math.min(aimWeight, 0.1);
+    const sprinting = this.speed > 3.2 && !this.wantFire;
     an.setState({
       crouch: this.crouch,
       hurt: this.health < 35,
       aimTarget: this.aimTarget,
       lookTarget: this.hasTarget || this.lastKnownAge < 4 ? this.lastKnown : null,
-      aimWeight,
+      aimWeight: sprinting ? Math.min(this.aimWeight, 0.1) : this.aimWeight,
       suppress: this.suppression * 0.8,
     });
 

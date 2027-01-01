@@ -9,7 +9,6 @@ import { parseArgs } from 'node:util';
 
 import { MathUtils, Vector3 } from 'three';
 
-import { STATE } from '../src/ai/agent-state.ts';
 import type { RecordedVector } from '../src/dev/diagnostic-values.ts';
 import type { TelemetryEvent, TelemetryRun } from '../src/dev/telemetry/format.ts';
 import { readTelemetry } from './lib/telemetry-archive.ts';
@@ -19,8 +18,6 @@ type Row = [label: string, value: string];
 
 /** Upper edges of the range bands shots are counted in, in metres. */
 const BANDS = [10, 20, 30, 50, Infinity];
-/** Soldier states that come before a fight, in which nothing blocks a shot it would not take. */
-const UNAWARE: ReadonlySet<string> = new Set([STATE.IDLE, STATE.PATROL]);
 /** Hits this long before a death count towards it, in seconds. */
 const LAST_HITS = 5;
 
@@ -130,10 +127,9 @@ function sightRows(runs: TelemetryRun[]): Row[] {
   let samples = 0;
   for (const { enemySamples } of runs)
     for (const { enemies } of enemySamples)
-      for (const { targetVisible, fireBlock, reloading, state } of enemies) {
+      for (const { targetVisible, fireBlock } of enemies) {
         if (!targetVisible) continue;
-        const ready = UNAWARE.has(state) ? 'not engaged yet' : 'free to fire';
-        const reason = fireBlock ?? (reloading ? 'reload' : ready);
+        const reason = fireBlock ?? 'free to fire';
         reasons.set(reason, (reasons.get(reason) ?? 0) + 1);
         samples++;
       }

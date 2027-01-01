@@ -75,10 +75,9 @@ screenshot; F8 downloads every run so far without stopping, and so does leaving 
 through `readTelemetry()`, which rejects other format versions. `tools/telemetry.ts` reports on an
 archive or compares several.
 
-Soldiers patrol alone until there is a sign of the player. A trained network
-(`src/ai/squad-brain.ts`) then fights the wave as one: soldiers share what they have seen and
-heard, never the player's real position, but each picks where to go and how to shoot. They hunt
-until the wave is over, and there is no scripted fallback. The network is trained offline in
+A trained network (`src/ai/squad-brain.ts`) gives soldiers every order from the moment they appear:
+each picks where to go and how to shoot. They share what they have seen and heard, never the
+player's real position, and search the whole map until there is a sign of the player. The network is trained offline in
 [tools/squad-lab](tools/squad-lab/README.md), where soldiers think with the same modules
 (`src/ai/squad-belief.ts`, `squad-options.ts`, `squad-policy.ts`, `squad-map.ts`) and the numbers in
 `src/ai/tuning.ts`; retrain after changing what they describe to the network. The asset build joins

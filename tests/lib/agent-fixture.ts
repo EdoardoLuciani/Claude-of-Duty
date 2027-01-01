@@ -41,7 +41,6 @@ const COMPONENTS = [
   'climb',
   'vault',
   'recovery',
-  'patrol',
   'rifle',
   'grenade',
 ] as const satisfies readonly (keyof Agent)[];
@@ -91,7 +90,7 @@ export const emptyNav = (): SurfaceNav =>
 
 const field = openField();
 
-/** Give soldiers a brain that knows an open field; it takes over once `ai.brain` is updated. */
+/** Give soldiers a brain that knows an open field; it gives orders once `ai.brain` is updated. */
 export function giveBrain(ai: AiSystem, map = field): void {
   ai.squadMap = map;
   ai.brain = new SquadBrain(ai.agents, new Rng(1), map);
@@ -113,7 +112,6 @@ export function makeAi(grid = emptyNav()): AiSystem {
   return ai;
 }
 
-// Preserve the existing patrol scenarios' deterministic sequence.
 class FixtureRng extends Rng {
   private value: number;
   constructor(seed: number) {

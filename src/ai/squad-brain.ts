@@ -1,5 +1,5 @@
 /**
- * How soldiers fight, decided by a trained network. This file gives the orders and follows them
+ * What soldiers do, decided by a trained network. This file gives the orders and follows them
  * through: what soldiers believe (squad-belief.ts), the options they weigh (squad-options.ts) and
  * the network (squad-policy.ts) are shared with their training in tools/squad-lab. Routes, aim,
  * fire and climbing stay with the soldier's own components. All soldiers fight as one and share
@@ -9,9 +9,9 @@ import * as THREE from 'three';
 
 import type { LiveGrenade } from '../core/grenades.ts';
 import type { Rng } from '../core/rng.ts';
-import { EVIDENCE, STATE } from './agent-state.ts';
 import type { Agent } from './agent.ts';
-import { Belief, Outlook, TRACK } from './squad-belief.ts';
+import { EVIDENCE } from './evidence.ts';
+import { Belief, NO_CONTACT, Outlook, TRACK } from './squad-belief.ts';
 import { NOWHERE, type SquadMap, type Stance } from './squad-map.ts';
 import {
   BLAST,
@@ -88,8 +88,8 @@ class Mind {
 const seeing = (a: Agent): boolean => a.targetVisible && a.hasTarget;
 
 export class SquadBrain {
-  engaged = false;
   private clock = 0;
+  /** When the first of the current soldiers appeared. */
   private started = 0;
   private trackIn = 0;
   private size = 0;
@@ -160,21 +160,16 @@ export class SquadBrain {
     }
     if (alive === 0) {
       // A sighting from the last half second is left for the next wave to start from.
-      this.engaged = false;
-      this.deaths.length = this.size = 0;
+      this.belief.forget();
+      this.outlook.contactAge = NO_CONTACT;
+      this.started = this.clock;
+      this.trackIn = this.deaths.length = this.size = 0;
       return;
     }
     this.notice(this.members[0].ai._grenades);
     this.notice(this.tossed());
-    if (!this.engaged && (this.spotted || this.doubt < Infinity)) {
-      this.engaged = true;
-      this.started = this.clock;
-      this.trackIn = 0;
-      this.outlook.contactAge = 20;
-      this.belief.forget();
-    }
     this.trackIn -= dt;
-    if (this.engaged && this.trackIn <= 0) {
+    if (this.trackIn <= 0) {
       this.trackIn = TRACK;
       this.track();
       this.outlook.refresh(this.belief.chance, this.rng);
@@ -223,15 +218,11 @@ export class SquadBrain {
     this.doubt = Infinity;
   }
 
-  /** Runs in place of the soldier's patrol while the squad is engaged. */
+  /** Give a soldier's orders and follow them through. */
   drive(agent: Agent, dt: number): void {
     const mind = this.minds.get(agent);
     if (!mind) return;
-    if (agent.state !== STATE.COMBAT) {
-      agent.travel.stop();
-      agent.setState(STATE.COMBAT);
-    }
-    if (this.outlook.now.count && this.clock >= mind.decideAt) {
+    if (this.clock >= mind.decideAt) {
       mind.at = this.map.locate(agent.position, agent.phys);
       if (mind.at !== NOWHERE) this.decide(agent, mind);
       mind.decideAt = this.clock + 1;
@@ -326,7 +317,7 @@ export class SquadBrain {
     const { map } = this,
       { now } = this.outlook,
       mind = this.minds.get(agent);
-    if (!mind || mind.at === NOWHERE || !now.count) return agent.targetYaw;
+    if (!mind || mind.at === NOWHERE) return agent.targetYaw;
     const covering = mind.fire === SPRAY && agent.hasTarget && agent.canFireAtLastKnown();
     if (covering || (mind.hurtAge < 1.5 && agent.lastKnownAge < 4)) {
       const { x, z } = agent.lastKnown;

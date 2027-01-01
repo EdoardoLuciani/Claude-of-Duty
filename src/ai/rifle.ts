@@ -1,16 +1,7 @@
 import * as THREE from 'three';
 
-import { STATE } from './agent-state.ts';
 import type { Agent } from './agent.ts';
 import { applySpread, COMBAT, type FireStyle } from './tuning.ts';
-
-const FIRE_BLOCK = Object.freeze({
-  ACQUIRING: 'acquiring',
-  MUZZLE: 'muzzle',
-  BURST: 'burst',
-  RELOAD: 'reload',
-  FRIENDLY: 'friendly',
-});
 
 const _v = new THREE.Vector3();
 const _v2 = new THREE.Vector3();
@@ -23,13 +14,9 @@ export class Rifle {
   burstLeft: number = 0;
   fireCooldown: number = 0;
   burstCooldown: number;
-  magSize: number = COMBAT.magSize;
-  ammo: number;
-  spread: number = COMBAT.spread;
-  damage: number = COMBAT.damage;
+  ammo: number = COMBAT.magSize;
   friendlyBlock: boolean = false;
   muzzleBlocked: boolean = false;
-  fireBlock: string | null = null;
   /** 1 at firing pace, less on first sight of the player, falling to 0 as the soldier settles. */
   unsteady: number = 0;
   /** Seconds since the player was last in view. */
@@ -41,7 +28,6 @@ export class Rifle {
   constructor(private readonly agent: Agent) {
     this.fireRate = agent.variantName === 'irregular' ? COMBAT.fireRateIrregular : COMBAT.fireRate;
     this.burstCooldown = agent.rng.range(COMBAT.firstBurstMin, COMBAT.firstBurstMax);
-    this.ammo = this.magSize;
   }
 
   /** The rifle is up and pointing at `target`, give or take how his aim trails a moving one. */
@@ -62,23 +48,6 @@ export class Rifle {
     return agent.phys.lineOfSight(agent.animator.muzzlePlanned, target, agent.phys.MASK.SIGHT);
   }
 
-  updateFireBlock(): void {
-    const { agent } = this;
-    if (agent.climb.live) {
-      this.fireBlock = 'ladder';
-      return;
-    }
-    let reason = null;
-    if (agent.state === STATE.COMBAT) {
-      if (agent.animator.reloading) reason = FIRE_BLOCK.RELOAD;
-      else if (this.friendlyBlock) reason = FIRE_BLOCK.FRIENDLY;
-      else if (this.muzzleBlocked) reason = FIRE_BLOCK.MUZZLE;
-      else if (!agent.wantFire) reason = FIRE_BLOCK.ACQUIRING;
-      else if (this.burstLeft <= 0 && this.burstCooldown > 0) reason = FIRE_BLOCK.BURST;
-    }
-    this.fireBlock = reason;
-  }
-
   update(dt: number): void {
     const { agent } = this;
     this.fireCooldown -= dt;
@@ -95,7 +64,6 @@ export class Rifle {
     }
     if (agent.climb.live) {
       agent.wantFire = false;
-      this.fireBlock = 'ladder';
       return;
     }
     // where the gun is pointing: lead toward the target with human error
@@ -155,7 +123,7 @@ export class Rifle {
     if (this.ammo <= 0) {
       agent.animator.reload(agent.variantName === 'irregular' ? 2.9 : 2.35);
       agent.ai.emitReload(agent);
-      this.ammo = this.magSize;
+      this.ammo = COMBAT.magSize;
       return false;
     }
     if (this.burstLeft <= 0) {
@@ -171,10 +139,10 @@ export class Rifle {
     const origin = an.muzzleWorld;
     // Once it is up, the rifle fires where he aims: the spread covers the rest.
     const dir = _muzzleDir.subVectors(agent.aimTarget, origin).normalize();
-    const settled = this.spread * COMBAT.settledSpread,
-      recoil = this.spread * this.kick ** 2 * COMBAT.kickSpread,
-      suppression = this.spread * agent.suppression * COMBAT.suppressSpread,
-      movement = this.spread * this.unsteady * COMBAT.moveSpread;
+    const settled = COMBAT.spread * COMBAT.settledSpread,
+      recoil = COMBAT.spread * this.kick ** 2 * COMBAT.kickSpread,
+      suppression = COMBAT.spread * agent.suppression * COMBAT.suppressSpread,
+      movement = COMBAT.spread * this.unsteady * COMBAT.moveSpread;
     applySpread(dir, agent.rng, settled + recoil + suppression + movement);
     const shot = this.blockedByFriend(origin, dir) ? 0 : agent.ai.onAgentFire(agent, origin, dir);
     if (!shot) {

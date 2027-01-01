@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 
-import { STATE } from '../ai/agent-state.ts';
 import type { Agent } from '../ai/agent.ts';
 import type { AiSystem } from '../ai/index.ts';
 import type { VariantName } from '../ai/soldier.ts';
@@ -18,6 +17,7 @@ interface StagePose {
   heading: THREE.Vector3;
   /** Seconds between reloads, or 0. */
   reloadEvery: number;
+  sinceReload: number;
   suppression: number;
 }
 
@@ -27,8 +27,6 @@ interface StagePose {
  */
 function updateStagedAgent(ai: AiSystem, a: Agent, s: StagePose, dt: number): void {
   const p = ai.playerPosition(_player);
-  a.stateTime += dt;
-  a.state = STATE.COMBAT;
   a.hasTarget = true;
   a.targetVisible = true;
   a.alertness = 1;
@@ -48,8 +46,9 @@ function updateStagedAgent(ai: AiSystem, a: Agent, s: StagePose, dt: number): vo
   } else {
     a.travel.hasMoveTarget = false;
   }
-  if (s.reloadEvery && a.stateTime > s.reloadEvery && !a.animator.reloading) {
-    a.stateTime = 0;
+  s.sinceReload += dt;
+  if (s.reloadEvery && s.sinceReload > s.reloadEvery && !a.animator.reloading) {
+    s.sinceReload = 0;
     a.animator.reload(2.4);
   }
   a.locomotion.update(dt);
@@ -192,6 +191,7 @@ export function stageFirefight(ai: AiSystem): void {
       fire,
       heading: right.clone().multiplyScalar(-1),
       reloadEvery: reload,
+      sinceReload: 0,
       suppression: crouch ? 0.15 : 0,
     };
     a.staged = {

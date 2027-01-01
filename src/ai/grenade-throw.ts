@@ -10,7 +10,7 @@ const CLOSE_SPEED = 4.6;
 const _v = new THREE.Vector3();
 const _v3 = new THREE.Vector3();
 
-/** A soldier's single grenade, never thrown onto its own squad. */
+/** A soldier's single grenade, never thrown near the others. */
 export class GrenadeThrow {
   held: boolean = true;
   /** Seconds until the grenade leaves his hand, or 0. */
@@ -65,7 +65,7 @@ export class GrenadeThrow {
 
   private release(): void {
     const { agent, target } = this;
-    // A squadmate can have run into the way since.
+    // Another soldier can have run into the way since.
     if (this.unsafe(target) || !agent.ai.throwGrenade(agent, this.hand(), target)) return;
     this.held = false;
     agent.ctx.events.emit('ai:bark', {
