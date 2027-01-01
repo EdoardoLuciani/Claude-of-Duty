@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 
 import type { EngineContext } from '../core/context.ts';
-import type { EngineEventMap } from '../core/events.ts';
+import type { DamageCause, EngineEventMap } from '../core/events.ts';
 import { clamp01, DEG, lerp } from '../core/math.ts';
 import type { CameraRig } from './camera.ts';
 import { approach } from './springs.ts';
@@ -86,8 +86,14 @@ export class Health {
   /**
    * @param from world position of the attacker/blast
    * @param yaw  view yaw, for the direction of `from`
+   * @param cause who and what did it; nobody for a fall
    */
-  damage(amount: number, from: THREE.Vector3 | null, yaw = 0): number {
+  damage(
+    amount: number,
+    from: THREE.Vector3 | null,
+    yaw = 0,
+    { source = null, weapon = null, shot = 0 }: DamageCause = {}
+  ): number {
     if (this.dead || amount <= 0) return 0;
     // Plates cut incoming, leftover soaks. Armour is a buffer, not a free hit.
     const incoming = this.armour > 0 ? amount * (1 - HEALTH.armourReduction) : amount;
@@ -139,6 +145,9 @@ export class Health {
       Math.ceil((this.armour + absorbed) / HEALTH.plateSize) >
         Math.ceil(this.armour / HEALTH.plateSize);
     p.from.copy(from ?? this.ctx.camera.position);
+    p.source = source;
+    p.weapon = weapon;
+    p.shot = shot;
     this.ctx.events.emit('damage:taken', p);
 
     if (this.value <= 0) {
@@ -150,6 +159,9 @@ export class Health {
         position: this.ctx.camera.position.clone(),
         from: from?.clone() ?? null,
         amount: dealt,
+        source,
+        weapon,
+        shot,
       });
       // (death allocations are fine — this happens once)
     }

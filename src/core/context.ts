@@ -3,7 +3,7 @@ import type { PerspectiveCamera, Scene } from 'three';
 import type { AiSystem } from '../ai/index.ts';
 import type { SoldierSystem } from '../ai/soldier.ts';
 import type { AudioSystem } from '../audio/index.ts';
-import type { TelemetrySystem } from '../dev/telemetry.ts';
+import type { TelemetrySystem } from '../dev/telemetry/index.ts';
 import type { FxSystem } from '../fx/index.ts';
 import type { GameSystem } from '../game/index.ts';
 import type { IntelSystem } from '../intel/index.ts';

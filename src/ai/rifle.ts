@@ -218,8 +218,10 @@ export class Rifle {
     const an = agent.animator;
     const origin = an.muzzleWorld;
     const dir = _muzzleDir.copy(an.muzzleDir);
-    applySpread(dir, agent.rng, this.spread * (1 + agent.suppression * COMBAT.suppressSpread));
-    if (this.blockedByFriend(origin, dir) || !agent.ai.onAgentFire(agent, origin, dir)) {
+    const suppression = this.spread * agent.suppression * COMBAT.suppressSpread;
+    applySpread(dir, agent.rng, this.spread + suppression);
+    const shot = this.blockedByFriend(origin, dir) ? 0 : agent.ai.onAgentFire(agent, origin, dir);
+    if (!shot) {
       this.friendlyBlock += dt;
       if (this.friendlyBlock >= FRIENDLY_HOLD) agent.combat.breakFriendlyPeek();
       return false;
@@ -233,6 +235,21 @@ export class Rifle {
     this.burstLeft--;
     this.ammo--;
     an.fire(1);
+    if (agent.ctx.peek('telemetry'))
+      agent.ctx.events.emit('shot:fired', {
+        shot,
+        shooter: agent,
+        weapon: 'ai_rifle',
+        from: origin,
+        aim: new THREE.Vector3().subVectors(agent.aimTarget, origin).normalize(),
+        bore: an.muzzleDir,
+        targetAt: agent.ai.playerPosition(new THREE.Vector3()),
+        targetVisible: agent.targetVisible,
+        speed: agent.speed,
+        stance: agent.crouch ? 'crouch' : 'stand',
+        rounds: this.ammo,
+        spread: { base: this.spread, suppression },
+      });
     return true;
   }
 

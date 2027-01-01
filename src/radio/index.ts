@@ -39,6 +39,7 @@ export class RadioSystem {
   _length = 0;
   /** Seconds to impact; 0 while idle. */
   _remaining = 0;
+  private shot = 0;
   readonly _target: THREE.Vector3 = new THREE.Vector3();
   /** Unit vector from the target back up the flight path. */
   readonly _approach: THREE.Vector3 = new THREE.Vector3();
@@ -70,7 +71,11 @@ export class RadioSystem {
     // lookAt() leads an object's +Z, the nose, towards the mark.
     this.missile.lookAt(this._target);
     this.missile.visible = true;
-    this.ctx.events.emit('radio:strike', { position: this._target });
+    this.ctx.events.emit('radio:strike', {
+      position: this._target,
+      source: this.ctx.get('player'),
+      shot: (this.shot = this._physics.nextShotId()),
+    });
     return true;
   }
 
@@ -125,6 +130,7 @@ export class RadioSystem {
       radius: STRIKE.radius,
       damage: STRIKE.damage,
       source: this.ctx.get('player'),
+      shot: this.shot,
     });
   }
 

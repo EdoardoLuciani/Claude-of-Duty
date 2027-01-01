@@ -250,7 +250,7 @@ test('a missile shakes the view and gives the aim back', (): void => {
   const { rig, movement } = player;
   const aim = [movement.yaw, movement.pitch];
   const position = new THREE.Vector3(40, 0, 0).add(ctx.camera.position);
-  player._onExplosion({ kind: 'bomb', position, radius: 20, damage: 500 });
+  player._onExplosion({ kind: 'bomb', shot: 1, position, radius: 20, damage: 500 });
   for (let i = 0; i < 6; i++) frame();
   assert.equal(rig.blast, 0, 'the shock is still travelling');
   let peak = 0;

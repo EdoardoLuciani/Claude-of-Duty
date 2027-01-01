@@ -1,5 +1,5 @@
 /** Survival score and HUD run state; AI owns wave spawning/progression.
- * Search assistance reports only a coarse last-enemy sector, never an exact marker.
+ * Search assistance names only the building nearest the last enemy, never an exact marker.
  */
 
 import type { AiSystem, WaveHudState } from '../ai/index.ts';
@@ -12,7 +12,7 @@ interface GameHudState extends WaveHudState {
   score: number;
 }
 
-/** Points per event; the HUD banners announce the same values. */
+/** Points per event; the wave banner announces the same value. */
 export const SCORE = Object.freeze({
   elimination: 100,
   headshot: 50,
@@ -50,40 +50,29 @@ export class GameSystem {
         return;
       const points = SCORE.elimination + (e.headshot ? SCORE.headshot : 0);
       this.kills++;
-      this.addScore(points, e.headshot ? 'headshot' : 'elimination');
+      this.addScore(points);
     });
 
     ctx.events.on('wave:complete', (e): void => {
-      this.addScore(e.wave * SCORE.wave, 'wave');
+      this.addScore(e.wave * SCORE.wave);
     });
 
     ctx.events.on('game:restart', (): void => this.reset());
   }
 
-  addScore(points: number, reason: string): void {
+  addScore(points: number): void {
     if (points <= 0) return;
     this.score += points;
-    this.ctx.events.emit('score:change', {
-      score: this.score,
-      delta: points,
-      reason,
-      kills: this.kills,
-    });
+    this.ctx.events.emit('score:change', { delta: points });
   }
 
   reset(): void {
     this.score = 0;
     this.kills = 0;
     resetSearchState(this._search);
-    this.ctx.events.emit('score:change', {
-      score: 0,
-      delta: 0,
-      reason: 'restart',
-      kills: 0,
-    });
   }
 
-  /** Quiet-survivor compass cue. Uses elapsed time so pause/shop cannot advance it. */
+  /** Quiet-survivor search cue. Uses elapsed time so pause/shop cannot advance it. */
   update(_dt: number, ctx: EngineContext): void {
     if (ctx.config.deterministic) return;
     const player = ctx.get('player');
@@ -92,7 +81,13 @@ export class GameSystem {
       return;
     }
     const cue = tickSearchAssist(this._search, ctx.time.elapsed, this.ai.agents, player.position);
-    if (cue) ctx.events.emit('hud:search', cue);
+    if (!cue) return;
+    const { x, z } = cue.position;
+    ctx.events.emit('hud:search', {
+      bearing: cue.bearing,
+      building: ctx.get('world').nearestBuilding(x, z),
+      remaining: cue.remaining,
+    });
   }
 
   /** Write the run's part of the HUD state. Polled by `ui` every lateUpdate. */

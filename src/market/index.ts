@@ -217,8 +217,8 @@ export class MarketSystem {
     this.health = this.player.health;
     this.reset();
 
-    // Credits mirror the score's rewards 1:1 (kills, headshots, wave bonuses
-    // — see score:change in ARCHITECTURE.md); spending is the only divergence.
+    // Credits mirror the score's rewards 1:1 (kills, headshots, wave bonuses);
+    // spending is the only divergence.
     ctx.events.on('score:change', (e): void => {
       this.credits += Math.max(0, e.delta);
     });
@@ -278,8 +278,13 @@ export class MarketSystem {
     else if (itemId === 'bandage') this.player.addBandages(item.step);
     else if (itemId === 'ammo') this.weapons.refillAmmo();
     else this.weapons.radio.addStrikes(item.step);
-    this.credits -= item.cost;
+    this.charge(itemId, item.cost);
     return true;
+  }
+
+  private charge(item: MarketItemId, cost: number, config: AttachmentConfig | null = null): void {
+    this.credits -= cost;
+    this.ctx.events.emit('market:purchase', { item, cost, credits: this.credits, config });
   }
 
   /** One draft, never an inventory: changing selection discards the previous draft. */
@@ -309,7 +314,7 @@ export class MarketSystem {
   confirmBuild(): boolean {
     const build = this.getHudState().build;
     if (!build?.canConfirm || !this.weapons.applyBuild(build.id, build.config)) return false;
-    this.credits -= build.total;
+    this.charge(build.id, build.total, build.config);
     this.beginBuild(build.id);
     return true;
   }

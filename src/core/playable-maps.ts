@@ -7,6 +7,8 @@ export interface PlayableMap {
   /** One line under the label on the Start menu. */
   readonly summary: string;
   readonly bundleDirectory: string;
+  /** Rough size of everything a session downloads, for the loading bar. */
+  readonly downloadMB: number;
   readonly mode: RuntimeConfig['mode'];
   readonly startIntro?: string;
   /** Opt into a time-of-day choice at Start: Day plus these labelled local solar hours. */
@@ -18,6 +20,7 @@ export const DEFAULT_PLAYABLE_MAP = {
   label: 'Survival',
   summary: 'Hold out against growing waves',
   bundleDirectory: '',
+  downloadMB: 123,
   mode: 'survival',
 } as const satisfies PlayableMap;
 
@@ -28,6 +31,7 @@ export const PLAYABLE_MAPS = [
     label: 'Training Grounds',
     summary: 'Test any weapon on the range',
     bundleDirectory: 'training',
+    downloadMB: 84,
     mode: 'training',
     timeChoices: [
       ['Night', 19.75],

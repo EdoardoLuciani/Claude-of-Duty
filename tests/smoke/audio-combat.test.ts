@@ -202,11 +202,10 @@ test('recorded combat foley routes by material, family and timing', (): void => 
   });
   assert.equal(share('clear', 0.4), 0.5);
   // The first state report is not a stance change, so it must not rustle.
-  const reported = { sprinting: true, sliding: false, ads: false, grounded: true, mantling: false };
   calls.length = 0;
-  audio._onPlayerState({ ...reported, state: 'sprint', stance: 'stand' });
+  audio._onPlayerState({ stance: 'stand', ads: false });
   assert.equal(calls.length, 0);
-  audio._onPlayerState({ ...reported, state: 'crouch', stance: 'crouch' });
+  audio._onPlayerState({ stance: 'crouch', ads: false });
   assert.deepEqual(
     calls.map((c): string => c[0]),
     ['cloth']

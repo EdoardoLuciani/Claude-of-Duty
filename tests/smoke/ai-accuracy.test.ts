@@ -106,12 +106,12 @@ function aimAt(a: Agent): void {
 function recordShots(ai: AiSystem): boolean[] {
   const world = ai.phys;
   const shots: boolean[] = [];
-  ai.onAgentFire = (_a, origin, dir): boolean => {
+  ai.onAgentFire = (_a, origin, dir): number => {
     const wall = world.raycast(origin, dir, 200, world.MASK.WORLD);
     const cap = wall.hit ? wall.distance : 200;
     const hit = world.raycast(origin, dir, cap, world.LAYER.PLAYER);
     shots.push(hit.hit);
-    return true;
+    return 1;
   };
   return shots;
 }
