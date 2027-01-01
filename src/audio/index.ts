@@ -151,7 +151,7 @@ export class AudioSystem {
   _lastReactionEnd: number = -99;
   _callouts: CalloutPlayer | null = null;
   _calloutBlocks: number = 0;
-  _stance: string | null = null;
+  _stance: string = 'stand';
   _ads: boolean = false;
   _gestureHandler: (() => void) | null = null;
   _missiles: Set<MissileVoice> = new Set();
@@ -851,7 +851,7 @@ export class AudioSystem {
       {
         surface: p.surface,
         gait: 'land',
-        level: FOLEY_MIX.ownLand * clamp(v / 7, 0.35, 1.7),
+        level: clamp(v / 7, 0.35, 1.7),
         gear: 1,
       },
       'foley',
@@ -863,10 +863,8 @@ export class AudioSystem {
   _onPlayerState(p: EngineEventMap['player:state']): void {
     if (!this.running) return;
     if (p.stance !== this._stance) {
-      // The first report only says how the player already stands.
-      const changed = this._stance !== null;
       this._stance = p.stance;
-      if (changed) this._playDry('cloth', { level: 0.9 }, 'foley', 0.12);
+      this._playDry('cloth', { level: 0.9 }, 'foley', 0.12);
     }
     if (p.ads !== this._ads) {
       this._ads = p.ads;
@@ -896,7 +894,8 @@ export class AudioSystem {
     // UI is deliberately unducked/unmuffled; one composite has no propagation
     // or room send. A break already includes its plate/gear contact.
     this._playDry('damage', { amount, armourAbsorbed, plateBreak: p.plateBreak }, 'ui', 0);
-    this.mixer!.duck(0.5, 0.12, 'ui');
+    // Gunfire dips too, so a hit reads through the rounds that caused it.
+    this.mixer!.duck(0.5, 0.12, 'ui', 1);
   }
 
   _onDeath(p: EngineEventMap['actor:death']): void {

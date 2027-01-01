@@ -52,7 +52,7 @@ const GAIT_LEVEL: Record<Gait, number> = {
   walk: 0.62,
   run: 1,
   crouch: 0.42,
-  land: 1.3,
+  land: 0.715,
 };
 const GEAR_LEVEL: Record<Gait, number> = { walk: 0.25, run: 0.7, crouch: 0.08, land: 1 };
 export const FOLEY_MIX = {
@@ -62,7 +62,6 @@ export const FOLEY_MIX = {
   // The player's own boots, on top of `gait`: barely there, because they never stop. Walking is
   // cut most; running keeps some feedback.
   ownStep: { walk: 0.05, run: 0.08, crouch: 0.05 },
-  ownLand: 0.55,
   enemyStep: 0.63,
   gait: GAIT_LEVEL,
   // Fixed surface references measured through the normal graph, not per-event normalization.

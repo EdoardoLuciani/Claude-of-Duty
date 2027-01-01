@@ -274,9 +274,10 @@ export class Mixer {
   /**
    * Sidechain duck. `amount` 0..1 of gain reduction, `hold` seconds before it
    * starts floating back. Called on every gunshot, explosion and hit on the player; scaled by the
-   * source category's user volume so a muted category never pumps the others.
+   * source category's user volume so a muted category never pumps the others. `weapons` 0..1 is
+   * how much of the dip gunfire takes.
    */
-  duck(amount: number, hold: number, source: BusName): void {
+  duck(amount: number, hold: number, source: BusName, weapons = 0): void {
     amount *= this.buses[source].volume;
     const t = this.actx.currentTime;
     const apply = (name: BusName, scale: number): void => {
@@ -292,8 +293,7 @@ export class Mixer {
     apply('ambience', 1);
     apply('foley', 0.55);
     apply('voice', 0.4);
-    // A hit on the player has to read through the gunfire that caused it.
-    if (source === 'ui') apply('weapons', 1);
+    apply('weapons', weapons);
   }
 
   /**
@@ -346,11 +346,12 @@ export class Mixer {
   _startTinnitus(level: number, attack: number): void {
     const actx = this.actx;
     const t = actx.currentTime;
+    const until = t + 4 + 5 * level;
     if (this._tin) {
       // Re-trigger: just push the envelope back up.
       this._tin.g.gain.cancelScheduledValues(t);
       this._tin.g.gain.setTargetAtTime(TINNITUS_GAIN * level, t, attack);
-      this._tin.until = t + 4 + 5 * level;
+      this._tin.until = until;
       return;
     }
     const g = gain(actx, 0);
@@ -384,7 +385,7 @@ export class Mixer {
       g,
       sources: [o1, o2, o3, lfo],
       gains: [g1, g2, g3, lfoG],
-      until: t + 4 + 5 * level,
+      until,
     };
   }
 
