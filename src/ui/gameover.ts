@@ -72,6 +72,10 @@ export class GameOverScreen {
     this.onRestart();
   }
 
+  get opacity(): number {
+    return this.shown < 0.004 ? 0 : ease.outQuad(this.shown);
+  }
+
   update(rawDt: number): void {
     if (this.active) this.elapsed += rawDt;
     const ready = this.active && this.elapsed >= this.delay;
@@ -86,7 +90,7 @@ export class GameOverScreen {
       this.root.showModal(); // Initial focus needs a rendered dialog.
     }
     setStyle(this.root, 'pointer-events', ready ? 'auto' : 'none');
-    setStyle(this.root, 'opacity', ease.outQuad(this.shown).toFixed(3));
+    setStyle(this.root, 'opacity', this.opacity.toFixed(3));
     const y = (1 - ease.outCubic(this.shown)) * 18;
     setStyle(this.root, 'transform', `translateY(${y.toFixed(2)}px)`);
   }

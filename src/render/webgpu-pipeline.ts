@@ -12,6 +12,8 @@ import {
   dither,
   float,
   Fn,
+  luminance,
+  mix,
   mrt,
   normalize,
   normalView,
@@ -22,12 +24,14 @@ import {
   renderGroup,
   renderOutput,
   sample,
+  screenSize,
   screenUV,
   select,
   texture,
   texture3D,
   uniform,
   vec2,
+  vec3,
   vec4,
   velocity,
 } from 'three/tsl';
@@ -50,6 +54,7 @@ import {
   RGFormat,
   SRGBColorSpace,
   Vector2,
+  Vector3,
 } from 'three/webgpu';
 
 import { getParallaxRayOffset } from '../materials/shader-tsl.ts';
@@ -65,6 +70,10 @@ export interface PostPass {
   /** The last linear step before tone mapping. */
   asColorNode(lens: LensImage): Node<'vec4'>;
 }
+/** The whole picture behind a menu or a shock: blur in pixels at 1080p, then saturation and
+ * brightness of the finished image. */
+export type Backdrop = UniformNode<'vec3', Vector3>;
+export const createBackdrop = (): Backdrop => uniform(new Vector3(0, 1, 1));
 export interface PipelineOptions {
   /** TAA, GTAO and shadowed fog; off only on Low. */
   effects: boolean;
@@ -72,6 +81,7 @@ export interface PipelineOptions {
   fog: FogBuilder;
   warp: (node: TextureNode) => Node<'vec4'>;
   postPass: PostPass;
+  backdrop: Backdrop;
   afterDepth: () => void;
 }
 interface Effects {
@@ -96,7 +106,7 @@ export function createWorldViewPipeline(
   camera: PerspectiveCamera,
   viewScene: Scene,
   viewCamera: Camera,
-  { effects, grade, fog, warp, postPass, afterDepth }: PipelineOptions
+  { effects, grade, fog, warp, postPass, backdrop, afterDepth }: PipelineOptions
 ): {
   worldPass: PassNode;
   viewPass: PassNode;
@@ -216,17 +226,18 @@ export function createWorldViewPipeline(
   const composite = worldRgb.mul(view.a.clamp(0, 1).oneMinus()).add(viewRgb);
   // Storage is already pre-exposed (preGain is this frame's exposure).
   const exposed = vec4(composite.clamp(0, HALF_FLOAT_MAX), 1);
-  const glare = createGlare(exposed);
+  const glare = createGlare(exposed, backdrop.x.mul(screenSize.y).div(1080));
   // The authored LUT is display-referred; grade AFTER AgX and sRGB encoding.
   // Dither the graded value last: the canvas keeps only 8 bits of a smooth night sky.
-  const final = dither(
-    lut3D(
-      renderOutput(postPass.asColorNode(glare.lens), AgXToneMapping, SRGBColorSpace),
-      texture3D(grade),
-      grade.image.width,
-      float(1)
-    ).toVec4()
-  );
+  const graded = lut3D(
+    renderOutput(postPass.asColorNode(glare.lens), AgXToneMapping, SRGBColorSpace),
+    texture3D(grade),
+    grade.image.width,
+    float(1)
+  )
+    .toVec4()
+    .rgb.toVar();
+  const final = dither(vec4(mix(vec3(luminance(graded)), graded, backdrop.y).mul(backdrop.z), 1));
   // Publish current depth before any world soft particles or haze, even without
   // AO. PassNode deduplicates this dependency: exactly one prepass per frame.
   const output = Fn((): Node<'vec4'> => {

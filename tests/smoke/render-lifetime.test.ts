@@ -16,7 +16,7 @@ import {
 
 import { createFogCompute } from '../../src/render/fog-compute-webgpu.ts';
 import { createGradeLut } from '../../src/render/lut.ts';
-import { createWorldViewPipeline } from '../../src/render/webgpu-pipeline.ts';
+import { createBackdrop, createWorldViewPipeline } from '../../src/render/webgpu-pipeline.ts';
 import { renderFixture } from '../lib/render-fixture.ts';
 
 const grade = createGradeLut();
@@ -37,6 +37,7 @@ for (const effects of [false, true])
         return texture(borrowed.texture);
       },
       postPass: { asColorNode: (lens): Node<'vec4'> => vec4(lens.sharp(), 1) },
+      backdrop: createBackdrop(),
       afterDepth(): void {},
     });
     // Only Low materialises its fog; the compute pass publishes a storage texture.

@@ -466,7 +466,7 @@ export class MarketOverlay {
     this._updateBuild(s);
     this._pulse = Math.max(0, this._pulse - rawDt * 3);
     setText(this.creditsLabel, creditsText(this.market.credits));
-    setStyle(this.creditsLabel, 'filter', this._pulse > 0 ? 'brightness(1.55)' : '');
+    setStyle(this.creditsLabel, 'color', this._pulse > 0 ? 'var(--ink)' : '');
     setText(this.waveLabel, this.wave > 0 ? `Wave ${this.wave} cleared` : '');
 
     // The pending spend: a hovered or focused supply, else the selection.

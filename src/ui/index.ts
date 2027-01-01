@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { bindingLabel } from '../core/bindings.ts';
 import type { EngineContext, SystemId } from '../core/context.ts';
 import { isPlayerActor } from '../core/guards.ts';
-import { clamp, clamp01, damp, SPEED_OF_SOUND } from '../core/math.ts';
+import { clamp, clamp01, damp, lerp, SPEED_OF_SOUND } from '../core/math.ts';
 import { SESSION_MODE_POLICY } from '../core/playable-maps.ts';
 import type { PlayableMap } from '../core/playable-maps.ts';
 import { SCORE } from '../game/index.ts';
@@ -61,7 +61,13 @@ const HUD_DEFAULTS = {
 };
 type HudState = typeof HUD_DEFAULTS;
 /** Vision blur from a nearby heavy blast. */
-const SHOCK_BLUR = { range: 28, radius: 14, ms: 900 };
+const SHOCK_BLUR = { range: 28, radius: 14, seconds: 0.9 };
+/** What each overlay does to the game behind it; blur in pixels at 1080p. */
+const BACKDROPS = {
+  menu: { blur: 9, saturation: 0.7, brightness: 0.8 },
+  shop: { blur: 3, saturation: 0.8, brightness: 0.72 },
+  gameOver: { blur: 2, saturation: 0.62, brightness: 1 },
+} as const;
 
 /** Shared-device Pixi HUD with native menus; lateUpdate follows the final camera pose.
  * Controllers retain animation/derived state and read the one HUD state each system fills.
@@ -73,7 +79,9 @@ export class UiSystem {
   static readonly deps: SystemId[] = ['render', 'market', 'fx', 'models'];
   ctx!: EngineContext;
   root!: HTMLElement;
-  private _shock!: HTMLElement;
+  /** Strength of the last heavy blast, and seconds since its sound arrived. */
+  private _shock = 0;
+  private _shockAge = 0;
   health: HealthFx = new HealthFx();
   arcs: DamageArcs = new DamageArcs();
   hit: Hitmarkers = new Hitmarkers();
@@ -120,8 +128,6 @@ export class UiSystem {
     const host = document.getElementById('ui') ?? document.body;
     this.root = el('div', 'ow-hud', host);
 
-    // Stacking order: the blast blur sits under the HUD canvas, dialogs over it.
-    this._shock = el('div', 'ow-layer', this.root);
     this.menu = new PauseMenu(this.root, ctx, this.returnToStartMenu);
     this.gameOver = new GameOverScreen(this.root, ctx.input, (): void => {
       if (this.startGate) this.startGate.restart();
@@ -188,13 +194,8 @@ export class UiSystem {
       const distance = ctx.camera.position.distanceTo(e.position);
       const strength = 1 - distance / SHOCK_BLUR.range;
       if (strength <= 0) return;
-      const blur = `blur(${SHOCK_BLUR.radius * strength}px)`;
-      // Arrives with the sound; the layer costs nothing once the animation ends.
-      this._shock.animate([{ backdropFilter: blur }, { backdropFilter: 'blur(0)' }], {
-        delay: (distance / SPEED_OF_SOUND) * 1000,
-        duration: SHOCK_BLUR.ms,
-        easing: 'ease-in',
-      });
+      this._shock = strength;
+      this._shockAge = -distance / SPEED_OF_SOUND;
     });
 
     ctx.events.on('hud:heard', (e): void => {
@@ -314,6 +315,8 @@ export class UiSystem {
     const rawElapsed = Math.max(0, t.raw - this._lastRaw);
     const rawDt = clamp(rawElapsed, 0, 0.1);
     this._lastRaw = t.raw;
+    this._shockAge += dt;
+    this._updateBackdrop();
     // The native Start dialog exclusively owns waiting input/presentation.
     // Resume happens between frames; reveal only after normal active pose hooks.
     if (this.startGate && !this.startGate.afterPose()) {
@@ -357,7 +360,7 @@ export class UiSystem {
     const heading = (Math.atan2(fx, -fz) * 180) / Math.PI;
 
     // ---- widgets ---------------------------------------------------------
-    const hudGoal = this.hudTarget * (this.menu.open ? 0.15 : 1);
+    const hudGoal = this.hudTarget * (this.menu.open || this.shop.active ? 0.15 : 1);
     this.hudVisible = damp(this.hudVisible, hudGoal, 10, rawDt);
 
     this.hit.update(dt);
@@ -400,6 +403,24 @@ export class UiSystem {
       this.pixiHud.setVisible(!ctx.engine.error);
       this.pixiHud.update(s, this.health, this._mmState, this.hudVisible, this);
     }
+  }
+
+  /** Blur and dim the game behind the overlays as they fade, and blur it after a blast. The
+   * renderer does it: a CSS filter would copy and filter the whole canvas again. */
+  private _updateBackdrop(): void {
+    const { menu, shop, gameOver } = BACKDROPS;
+    const m = this.menu.opacity,
+      s = this.shop.shown,
+      g = this.gameOver.opacity;
+    const age = this._shockAge / SHOCK_BLUR.seconds;
+    const shock = age >= 0 && age < 1 ? SHOCK_BLUR.radius * this._shock * (1 - age * age) : 0;
+    this.ctx
+      .get('render')
+      .backdrop.value.set(
+        Math.max(shock, menu.blur * m, shop.blur * s, gameOver.blur * g),
+        lerp(1, menu.saturation, m) * lerp(1, shop.saturation, s) * lerp(1, gameOver.saturation, g),
+        lerp(1, menu.brightness, m) * lerp(1, shop.brightness, s) * lerp(1, gameOver.brightness, g)
+      );
   }
 
   resize(w: number, h: number): void {
