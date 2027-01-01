@@ -16,6 +16,8 @@ import { HEALTH } from './tuning.ts';
 const thump = (t: number, release: number): number =>
   t <= 0 ? 0 : 1.25 * (1 - Math.exp(-t / 0.018)) * Math.exp(-t / release);
 
+const _hit = new THREE.Vector2();
+
 export class Health {
   declare ctx: EngineContext;
   declare rig: CameraRig | null;
@@ -29,9 +31,9 @@ export class Health {
   lastDamageTime: number = -100;
   suppression: number = 0;
   hitFlash: number = 0;
-  /** Screen directions (y down) of recent wounds, each 0..1 long: XY and ZW. Two, so that
-   * crossfire marks both sides instead of cancelling out. */
-  readonly splash = new THREE.Vector4(0, 0, 0, 0);
+  /** Screen directions (y down) of recent wounds, each 0..1 long. Two, so that crossfire
+   * marks both sides instead of cancelling out. */
+  readonly splashes = [new THREE.Vector2(), new THREE.Vector2()] as const;
   // Beat phase controls cadence; age tracks the recording's two visual thumps.
   beatPhase: number = 0;
   beatAge: number = 1; // silence until the first recorded beat
@@ -66,7 +68,7 @@ export class Health {
     this.dead = false;
     this.suppression = 0;
     this.hitFlash = 0;
-    this.splash.set(0, 0, 0, 0);
+    for (const splash of this.splashes) splash.set(0, 0);
     this.effect = 0;
     this.beatAge = 1;
     this.pulse = 0;
@@ -157,20 +159,11 @@ export class Health {
 
   /** Join the wound that already points this way, or take over the fainter one. */
   _addSplash(angle: number, strength: number): void {
-    const s = this.splash;
-    let x = Math.sin(angle) * strength,
-      y = -Math.cos(angle) * strength;
-    const first = s.x * x + s.y * y,
-      second = s.z * x + s.w * y;
-    const joins = Math.max(first, second) > 0;
-    const useFirst = joins ? first >= second : Math.hypot(s.x, s.y) <= Math.hypot(s.z, s.w);
-    if (joins) {
-      x += useFirst ? s.x : s.z;
-      y += useFirst ? s.y : s.w;
-    }
-    const scale = 1 / Math.max(1, Math.hypot(x, y));
-    if (useFirst) [s.x, s.y] = [x * scale, y * scale];
-    else [s.z, s.w] = [x * scale, y * scale];
+    const [a, b] = this.splashes;
+    _hit.set(Math.sin(angle), -Math.cos(angle)).multiplyScalar(strength);
+    let into = a.dot(_hit) >= b.dot(_hit) ? a : b;
+    if (into.dot(_hit) <= 0) into = (a.length() <= b.length() ? a : b).set(0, 0);
+    into.add(_hit).clampLength(0, 1);
   }
 
   heal(amount: number): number {
@@ -197,26 +190,24 @@ export class Health {
     // ---- pools ----------------------------------------------------------
     this.suppression = Math.max(0, this.suppression - H.suppression.decay * dt);
     this.hitFlash = approach(this.hitFlash, 0, H.effect.hitFlashTau, dt);
-    this.splash.multiplyScalar(approach(1, 0, H.effect.splashTau, dt));
+    const fade = approach(1, 0, H.effect.splashTau, dt);
+    for (const splash of this.splashes) splash.multiplyScalar(fade);
 
     // ---- low-health treatment weight ------------------------------------
     // Fresh wounds hit harder; settled ones ease off, but less the closer to death.
     // Death holds the full treatment until the next spawn resets it.
-    const f = this.fraction;
-    const wound = this.low ? lerp(0.12, 1, Math.pow(1 - f / H.lowThreshold, 0.75)) : 0;
+    const depth = Math.max(0, 1 - this.fraction / H.lowThreshold);
+    const wound = depth > 0 ? lerp(0.12, 1, Math.pow(depth, 0.75)) : 0;
     const since = this.ctx.time.elapsed - this.lastDamageTime;
     const fresh = 1 - clamp01((since - 0.4) / H.effect.woundSettle);
-    const target = wound * lerp(lerp(H.effect.persistScale, 1, wound * wound), 1, fresh);
+    const eased = (1 - H.effect.persistScale) * (1 - wound * wound) * (1 - fresh);
+    const target = wound * (1 - eased);
     const tau = target > this.effect ? 0.25 : H.effect.recoverTau;
     this.effect = approach(this.effect, target, tau, dt);
 
     // ---- heartbeat ------------------------------------------------------
     if (this.low && !this.dead && this.effect > 0.004) {
-      const freq = lerp(
-        H.effect.heartbeatMin,
-        H.effect.heartbeatMax,
-        clamp01(1 - f / H.lowThreshold)
-      );
+      const freq = lerp(H.effect.heartbeatMin, H.effect.heartbeatMax, depth);
       this.beatPhase += dt * freq;
       this.beatAge += dt;
       if (this.beatPhase >= 1) {

@@ -1,4 +1,16 @@
-import { float, Fn, If, rtt, screenUV, textureSize, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import {
+  float,
+  Fn,
+  If,
+  mix,
+  rtt,
+  screenUV,
+  textureSize,
+  uniform,
+  vec2,
+  vec3,
+  vec4,
+} from 'three/tsl';
 import type { Node, RTTNode, UniformNode } from 'three/webgpu';
 
 import { DEG } from '../core/math.ts';
@@ -63,13 +75,15 @@ const reconstruct = Fn<[RTTNode, Node<'vec2'>], Node<'vec3'>>(([source, uv]): No
 
 /** The exposed linear image, glare included, for an effect that bends or blurs it. */
 export interface LensImage {
-  sharp(uv: Node<'vec2'>): Node<'vec3'>;
-  /** About 1% of the screen height out of focus. */
-  soft(uv: Node<'vec2'>): Node<'vec3'>;
+  /** This pixel, untouched. */
+  sharp(): Node<'vec3'>;
+  /** The image at `uv`, its red and blue split by `fringe` either way, and by `defocus`
+   * (0..1) out of focus by about ten pixels. */
+  bent(uv: Node<'vec2'>, fringe: Node<'vec2'>, defocus: Node<'float'>): Node<'vec3'>;
   /** Light arriving from the surrounding part of the screen. */
   ambient(): Node<'vec3'>;
 }
-/** Level 1 is an eighth of the screen's resolution, level 6 a few pixels across. */
+/** Level 1 has 8-pixel texels, level 6 has 256-pixel ones. */
 const SOFT = 1,
   AMBIENT = 6;
 
@@ -112,8 +126,18 @@ export function createGlare(color: Node<'vec4'>): {
   glow.name = 'glareWing';
   return {
     lens: {
-      sharp: (uv): Node<'vec3'> => hdr.sample(uv).rgb.mul(core).add(glow.sample(uv).rgb),
-      soft: (uv): Node<'vec3'> => reconstruct(levels[SOFT], uv).mul(core).add(glow.sample(uv).rgb),
+      sharp: (): Node<'vec3'> => hdr.rgb.mul(core).add(glow.rgb),
+      bent: (uv, fringe, defocus): Node<'vec3'> => {
+        const split = vec3(
+          hdr.sample(uv.sub(fringe)).r,
+          hdr.sample(uv).g,
+          hdr.sample(uv.add(fringe)).b
+        );
+        // The glow is too wide to show the split or the blur.
+        return mix(split, reconstruct(levels[SOFT], uv), defocus)
+          .mul(core)
+          .add(glow.sample(uv).rgb);
+      },
       ambient: (): Node<'vec3'> => reconstruct(levels[AMBIENT], screenUV),
     },
     setSize(width, height, projectionY): void {

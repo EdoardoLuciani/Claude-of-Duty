@@ -89,7 +89,7 @@ export class PlayerSystem {
   };
   _tmp: THREE.Vector3 = new THREE.Vector3();
 
-  async init(ctx: EngineContext): Promise<void> {
+  init(ctx: EngineContext): void {
     this.ctx = ctx;
     this.physics = ctx.get('physics');
     ctx.rng.fork(); // keeps later systems' seeds
@@ -137,7 +137,12 @@ export class PlayerSystem {
         `${spawn.feet.z.toFixed(1)} · walk ${STANCE.stand.speed} sprint ${MOVE.sprintSpeed} m/s · ` +
         `jump ${JUMP_SPEED.toFixed(2)} m/s (apex 0.60 m)`
     );
-    await this.lowHealthPass.load();
+    this.lowHealthPass.load();
+  }
+
+  /** The blood map downloads while later systems start; the graph needs it from its first frame. */
+  async prewarmMaterials(): Promise<void> {
+    await this.lowHealthPass.loaded;
   }
 
   _resolveSpawn(): { feet: THREE.Vector3; yaw: number } {

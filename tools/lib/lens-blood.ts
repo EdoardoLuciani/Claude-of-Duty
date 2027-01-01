@@ -31,6 +31,29 @@ interface Splat {
 /** 0 at the screen centre, 1 at the middle of each edge, more in the corners. */
 const rim = (x: number, y: number): number => Math.hypot((x / ASPECT) * 2 - 1, y * 2 - 1);
 
+/** Pixels the strokes can reach: first and last column, then first and last row. */
+function bounds(strokes: Stroke[], blend: number): [number, number, number, number] {
+  let x0 = Infinity,
+    y0 = Infinity,
+    x1 = -Infinity,
+    y1 = -Infinity;
+  for (const s of strokes) {
+    const pad = Math.max(s.ra, s.rb) + blend + 0.012;
+    x0 = Math.min(x0, s.ax - pad, s.bx - pad);
+    y0 = Math.min(y0, s.ay - pad, s.by - pad);
+    x1 = Math.max(x1, s.ax + pad, s.bx + pad);
+    y1 = Math.max(y1, s.ay + pad, s.by + pad);
+  }
+  const W = LENS_BLOOD_WIDTH,
+    H = LENS_BLOOD_HEIGHT;
+  return [
+    clamp(Math.floor(x0 * H), 0, W),
+    clamp(Math.ceil(x1 * H), 0, W),
+    clamp(Math.floor(y0 * H), 0, H),
+    clamp(Math.ceil(y1 * H), 0, H),
+  ];
+}
+
 /**
  * Blood on the eye, thrown in from the screen's edges and clear of its centre.
  * RG: surface normal. B: thickness. A: the injury at which blood reaches the pixel; 255 never.
@@ -43,30 +66,12 @@ export function buildLensBlood(rng: Rng): Uint8Array {
   const height = new Float32Array(W * H);
 
   const paint = ({ strokes, arrival, depth, blend }: Splat): void => {
-    let x0 = Infinity,
-      y0 = Infinity,
-      x1 = -Infinity,
-      y1 = -Infinity;
-    for (const s of strokes) {
-      const pad = Math.max(s.ra, s.rb) + blend + 0.012;
-      x0 = Math.min(x0, s.ax - pad, s.bx - pad);
-      y0 = Math.min(y0, s.ay - pad, s.by - pad);
-      x1 = Math.max(x1, s.ax + pad, s.bx + pad);
-      y1 = Math.max(y1, s.ay + pad, s.by + pad);
-    }
-    const px0 = clamp(Math.floor(x0 * H), 0, W),
-      px1 = clamp(Math.ceil(x1 * H), 0, W),
-      py0 = clamp(Math.floor(y0 * H), 0, H),
-      py1 = clamp(Math.ceil(y1 * H), 0, H);
+    const [px0, px1, py0, py1] = bounds(strokes, blend);
     const w = px1 - px0;
     if (w <= 0 || py1 <= py0) return;
     const field = new Float32Array(w * (py1 - py0)).fill(1);
     for (const s of strokes) {
-      const pad = Math.max(s.ra, s.rb) + blend + 0.012;
-      const sx0 = clamp(Math.floor((Math.min(s.ax, s.bx) - pad) * H), px0, px1),
-        sx1 = clamp(Math.ceil((Math.max(s.ax, s.bx) + pad) * H), px0, px1),
-        sy0 = clamp(Math.floor((Math.min(s.ay, s.by) - pad) * H), py0, py1),
-        sy1 = clamp(Math.ceil((Math.max(s.ay, s.by) + pad) * H), py0, py1);
+      const [sx0, sx1, sy0, sy1] = bounds([s], blend);
       const dx = s.bx - s.ax,
         dy = s.by - s.ay,
         len2 = dx * dx + dy * dy || 1;
@@ -84,14 +89,14 @@ export function buildLensBlood(rng: Rng): Uint8Array {
           field[i] = Math.min(field[i], d) - e * e * k * 0.25;
         }
     }
+    // Ragged rims on the big shapes; fine drops keep the roundness of surface tension.
+    const rough = smoothstep(0.006, 0.03, depth);
     for (let py = py0; py < py1; py++)
       for (let px = px0; px < px1; px++) {
         const raw = field[(py - py0) * w + px - px0];
         if (raw > 0.02) continue;
         const x = (px + 0.5) / H,
           y = (py + 0.5) / H;
-        // Ragged rims on the big shapes; fine drops keep the roundness of surface tension.
-        const rough = smoothstep(0.006, 0.03, depth);
         const ragged =
           (noise.fbm(x * 13, y * 13, 5) - 0.5) * 0.03 +
           (noise.fbm(x * 46, y * 46, 3) - 0.5) * 0.009;
@@ -111,7 +116,6 @@ export function buildLensBlood(rng: Rng): Uint8Array {
   /** Blood that lands nearer the centre arrives with worse injuries. */
   const arrivalAt = (x: number, y: number): number =>
     clamp(lerp(0.9, 0.1, smoothstep(0.72, 1.28, rim(x, y))) + rng.range(-0.1, 0.1), 0.05, 0.84);
-  const clear = (x: number, y: number, limit: number): boolean => rim(x, y) > limit;
 
   // Splats thrown across each edge, denser towards the corners.
   const count = 38;
@@ -133,7 +137,7 @@ export function buildLensBlood(rng: Rng): Uint8Array {
     const arrival = mortal ? 0.89 : arrivalAt(x, y);
     const strokes: Stroke[] = [];
     const drop = (ax: number, ay: number, ra: number, bx = ax, by = ay, rb = ra): void => {
-      if (clear(bx, by, 0.66)) strokes.push({ ax, ay, bx, by, ra, rb });
+      if (rim(bx, by) > 0.66) strokes.push({ ax, ay, bx, by, ra, rb });
     };
     // Core: a few lobes that flow together.
     for (let i = 0; i < 6; i++) {
@@ -162,7 +166,7 @@ export function buildLensBlood(rng: Rng): Uint8Array {
       const d = r * (1.5 + far * 5.5);
       const sx = x + Math.cos(a) * d,
         sy = y + Math.sin(a) * d;
-      if (!clear(sx, sy, 0.62)) continue;
+      if (rim(sx, sy) <= 0.62) continue;
       const size =
         Math.min(0.0075, r * lerp(0.17, 0.05, far)) * (0.16 + 1.1 * Math.pow(rng.float(), 2.2));
       const stretch = size * rng.range(0, 0.5 + far * 2.5);
@@ -195,7 +199,7 @@ export function buildLensBlood(rng: Rng): Uint8Array {
       for (let i = 0; i < steps; i++) {
         const nx = rx + rng.range(-0.0035, 0.0035),
           ny = ry + rng.range(0.012, 0.024);
-        if (!clear(nx, ny, 0.72)) break;
+        if (rim(nx, ny) <= 0.72) break;
         const end = i === steps - 1;
         run.push({ ax: rx, ay: ry, bx: nx, by: ny, ra: width, rb: end ? width * 1.9 : width });
         [rx, ry] = [nx, ny];

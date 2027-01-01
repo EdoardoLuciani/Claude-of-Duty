@@ -1,4 +1,4 @@
-import { float, screenCoordinate, screenUV, select, uniform, vec2, vec4 } from 'three/tsl';
+import { float, screenCoordinate, select, uniform, vec2, vec4 } from 'three/tsl';
 import { DoubleSide, FloatType, type Renderer, RenderPipeline, RenderTarget } from 'three/webgpu';
 
 import { createGlare } from '../../src/render/glare-webgpu.ts';
@@ -28,7 +28,7 @@ async function measureGlare(renderer: Renderer): Promise<
   const intensity = uniform(0);
   const effect = createGlare(vec4(select(circle, intensity, float(0)).toVec3(), 1));
   const target = new RenderTarget(size, size, { type: FloatType, depthBuffer: false });
-  const pipeline = new RenderPipeline(renderer, vec4(effect.lens.sharp(screenUV), 1));
+  const pipeline = new RenderPipeline(renderer, vec4(effect.lens.sharp(), 1));
   pipeline.outputColorTransform = false;
   let sourcePixels = 0;
   for (let b = Math.floor(y) - radius; b <= y + radius; b++)

@@ -29,7 +29,6 @@ export class PixiHud {
   readonly canvas = document.createElement('canvas');
   readonly renderer = new WebGPURenderer();
   readonly stage = new Container();
-  readonly chrome = new Container();
   readonly combat = new PixiCombat();
   readonly feedback = new PixiFeedback();
   readonly compass = new PixiCompass();
@@ -75,9 +74,10 @@ export class PixiHud {
     this.canvas.style.cssText = 'position:absolute;inset:0;pointer-events:none;visibility:hidden';
     this.stage.eventMode = 'none';
     this.stage.interactiveChildren = false;
-    this.stage.addChild(this.chrome);
-    this.chrome.addChild(this.ammo.stage, this.vitals, this.minimap.stage);
-    this.chrome.addChild(
+    this.stage.addChild(
+      this.ammo.stage,
+      this.vitals,
+      this.minimap.stage,
       this.combat.arcs,
       this.combat.hits,
       this.compass.stage,
@@ -142,11 +142,11 @@ export class PixiHud {
     if (this.renderer.resolution !== Math.min(devicePixelRatio || 1, 2))
       this.resize(this.viewportWidth, this.viewportHeight, this.stage.scale.x);
     const alpha = Math.round(opacity * 1000) / 1000;
-    if (this.chrome.alpha !== alpha) this.dirty = true;
-    this.chrome.alpha = alpha;
-    this.chrome.visible = alpha >= 0.004;
-    setStyle(this.canvas, 'visibility', this.chrome.visible ? '' : 'hidden');
-    if (!this.chrome.visible) return;
+    if (this.stage.alpha !== alpha) this.dirty = true;
+    this.stage.alpha = alpha;
+    const visible = alpha >= 0.004;
+    setStyle(this.canvas, 'visibility', visible ? '' : 'hidden');
+    if (!visible) return;
     this.dirty = this.combat.update(models) || this.dirty;
     this.dirty = this.feedback.update(models) || this.dirty;
     this.dirty = this.compass.update(models.compass) || this.dirty;

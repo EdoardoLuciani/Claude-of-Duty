@@ -19,7 +19,7 @@ import type { Input } from '../../src/core/input.ts';
 import { MarketSystem } from '../../src/market/index.ts';
 import { Health } from '../../src/player/health.ts';
 import type { PlayerSystem } from '../../src/player/index.ts';
-import { HEALING } from '../../src/player/tuning.ts';
+import { HEALING, HEALTH } from '../../src/player/tuning.ts';
 import { UiSystem } from '../../src/ui/index.ts';
 import { Prompt } from '../../src/ui/prompts.ts';
 import { FEED, HEAL_BEATS, HEAL_SECONDS } from '../../src/weapons/bandage-motion.ts';
@@ -68,6 +68,10 @@ test('a racing heart still rests longer than the gap inside a beat', (): void =>
   for (; beat < 600; beat++) hp.update(1 / 60);
   const [lub, dub] = reference.files.heartbeat.pulsePeaksSec;
   const gap = dub - lub;
+  for (const [i, onset] of HEALTH.effect.thumps.entries()) {
+    const rise = [lub, dub][i] - onset;
+    assert(rise >= 0 && rise < 0.03, 'the lens pulses with the recording');
+  }
   assert(beats.length > 10, 'the heart keeps beating');
   for (let i = 1; i < beats.length; i++)
     assert((beats[i] - beats[i - 1]) / 60 - gap > gap * 1.4, 'thumps stay in pairs');
@@ -82,10 +86,11 @@ test('crossfire splashes both sides, then clears', (): void => {
   hp.damage(20, right);
   hp.damage(20, left);
   hp.damage(20, right);
-  assert(hp.splash.x > 0.9 && hp.splash.z < -0.5, 'opposite hits do not cancel');
-  assert(Math.abs(hp.splash.y) + Math.abs(hp.splash.w) < 1e-6);
+  const [first, second] = hp.splashes;
+  assert(first.x > 0.9 && second.x < -0.5, 'opposite hits do not cancel');
+  assert(Math.abs(first.y) + Math.abs(second.y) < 1e-6);
   for (let i = 0; i < 600; i++) hp.update(1 / 60);
-  assert(hp.splash.length() < 0.001);
+  assert(first.length() + second.length() < 0.001);
 });
 
 test('armour absorbs damage before health', (): void => {
