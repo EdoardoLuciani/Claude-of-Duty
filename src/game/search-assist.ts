@@ -1,5 +1,5 @@
 /**
- * Last-enemy search assist: a 45° compass sector after a quiet stretch. Tick with
+ * Last-enemy search assist: points at the nearest survivor after a quiet stretch. Tick with
  * gameplay elapsed time so pause/shop (scale = 0) cannot advance the timer.
  */
 import { FIRE_TTL, LOS_GRACE } from '../ai/contact.ts';
@@ -9,8 +9,6 @@ const SEARCH_ASSIST = Object.freeze({
   quietSeconds: 30,
   repeatSeconds: 15,
 });
-
-const SECTORS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'] as const;
 
 export interface SearchState {
   quietSince: number;
@@ -31,8 +29,9 @@ export interface SearchOrigin {
 }
 
 export interface SearchCue {
+  /** Toward the nearest survivor, to the closest 45°. */
   bearing: number;
-  sector: (typeof SECTORS)[number];
+  position: { x: number; z: number };
   remaining: number;
 }
 
@@ -50,8 +49,7 @@ export function tickSearchAssist(
 ): SearchCue | null {
   let remaining = 0;
   let contact = false;
-  let bestDx = 0;
-  let bestDz = 0;
+  let nearest = origin;
   let best = Infinity;
   const ox = origin.x;
   const oz = origin.z;
@@ -66,8 +64,7 @@ export function tickSearchAssist(
     const d = dx * dx + dz * dz;
     if (d < best) {
       best = d;
-      bestDx = dx;
-      bestDz = dz;
+      nearest = a.position;
     }
   }
   if (remaining <= 0 || remaining > SEARCH_ASSIST.remainingMax || contact) {
@@ -80,6 +77,8 @@ export function tickSearchAssist(
   state.lastCueAt = now;
   // 0 = north (−Z), clockwise. At the origin there is no direction.
   const octant =
-    best < 1e-8 ? 0 : (Math.round(Math.atan2(bestDx, -bestDz) / (Math.PI / 4)) + 8) % 8;
-  return { bearing: octant * 45, sector: SECTORS[octant], remaining };
+    best < 1e-8
+      ? 0
+      : (Math.round(Math.atan2(nearest.x - ox, oz - nearest.z) / (Math.PI / 4)) + 8) % 8;
+  return { bearing: octant * 45, position: nearest, remaining };
 }

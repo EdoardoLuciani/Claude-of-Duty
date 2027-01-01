@@ -174,7 +174,8 @@ export interface EngineEventMap {
     credits: number;
   };
   'hud:heard': { bearing: number };
-  'hud:search': { bearing: number; sector: string; remaining: number };
+  /** `building` is the minimap code of the one nearest the survivor. */
+  'hud:search': { bearing: number; building: string; remaining: number };
   'game:restart': { source?: string };
   'radio:strike': { position: Vector3 };
   explosion: {

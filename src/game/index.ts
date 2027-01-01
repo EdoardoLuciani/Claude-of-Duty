@@ -1,5 +1,5 @@
 /** Survival score and HUD run state; AI owns wave spawning/progression.
- * Search assistance reports only a coarse last-enemy sector, never an exact marker.
+ * Search assistance names only the building nearest the last enemy, never an exact marker.
  */
 
 import type { AiSystem, WaveHudState } from '../ai/index.ts';
@@ -12,7 +12,7 @@ interface GameHudState extends WaveHudState {
   score: number;
 }
 
-/** Points per event; the HUD banners announce the same values. */
+/** Points per event; the wave banner announces the same value. */
 export const SCORE = Object.freeze({
   elimination: 100,
   headshot: 50,
@@ -83,7 +83,7 @@ export class GameSystem {
     });
   }
 
-  /** Quiet-survivor compass cue. Uses elapsed time so pause/shop cannot advance it. */
+  /** Quiet-survivor search cue. Uses elapsed time so pause/shop cannot advance it. */
   update(_dt: number, ctx: EngineContext): void {
     if (ctx.config.deterministic) return;
     const player = ctx.get('player');
@@ -92,7 +92,13 @@ export class GameSystem {
       return;
     }
     const cue = tickSearchAssist(this._search, ctx.time.elapsed, this.ai.agents, player.position);
-    if (cue) ctx.events.emit('hud:search', cue);
+    if (!cue) return;
+    const { x, z } = cue.position;
+    ctx.events.emit('hud:search', {
+      bearing: cue.bearing,
+      building: ctx.get('world').queries.nearestBuilding(x, z),
+      remaining: cue.remaining,
+    });
   }
 
   /** Write the run's part of the HUD state. Polled by `ui` every lateUpdate. */

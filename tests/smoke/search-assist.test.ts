@@ -9,10 +9,18 @@ import type { EngineEventMap } from '../../src/core/events.ts';
 import { GameSystem } from '../../src/game/index.ts';
 import type { SearchAgent, SearchCue, SearchState } from '../../src/game/search-assist.ts';
 import { resetSearchState, tickSearchAssist } from '../../src/game/search-assist.ts';
+import type { WorldSystem } from '../../src/world/index.ts';
+import { WorldQueries } from '../../src/world/queries.ts';
+import { readWorldManifest } from '../../tools/lib/model-metadata-parse.ts';
 import { makeAgent, makeAi } from '../lib/agent-fixture.ts';
 import { BrainPlayer } from '../lib/ai-brain-fixture.ts';
 import { createTestContext } from '../lib/context.ts';
+import { fixture } from '../lib/fixture.ts';
 
+const manifest = readWorldManifest(
+  new URL('../../public/models/world/level.json', import.meta.url)
+);
+const queries = new WorldQueries(manifest);
 const ORIGIN = { x: 0, z: 0 };
 const Q = 30;
 const R = 15;
@@ -40,26 +48,38 @@ function tick(
   return tickSearchAssist(state, now, agents, origin);
 }
 
-test('the cue snaps to a compass sector', (): void => {
-  const cases: Array<[number, number, number, string]> = [
-    [0, -10, 0, 'N'],
-    [10, 0, 90, 'E'],
-    [0, 10, 180, 'S'],
-    [-10, 0, 270, 'W'],
-    [10, -10, 45, 'NE'],
-    [10, 10, 135, 'SE'],
-    [-10, 10, 225, 'SW'],
-    [-10, -10, 315, 'NW'],
-    [-1, -10, 0, 'N'],
-    [1, -10, 0, 'N'],
-    [0, 0, 0, 'N'],
+test('the cue bearing snaps to 45°', (): void => {
+  const cases: Array<[number, number, number]> = [
+    [0, -10, 0],
+    [10, 0, 90],
+    [0, 10, 180],
+    [-10, 0, 270],
+    [10, -10, 45],
+    [10, 10, 135],
+    [-10, 10, 225],
+    [-10, -10, 315],
+    [-1, -10, 0],
+    [1, -10, 0],
+    [0, 0, 0],
   ];
-  for (const [dx, dz, deg, name] of cases) {
+  for (const [dx, dz, deg] of cases) {
     const s = fresh();
-    const enemies = [agent({ position: { x: dx, z: dz } })];
+    const position = { x: dx, z: dz };
+    const enemies = [agent({ position })];
     tick(s, 0, enemies);
-    assert.deepEqual(tick(s, Q, enemies), { bearing: deg, sector: name, remaining: 1 });
+    assert.deepEqual(tick(s, Q, enemies), { bearing: deg, position, remaining: 1 });
   }
+});
+
+test('the nearest building matches its minimap label, indoors and out', (): void => {
+  for (const { x, z, code } of manifest.minimap.labels)
+    assert.equal(queries.nearestBuilding(x, z), code);
+  // In the street, closer to E3's wall than to the centre of any building across it.
+  const e3 = manifest.buildings!.find(({ spec }): boolean => spec.id === 'E3')!.spec;
+  const outside = new THREE.Vector3(e3.x - e3.w / 2 - 1, 0, e3.z + e3.d / 2 - 1).applyMatrix4(
+    new THREE.Matrix4().fromArray(manifest.transform)
+  );
+  assert.equal(queries.nearestBuilding(outside.x, outside.z), 'E3');
 });
 
 test('the assist triggers for a quiet survivor, not in contact or pause', (): void => {
@@ -71,13 +91,11 @@ test('the assist triggers for a quiet survivor, not in contact or pause', (): vo
   const cue = tick(s, Q, north);
   assert.ok(cue, 'reachable quiet survivor cues after the window');
   assert.equal(cue.bearing, 0);
-  assert.equal(cue.sector, 'N');
   assert.equal(cue.remaining, 1);
 
   assert.equal(tick(s, Q + R - 0.01, north), null);
   const repeated = tick(s, Q + R, north);
   assert.ok(repeated);
-  assert.equal(repeated.sector, 'N');
 
   const frozen = fresh();
   tick(frozen, 10, north);
@@ -121,7 +139,9 @@ test('GameSystem wires kills, score and cues', async (): Promise<void> => {
   const quiet = gameAgent();
   const ai = makeAi();
   ai.agents = Array.from({ length: 6 }, (): Agent => gameAgent());
-  const ctx = createTestContext({ providers: { player, ai } });
+  const ctx = createTestContext({
+    providers: { player, ai, world: fixture<WorldSystem>({ queries }) },
+  });
   ctx.config.deterministic = false;
   ctx.time.dt = 1 / 60;
   ctx.camera.position.set(0, 1.6, 0);
@@ -196,7 +216,7 @@ test('GameSystem wires kills, score and cues', async (): Promise<void> => {
   assert.equal(count(), 1, 'fresh quiet window after multi-enemy combat');
   const last = events.at(-1);
   assert.ok(last?.type === 'hud:search');
-  assert.equal(last.payload.sector, 'N');
+  assert.deepEqual(last.payload, { bearing: 0, building: 'E3', remaining: 1 });
 
   const paused = count();
   ctx.time.dt = 0;
