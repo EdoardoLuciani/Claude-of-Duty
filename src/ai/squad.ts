@@ -546,12 +546,18 @@ export class Squad {
   requestGrenade(): boolean {
     if (this.wantFlush && !this.flushUsed) {
       this.flushUsed = true;
-      this.flushFails = 0;
       this.grenadeCooldown = 14 + this.rng.float() * 12;
       return true;
     }
     if (this.grenadeCooldown > 0) return false;
     this.grenadeCooldown = 14 + this.rng.float() * 12;
     return true;
+  }
+
+  /** A throw was called off, so another may be tried. */
+  returnGrenade(): void {
+    if (this.flushUsed) this.flushFails++;
+    this.flushUsed = false;
+    this.grenadeCooldown = 0;
   }
 }

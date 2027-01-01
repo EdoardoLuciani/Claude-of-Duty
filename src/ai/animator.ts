@@ -24,6 +24,8 @@ const AIM_PITCH = 0.95;
 const LOOK_YAW = 1.15;
 /** Last stretch of a limb's reach, eased into. */
 const SOFT_REACH = 0.02;
+/** Share of a duck he still takes with the rifle up: it has to clear what he shoots over. */
+const RAISED_DUCK = 0.3;
 /** Muzzle of a shouldered rifle, standing and on one knee, about the body's feet. */
 const PLANNED_MUZZLE = { side: -0.12, height: 1.41, crouched: 1.02, reach: 0.71 };
 
@@ -153,7 +155,7 @@ export class Animator {
   readonly muzzleWorld = new THREE.Vector3();
   readonly muzzleDir = new THREE.Vector3(0, 0, 1);
   readonly ejectWorld = new THREE.Vector3();
-  /** Where the muzzle is once the rifle is up, however it is carried now: lanes are planned here. */
+  /** Where the muzzle is, or will be once the rifle is up: lanes are planned here. */
   readonly muzzlePlanned = new THREE.Vector3();
 
   // Smoothed state.
@@ -415,6 +417,10 @@ export class Animator {
   private get aim(): number {
     return this.raise.value;
   }
+  /** The rifle is up and on its target, or as near as he can turn it. */
+  get shouldered(): boolean {
+    return this.raise.value > 0.9;
+  }
   private get crouched(): number {
     return this.lower.value;
   }
@@ -454,18 +460,21 @@ export class Animator {
     }
     this.airborne = this.vaulting;
     const aim = this.climbing || this.vaulting ? 0 : st.aimWeight,
-      crouch = st.crouch && !this.climbing ? 1 : 0;
+      crouch = st.crouch && !this.climbing ? 1 : 0,
+      duck = this.climbing
+        ? 0
+        : min(1, st.suppress) * lerp(1, RAISED_DUCK, smoothstep(0.6, 1, aim));
     if (!this.started) {
       this.raise.reset(aim);
       this.lower.reset(crouch);
-      this.duck.reset(min(1, st.suppress));
+      this.duck.reset(duck);
     }
     this.raise.step(dt, aim);
     // He lands on his knee with a cushion, but rises without a bounce.
     this.lower.freq = crouch ? 1.9 : 2.1;
     this.lower.damping = crouch ? 0.78 : 1;
     this.lower.step(dt, crouch);
-    this.duck.step(dt, this.climbing ? 0 : min(1, st.suppress));
+    this.duck.step(dt, duck);
     this.ducked = this.duck.value * (1 + 0.16 * sin(this.clock * 9.1) * sin(this.clock * 3.7));
     this.travel = this.ease(this.travel, footwork.moving ? 1 : 0, 11, dt);
     this.run = this.ease(this.run, smoothstep(2.8, 3.9, footwork.speed), 8, dt);
@@ -911,11 +920,15 @@ export class Animator {
 
     this.toWorld(_v.copy(this.muzzle).applyQuaternion(_gun).add(grip), this.muzzleWorld);
     this.toWorld(_v.copy(this.ejection).applyQuaternion(_gun).add(grip), this.ejectWorld);
+    if (this.shouldered) {
+      this.muzzlePlanned.copy(this.muzzleWorld);
+      return;
+    }
     const plan = PLANNED_MUZZLE;
     _v.set(
       plan.side + sin(this.aimYaw) * plan.reach,
       lerp(plan.height, plan.crouched, this.crouched) -
-        lerp(0.37, 0.1, this.crouched) * this.duck.value -
+        lerp(0.37, 0.1, this.crouched) * RAISED_DUCK * min(1, this.state.suppress) -
         sin(this.aimPitch) * plan.reach,
       cos(this.aimYaw) * plan.reach
     );

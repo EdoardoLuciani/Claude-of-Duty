@@ -19,6 +19,7 @@ import { PhysicsSystem } from '../../src/physics/index.ts';
 import { type AgentPatch, emptyCover, makeAgent, makeAi } from '../lib/agent-fixture.ts';
 import {
   brainAnimator,
+  brainPhysics,
   coverPoint,
   makeCombatAgent,
   midpointRng,
@@ -671,4 +672,61 @@ test('fire cadence is independent of frame rate', (): void => {
 
 afterAll((): void => {
   pathGrid.dispose();
+});
+
+/** A soldier whose real animator holds the rifle, facing +Z on open ground. */
+function rifleman(over: AgentPatch = {}): Agent {
+  const a = makeAgent(
+    {
+      phys: brainPhysics(),
+      state: STATE.COMBAT,
+      hasTarget: true,
+      targetVisible: true,
+      wantFire: true,
+      aimWeight: 1,
+      health: 100,
+      lastKnownAge: 0,
+      rifle: { burstCooldown: 0 },
+    },
+    over
+  );
+  a.animator.probe = undefined;
+  a.ai.agents = [a];
+  return a;
+}
+
+test('he fires once his rifle is up, even at a player circling close or through a hit', (): void => {
+  for (const distance of [2, 3, 10]) {
+    const a = rifleman({ aimWeight: 0 });
+    const shots = attachShots(a);
+    const step = (angle: number): void => {
+      a.lastKnown.set(Math.sin(angle) * distance, 1.3, Math.cos(angle) * distance);
+      a.targetYaw = angle;
+      a.turnBody(3.4, DT);
+      a.rifle.burstLeft = 5;
+      a.rifle.ammo = 30;
+      a.rifle.update(DT);
+      a.drive(DT);
+    };
+    for (let i = 0; i < 30; i++) step(0);
+    assert.equal(shots.length, 0, 'a lowered rifle does not fire');
+    a.aimWeight = 1;
+    for (let i = 0; i < 30; i++) step(0);
+    const raised = shots.length;
+    assert.ok(raised > 0, 'a raised one does');
+    a.animator.hit('torso', 0, -1);
+    for (let i = 1; i <= 60; i++) step((6 / distance) * i * DT);
+    assert.ok(shots.length > raised + 5, `${shots.length - raised} shots at ${distance} m`);
+  }
+});
+
+test('ducking from near misses does not put his muzzle behind the cover he fires over', (): void => {
+  const a = rifleman({ suppression: 1.1 });
+  a.lastKnown.set(0, 1.3, 10);
+  a.aimTarget.copy(a.lastKnown);
+  for (let i = 0; i < 60; i++) {
+    a.drive(DT);
+    assert.ok(a.animator.muzzlePlanned.y > 1.27, `muzzle at ${a.animator.muzzlePlanned.y} m`);
+  }
+  assert.ok(a.animator.muzzlePlanned.equals(a.animator.muzzleWorld), 'lanes use the raised muzzle');
 });

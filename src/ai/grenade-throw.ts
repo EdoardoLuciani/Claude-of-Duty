@@ -83,20 +83,27 @@ export class GrenadeThrow {
     if (this.windup <= 0) return;
     // A climb or a vault takes the arm back, and the grenade with it.
     if (!this.agent.animator.throwing) {
-      this.windup = 0;
+      this.callOff();
       return;
     }
     this.windup -= dt;
     if (this.windup <= 0) this.release();
   }
 
+  private callOff(): void {
+    this.windup = 0;
+    this.cooldown = 0.45;
+    this.agent.squad?.returnGrenade();
+  }
+
   private release(): void {
     const { agent, target } = this;
     // A squadmate can have run into the way since.
     if (this.unsafe(target) || !agent.ai.throwGrenade(agent, this.hand(), target)) {
-      this.cooldown = 0.45;
+      this.callOff();
       return;
     }
+    if (agent.squad) agent.squad.flushFails = 0;
     this.cooldown = agent.rng.range(16, 34);
     this.held = false;
     agent.ctx.events.emit('ai:bark', {

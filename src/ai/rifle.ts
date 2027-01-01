@@ -15,8 +15,7 @@ const FIRE_BLOCK = Object.freeze({
   SUPPRESSED: 'suppressed',
   FRIENDLY: 'friendly',
 });
-/** He holds fire until the rifle is up: within 14 degrees of the target. */
-const MUZZLE_AIM_DOT = 0.97;
+const MUZZLE_AIM_DOT = 0.72;
 
 const _v = new THREE.Vector3();
 const _v2 = new THREE.Vector3();
@@ -52,8 +51,10 @@ export class Rifle {
     return !this.blockedByFriend(from, _muzzleDir);
   }
 
+  /** The rifle is up and pointing at `target`, give or take how his aim trails a moving one. */
   muzzleAligned(target: THREE.Vector3): boolean {
     const { agent } = this;
+    if (!agent.animator.shouldered) return false;
     const from = agent.animator.muzzleWorld;
     const dir = agent.animator.muzzleDir;
     const dx = target.x - from.x,
