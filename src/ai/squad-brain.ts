@@ -1,9 +1,9 @@
 /**
- * Learned squad decisions, behind `?squads=learned`. The network was trained offline
- * (tools/squad-lab); this file must describe situations and options exactly as
- * tools/squad-lab/src/sim.rs does. It only gives orders: routes, aim, fire and climbing stay
- * with the soldier's own components. All learned soldiers fight as one and share what
- * they have seen and heard; nobody knows the player's real position.
+ * How soldiers fight, decided by a trained network. It was trained offline (tools/squad-lab); this
+ * file must describe situations and options exactly as tools/squad-lab/src/sim.rs does. It only
+ * gives orders: routes, aim, fire and climbing stay with the soldier's own components. All
+ * soldiers fight as one and share what they have seen and heard; nobody knows the player's real
+ * position.
  */
 import * as THREE from 'three';
 
@@ -20,7 +20,7 @@ import {
   SquadRoutes,
   type Stance,
 } from './squad-map.ts';
-import { COMBAT, LEARNED_FIRE, TACTICS } from './tuning.ts';
+import { COMBAT, FIRE_STYLES } from './tuning.ts';
 
 const STAY = 0,
   CONTINUE = 1,
@@ -31,7 +31,10 @@ const STAY = 0,
 type Order = 0 | 1 | 2 | 3 | 4 | 5;
 const MOVES = [RUN, COVERED, QUIET] as const;
 
-/** Indices into LEARNED_FIRE. */
+/** What telemetry calls each order. */
+const ORDER_NAMES = ['stay', 'continue', 'run', 'covered', 'quiet', 'grenade'] as const;
+
+/** Indices into FIRE_STYLES. */
 const HOLD = 0,
   AIMED = 1,
   BURST = 2,
@@ -46,16 +49,12 @@ const BLAST = 7;
 const ELSEWHERE = 16;
 /** Fights were trained up to this long; the squad's sense of time stops there. */
 const LONG_FIGHT = 120;
-/** Without any sign of the player for this long, the squad goes back to its patrol. */
-const GIVE_UP = 60;
 /** Seconds before a soldier who comes under fire thinks again. */
 const REACTION = 0.2;
 /** Seconds a stationary soldier's gun is blocked by a corner before stepping out, and how far. */
 const BLOCKED = 0.25;
 const STEPS = [0.45, -0.45, 0.9, -0.9] as const;
 const SPEED = 4.4;
-/** Slower while shooting on the move. */
-const FIRING_SPEED = TACTICS.suppressedMoveSpeed;
 /** Metres of doubt in each kind of evidence. */
 const DOUBT: Record<string, number> = {
   [EVIDENCE.GUNFIRE]: 3,
@@ -95,8 +94,6 @@ class Mind {
   /** Temperament, -1 to 1: how much losses matter, and how much time does. */
   readonly care: number;
   readonly haste: number;
-  /** Whether the squad's orders have replaced the soldier's own tactics. */
-  led = false;
 
   constructor(agent: Agent, now: number) {
     this.health = agent.health;
@@ -205,7 +202,6 @@ export class SquadBrain {
   engaged = false;
   private clock = 0;
   private started = 0;
-  private quiet = 0;
   private trackIn = 0;
   private contactAge = 20;
   private size = 0;
@@ -244,9 +240,9 @@ export class SquadBrain {
   update(dt: number): void {
     if (dt <= 0) return;
     this.clock += dt;
-    this.quiet += dt;
     let alive = 0;
     for (const m of this.members) {
+      if (m.staged) continue;
       let mind = this.minds.get(m);
       if (!m.alive) {
         if (mind && !m.silentDeath) this.deaths.push({ place: mind.at, t: this.clock });
@@ -283,21 +279,20 @@ export class SquadBrain {
       }
     }
     if (alive === 0) {
-      if (this.size > 0) this.release();
+      // A sighting from the last half second is left for the next wave to start from.
+      this.engaged = false;
+      this.deaths.length = this.size = 0;
       return;
     }
     this.notice(this.members[0].ai._grenades);
     this.notice(this.tossed());
-    if (this.spotted || this.doubt < Infinity) {
-      this.quiet = 0;
-      if (!this.engaged) {
-        this.engaged = true;
-        this.started = this.clock;
-        this.trackIn = 0;
-        this.contactAge = 20;
-        this.belief.fill(1 / this.map.n);
-      }
-    } else if (this.engaged && this.quiet > GIVE_UP) this.release();
+    if (!this.engaged && (this.spotted || this.doubt < Infinity)) {
+      this.engaged = true;
+      this.started = this.clock;
+      this.trackIn = 0;
+      this.contactAge = 20;
+      this.belief.fill(1 / this.map.n);
+    }
     this.trackIn -= dt;
     if (this.engaged && this.trackIn <= 0) {
       this.trackIn = TRACK;
@@ -323,18 +318,6 @@ export class SquadBrain {
         mind.noticed.add(g);
         mind.decideAt = Math.min(mind.decideAt, this.clock + REACTION);
       }
-  }
-
-  /** Nothing left to fight: everyone returns to the normal patrol. */
-  private release(): void {
-    this.engaged = false;
-    this.minds.clear();
-    this.deaths.length = this.size = 0;
-    for (const m of this.members) {
-      if (!m.alive || m.climb.live) continue;
-      m.travel.stop();
-      m.setState(m.patrol.points ? STATE.PATROL : STATE.IDLE);
-    }
   }
 
   /** Move the belief on: the player may have walked, and is not where we can see they are not. */
@@ -437,17 +420,11 @@ export class SquadBrain {
         _v.fromArray(map.pos, now.place[k] * 3).distanceTo(this.center);
   }
 
-  /** Runs in place of the soldier's own tactics while the squad is engaged. */
+  /** Runs in place of the soldier's patrol while the squad is engaged. */
   drive(agent: Agent, dt: number): void {
     const mind = this.minds.get(agent);
     if (!mind) return;
-    if (!mind.led) {
-      mind.led = true;
-      agent.peek.end();
-      agent.reposition.active = false;
-      agent.reposition.plan = null;
-      agent.combat.engaging = false;
-      agent.releaseCover();
+    if (agent.state !== STATE.COMBAT) {
       agent.travel.stop();
       agent.setState(STATE.COMBAT);
     }
@@ -458,7 +435,7 @@ export class SquadBrain {
     }
     this.walk(agent, mind);
     const moving = agent.travel.hasMoveTarget || agent.travel.pathPending;
-    const style = LEARNED_FIRE[mind.fire];
+    const style = FIRE_STYLES[mind.fire];
     if (style) agent.rifle.style = style;
     // Only a spray goes on into the place where the player was just seen.
     const fire =
@@ -467,10 +444,10 @@ export class SquadBrain {
       (mind.fire === SPRAY ? agent.canFireAtLastKnown() : agent.targetVisible) &&
       !agent.animator.reloading;
     agent.crouch = moving ? mind.order === QUIET : mind.stance === 1;
-    agent.desiredSpeed = moving ? (fire && !agent.crouch ? FIRING_SPEED : SPEED) : 0;
+    agent.desiredSpeed = moving ? (fire && !agent.crouch ? COMBAT.firingSpeed : SPEED) : 0;
     agent.wantFire = fire;
     agent.aimWeight = fire ? 1 : moving ? 0.35 : 0.55;
-    agent.combatAction = 'learned';
+    agent.combatAction = ORDER_NAMES[mind.order];
     const stuck = fire && !moving && agent.targetVisible && agent.rifle.muzzleBlocked;
     mind.blocked = stuck ? mind.blocked + dt : 0;
     if (mind.blocked > BLOCKED) {
@@ -634,9 +611,9 @@ export class SquadBrain {
       origin = mind.at;
     const wanted: Option[] = [];
     // How to shoot is part of every option.
-    const anyFire = (): number => rng.int(0, LEARNED_FIRE.length - 1);
+    const anyFire = (): number => rng.int(0, FIRE_STYLES.length - 1);
     for (const stance of [0, 1] as const)
-      for (let fire = 0; fire < LEARNED_FIRE.length; fire++)
+      for (let fire = 0; fire < FIRE_STYLES.length; fire++)
         wanted.push({ order: STAY, dest: origin, stance, fire, path: [] });
     if (mind.path.length) {
       const on = mind.path.indexOf(origin);

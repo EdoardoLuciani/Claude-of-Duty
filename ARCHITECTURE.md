@@ -19,7 +19,7 @@ rules that span subsystems; how one module works is documented beside its code.
 | `soldiers` (ai/soldier.ts) | Enemy meshes, materials, levels of detail                   |
 | `weapons`                  | Definitions, GLB adapters, viewmodel, handling, ballistics  |
 | `fx`                       | Particles, impacts, decals, blood, shells                   |
-| `ai`                       | Soldiers, squads, navigation, perception, waves             |
+| `ai`                       | Soldiers, navigation, perception, waves                     |
 | `game`                     | Survival state, score/rewards, HUD threat cues              |
 | `market`                   | Loadout catalog, between-wave shop/economy                  |
 | `intel`                    | Cache spawning, interaction and credits                     |
@@ -67,11 +67,15 @@ local storage; only changed values are saved. With no saved preset, boot saves t
 `suggestQuality()` result as if the player chose it. Captures ignore preferences and use
 `?q=`. `?capture=1` bypasses the menu and handoff (Survival by default;
 `&map=training-grounds` for the range). In Survival, `?telemetry=1` records the session
-(F7 marks, F8 exports) and `?enemies=0` keeps waves from spawning. `?squads=learned` hands
-soldiers that have noticed the player to a trained network (`src/ai/squad-brain.ts`): they share
-what they know, but each picks where to go and how to shoot. The network is trained offline in
+(F7 marks, F8 exports) and `?enemies=0` keeps waves from spawning.
+
+Soldiers patrol alone until there is a sign of the player. A trained network
+(`src/ai/squad-brain.ts`) then fights the wave as one: soldiers share what they have seen and
+heard, never the player's real position, but each picks where to go and how to shoot. They hunt
+until the wave is over, and there is no scripted fallback. The network is trained offline in
 [tools/squad-lab](tools/squad-lab/README.md); the asset build joins it with the map's sightlines
-and routes.
+and routes, so changing either the map or the network rebuilds that file, and Survival does not
+start without it.
 
 The Start handoff and the market overlay keep gameplay suspended until the browser answers the
 pointer-lock request (`src/ui/mouse-capture.ts`). A denied lock never blocks play.
@@ -308,8 +312,8 @@ GLBs and `tools/build-assets.ts` rebuilds stale ones during dev and build.
 - AI soldiers hear a shot two ways. The muzzle blast carries to the build's `reportRange` and
   gives away roughly where the shooter is; only muzzle devices change it. A supersonic round's
   crack carries `crackRange` from the flown `bullet:segment` path and points at the path,
-  never the shooter. It is the weakest evidence: any fresh contact outranks it, and a blast,
-  hit or squad report replaces it.
+  never the shooter. It is the weakest evidence: any fresh contact outranks it, and a blast or
+  hit replaces it.
 - Read `RAIL_MODULES` and `suppresses()`, never attachment IDs. Stock, suppressor and
   brake are mutually exclusive. A failed asset disables only its own key.
 - The bore exit is the fitted device's socket, else the weapon's; keep the base socket as

@@ -201,21 +201,13 @@ if (survival)
   await attempt('nav bake', async (): Promise<void> => {
     const { navigation, assets, volumes = [] } = meta;
     await init();
-    const { polygons, points, componentCount } = validateNav(
-      gunzipSync(readAsset('nav', 'bin.gz')),
-      {
-        ...(navigation && { sha256: navigation.sha256 }),
-        sourceHash: meta.sourceHash,
-        collisionAsset: assets.collision,
-        ladders: checkedLadderDescriptors(volumes),
-      }
-    );
-    if (
-      !points.length ||
-      polygons !== navigation?.polygons ||
-      points.length !== navigation.coverPoints ||
-      componentCount !== navigation.components
-    )
+    const { polygons, componentCount } = validateNav(gunzipSync(readAsset('nav', 'bin.gz')), {
+      ...(navigation && { sha256: navigation.sha256 }),
+      sourceHash: meta.sourceHash,
+      collisionAsset: assets.collision,
+      ladders: checkedLadderDescriptors(volumes),
+    });
+    if (polygons !== navigation?.polygons || componentCount !== navigation.components)
       throw new Error('statistics disagree');
     navPolygons = polygons;
   });

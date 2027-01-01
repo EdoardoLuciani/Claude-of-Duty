@@ -7,7 +7,7 @@
 ![Enemy soldiers firing from doorways in a narrow alley, seen over an MCX with an ACOG and suppressor](docs/screenshots/firefight-2k.webp)
 
 A tactical first-person survival shooter that runs entirely in your browser. Scout a
-sun-baked market district, dig in, and hold out against squads that grow with every wave.
+sun-baked market district, dig in, and hold out against enemies that grow in number with every wave.
 The sun sets while you fight. Survive into the night and the streets go dark, apart from
 streetlights, muzzle flashes and whatever you light yourself.
 
@@ -17,8 +17,9 @@ streetlights, muzzle flashes and whatever you light yourself.
 
 ## What's in the box
 
-- **Enemies that fight as a team.** Squads share contact reports, peek from cover, call out
-  reloads and grenades, and send a flanker around you while the rest keep you pinned.
+- **Enemies that learned to fight.** No scripted tactics: a small neural network, trained over
+  millions of simulated fights, picks where each soldier goes and how it shoots. They share what
+  they see and hear, come at you from different angles, and call out reloads and grenades.
 - **Gunplay with weight.** Rounds have travel time and punch through thin cover. Recoil, sway
   and aim speed change with every part you fit. Spent cases fly, impacts kick up dust and
   sparks, and bodies fall as ragdolls.

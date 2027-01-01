@@ -1,11 +1,7 @@
 export const STATE = {
   IDLE: 'idle',
   PATROL: 'patrol',
-  ALERT: 'alert',
   COMBAT: 'combat',
-  SUPPRESSED: 'suppressed',
-  FLANK: 'flank',
-  RETREAT: 'retreat',
   DEAD: 'dead',
 } as const;
 
@@ -17,7 +13,6 @@ export const EVIDENCE = {
   SOUND: 'sound',
   GUNFIRE: 'gunfire',
   FIRE: 'fire',
-  REPORT: 'report',
   CRACK: 'crack', // a point on a round's path, not a contact: the weakest evidence
 } as const;
 

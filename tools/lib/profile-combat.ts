@@ -53,7 +53,6 @@ export function createCombatProfile(
     input = engine.input;
   for (const actor of ai.agents) actor.dispose();
   ai.agents.length = 0;
-  ai.squads.length = 0;
   const offsets: [number, number][] = [
     [2, 0],
     [10, -2],
@@ -69,9 +68,7 @@ export function createCombatProfile(
   player.teleport({ x: base.x, y: base.y + player.rig.eye, z: base.z }, yaw);
   player.health.setDebugValue(10000);
   player.health.armour = 0;
-  let squad = ai.createSquad();
   for (let i = 2; i < lane.positions.length; i++) {
-    if (agents === 12 && i > 2 && (i - 2) % 4 === 0) squad = ai.createSquad();
     const p = lane.positions[i];
     const actor = ai.spawn(
       (['vanguard', 'breacher', 'irregular'] as const)[i % 3],
@@ -80,7 +77,6 @@ export function createCombatProfile(
     );
     actor.health = 10000;
     actor.grenade.held = false; // This bounded baseline isolates gun combat.
-    squad.add(actor);
   }
   input.enabled = true;
   input.frozen = false;

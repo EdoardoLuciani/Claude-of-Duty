@@ -11,18 +11,20 @@ export const COMBAT = {
   viewConeDeg: 100,
   closeAcquire: 4.5,
 
-  acquireMin: 0.12,
-  acquireBase: 0.16,
+  acquireBase: 0.31,
   acquirePerM: 0.0075,
   acquireCold: 0.28,
-  /** Extra seconds a learned soldier takes to notice the player. */
-  learnedAcquire: 0.15,
   acquireDecay: 0.35,
 
-  aimTrack: 6,
-  /** Cosine of how far off the gun may point and still fire, and for learned soldiers. */
-  aimDot: 0.72,
-  learnedAimDot: 0.985,
+  /** Seconds after losing sight of the player that a soldier still has a target. */
+  visualMemory: 3,
+  /** Seconds after losing sight that a spray still goes where the player was. */
+  suppressFireAge: 1.2,
+  /** Seconds a heard gunshot outranks quieter sounds and passing rounds. */
+  gunfireLock: 1.5,
+
+  /** Cosine of how far off the gun may point and still fire. */
+  aimDot: 0.985,
   aimIdleTrack: 3,
   aimChest: 0.05,
   aimWobble: 0.012,
@@ -39,11 +41,10 @@ export const COMBAT = {
   penetration: 0.9,
   maxRange: 200,
   muzzleVelocity: 800,
-  /** 1-sigma radians: ~0.32 m at 10 m, ~0.80 m at 25 m, ~1.6 m at 50 m. */
+  /** 1-sigma radians, multiplied by the sum of the shares below. */
   spread: 0.032,
   spreadY: 0.8,
-  suppressSpread: 1.5,
-  /** Learned squads multiply `spread` by the sum of these: a settled aim, recoil by the
+  /** What widens it: a settled aim, recoil by the
    *  square of recent rounds (fading over `kickTime` s), per unit of suppression, and at firing
    *  pace, gone `settleTime` s after stopping. Deadly once still and wild on the run, so that
    *  stopping to shoot from afar beats running in; a cheaper `moveSpread` trains run-and-gun.
@@ -51,9 +52,11 @@ export const COMBAT = {
   settledSpread: 0.12,
   kickSpread: 0.04,
   kickTime: 0.5,
-  learnedSuppressSpread: 0.15,
+  suppressSpread: 0.15,
   moveSpread: 2,
   settleTime: 0.5,
+  /** Metres per second while shooting on the move. */
+  firingSpeed: 3,
   /** Seconds without the player in view before the next sight counts as a first one. */
   resight: 1,
   /** How unsteady that leaves a soldier, against 1 at firing pace. */
@@ -71,16 +74,16 @@ export const COMBAT = {
   suppressMax: 1.6,
 } as const;
 
-/** Eye height of a crouched learned soldier (m), also used to bake what they can see. */
+/** Eye height of a crouched soldier (m), also used to bake what they can see. */
 export const CROUCHED_EYE = 1.02;
 
 /** Rounds in a burst, and seconds from the start of one burst to the next. */
 export type FireStyle = Readonly<
   Record<'burstMin' | 'burstMax' | 'burstGapMin' | 'burstGapMax', number>
 >;
-/** What a learned soldier chooses from: hold fire, aimed shots, bursts or a long spray.
+/** What a soldier chooses from: hold fire, aimed shots, bursts or a long spray.
  *  tools/squad-lab trains with the same numbers. */
-export const LEARNED_FIRE: readonly (FireStyle | null)[] = [
+export const FIRE_STYLES: readonly (FireStyle | null)[] = [
   null,
   { burstMin: 1, burstMax: 2, burstGapMin: 0.35, burstGapMax: 0.7 },
   COMBAT,
@@ -90,24 +93,10 @@ export const LEARNED_FIRE: readonly (FireStyle | null)[] = [
 /** Seconds of active play before the first wave spawns. */
 export const OPENING_WAVE_DELAY = 15;
 
-/** Survival wave compositions in order. Repeat the last entry to cap the frame cost. */
-export const SURVIVAL_WAVES = [
-  { squads: 1, perSquad: 1 },
-  { squads: 1, perSquad: 2 },
-  { squads: 1, perSquad: 3 },
-  { squads: 1, perSquad: 3 },
-  { squads: 1, perSquad: 4 },
-  { squads: 1, perSquad: 4 },
-  { squads: 1, perSquad: 5 },
-  { squads: 1, perSquad: 5 },
-  { squads: 1, perSquad: 6 },
-] as const;
-/** The same for learned soldiers, who are far harder one by one. */
-export const LEARNED_WAVES = [1, 2, 3, 3, 4, 4, 5, 5, 6].map(
-  (perSquad): { squads: number; perSquad: number } => ({ squads: 1, perSquad })
-);
+/** Soldiers in each Survival wave. Repeat the last entry to cap the frame cost. */
+export const SURVIVAL_WAVES = [1, 2, 3, 3, 4, 4, 5, 5, 6] as const;
 
-/** Where a squad may appear, metres: from the player, from a spawn point and from other squads.
+/** Where a soldier may appear, metres: from the player, from a spawn point and from the others.
  *  tools/squad-lab trains with the same distances. */
 export const WAVE_SPAWN = { near: 25, far: 70, spread: 25, apart: 6 } as const;
 
@@ -119,64 +108,9 @@ export const GRENADE = Object.freeze({
   landingTolerance: 0.2,
 });
 
-// Tactical policy, separate from the locked weapon/acquisition baseline.
-export const TACTICS = {
-  visualMemory: 3,
-  gunfireLock: 1.5,
-  impactInterval: 0.12,
-  observationProbes: 24,
-  observationRadii: [4, 10, 18],
-  observationTravel: 32,
-  firingStepRadii: [1.2, 2.5, 5],
-  firingStepTravel: 5.5,
-  firingStepTime: 5,
-  firingStepSpeed: 2.5,
-  firingPositionRadius: 0.65,
-  blockedFireTime: 0.9,
-  firingLaneSettle: 0.25,
-  positionRetry: 3,
-  suppressFireAge: 1.2,
-  closeEngage: 12,
-  closeRelease: 16,
-  engageHold: 0.6,
-  engageLostGrace: 0.35,
-  engageCooldown: 0.6,
-  strongSuppression: 1.15,
-  suppressionRelease: 0.45,
-  suppressedMoveSpeed: 3,
-  peekSuppressionScale: 0.75,
-  coverCandidates: 8,
-  coverSpacing: 1.5,
-  coverTravel: 26,
-  coverReplaceTravel: 12,
-  coverDetourRatio: 2.5,
-  coverDetourSlack: 4,
-  failedCoverAge: 8,
-  failedCoverRadius: 2,
-  failedThreatMove: 4,
-  peekReachTime: 2.5,
-  peekFireTime: 1.6,
-  peekSettleTime: 0.35,
-  peekMargin: 0.16,
-  muzzleForward: 0.6,
-  muzzleSide: 0.15,
-  muzzleDrop: 0.35,
-  pressureCheck: 0.4,
-  elevatedCheck: 3,
-  elevatedContactAge: 3,
-  elevatedSupportGrace: 3,
-  elevatedMinHeight: 2.4,
-  elevatedTravel: 38,
-  elevatedPathMax: 70,
-  elevatedTimeMax: 30,
-} as const;
-
 /** Seconds of continuous visibility before awareness reaches 1. */
 export function acquireSeconds(dist: number, alertness: number): number {
-  return Math.max(
-    COMBAT.acquireMin,
-    COMBAT.acquireBase + dist * COMBAT.acquirePerM + (1 - alertness) * COMBAT.acquireCold
-  );
+  return COMBAT.acquireBase + dist * COMBAT.acquirePerM + (1 - alertness) * COMBAT.acquireCold;
 }
 
 /** In-place bore error. `dir` is unit-length on entry. */
@@ -194,8 +128,6 @@ export function applySpread(
   dir.z /= m;
 }
 
-/** A soldier this close to its cover point is in cover (m). */
-export const COVER_ARRIVE = 0.25;
 /** Seconds before asking again after a failed path, and the longest such wait. */
 export const PATH_FAIL_WAIT = 0.35;
 export const PATH_FAIL_WAIT_MAX = 2.5;

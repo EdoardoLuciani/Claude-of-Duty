@@ -3,15 +3,17 @@ import * as THREE from 'three';
 import { Agent } from '../../src/ai/agent.ts';
 import { Animator } from '../../src/ai/animator.ts';
 import { AiSystem } from '../../src/ai/index.ts';
-import { CoverMap, type SurfaceNav } from '../../src/ai/nav.ts';
+import type { SurfaceNav } from '../../src/ai/nav.ts';
 import { RIG } from '../../src/ai/rig.ts';
 import type { SoldierModel } from '../../src/ai/soldier.ts';
+import { SquadBrain } from '../../src/ai/squad-brain.ts';
 import { applyDefinedPatch } from '../../src/core/patch.ts';
 import { Rng } from '../../src/core/rng.ts';
 import { PhysicsSystem } from '../../src/physics/index.ts';
 import { createTestContext } from './context.ts';
 import { fixture } from './fixture.ts';
 import { initializePlayer } from './player-fixture.ts';
+import { openField } from './squad-map-fixture.ts';
 
 // Exercise the real constructor, not a second, incomplete copy of Agent state.
 // Brain-only tests replace presentation/physics explicitly; controller gates
@@ -40,11 +42,6 @@ const COMPONENTS = [
   'vault',
   'recovery',
   'patrol',
-  'search',
-  'positions',
-  'combat',
-  'peek',
-  'reposition',
   'rifle',
   'grenade',
 ] as const satisfies readonly (keyof Agent)[];
@@ -87,14 +84,18 @@ export function detachFixtureAgent(agent: Agent): void {
 export const emptyNav = (): SurfaceNav =>
   fixture<SurfaceNav>({
     worker: null,
-    coverPoints: [],
     walkingComponents: new Map(),
     project: (): number => 0,
     sampleGround: (): number => 0,
   });
 
-/** A map without cover points, whatever its navigation holds. */
-export const emptyCover = (phys: PhysicsSystem): CoverMap => new CoverMap(emptyNav(), phys);
+const field = openField();
+
+/** Give soldiers a brain that knows an open field; it takes over once `ai.brain` is updated. */
+export function giveBrain(ai: AiSystem, map = field): void {
+  ai.squadMap = map;
+  ai.brain = new SquadBrain(ai.agents, new Rng(1), map);
+}
 
 export function makeAi(grid = emptyNav()): AiSystem {
   const ai = new AiSystem();
@@ -107,12 +108,12 @@ export function makeAi(grid = emptyNav()): AiSystem {
   ai.rng = new Rng(1);
   ai.variant = (): SoldierModel => model;
   ai.grid = grid;
-  ai.cover = emptyCover(physics);
+  giveBrain(ai);
   ai._pathBudget = ai.pathsPerFrame;
   return ai;
 }
 
-// Preserve the existing search/patrol scenarios' deterministic sequence.
+// Preserve the existing patrol scenarios' deterministic sequence.
 class FixtureRng extends Rng {
   private value: number;
   constructor(seed: number) {

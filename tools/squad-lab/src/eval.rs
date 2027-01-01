@@ -123,7 +123,7 @@ fn apart(fights: &[Fight]) -> f32 {
     sum / n
 }
 
-/// Who fights: the current rules, learned squads of any temperament, or one temperament.
+/// Who fights: the hand-written rules, learned squads of any temperament, or one temperament.
 const SQUADS: [(&str, Option<Mood>); 6] = [
     ("current", None),
     ("learned", None),
@@ -173,7 +173,7 @@ pub fn eval(a: &Arena, b: &Brains, threads: usize, only: Option<&str>, moods: bo
     }
 }
 
-/// Fights from the same start, current rules and learned squads side by side.
+/// Fights from the same start, hand-written rules and learned squads side by side.
 pub fn replays(a: &Arena, b: &Brains, names: &[&str], each: usize, soldiers: usize) -> String {
     let mut out = String::from("[");
     for name in names {

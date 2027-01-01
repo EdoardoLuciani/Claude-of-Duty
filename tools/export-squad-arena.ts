@@ -1,5 +1,5 @@
 /**
- * Export the shipped map for learned squads (tools/squad-lab).
+ * Export the shipped map for training soldiers (tools/squad-lab) and for the game.
  *
  *   bun tools/export-squad-arena.ts [out-dir]       for training
  *   bun tools/export-squad-arena.ts --game [brains] with a trained network, for the game

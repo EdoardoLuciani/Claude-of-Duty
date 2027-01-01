@@ -52,9 +52,6 @@ export class LadderClimb {
       finished: false,
       hold: null,
     };
-    agent.peek.end();
-    agent.releaseCover();
-    agent.combat.engaging = false;
     agent.recovery.active = false;
     agent.travel.pathPending = false;
   }
@@ -203,7 +200,6 @@ export class LadderClimb {
     agent.navStart.nav = agent.navGoal.nav = null;
     agent.recovery.restart();
     agent.travel.hasMoveTarget = agent.travel.pathIndex < agent.travel.pathLen;
-    agent.travel.repathTimer = 0;
     if (l.deferred) agent.travel.goTo(agent.travel.pendingDest);
   }
 

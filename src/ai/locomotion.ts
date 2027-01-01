@@ -1,11 +1,10 @@
 import * as THREE from 'three';
 
 import { clamp } from '../core/math.ts';
-import { EVIDENCE, STATE } from './agent-state.ts';
+import { STATE } from './agent-state.ts';
 import type { Agent } from './agent.ts';
 import { INFANTRY } from './capabilities.ts';
 import type { NavLadderStep } from './nav.ts';
-import { TACTICS } from './tuning.ts';
 
 const _v = new THREE.Vector3();
 const _stop = new THREE.Vector3();
@@ -114,7 +113,7 @@ export class Locomotion {
       const final = agent.travel.pathIndex === agent.travel.pathLen - 1;
       // Descending soldiers must reach the floor, not stop on the last tread.
       const radius = final
-        ? agent.cover || agent.recovery.active || agent.travel.pathObjective === 'local'
+        ? agent.recovery.active
           ? INFANTRY.precisionRadius
           : INFANTRY.arrivalRadius
         : Math.min(
@@ -126,8 +125,7 @@ export class Locomotion {
       if (arrived) agent.travel.pathIndex++;
       if (arrived && final) {
         agent.travel.hasMoveTarget = false;
-        if (!agent.recovery.active && agent.travel.pathObjective !== 'local')
-          agent.recovery.clearFailures();
+        if (!agent.recovery.active) agent.recovery.clearFailures();
       } else if (d > 1e-6) {
         to.multiplyScalar(1 / d);
         this.steer.copy(to);
@@ -179,14 +177,7 @@ export class Locomotion {
   /** In a fight he faces the threat; otherwise, where he is going. */
   private get engaged(): boolean {
     const { agent } = this;
-    return (
-      agent.state === STATE.COMBAT ||
-      agent.state === STATE.SUPPRESSED ||
-      agent.hasTarget ||
-      (agent.state === STATE.ALERT &&
-        agent.lastKnownKind === EVIDENCE.GUNFIRE &&
-        agent.lastKnownAge < TACTICS.gunfireLock)
-    );
+    return agent.state === STATE.COMBAT || agent.hasTarget;
   }
 
   /** Share of his pace he can use: with nothing to face, he turns before he sets off. */
@@ -199,15 +190,12 @@ export class Locomotion {
   /** Look where we are going, or at the threat when engaged. */
   private face(dt: number): void {
     const { agent } = this;
-    const { engaged } = this;
-    const sq = agent.squad;
-    const reported =
-      sq?.elevated === agent && (!agent.hasTarget || agent.lastKnownKind !== EVIDENCE.VISUAL);
-    const look = reported ? sq.contact : agent.lastKnown;
-    if (sq?.brain?.engaged && !agent.targetVisible) {
-      agent.targetYaw = sq.brain.gaze(agent);
-    } else if (engaged && (reported ? sq.contactAge : agent.lastKnownAge) < 8) {
-      agent.targetYaw = Math.atan2(look.x - agent.position.x, look.z - agent.position.z);
+    const { brain } = agent.ai;
+    if (brain.engaged && !agent.targetVisible) {
+      agent.targetYaw = brain.gaze(agent);
+    } else if (this.engaged && agent.lastKnownAge < 8) {
+      const { x, z } = agent.lastKnown;
+      agent.targetYaw = Math.atan2(x - agent.position.x, z - agent.position.z);
     } else if (this.want > 0.2) {
       agent.targetYaw = Math.atan2(this.steer.x, this.steer.z);
     }

@@ -3,8 +3,7 @@ import assert from 'node:assert/strict';
 
 import { Vector3 } from 'three';
 
-import { INFANTRY } from '../../src/ai/capabilities.ts';
-import { CoverMap, type SurfaceNav } from '../../src/ai/nav.ts';
+import type { SurfaceNav } from '../../src/ai/nav.ts';
 import { PhysicsSystem } from '../../src/physics/index.ts';
 import { makeWalker } from '../lib/nav240/harness.ts';
 import { addBox } from '../lib/static-world.ts';
@@ -90,16 +89,5 @@ test('vaults sweep collision, land safely and cancel cleanly', async (): Promise
     'cancellation cannot snap to either endpoint'
   );
   assert.equal(a.recoveries.length, 0);
-
-  // A low wall protects a crouched soldier, but not a standing one or a soldier
-  // fired down on from above. Baked horizontal normals cannot establish this.
-  addBox(phys, [6, 0.6, 5, 0.2, 1.2, 4]);
-  const cover = new CoverMap(nav, phys),
-    hide = new Vector3(5, 0, 5);
-  const threat = new Vector3(9, 0.8, 5);
-  assert.equal(cover.protects(hide, threat, INFANTRY.height), false);
-  assert.equal(cover.protects(hide, threat, INFANTRY.crouchHeight), true);
-  threat.y = 6;
-  assert.equal(cover.protects(hide, threat, INFANTRY.crouchHeight), false);
   nav.dispose();
 });

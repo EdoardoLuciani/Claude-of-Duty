@@ -1,4 +1,4 @@
-/** Headless regressions for issue 274: patrol/search recovery after route failure. */
+/** Headless regressions for issue 274: patrol recovery after route failure. */
 import { afterAll, test } from 'bun:test';
 import assert from 'node:assert/strict';
 
@@ -9,7 +9,6 @@ import type { Agent } from '../../src/ai/agent.ts';
 import type { AiSystem } from '../../src/ai/index.ts';
 import { SurfaceNav } from '../../src/ai/nav.ts';
 import type { PathResult } from '../../src/ai/path-result.ts';
-import { Squad } from '../../src/ai/squad.ts';
 import { Rng } from '../../src/core/rng.ts';
 import { PhysicsSystem } from '../../src/physics/index.ts';
 import { WorldSystem } from '../../src/world/index.ts';
@@ -256,31 +255,6 @@ test('deferred requests share the budget and are not failures', (): void => {
   }
 });
 
-test('an exhausted search and failing patrol do not flood paths', (): void => {
-  const ai = makeAi(disconnected);
-  const a = trackingAgent({
-    ai,
-    position: new THREE.Vector3(0, 0, 0),
-    patrol: { points: [new THREE.Vector3(10, 0, 10)] },
-  });
-  a.noteEvidence(new THREE.Vector3(10, 0, 10), 'visual', 0);
-  a.setState(STATE.ALERT);
-  let held = false;
-  const { total, maxFrame } = countPaths(ai, (step): void => {
-    for (let i = 0; i < 200; i++) {
-      step();
-      if (a.patrol.holding) held = true;
-    }
-  });
-  assert.ok(a.state === STATE.PATROL || a.state === STATE.IDLE, `ended in ${a.state}`);
-  assert.equal(a.search.until, 0);
-  assert.ok(maxFrame <= 2, `search+patrol spilled budget (${maxFrame})`);
-  assert.ok(total < 40, `search then patrol flooded (${total})`);
-  if (a.state === STATE.PATROL) assert.equal(held, true);
-  assert.equal(a.wantFire, false);
-  assert.ok(a.stateTime < 16);
-});
-
 test('spawning needs a usable patrol route, not only capsule room', (): void => {
   const ai = makeAi(disconnected);
   const island = { position: new THREE.Vector3(0, 0, 0), yaw: 0 };
@@ -303,13 +277,12 @@ test('spawning needs a usable patrol route, not only capsule room', (): void => 
     ai.agents.push(a);
     return a;
   };
-  ai.createSquad = (): Squad => new Squad(ai, makeRng());
-  const made = ai.populate({ squads: 1, perSquad: 2 });
+  const made = ai.populate(2);
   assert.equal(made, 0, 'disconnected capsule spawn must not count as a patrol route');
 
   ai.grid = connected;
   ai.agents.length = 0;
-  const madeOk = ai.populate({ squads: 1, perSquad: 2 });
+  const madeOk = ai.populate(2);
   assert.ok(madeOk > 0, 'connected spawn+route must still populate');
   for (const a of ai.agents) {
     assert.ok(
@@ -322,8 +295,8 @@ test('spawning needs a usable patrol route, not only capsule room', (): void => 
   ai.playerPosition = (out): THREE.Vector3 => out.set(5, 1, -30);
   ai.phys.lineOfSight = (_from, to): boolean => to.x > 5;
   ai.rng = new Rng(4);
-  ai.populate({ squads: 2, perSquad: 3 });
-  assert.equal(ai.agents.length, 6);
+  ai.populate(2);
+  assert.equal(ai.agents.length, 2);
   for (const { position } of ai.agents)
     assert.ok(position.x <= 5, `spawned in the player's sight at x ${position.x.toFixed(1)}`);
 });

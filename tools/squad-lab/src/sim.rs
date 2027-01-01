@@ -32,7 +32,7 @@ const HEAR_STEPS: f32 = 24.0;
 const CAUTION: f32 = 14.0;
 /// Weight of "somewhere else entirely" against a clue, spread over the map whatever its size.
 const ELSEWHERE: f32 = 16.0;
-/// Ways to shoot, as `LEARNED_FIRE` in src/ai/tuning.ts: rounds in a burst, and seconds from
+/// Ways to shoot, as `FIRE_STYLES` in src/ai/tuning.ts: rounds in a burst, and seconds from
 /// the start of one burst to the next.
 const HOLD: usize = 0;
 const AIMED: usize = 1;

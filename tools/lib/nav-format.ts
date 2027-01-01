@@ -4,10 +4,7 @@ import { Detour, importNavMesh, type NavMesh, NavMeshQuery, Raw } from '@recast-
 
 import { LADDER, LADDER_MOTOR_VERSION, type LadderDescriptor } from '../../src/ai/ladder.ts';
 import {
-  type BakedCoverPoint,
   COMPONENT_BYTES,
-  COVER_BYTES,
-  COVER_FLAGS_OFFSET,
   type DecodedNav,
   mergeLadderComponents,
   NAV_HEADER_BYTES,
@@ -20,7 +17,7 @@ import {
 import { isRecord } from '../../src/core/guards.ts';
 import type { WorldLadder } from '../../src/core/model-metadata.ts';
 
-export const NAV_VERSION = 5;
+export const NAV_VERSION = 6;
 export const NAV_LINK_RADIUS = 0.7;
 const NAV_ENGINE = 'recast-navigation@0.44.0';
 export const NAV_CONFIG = Object.freeze({
@@ -154,8 +151,7 @@ export function navigationComponents(
 export function packNav(
   metadata: PackMetadata,
   nav: Uint8Array,
-  componentRecords: DataView,
-  points: readonly BakedCoverPoint[]
+  componentRecords: DataView
 ): Uint8Array {
   const json = new TextEncoder().encode(
     JSON.stringify({
@@ -167,28 +163,18 @@ export function packNav(
     })
   );
   const jsonSize = (json.length + 3) & ~3;
-  const compSize = componentRecords.byteLength,
-    coverSize = points.length * COVER_BYTES;
-  const out = new Uint8Array(NAV_HEADER_BYTES + jsonSize + nav.length + compSize + coverSize);
+  const compSize = componentRecords.byteLength;
+  const out = new Uint8Array(NAV_HEADER_BYTES + jsonSize + nav.length + compSize);
   const d = new DataView(out.buffer);
   out.set(new TextEncoder().encode(MAGIC));
   d.setUint32(8, jsonSize, true);
   d.setUint32(12, nav.length, true);
   d.setUint32(16, compSize / COMPONENT_BYTES, true);
-  d.setUint32(20, points.length, true);
   out.fill(32, NAV_HEADER_BYTES, NAV_HEADER_BYTES + jsonSize);
   out.set(json, NAV_HEADER_BYTES);
   out.set(nav, NAV_HEADER_BYTES + jsonSize);
-  let offset = NAV_HEADER_BYTES + jsonSize + nav.length;
+  const offset = NAV_HEADER_BYTES + jsonSize + nav.length;
   out.set(new Uint8Array(componentRecords.buffer, componentRecords.byteOffset, compSize), offset);
-  offset += compSize;
-  for (const p of points) {
-    for (const [k, value] of [p.x, p.y, p.z, p.dx, p.dz, p.dist].entries())
-      d.setFloat32(offset + k * 4, value, true);
-    d.setUint32(offset + 24, p.surface, true);
-    d.setUint32(offset + COVER_FLAGS_OFFSET, p.high ? 1 : 0, true);
-    offset += COVER_BYTES;
-  }
   return out;
 }
 
@@ -301,15 +287,15 @@ export function validateNav(
 ): DecodedNav<NavMetadata> & { polygons: number; componentCount: number } {
   check(raw.length >= NAV_HEADER_BYTES && raw.length <= MAX_BYTES, 'invalid bake size');
   const d = new DataView(raw.buffer, raw.byteOffset, raw.byteLength);
-  const { jsonSize, navSize, count, coverCount } = readNavHeader(d);
-  const coverStart = NAV_HEADER_BYTES + jsonSize + navSize + count * COMPONENT_BYTES;
+  const { jsonSize, navSize, count } = readNavHeader(d);
+  const end = NAV_HEADER_BYTES + jsonSize + navSize + count * COMPONENT_BYTES;
   check(new TextDecoder().decode(raw.subarray(0, 8)) === MAGIC, 'unsupported bake magic');
 
   check(
     jsonSize > 0 && jsonSize <= 65536 && jsonSize % 4 === 0 && navSize % 4 === 0 && count > 0,
     'invalid section sizes'
   );
-  check(coverStart + coverCount * COVER_BYTES === raw.length, 'bake lengths disagree');
+  check(end === raw.length, 'bake lengths disagree');
   if (expected.sha256)
     check(
       createHash('sha256').update(raw).digest('hex') === expected.sha256,
@@ -320,21 +306,6 @@ export function validateNav(
     meta: unknown = bake.meta;
   const ladders = expected.ladders ?? [];
   validateMetadata(meta, expected, ladders);
-  for (let i = 0; i < coverCount; i++) {
-    const p = bake.points[i];
-    check(
-      [p.x, p.y, p.z, p.dx, p.dz, p.dist].every(Number.isFinite) &&
-        p.dist >= 0 &&
-        bake.walkingComponents.has(p.surface),
-      'invalid cover point'
-    );
-    check(Math.abs(Math.hypot(p.dx, p.dz) - 1) < 0.001, 'invalid cover direction');
-    for (const [k, value] of [p.x, p.y, p.z].entries())
-      check(
-        value >= meta.bounds.min[k] - NAV_CONFIG.ch && value <= meta.bounds.max[k] + NAV_CONFIG.ch,
-        'cover outside bounds'
-      );
-  }
   const { navMesh } = importNavMesh(bake.nav);
   try {
     const { componentRecords, walkingComponents } = navigationComponents(navMesh);

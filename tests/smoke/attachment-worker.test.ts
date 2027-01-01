@@ -6,9 +6,7 @@ import * as THREE from 'three';
 import { ATTACHMENT_DEADLINE_MS } from '../../src/ai/attachment-connection.ts';
 import { AttachmentQueries, NAV_CANCELLED, NAV_PENDING } from '../../src/ai/attachment-queries.ts';
 import { checkAttachment } from '../../src/ai/attachment.ts';
-import type { BakedCoverPoint } from '../../src/ai/nav-format.ts';
-import type { NavCache } from '../../src/ai/nav.ts';
-import { CoverMap, SurfaceNav } from '../../src/ai/nav.ts';
+import type { NavCache, SurfaceNav } from '../../src/ai/nav.ts';
 import { CharacterController } from '../../src/physics/character.ts';
 import type { PhysicsSystem } from '../../src/physics/index.ts';
 import { querySnapshot, restoreSnapshot } from '../../src/physics/query-snapshot.ts';
@@ -19,7 +17,7 @@ import { fixture } from '../lib/fixture.ts';
 import { addTriangles, FLOOR } from '../lib/static-world.ts';
 import { testNav } from '../lib/test-nav.ts';
 
-test('the attachment worker claims, cancels, reports errors and tears down', async (): Promise<void> => {
+test('the attachment worker proves, cancels, reports errors and tears down', async (): Promise<void> => {
   const world = new StaticWorld(),
     controller = new CharacterController(world);
   const nav = fixture<SurfaceNav>({
@@ -186,51 +184,6 @@ test('the attachment worker claims, cancels, reports errors and tears down', asy
   assert.equal(pruning.proofs.size, proofCount, 'cancelled results cannot enter the proof cache');
   pruning.dispose();
 
-  // A ready lower-ranked candidate cannot leapfrog an unresolved better one,
-  // and a pending attempt cannot release or acquire live cover claims.
-  const points = [0, 2].map((x): BakedCoverPoint => ({
-    x,
-    y: 0,
-    z: 0,
-    dx: 0,
-    dz: 1,
-    dist: 1,
-    high: false,
-    surface: 1,
-    claimed: -1,
-  }));
-  const grid = fixture<SurfaceNav>({
-    worker: service,
-    coverPoints: points,
-    walkingComponents: new Map([[1, 1]]),
-    project(p, out, _cache, goal): number {
-      out.copy(p);
-      return !goal || service.request(p, { x: p.x + 0.2, y: p.y, z: p.z }, 0.36, 1.8, 80) ? 1 : 0;
-    },
-  });
-  const cover = new CoverMap(grid, fixture<PhysicsSystem>({}));
-  cover.protects = (): true => true;
-  cover.peekOffset = (): number => 0;
-  const pick = (): ReturnType<CoverMap['pick']> =>
-    cover.pick(new THREE.Vector3(0, 0, -1), new THREE.Vector3(0, 0, 10), {
-      id: 1,
-      squad: [],
-      maxTravel: 22,
-      eyeHeight: 1.5,
-      failed: [],
-      now: 0,
-    });
-  assert.equal(pick(), NAV_PENDING);
-  const jobs = [...service.jobs.values()];
-  assert.equal(jobs.length, 2);
-  result(jobs[1].id, true);
-  assert.equal(pick(), NAV_PENDING);
-  assert(points.every((p): boolean => p.claimed === -1));
-  result(jobs[0].id, false);
-  assert.equal(pick(), points[1]);
-  assert.equal(points[1].claimed, 1);
-  points[1].claimed = 2;
-  assert.equal(pick(), null, 'current claims are reevaluated, not returned from a worker snapshot');
   service.clear();
   assert.equal(service.scopes.size, 0);
   service.dispose();

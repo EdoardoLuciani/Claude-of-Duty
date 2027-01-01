@@ -1005,7 +1005,7 @@ for (const friendly of [true, false])
     assert.equal(a.rifle.ammo, friendly ? 10 : 9);
     assert.equal(a.rifle.burstLeft, friendly ? 3 : 2);
     assert.equal(a.rifle.fireCooldown > 0, !friendly);
-    assert.equal(a.rifle.friendlyBlock > 0, friendly);
+    assert.equal(a.rifle.friendlyBlock, friendly);
   });
 
 // Near-miss audio and suppression use clipped segments, not infinite muzzle rays.

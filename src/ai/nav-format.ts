@@ -12,23 +12,9 @@ export const NAV_PROFILE = Object.freeze({
   stance: 'standing',
 });
 
-export const NAV_HEADER_BYTES = 24,
+export const NAV_HEADER_BYTES = 20,
   COMPONENT_BYTES = 8,
-  NO_WALKING_COMPONENT = 0,
-  COVER_BYTES = 32,
-  COVER_FLAGS_OFFSET = 28;
-
-export interface BakedCoverPoint {
-  x: number;
-  y: number;
-  z: number;
-  dx: number;
-  dz: number;
-  dist: number;
-  surface: number;
-  high: boolean;
-  claimed: number;
-}
+  NO_WALKING_COMPONENT = 0;
 
 interface RuntimeNavMetadata {
   bounds: { min: number[]; max: number[] };
@@ -39,14 +25,12 @@ interface NavHeader {
   jsonSize: number;
   navSize: number;
   count: number;
-  coverCount: number;
 }
 export interface DecodedNav<Meta = RuntimeNavMetadata> {
   meta: Meta;
   nav: Uint8Array;
   componentRecords: DataView;
   walkingComponents: Map<number, number>;
-  points: BakedCoverPoint[];
 }
 
 export function readNavHeader(d: DataView): NavHeader {
@@ -54,7 +38,6 @@ export function readNavHeader(d: DataView): NavHeader {
     jsonSize: d.getUint32(8, true),
     navSize: d.getUint32(12, true),
     count: d.getUint32(16, true),
-    coverCount: d.getUint32(20, true),
   };
 }
 
@@ -64,10 +47,9 @@ export function unpackNav(buffer: ArrayBuffer | ArrayBufferView): DecodedNav {
       ? new Uint8Array(buffer)
       : new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.byteLength);
   const d = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const { jsonSize, navSize, count, coverCount } = readNavHeader(d);
+  const { jsonSize, navSize, count } = readNavHeader(d);
   const navStart = NAV_HEADER_BYTES + jsonSize,
-    componentsStart = navStart + navSize,
-    coverStart = componentsStart + count * COMPONENT_BYTES;
+    componentsStart = navStart + navSize;
   // oxlint-disable-next-line typescript/no-unsafe-assignment -- tools/validate-world-assets.ts validates the baked metadata.
   const meta: RuntimeNavMetadata = JSON.parse(
     new TextDecoder().decode(bytes.subarray(NAV_HEADER_BYTES, navStart))
@@ -84,21 +66,7 @@ export function unpackNav(buffer: ArrayBuffer | ArrayBufferView): DecodedNav {
     if (walking !== NO_WALKING_COMPONENT)
       walkingComponents.set(componentRecords.getUint32(offset, true), walking);
   }
-  const points: BakedCoverPoint[] = [];
-  for (let i = 0, offset = coverStart; i < coverCount; i++, offset += COVER_BYTES) {
-    points.push({
-      x: d.getFloat32(offset, true),
-      y: d.getFloat32(offset + 4, true),
-      z: d.getFloat32(offset + 8, true),
-      dx: d.getFloat32(offset + 12, true),
-      dz: d.getFloat32(offset + 16, true),
-      dist: d.getFloat32(offset + 20, true),
-      surface: d.getUint32(offset + 24, true),
-      high: d.getUint32(offset + COVER_FLAGS_OFFSET, true) === 1,
-      claimed: -1,
-    });
-  }
-  return { meta, nav, componentRecords, walkingComponents, points };
+  return { meta, nav, componentRecords, walkingComponents };
 }
 
 /** Join only the walking groups touched by ladders, then number the merged groups in bake order. */

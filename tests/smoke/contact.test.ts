@@ -150,7 +150,7 @@ test('contact minimap rules', (): void => {
   const fartherBehind = hudAgent(5, 15);
   const farFront = hudAgent(0, -80);
   const idleFront = hudAgent(4, -8, { state: 'idle' });
-  const alertFront = hudAgent(-4, -8, { state: 'alert' });
+  const patrolFront = hudAgent(-4, -8, { state: 'patrol' });
   behind.speed = 5;
   fartherBehind.speed = 5;
   const sampleY: number[] = [];
@@ -162,7 +162,7 @@ test('contact minimap rules', (): void => {
   ctx.events.on('hud:heard', (payload): number => heard.push({ type: 'hud:heard', payload }));
   const ai = new AiSystem();
   ai.ctx = ctx;
-  ai.agents = [front, behind, fartherBehind, farFront, idleFront, alertFront];
+  ai.agents = [front, behind, fartherBehind, farFront, idleFront, patrolFront];
   ai.phys = brainPhysics();
   ai.phys.lineOfSight = (_from, to): boolean => {
     sampleY.push(to.y);
@@ -176,7 +176,7 @@ test('contact minimap rules', (): void => {
   assert.equal(behind.lastSeen, -Infinity, 'unblocked enemy behind the camera stays hidden');
   assert.equal(farFront.lastSeen, -Infinity, 'combat LOS past 30 m stays hidden');
   assert.equal(idleFront.lastSeen, -Infinity, 'idle in front stays hidden');
-  assert.equal(alertFront.lastSeen, -Infinity, 'alert in front stays hidden');
+  assert.equal(patrolFront.lastSeen, -Infinity, 'alert in front stays hidden');
   assert.ok(Math.abs(sampleY[0] - 0.94) < 1e-9, 'crouch lowers the visibility sample');
   assert.equal(heard.length, 1, 'nearby sprinters produce one compass ping');
   assert.equal(heard[0].type, 'hud:heard');

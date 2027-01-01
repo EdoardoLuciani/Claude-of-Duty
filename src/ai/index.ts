@@ -1,4 +1,4 @@
-/** Soldiers, navigation, perception, squads and wave progression.
+/** Soldiers, navigation, perception and wave progression.
  * Build navigation during init; frame queries use bounded budgets.
  * Prewarm borrows real materials/geometry without actors, simulation, IDs or RNG consumption.
  * API/event and worker ownership contracts live in ARCHITECTURE.md.
@@ -23,30 +23,22 @@ import type { PhysicsSystem } from '../physics/index.ts';
 import { BASE_ATTACHMENTS, buildDef } from '../weapons/attachment-rules.ts';
 import { Agent } from './agent.ts';
 import type { AgentOptions } from './agent.ts';
-import { AttachmentQueries } from './attachment-queries.ts';
+import { AttachmentQueries, NAV_CANCELLED, NAV_PENDING } from './attachment-queries.ts';
 import type { FloorHit } from './footwork.ts';
 import { GroundShadows } from './grounding.ts';
 import type { LadderDescriptor } from './ladder.ts';
-import { CoverMap, NAV_CANCELLED, NAV_PENDING, SurfaceNav } from './nav.ts';
+import { SurfaceNav } from './nav.ts';
 import { PATH_DEFERRED, type PathCompletion, type PathResult } from './path-result.ts';
 import { RIG } from './rig.ts';
 import { soldierLevel, type SoldierModel, VARIANT_NAMES, type VariantName } from './soldier.ts';
 import { SquadBrain } from './squad-brain.ts';
 import { SquadMap } from './squad-map.ts';
-import { Squad } from './squad.ts';
-import {
-  COMBAT,
-  GRENADE,
-  LEARNED_WAVES,
-  OPENING_WAVE_DELAY,
-  SURVIVAL_WAVES,
-  WAVE_SPAWN,
-} from './tuning.ts';
+import { COMBAT, GRENADE, OPENING_WAVE_DELAY, SURVIVAL_WAVES, WAVE_SPAWN } from './tuning.ts';
 
 /** Farthest a body reaches from its hips, with an arm and the rifle stretched out (m). */
 const BODY_REACH = 1.5;
-/** The soldiers' M4 round's quadratic air drag (1/m). Kept out of `tuning.ts`, which the world
- * export loads, so rebuilding a gun does not make the world stale. */
+/** The soldiers' M4 round's quadratic air drag (1/m). Kept out of `tuning.ts`, which the export of
+ * the soldiers' map loads, so rebuilding a gun does not make that map stale. */
 const BULLET_DRAG = buildDef('rifle', BASE_ATTACHMENTS).dragK;
 
 interface GrenadeArc {
@@ -58,10 +50,6 @@ interface GrenadeArc {
   tAir: number;
   y: number;
   valid: boolean;
-}
-interface WaveConfig {
-  squads: number;
-  perSquad: number;
 }
 export interface WaveHudState {
   wave: number;
@@ -129,14 +117,11 @@ export class AiSystem {
   declare ground: GroundShadows;
   _variants: Map<VariantName, SoldierModel> = new Map();
   agents: Agent[] = [];
-  squads: Squad[] = [];
-  /** Set by `?squads=learned`: new squads then follow a trained network. */
-  squadMap: SquadMap | null = null;
-  /** One for every learned squad: they share all they know. */
-  private brain: SquadBrain | null = null;
+  declare squadMap: SquadMap;
+  /** One for every soldier: they share all they know. */
+  declare brain: SquadBrain;
   /** Assigned once by init(); missing or incompatible navigation fails boot. */
   declare grid: SurfaceNav;
-  declare cover: CoverMap;
 
   _wave: number = 0;
   _waveRemaining: number = 0;
@@ -203,7 +188,7 @@ export class AiSystem {
     this.root.name = 'ai';
     ctx.scene.add(this.root);
 
-    this.rng.fork(); // Unused; dropping it would shift every seeded actor stream.
+    const brainRng = this.rng.fork();
     // Contact occlusion under every actor. Without it the cast shadow alone
     // leaves them hovering: see grounding.ts.
     this.ground = new GroundShadows(this.root, 16);
@@ -214,7 +199,12 @@ export class AiSystem {
     // Validate/import navigation and warm character shaders before control is
     // handed to the player. Missing or incompatible cooked data fails boot;
     // there is deliberately no first-frame bake or legacy-grid fallback.
-    await this._buildNav();
+    const [map] = await Promise.all([
+      SquadMap.load('models/squads/squads.bin.gz'),
+      this._buildNav(),
+    ]);
+    this.squadMap = map;
+    this.brain = new SquadBrain(this.agents, brainRng, map);
     if (!ctx.config.deterministic) this._queueOpeningWave();
   }
 
@@ -265,7 +255,7 @@ export class AiSystem {
         const chest = this._v.copy(a.position);
         chest.y += a.eyeHeight * 0.7;
         const d = this._path.closestPointToPoint(chest, true, this._v2).distanceTo(chest);
-        if (d < 2.6) a.suppressByShot(e.shot, 0.45 * (1 - d / 2.6) + 0.12);
+        if (d < 2.6) a.nearMiss();
       }
     });
 
@@ -380,13 +370,8 @@ export class AiSystem {
     nav.worker = new AttachmentQueries(nav);
     await nav.worker.start();
     this.grid = nav;
-    this.cover = new CoverMap(nav, phys);
-    // Node fixtures have no location.
-    const search = (globalThis as Partial<typeof globalThis>).location?.search ?? '';
-    if (new URLSearchParams(search).get('squads') === 'learned')
-      this.squadMap = await SquadMap.load('models/squads/squads.bin.gz');
     console.info(
-      `[ai] nav ${nav.components.size} polygons · ${this.cover.points.length} cover points · ${(performance.now() - t0).toFixed(0)}ms`
+      `[ai] nav ${nav.components.size} polygons · ${(performance.now() - t0).toFixed(0)}ms`
     );
   }
 
@@ -474,27 +459,22 @@ export class AiSystem {
   }
 
   /**
-   * Spawn one wave on patrol routes drawn from the world's own spawn points,
-   * far enough from the player to be found rather than spawned on top of. The
+   * Spawn `count` soldiers on patrol routes drawn from the world's own spawn points, apart from
+   * each other and far enough from the player to be found rather than spawned on top of. The
    * wave director calls this; it deliberately does not advance wave state by
    * itself, so failed spawn attempts cannot skip a wave number.
    */
-  populate(opts: WaveConfig): number {
+  populate(count: number): number {
     const spawns = this.ctx.get('world').spawnPoints;
     const player = this.playerPosition(this._v3);
     const far = spawns.filter((s): boolean => s.position.distanceTo(player) > 18);
     if (!far.length) return 0;
 
-    // Learned soldiers think for themselves and arrive alone; a scripted squad starts together.
-    const alone = this.squadMap !== null;
-    const squads = alone ? opts.squads * opts.perSquad : opts.squads,
-      per = alone ? 1 : opts.perSquad;
     const reachCache = new Map<THREE.Vector3, number>();
     const taken: THREE.Vector3[] = [];
     const eye = this.playerPosition(new THREE.Vector3(), 1);
     let made = 0;
-    for (let q = 0; q < squads; q++) {
-      let squad = null;
+    for (let i = 0; i < count; i++) {
       const anchor = this.hiddenAnchor(spawns, eye, taken) ?? this.rng.pick(far)!;
       taken.push(anchor.position);
       // patrol locally around this anchor, not along the far-spawn spine
@@ -508,23 +488,16 @@ export class AiSystem {
         .slice(0, 2);
       for (const o of others) route.push(o.position.clone());
 
-      for (let m = 0; m < per; m++) {
-        let p = this._pickSpawnNear(anchor, route, reachCache);
-        for (let i = 0; i < 12 && p && this.inSight(eye, p); i++)
-          p = this._pickSpawnNear(anchor, route, reachCache);
-        if (!p) continue;
-        const usable = this._usablePatrol(p, route, reachCache);
-        if (!usable.length) continue;
-        squad ??= this.createSquad();
-        const a = this.spawn(
-          VARIANT_NAMES[(q * per + m) % VARIANT_NAMES.length],
-          p,
-          anchor.yaw + this.rng.signed() * 0.7,
-          { patrol: usable }
-        );
-        squad.add(a);
-        made++;
-      }
+      let p = this._pickSpawnNear(anchor, route, reachCache);
+      for (let tries = 0; tries < 12 && p && this.inSight(eye, p); tries++)
+        p = this._pickSpawnNear(anchor, route, reachCache);
+      if (!p) continue;
+      const usable = this._usablePatrol(p, route, reachCache);
+      if (!usable.length) continue;
+      this.spawn(VARIANT_NAMES[i % VARIANT_NAMES.length], p, anchor.yaw + this.rng.signed() * 0.7, {
+        patrol: usable,
+      });
+      made++;
     }
     return made;
   }
@@ -612,21 +585,14 @@ export class AiSystem {
 
   /** Materialise and publish a wave. Returns zero when no valid spawn exists. */
   startWave(number: number): number {
-    const waves = this.squadMap ? LEARNED_WAVES : SURVIVAL_WAVES;
-    const config = waves[Math.min(number, waves.length) - 1];
-    const made = this.populate(config);
+    const made = this.populate(SURVIVAL_WAVES[Math.min(number, SURVIVAL_WAVES.length) - 1]);
     if (made <= 0) return 0;
     this._wave = number;
     this._waveRemaining = made;
     this._wavePending = false;
     this._nextWaveAt = 0;
-    this.ctx.events.emit('wave:start', {
-      wave: number,
-      enemies: made,
-      squads: config.squads,
-      perSquad: config.perSquad,
-    });
-    console.info(`[ai] wave ${number}: ${made} enemies (${config.squads}x${config.perSquad})`);
+    this.ctx.events.emit('wave:start', { wave: number, enemies: made });
+    console.info(`[ai] wave ${number}: ${made} enemies`);
     return made;
   }
 
@@ -667,12 +633,7 @@ export class AiSystem {
       const dx = a.position.x - player.x;
       const dz = a.position.z - player.z;
       const distSq = dx * dx + dz * dz;
-      const fighting =
-        a.state === 'combat' ||
-        a.state === 'suppressed' ||
-        a.state === 'flank' ||
-        a.state === 'retreat';
-      if (distSq <= losRangeSq && fighting) {
+      if (distSq <= losRangeSq && a.state === 'combat') {
         const crouchDrop = a.crouch ? 0.31 * a.scale : 0;
         chest.set(a.position.x, a.position.y + 1.25 * a.scale - crouchDrop, a.position.z);
         head.set(a.position.x, a.position.y + 1.62 * a.scale - crouchDrop, a.position.z);
@@ -716,14 +677,6 @@ export class AiSystem {
       : 0;
   }
 
-  createSquad(): Squad {
-    const s = new Squad(this, this.rng.fork());
-    if (this.squadMap)
-      s.brain = this.brain ??= new SquadBrain(this.agents, this.rng.fork(), this.squadMap);
-    this.squads.push(s);
-    return s;
-  }
-
   /** Remove the previous run and rearm the opening countdown. */
   resetForNewGame(): void {
     this.grid.worker?.clear();
@@ -731,8 +684,7 @@ export class AiSystem {
     this.agents.length = 0;
     this.ladderClaims.clear();
     this._ladderQueue.clear();
-    this.squads.length = 0;
-    this.brain = null;
+    this.brain = new SquadBrain(this.agents, this.rng.fork(), this.squadMap);
     clearGrenades(this._grenades, this.phys);
     this._dust.length = 0;
     this._wave = 0;
@@ -740,7 +692,6 @@ export class AiSystem {
     this._wavePending = false;
     this._nextWaveAt = 0;
     this._lastHeardPing = -Infinity;
-    this.cover.releaseAll();
     if (!this.ctx.config.deterministic) this._queueOpeningWave();
   }
 
@@ -918,8 +869,7 @@ export class AiSystem {
     this._servePendingPaths();
     this._updateRelevance(ctx);
 
-    for (const s of this.squads) s.update(dt);
-    this.brain?.update(dt);
+    this.brain.update(dt);
 
     let waveAlive = 0;
     for (let i = this.agents.length - 1; i >= 0; i--) {
@@ -934,17 +884,6 @@ export class AiSystem {
         // long session does not fill the map with ragdolls. The last second
         // shrinks the body instead of popping it out of existence.
         if (a.deadTime > this.corpseTtl) {
-          // Drop the agent from its squad first: dead members and their squads
-          // used to be retained forever, so endless waves grew the per-frame
-          // squad-update cost without bound.
-          const sq = a.squad;
-          if (sq) {
-            sq.remove(a);
-            if (sq.members.length === 0) {
-              const si = this.squads.indexOf(sq);
-              if (si >= 0) this.squads.splice(si, 1);
-            }
-          }
           a.dispose();
           this.agents.splice(i, 1);
           continue;

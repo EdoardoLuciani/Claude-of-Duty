@@ -399,10 +399,7 @@ export class TelemetrySystem {
         health: n3(a.health),
         state: a.state,
         stateTime: n3(a.stateTime),
-        squad: a.squad?.id ?? null,
-        role: a.role,
         crouch: a.crouch,
-        peeking: a.peek.active,
         wantFire: a.wantFire,
         suppression: n3(a.suppression),
         hasTarget: a.hasTarget,
@@ -413,14 +410,8 @@ export class TelemetrySystem {
         combatAction: a.combatAction ?? null,
         contactKind: a.lastKnownKind,
         targetSample: a.targetSample,
-        observationSearch: a.search.observing,
-        coverFailure: a.combat.coverFailure ?? null,
-        elevatedRole: a.squad?.elevated === a,
-        elevationStatus: a.squad?.elevationStatus ?? null,
         lastSeenAge: n3(ctx.time.elapsed - a.lastSeen),
         lastFiredAge: n3(ctx.time.elapsed - a.lastFired),
-        cover: a.cover ? vec(a.cover) : null,
-        coverPosition: a.cover ? vec(a.coverPos) : null,
         moveTarget: a.travel.hasMoveTarget ? vec(a.travel.moveTarget) : null,
         pathLength: a.travel.pathLen,
         pathIndex: a.travel.pathIndex,
@@ -435,8 +426,6 @@ export class TelemetrySystem {
         recoveryAttempts: a.recovery.attempts,
         relocations: a.recovery.relocations,
         rollback: a.recovery.lastRollback ?? null,
-        searchTravelUntil: n3(a.search.travelUntil),
-        searchUntil: n3(a.search.until),
         pathPending: a.travel.pathPending,
         stuckTime: n3(a.recovery.stuckTimer),
         fireBlock: a.rifle.fireBlock ?? null,
@@ -449,7 +438,6 @@ export class TelemetrySystem {
         pathReason: a.travel.completion.reason,
         pathStartSurface: a.travel.completion.startSurface || null,
         pathGoalSurface: a.travel.completion.goalSurface || null,
-        search: a.search.outcome ?? null,
         lodIrrelevant: a.lodIrrelevant,
         hudContact: contact,
         hudPosition: contact ? [n3(a.hudX), n3(a.hudZ)] : null,
@@ -459,20 +447,7 @@ export class TelemetrySystem {
     const alive = rows.length;
     this._maxAlive = Math.max(this._maxAlive, alive);
 
-    const squads = [];
-    for (const s of ai.squads) {
-      squads.push({
-        id: s.id,
-        alive: s.alive,
-        intent: s.intent,
-        why: s.why,
-        contactAge: n3(s.contactAge),
-        planted: s.planted,
-        wrapper: s.wrapper?.id ?? null,
-        flanker: s.flanker?.id ?? null,
-      });
-    }
-    this.enemySamples.push({ ...this._stamp(), alive, enemies: rows, squads });
+    this.enemySamples.push({ ...this._stamp(), alive, enemies: rows });
   }
 
   summary(): Row {

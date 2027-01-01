@@ -12,7 +12,7 @@ import { PhysicsSystem } from '../../src/physics/index.ts';
 import { PlayerSystem } from '../../src/player/index.ts';
 import type { PlayerStance } from '../../src/player/tuning.ts';
 import { HEALING, HEALTH, STANCE } from '../../src/player/tuning.ts';
-import { emptyCover, emptyNav } from '../lib/agent-fixture.ts';
+import { emptyNav, giveBrain } from '../lib/agent-fixture.ts';
 import { createTestContext, type TestProviders } from '../lib/context.ts';
 import { flatWorld, initializePlayer } from '../lib/player-fixture.ts';
 
@@ -63,7 +63,7 @@ function fixture(dead: boolean, stance: PlayerStance): RespawnFixture {
     return result;
   };
   // Exercise populate's actual origin selection, without constructing/rendering soldiers.
-  const populate = (): number => ai.populate({ squads: 1, perSquad: 0 });
+  const populate = (): number => ai.populate(0);
   events.on('game:restart', populate);
   return { player, events, ai, placementOrigins, populate };
 }
@@ -124,7 +124,8 @@ test('a restart rearms the opening wave', (): void => {
   const ctx = createTestContext();
   ai.ctx = ctx;
   ai.grid = emptyNav();
-  ai.cover = emptyCover(new PhysicsSystem());
+  ai.rng = new Rng(1);
+  giveBrain(ai);
   ai.populate = (): number => 6;
   ctx.config.deterministic = false;
   ai.startWave(2);

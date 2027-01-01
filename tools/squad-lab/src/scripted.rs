@@ -1,4 +1,4 @@
-//! The current game's squad rules, approximated: the comparison for the learned squads.
+//! The hand-written squad rules the network replaced, approximated, to compare it against.
 //! Cover and peeking while the player is visible, one high position held while contact lasts
 //! (src/ai/squad.ts), a grenade and one flanker against a stationary player, and everyone
 //! searching from the last known position once contact is lost (src/ai/search.ts).

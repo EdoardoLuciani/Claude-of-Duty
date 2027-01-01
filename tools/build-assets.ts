@@ -3,11 +3,11 @@
  * Build every generated runtime asset, skipping steps whose inputs are unchanged.
  * Blender and gltfpack are needed only when a Blender step is stale.
  * OW_SKIP_ASSETS=1 (`bun run build:ci`) skips Blender/model assets, but builds the world, which
- * runs Blender only for a changed prop recipe.
+ * runs Blender only for a changed prop recipe, and what soldiers know of it.
  *
  * One bounded pool runs player arms, then the independent standalone builds (attachments, props,
  * soldiers, surfaces, FX textures), then the weapons, which load player-arms.blend and so wait
- * for the arms. World generation runs alongside and keeps its own cache. Learned squads' view of
+ * for the arms. World generation runs alongside and keeps its own cache. The soldiers' view of
  * the map comes last, from the finished world.
  *
  * Input hashes live in .cache/assets/, outside node_modules so `bun ci` keeps them.
@@ -103,7 +103,7 @@ const PROC: AssetStep = {
   commands: [bun('tools/export-proc-textures.ts')],
 };
 
-/** What learned squads know: the finished world's sightlines and routes, and their network. */
+/** What soldiers know: the finished world's sightlines and routes, and their trained network. */
 const SQUADS: AssetStep = {
   id: 'squads',
   inputs: [...sourceClosure(ROOT, ['tools/export-squad-arena.ts']), 'tools/squad-lab/brains.bin'],
@@ -277,9 +277,9 @@ async function pool(steps: AssetStep[]): Promise<void> {
 }
 
 // The Bun world build is independent of Blender assets; run it alongside.
+mkdirSync(CACHE, { recursive: true });
 const world = run(bun('tools/export-world.ts', ...(FORCE ? ['--force'] : [])), 'inherit');
 if (!process.env.OW_SKIP_ASSETS) {
-  mkdirSync(CACHE, { recursive: true });
   // Weapons load the arms blend, so they wait for it and hash its inputs.
   const armsHash = inputHash(ARMS);
   const cooks = Object.keys(MODEL_COOKS)
@@ -294,5 +294,5 @@ if (!process.env.OW_SKIP_ASSETS) {
   await pool([ARMS, ...standalone, PROC, ...weapons]);
 }
 const worldCode = await world;
-if (!process.env.OW_SKIP_ASSETS && !failed && worldCode === 0) await build(SQUADS);
+if (!failed && worldCode === 0) await build(SQUADS);
 process.exit(failed ? 1 : worldCode);

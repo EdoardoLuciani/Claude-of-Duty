@@ -99,8 +99,6 @@ export class StuckRecovery {
     agent.velocity.set(0, 0, 0);
     agent.speed = 0;
     agent.grounded = agent.controller.grounded;
-    agent.peek.end();
-    agent.releaseCover();
     this.count = 0;
     this.relocations++;
     this.outcome = 'relocated';
@@ -133,7 +131,6 @@ export class StuckRecovery {
     this.stuckTimer += dt;
     if (this.stuckTimer <= 1.1) return;
     this.stuckTimer = 0;
-    travel.repathTimer = 0;
     this.stuckHits++;
     if (this.stuckHits >= 2) this.start();
     else if (travel.hasMoveTarget && !this.active) travel.goTo(travel.moveTarget);
@@ -159,9 +156,7 @@ export class StuckRecovery {
     const p = this.sidestep(_v);
     this.outcome = p ? 'moving' : 'blocked';
     if (!p) return;
-    agent.peek.end();
-    // Keep the failed objective's owner through both successful and blocked sidesteps.
-    agent.travel.stepTo(p, agent.travel.pathObjective);
+    agent.travel.stepTo(p);
     this.active = true;
     this.time = 0;
     agent.desiredSpeed = 1.5;
@@ -174,10 +169,6 @@ export class StuckRecovery {
     if (agent.climb.live) return;
     this.wait = Math.max(0, this.wait - dt);
     if (agent.vault.active) return;
-    if (agent.combat.engaging) {
-      this.noProgressTime = this.noRouteTime = 0;
-      return;
-    }
     if (
       this.count > 0 &&
       !this.active &&
@@ -204,7 +195,6 @@ export class StuckRecovery {
     const stranded =
       agent.state !== STATE.IDLE &&
       !agent.travel.hasMoveTarget &&
-      agent.travel.pathObjective !== 'local' &&
       (reason === 'start-attachment' ||
         reason === 'disconnected' ||
         reason === 'execution-blocked');

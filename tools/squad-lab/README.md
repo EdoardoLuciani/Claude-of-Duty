@@ -1,7 +1,7 @@
 # Squad lab
 
 Offline training for enemy squads that learn their own tactics by fighting a player who learns
-too. CI does not run it. The game follows the trained `brains.bin` here with `?squads=learned`.
+too. CI does not run it. The game's soldiers follow the trained `brains.bin` here.
 
     bun tools/export-squad-arena.ts       # real map -> .cache/squad-lab
     cd tools/squad-lab && cargo build --release && cd ../..
@@ -27,10 +27,10 @@ tools/squad-lab/brains.bin` continues from the shipped brain; copy a better one 
   games, and throws cooked grenades at footsteps and round corners and missiles on open ground.
   Blasts use the game's numbers. What the player carries never depends on the number of soldiers,
   and only the outcome estimate used in training sees it: soldiers fight the same whatever the gun.
-- Spread, recoil and the ways to shoot repeat `COMBAT` and `LEARNED_FIRE` in
+- Spread, recoil and the ways to shoot repeat `COMBAT` and `FIRE_STYLES` in
   `src/ai/tuning.ts`. Change both together, then retrain.
 - `train.rs` trains both sides with PPO. A soldier's temperament (`Mood`) sets how much losses and
   time cost it; `--novelty` pays for approaches not used much lately.
 - `src/ai/squad-brain.ts` describes situations and options to the network exactly as
   `Sim::think` does. Change both together, then retrain.
-- `scripted.rs` approximates the current game AI for comparison; it is not the shipped code.
+- `scripted.rs` approximates the hand-written tactics the network replaced, for comparison.

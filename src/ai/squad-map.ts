@@ -1,5 +1,5 @@
 /**
- * What learned squads know about the map: places to stand, travel times between them and how
+ * What soldiers know about the map: places to stand, travel times between them and how
  * much of a body can be seen from one to another, plus the trained network's weights.
  * Written by tools/export-squad-arena.ts --game.
  */

@@ -218,9 +218,8 @@ try {
             }
           for (const phase of ['canAttach', 'project', 'lineOfWalk', 'findRoute'] as const)
             observe(ai.grid, 'nav', phase);
-          for (const phase of ['pick', 'peekOffset'] as const) observe(ai.cover, 'cover', phase);
+          for (const phase of ['update', 'drive'] as const) observe(ai.brain, 'brain', phase);
           observe(ai.grid._probe, 'attachment-controller', 'move', true);
-          for (const actor of ai.agents) observe(actor.positions, `actor-${actor.id}`, 'pick');
         }
         r.render = (...args): void => {
           const start = performance.now();

@@ -147,7 +147,7 @@ test('a stuck actor recovers by moving, bounded and without teleporting', async 
   a.locomotion.update(0);
   assert.equal(a.recovery.count, 0, 'real objective arrival restores the local recovery allowance');
   assert.equal(a.patrol.failStreak, 0, 'real objective arrival clears patrol failure history');
-  a.travel.stepTo(a.position.clone().add(new Vector3(0.2, 0, 0)), 'patrol');
+  a.travel.stepTo(a.position.clone().add(new Vector3(0.2, 0, 0)));
   a.recovery.active = true;
   a.recovery.count = 3;
   a.patrol.failStreak = 2;
@@ -157,7 +157,7 @@ test('a stuck actor recovers by moving, bounded and without teleporting', async 
     true,
     'a patrol recovery sidestep retains the tighter local arrival radius'
   );
-  a.travel.stepTo(a.position, 'patrol');
+  a.travel.stepTo(a.position);
   a.locomotion.update(0);
   assert.equal(a.recovery.count, 3, 'a local sidestep does not erase repeated objective failure');
   assert.equal(a.patrol.failStreak, 2, 'a recovery sidestep must not clear patrol failure history');
