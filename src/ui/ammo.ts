@@ -16,7 +16,6 @@ export interface AmmoState {
   bandages: number;
   healing: boolean;
   lethalCount: number;
-  cooking: boolean;
   grenadeEquipped: boolean;
   flashlight: boolean | null;
   laser: boolean | null;
@@ -51,6 +50,6 @@ export class AmmoPanel {
   }));
   update(s: AmmoState, rawDt: number): void {
     updateSlot(this.equipment[0], s.bandages, s.healing, rawDt);
-    updateSlot(this.equipment[1], s.lethalCount, s.cooking || s.grenadeEquipped, rawDt);
+    updateSlot(this.equipment[1], s.lethalCount, s.grenadeEquipped, rawDt);
   }
 }

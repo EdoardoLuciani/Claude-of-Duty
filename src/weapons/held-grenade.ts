@@ -176,10 +176,6 @@ export class HeldGrenade {
     const { vm } = this;
     if (this.state === 1) return;
     this.state = 1;
-    this.throwT = 0;
-    this.released = false;
-    this.cookType = null;
-    this.cookBlend = 0;
     this.group.visible = true;
     vm.showGun();
   }
@@ -210,10 +206,6 @@ export class HeldGrenade {
   throw(type: 'short' | 'long'): void {
     if (this.state !== 1) return;
     this.state = 2;
-    this.throwT = 0;
-    this.released = false;
-    this.cookType = type;
-    this.cookBlend = 1;
     this.timeline = THROWS[type];
   }
 

@@ -406,7 +406,7 @@ try {
       const lux = await meter({ position: e.camera.position.toArray() });
       await pump(12);
       const r = e.ctx.get('render'),
-        rt = r.viewRt;
+        rt = r._graph!.viewPass.renderTarget;
       const gain = r._graph?.preGain.value;
       if (!gain) throw Error('missing storage gain');
       const pixels = await r.renderer.readRenderTargetPixelsAsync(rt, 0, 0, rt.width, rt.height);

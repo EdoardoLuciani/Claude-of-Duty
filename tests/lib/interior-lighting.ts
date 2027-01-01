@@ -160,7 +160,7 @@ export async function interiorLighting(sceneLux: number): Promise<{
   camera.lookAt(wall);
   player.teleport(camera.position, camera.rotation);
   await pump(150);
-  const target = r.viewRt.clone(),
+  const target = r._graph!.viewPass.renderTarget.clone(),
     { width, height } = target;
   const metresPerPixel =
     (2 * camera.position.distanceTo(wall) * Math.tan((camera.fov * Math.PI) / 360)) / height;

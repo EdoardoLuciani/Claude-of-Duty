@@ -45,7 +45,6 @@ export class Sights {
   };
   declare reticleUniforms: {
     uAlpha: UniformNode<'float', number>;
-    uAspect: UniformNode<'float', number>;
     uChevron: UniformNode<'float', number>;
     uMradScale: UniformNode<'float', number>;
   };
@@ -62,8 +61,6 @@ export class Sights {
     corner: UniformNode<'float', number>;
   };
   scopeOverlay: THREE.Object3D = new THREE.Object3D();
-  declare scopeMask: THREE.Mesh<THREE.BufferGeometry, MeshBasicNodeMaterial>;
-  declare scopeReticle: THREE.Mesh<THREE.BufferGeometry, MeshBasicNodeMaterial>;
   /** ADS blend of the last posed frame. */
   private ads = 0;
 
@@ -165,16 +162,14 @@ export class Sights {
     mask.renderOrder = 30;
     mask.castShadow = false;
     this.scopeOverlay.add(mask);
-    this.scopeMask = mask;
 
     const retU = (this.reticleUniforms = {
       uAlpha: TSL.uniform(1),
       uChevron: TSL.uniform(0),
-      uAspect: TSL.uniform(16 / 9),
       uMradScale: TSL.uniform(sniperMradScale(20)),
     });
     const rp = TSL.uv().mul(2).sub(1).toVar();
-    const rc = TSL.vec2(rp.x.mul(retU.uAspect), rp.y);
+    const rc = TSL.vec2(rp.x.mul(maskU.uAspect), rp.y);
     const chevron = segmentEdge(rc, -0.07, -0.07, 0, 0, 0.012).add(
       segmentEdge(rc, 0, 0, 0.07, -0.07, 0.012)
     );
@@ -219,7 +214,6 @@ export class Sights {
     milMesh.renderOrder = 31;
     milMesh.castShadow = false;
     this.scopeOverlay.add(milMesh);
-    this.scopeReticle = milMesh;
   }
 
   /**
@@ -234,10 +228,8 @@ export class Sights {
    */
   updateReticle(w: WeaponEntry, ads: number): void {
     const { vm } = this;
-    if (!w.mountedOptic || w.mountedOptic.optic.kind === 'scope') {
-      this.reticle.visible = false;
-      return;
-    }
+    this.reticle.visible = false;
+    if (!w.mountedOptic || w.mountedOptic.optic.kind === 'scope') return;
     // Mounted glass can live on an animated slide/bone, not just the rig.
     const { mount, sight, optic } = w.mountedOptic;
     mount.updateWorldMatrix(true, false);
@@ -249,10 +241,7 @@ export class Sights {
 
     // Where the axis ray from the eye crosses the lens plane.
     const s = _v.dot(_v3);
-    if (s <= 0.02) {
-      this.reticle.visible = false;
-      return;
-    }
+    if (s <= 0.02) return;
     _v2.copy(_v3).multiplyScalar(s); // dot position in camera space
     // MOA belongs to the target/world view, not the independently framed weapon camera:
     // narrowing weapon FOV must not magnify the reticle.
@@ -269,10 +258,7 @@ export class Sights {
     const { window: opening } = optic;
     const reach =
       Math.hypot(opening.halfWidth, opening.halfHeight) + Math.max(ringRadius, dotRadius);
-    if (Math.hypot(_v2.x - _v.x, _v2.y - _v.y) > reach) {
-      this.reticle.visible = false;
-      return;
-    }
+    if (Math.hypot(_v2.x - _v.x, _v2.y - _v.y) > reach) return;
     const win = this.window;
     win.center.value.copy(_v);
     win.right.value.set(1, 0, 0).transformDirection(_m).applyQuaternion(vm.rig.quaternion);
@@ -308,7 +294,6 @@ export class Sights {
     const reticle = this.reticleUniforms;
     reticle.uAlpha.value = smootherstep(0.88, 0.99, ads);
     reticle.uChevron.value = optic?.reticle === 'chevron' ? 1 : 0;
-    reticle.uAspect.value = vm.ctx.viewCamera.aspect;
     reticle.uMradScale.value = sniperMradScale(vm.ctx.camera.fov);
   }
 

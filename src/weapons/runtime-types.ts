@@ -75,7 +75,6 @@ export interface WeaponAnimation {
   fire(): void;
   /** Seconds from a shot until its case leaves the port; else the shot cadence decides. */
   ejectDelay?: number;
-  poseQ: THREE.Quaternion;
   handTarget(side: 'left' | 'right', position: THREE.Vector3, quaternion: THREE.Quaternion): void;
   applyHands(left: Arm, right: Arm): void;
 }

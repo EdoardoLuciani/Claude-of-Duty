@@ -347,7 +347,9 @@ export class Ballistics {
       }
     }
 
-    this._selectActorRegions();
+    // Actor deduplication must not look through a stop or past a deflection.
+    // Include only free flight and interiors with an authorized, reached exit.
+    for (const hit of result.impacts) if (hit.actor && !hit.exit) this.selectActorRegion(hit);
     return result;
   }
 
@@ -364,8 +366,9 @@ export class Ballistics {
   }
 
   _publish(hit: ShotImpact, shot: ShotResult): void {
-    this.phys.emitImpact(hit, shot, !shot.deferActorDamage);
+    this.phys.ctx.events.emit('bullet:impact', hit);
     if (hit.exit) return;
+    if (hit.actor && !shot.deferActorDamage) this.phys.emitBulletDamage(hit, shot);
     if (hit.body) {
       const j = 0.12 * hit.damage;
       hit.body.applyImpulse(
@@ -396,14 +399,6 @@ export class Ballistics {
     p.to.copy(to);
     p.damage = damage;
     p.endDamage = endDamage;
-  }
-
-  /** Actor deduplication must not look through a stop or past a deflection.
-   * Include only free flight and interiors with an authorized, reached exit. */
-  _selectActorRegions(): void {
-    for (const hit of this.result.impacts) {
-      if (hit.actor && !hit.exit) this.selectActorRegion(hit);
-    }
   }
 
   /** Promote a retained actor contact only along actual reached paths. */

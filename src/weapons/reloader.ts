@@ -99,10 +99,7 @@ export class Reloader {
       spares.sort(byFullest);
     }
     s.mag = next;
-    if (empty && !s.chambered && s.mag > 0) {
-      s.mag--;
-      s.chambered = true;
-    }
+    if (empty) this.chamber();
     if (s.def.id === 'lmg') weapons._syncAmmoState(s);
   }
 
@@ -124,11 +121,8 @@ export class Reloader {
   private continueTube(): void {
     const { weapons } = this;
     const s = weapons.state;
-    if (!this.tubeLoop || s.spares.length === 0 || s.mag >= s.def.magSize) {
-      this.tubeLoop = false;
-      return;
-    }
-    weapons.viewmodel.play('reloadTac');
+    this.tubeLoop = s.spares.length > 0 && s.mag < s.def.magSize;
+    if (this.tubeLoop) weapons.viewmodel.play('reloadTac');
   }
 
   emit(phase: ReloadPhase): void {

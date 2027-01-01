@@ -143,7 +143,6 @@ test('gesture precedence, interrupted firing, last shot and clock boundaries', (
   const first = createAuthoredRig({ root, animations });
   const second = createAuthoredRig({ root: root.clone(), animations });
   assert.notEqual(first.mixer, second.mixer);
-  assert.notEqual(first.poseQ, second.poseQ);
   first.reset();
   first._sample('Fire', 0.4);
   assert.equal(first.time, 0.4);

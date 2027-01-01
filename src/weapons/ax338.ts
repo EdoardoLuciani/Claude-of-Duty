@@ -40,7 +40,6 @@ function createAX338Animation(model: AuthoredWeapon): WeaponAnimation {
       // not as a quaternion. Restore unit rotations before matrices/hand contacts.
       for (const control of rotationControls) control.quaternion.normalize();
       this.root.updateMatrix();
-      this.poseQ.copy(this.root.quaternion);
     },
 
     update(

@@ -303,7 +303,6 @@ export class MantleMotion {
     }
     // Come to rest on a sill: there may be a storey of air beyond it.
     if (ledge.low && ledge.kind === LEDGE_MANTLE) this.exitSpeed = 0;
-    this.evaluate(0);
   }
 
   end(): void {
@@ -315,21 +314,13 @@ export class MantleMotion {
     this.camRoll = 0;
   }
 
-  get progress(): number {
-    return clamp01(this.t / this.duration);
-  }
-
   /** Advance and write the curve outputs. Returns true while still climbing. */
   step(dt: number): boolean {
-    if (!this.active) return false;
     this.t += dt;
-    this.evaluate(this.progress);
-    return this.t < this.duration;
-  }
-
-  evaluate(u: number): void {
+    const u = clamp01(this.t / this.duration);
     if (this.kind === LEDGE_VAULT) this._evalVault(u);
     else this._evalMantle(u);
+    return this.t < this.duration;
   }
 
   /** Up first, then in — the shape of pulling yourself onto a roof. */

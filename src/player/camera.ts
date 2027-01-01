@@ -58,7 +58,6 @@ export class CameraRig {
   slideSide: number = 1;
   // ---- outputs ---------------------------------------------------------
   bobOffset: THREE.Vector3 = new THREE.Vector3();
-  offset: THREE.Vector3 = new THREE.Vector3();
   eyePosition: THREE.Vector3 = new THREE.Vector3();
   rotation: THREE.Euler = new THREE.Euler(0, 0, 0, 'YXZ');
   forward: THREE.Vector3 = new THREE.Vector3(0, 0, -1);
@@ -271,46 +270,38 @@ export class CameraRig {
     const breathPos = (bA * 0.6 + bB * 0.4) * B.posAmp * (1 - 0.8 * moveFactor);
 
     // ---- mantle ----------------------------------------------------------
-    const mm = m.mantleMotion;
-    const mantleY = mm.active ? mm.camY : 0;
-    const mantleFwd = mm.active ? mm.camForward : 0;
-    const mantlePitch = mm.active ? mm.camPitch : 0;
-    const mantleRoll = mm.active ? mm.camRoll : 0;
+    const mm = m.mantleMotion; // all zero unless climbing
 
     // ---- assemble position ----------------------------------------------
     const base = m.sampleRender(this.ctx.time.alpha);
-    const bobX = this.bobOffset.x;
-    const bobY = this.bobOffset.y;
-    const bobZ = this.bobOffset.z;
+    const bob = this.bobOffset;
 
     // Lean is applied in world space further down (it comes from the validated
     // capsule probe, not from the bob basis).
-    const lateral = bobX + shakeX;
+    const lateral = bob.x + shakeX;
     const vertical =
-      bobY +
+      bob.y +
       this.dip.value +
       this.step.value +
       (this.stepLag.value - rise) +
       shakeY +
-      mantleY +
+      mm.camY +
       breathPos -
       this.slideBlend * 0.1;
-    const forward = bobZ + this.punch.value + mantleFwd + this.slideBlend * 0.045;
+    const forward = bob.z + this.punch.value + mm.camForward + this.slideBlend * 0.045;
 
-    this.offset.set(0, 0, 0);
-    this.offset.addScaledVector(this._right, lateral);
-    this.offset.addScaledVector(this._fwd, forward);
-    this.offset.y += vertical;
-
-    this.eyePosition.set(
-      base.x + m.leanOffsetX + this.offset.x,
-      base.y + this.eye + this.offset.y - Math.abs(m.leanAmount) * MOVE.lean.drop,
-      base.z + m.leanOffsetZ + this.offset.z
-    );
+    this.eyePosition
+      .set(
+        base.x + m.leanOffsetX,
+        base.y + this.eye + vertical - Math.abs(m.leanAmount) * MOVE.lean.drop,
+        base.z + m.leanOffsetZ
+      )
+      .addScaledVector(this._right, lateral)
+      .addScaledVector(this._fwd, forward);
 
     // ---- assemble rotation ----------------------------------------------
     const pitch = clamp(
-      m.pitch + this.kickPitch.value + breathPitch + this.bobPitch + shakePitch + mantlePitch,
+      m.pitch + this.kickPitch.value + breathPitch + this.bobPitch + shakePitch + mm.camPitch,
       -CAMERA.pitchLimit,
       CAMERA.pitchLimit
     );
@@ -323,7 +314,7 @@ export class CameraRig {
       this.bobRoll +
       this.kickRoll.value +
       shakeRoll +
-      mantleRoll -
+      mm.camRoll -
       m.leanAmount * MOVE.lean.roll;
 
     this.rotation.set(pitch, yaw, roll);

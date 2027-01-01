@@ -152,32 +152,10 @@ function lmg(parent: HTMLElement): void {
     r(s, 21.4, 2.2, 8.6, 3.2, 0.3);
     poly(s, '15.2,12.6 26.2,12.6 25.4,19.6 15.6,19.6'); // box mag
     poly(s, '28.2,12.8 32.2,12.8 31.2,17.4 27.8,17.4');
-    svg(
-      'line',
-      {
-        x1: 42,
-        y1: 10.4,
-        x2: 40.2,
-        y2: 19.2,
-        stroke: 'currentColor',
-        'stroke-width': 1.4,
-        'stroke-linecap': 'square',
-      },
-      s
-    );
-    svg(
-      'line',
-      {
-        x1: 45.4,
-        y1: 10.4,
-        x2: 47.4,
-        y2: 19.2,
-        stroke: 'currentColor',
-        'stroke-width': 1.4,
-        'stroke-linecap': 'square',
-      },
-      s
-    );
+    const bipod = { stroke: 'currentColor', 'stroke-width': 1.4, 'stroke-linecap': 'square' };
+    const g = svg('g', bipod, s);
+    svg('line', { x1: 42, y1: 10.4, x2: 40.2, y2: 19.2 }, g);
+    svg('line', { x1: 45.4, y1: 10.4, x2: 47.4, y2: 19.2 }, g);
   });
 }
 

@@ -48,7 +48,6 @@ const HUD_DEFAULTS = {
   weaponName: 'M4A1',
   fireMode: 'auto' as WeaponMode,
   lethalCount: 2,
-  cooking: false,
   grenadeEquipped: false,
   flashlight: null as boolean | null,
   laser: null as boolean | null,

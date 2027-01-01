@@ -85,7 +85,6 @@ export class RenderSystem {
   declare _cascadeReceiver: ReturnType<typeof createCascadeReceiver>;
   declare depthTexture: Texture;
   declare hdrRt: RenderTarget;
-  declare viewRt: RenderTarget;
   /** The readback in flight; the next one waits for it. */
   _meterTask: Promise<void> | null = null;
 
@@ -188,7 +187,6 @@ export class RenderSystem {
     this._graph.setWorldScale(this.ctx.config.worldScale);
     this.depthTexture = this._graph.linearDepth.value;
     this.hdrRt = this._graph.worldPass.renderTarget;
-    this.viewRt = this._graph.viewPass.renderTarget;
     this._meterPass = createHdrMeter(this.renderer, this.hdrRt.texture, this.depthTexture);
     return this._graph;
   }

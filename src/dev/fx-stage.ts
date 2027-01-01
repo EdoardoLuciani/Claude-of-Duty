@@ -160,7 +160,7 @@ class FxStage {
     const pr = this.probes;
     this.eye.setFromMatrixPosition(cam.matrixWorld);
     const ph = fx.physics;
-    let best: Pick<FxTargetFrame, 'point' | 'normal' | 'surface' | 'distance'> | null = null;
+    let best = -1;
     let bestDist = Infinity;
     if (ph.staticWorld.triCount > 0) {
       // Dense 9x7 probes find facing walls rather than skipping to grazing props.
@@ -210,27 +210,19 @@ class FxStage {
         const score = pr[a + 7] - Math.min(support, 12) * 1.0;
         if (score < bestDist) {
           bestDist = score;
-          best = best ?? {
-            point: new THREE.Vector3(),
-            normal: new THREE.Vector3(),
-            surface: 'concrete',
-            distance: 0,
-          };
-          best.point.set(pr[a], pr[a + 1], pr[a + 2]);
-          best.normal.set(nx, ny, nz);
-          best.surface = this.probeSurf[i];
-          best.distance = pr[a + 6];
+          best = i;
         }
       }
     }
     // Real geometry always beats the virtual plane: decals at 20 m still read as
     // bullet holes, a burst with no decals at all does not.
-    if (best && best.distance < 22) {
-      t.point.copy(best.point);
-      t.normal.copy(best.normal);
-      t.surface = best.surface;
+    const b = best * 8;
+    if (best >= 0 && pr[b + 6] < 22) {
+      t.point.fromArray(pr, b);
+      t.normal.fromArray(pr, b + 3);
+      t.surface = this.probeSurf[best];
       t.hit = true;
-      t.distance = best.distance;
+      t.distance = pr[b + 6];
     } else {
       // Nothing close enough to shoot: stage the burst on a virtual plane in
       // front of the camera and skip decals (there is nothing to stick to).

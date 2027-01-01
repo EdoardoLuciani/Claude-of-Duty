@@ -1,10 +1,9 @@
 import * as THREE from 'three';
 
-import type { EngineSystems } from '../core/context.ts';
+import type { EngineEventMap } from '../core/events.ts';
 import { DEG } from '../core/math.ts';
 import { resolveShotRecoil, type ShotRecoil } from './attachment-rules.ts';
-import { RECOIL, shotInterval, STANCE_BRACE, WEAPON_DEFS } from './defs.ts';
-import type { WeaponDef } from './defs.ts';
+import { RECOIL, shotInterval, STANCE_BRACE } from './defs.ts';
 import type { WeaponSystem } from './index.ts';
 import type { WeaponState } from './runtime-types.ts';
 import type { Viewmodel } from './viewmodel.ts';
@@ -31,14 +30,9 @@ export class Trigger {
   private baseDir: THREE.Vector3 = new THREE.Vector3();
   private disc: { x: number; y: number } = { x: 0, y: 0 };
   private shotRecoil: ShotRecoil = { push: 0, travel: 0, rise: 0 };
-  private payload: {
-    actor: EngineSystems['player'] | null;
-    weapon: WeaponDef;
-    origin: THREE.Vector3;
-    dir: THREE.Vector3;
-  } = {
+  private payload: EngineEventMap['weapon:fire'] = {
     actor: null,
-    weapon: WEAPON_DEFS.rifle,
+    weapon: null,
     origin: new THREE.Vector3(),
     dir: new THREE.Vector3(),
   };

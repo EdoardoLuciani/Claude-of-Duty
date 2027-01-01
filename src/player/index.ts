@@ -8,7 +8,7 @@ import * as THREE from 'three';
 
 import type { EngineContext, SystemId } from '../core/context.ts';
 import type { DamageCause, EngineEventMap } from '../core/events.ts';
-import { clamp, clamp01, DEG, lerp, smootherstep } from '../core/math.ts';
+import { clamp, clamp01, DEG, lerp, smootherstep, wrapAngle } from '../core/math.ts';
 import type { Collider, PhysicsSystem } from '../physics/index.ts';
 import { CameraRig } from './camera.ts';
 import { HealController, type HealHudState } from './heal.ts';
@@ -183,12 +183,9 @@ export class PlayerSystem {
       dPitch *= 0.55;
     }
 
-    m.yaw += dYaw;
-    m.pitch = clamp(m.pitch + dPitch, -CAMERA.pitchLimit, CAMERA.pitchLimit);
     // Keep yaw bounded so long sessions never lose float precision.
-    if (m.yaw > Math.PI) m.yaw -= Math.PI * 2;
-    else if (m.yaw < -Math.PI) m.yaw += Math.PI * 2;
-
+    m.yaw = wrapAngle(m.yaw + dYaw);
+    m.pitch = clamp(m.pitch + dPitch, -CAMERA.pitchLimit, CAMERA.pitchLimit);
     m.yawRate = dt > 1e-5 ? dYaw / dt : 0;
   }
 

@@ -30,10 +30,6 @@ interface RagdollOptions {
   boneMap: THREE.Bone[];
 }
 
-function isBone(object: THREE.Object3D | null): object is THREE.Bone {
-  return object instanceof THREE.Bone;
-}
-
 /** Gauss-Seidel iterations per fixed step. */
 const ITERATIONS = 8;
 /** Capsule radius as a share of bone length. */
@@ -851,7 +847,7 @@ export function specFromSkeleton(
   const v = new THREE.Vector3();
   const v2 = new THREE.Vector3();
 
-  const specIndexOfBone = new Map<THREE.Bone, number>();
+  const specIndexOfBone = new Map<THREE.Object3D | null, number>();
   for (let i = 0; i < bones.length; i++) {
     const bone = bones[i];
     bone.updateWorldMatrix(true, false);
@@ -870,7 +866,7 @@ export function specFromSkeleton(
     if (len < 1e-4) continue;
     const si = spec.length;
     specIndexOfBone.set(bone, si);
-    const parentSpec = isBone(bone.parent) ? (specIndexOfBone.get(bone.parent) ?? -1) : -1;
+    const parentSpec = specIndexOfBone.get(bone.parent) ?? -1;
     spec.push({
       name: bone.name || `bone${i}`,
       head: [v.x, v.y, v.z] as const,

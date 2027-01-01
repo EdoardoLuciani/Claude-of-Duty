@@ -527,7 +527,6 @@ test('firing mid-reload regrips the foregrip', (): void => {
         reset(): void {},
         update(): void {},
         fire(): void {},
-        poseQ: new THREE.Quaternion(),
       }),
     }
   );

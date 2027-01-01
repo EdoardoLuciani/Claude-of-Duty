@@ -19,12 +19,8 @@ export class Rng {
   private _spare: number | undefined;
 
   constructor(seed: number) {
-    this.seed(seed);
-  }
-
-  seed(s: number): this {
     // SplitMix32 to spread one 32-bit seed across the four state words.
-    let z = s >>> 0;
+    let z = seed >>> 0;
     const next = (): number => {
       z = (z + 0x9e3779b9) >>> 0;
       let x = z;
@@ -36,7 +32,6 @@ export class Rng {
     this.s1 = next();
     this.s2 = next();
     this.s3 = next();
-    return this;
   }
 
   /** Uniform uint32. */

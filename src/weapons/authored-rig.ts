@@ -23,7 +23,6 @@ export interface AuthoredRig {
   mixer: THREE.AnimationMixer;
   actions: Record<string, THREE.AnimationAction>;
   hands: Record<HandSide, AuthoredHand>;
-  poseQ: THREE.Quaternion;
   name: string | null;
   time: number;
   fireTime: number;
@@ -59,7 +58,6 @@ export function createAuthoredRig(model: RigModel, { scaled = [] }: RigOptions =
     mixer,
     actions: createAuthoredActions(mixer, model.animations),
     hands: discoverAuthoredHands(node),
-    poseQ: new THREE.Quaternion(),
     name: null,
     time: 0,
     fireTime: Infinity,
@@ -69,7 +67,6 @@ export function createAuthoredRig(model: RigModel, { scaled = [] }: RigOptions =
     _sample(name: string, time: number): void {
       sampleAuthoredAction(this, name, time);
       this.root.updateMatrix();
-      this.poseQ.copy(this.root.quaternion);
       for (const part of hidden) part.visible = part.scale.x > 0.5;
     },
     fire(): void {

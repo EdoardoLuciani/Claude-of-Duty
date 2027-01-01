@@ -261,6 +261,18 @@ export function closestPtSegSeg(
 }
 
 const _tmp = makeClosest();
+/** Keep `_tmp` in `out` if its `d` beats `best`; returns the smaller. Strict, so ties keep the first. */
+function keepCloser(d: number, best: number, out: ClosestResult): number {
+  if (!(d < best)) return best; // also rejects NaN
+  out.ax = _tmp.ax;
+  out.ay = _tmp.ay;
+  out.az = _tmp.az;
+  out.bx = _tmp.bx;
+  out.by = _tmp.by;
+  out.bz = _tmp.bz;
+  out.s = _tmp.s;
+  return d;
+}
 
 /**
  * Squared distance between segment p0p1 and triangle abc, plus the closest
@@ -370,38 +382,11 @@ export function segTriangleClosest(
 
   // Segment vs triangle edges AB, BC, CA; strict improvement preserves tie order.
   let d = closestPtSegSeg(p0x, p0y, p0z, p1x, p1y, p1z, ax, ay, az, bx, by, bz, _tmp);
-  if (d < best) {
-    best = d;
-    out.ax = _tmp.ax;
-    out.ay = _tmp.ay;
-    out.az = _tmp.az;
-    out.bx = _tmp.bx;
-    out.by = _tmp.by;
-    out.bz = _tmp.bz;
-    out.s = _tmp.s;
-  }
+  best = keepCloser(d, best, out);
   d = closestPtSegSeg(p0x, p0y, p0z, p1x, p1y, p1z, bx, by, bz, cx, cy, cz, _tmp);
-  if (d < best) {
-    best = d;
-    out.ax = _tmp.ax;
-    out.ay = _tmp.ay;
-    out.az = _tmp.az;
-    out.bx = _tmp.bx;
-    out.by = _tmp.by;
-    out.bz = _tmp.bz;
-    out.s = _tmp.s;
-  }
+  best = keepCloser(d, best, out);
   d = closestPtSegSeg(p0x, p0y, p0z, p1x, p1y, p1z, cx, cy, cz, ax, ay, az, _tmp);
-  if (d < best) {
-    best = d;
-    out.ax = _tmp.ax;
-    out.ay = _tmp.ay;
-    out.az = _tmp.az;
-    out.bx = _tmp.bx;
-    out.by = _tmp.by;
-    out.bz = _tmp.bz;
-    out.s = _tmp.s;
-  }
+  best = keepCloser(d, best, out);
 
   out.d2 = best;
   return best;

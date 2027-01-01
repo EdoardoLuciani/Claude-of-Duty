@@ -215,7 +215,7 @@ function concrete(fx: FxSystem, p: Vec3Like, n: Vec3Like, inc: Vec3Like, e: numb
   // to avoid neutral dust turning blue under sky lighting. sunSide darkens
   // sub-puffs thrown away from the sun for cluster-level self-shadowing.
   const nDust = Math.round(9 * q) + 3;
-  const sun = fx.sunWorld();
+  const sun = fx.ctx.get('sky').keyDirection;
   for (let i = 0; i < nDust; i++) {
     const band = i % 3; // 0 fast+small, 1 mid, 2 slow lingering veil
     cone(V2, rng, rx, ry, rz, band === 0 ? 0.85 : 1.25, 0.7);
@@ -379,7 +379,7 @@ function plaster(fx: FxSystem, p: Vec3Like, n: Vec3Like, inc: Vec3Like, e: numbe
   const ry = (V.y + n.y * 1.3) * 0.5;
   const rz = (V.z + n.z * 1.3) * 0.5;
   let s;
-  const PSUN = fx.sunWorld();
+  const PSUN = fx.ctx.get('sky').keyDirection;
   const nDust = Math.round(8 * q) + 3;
   for (let i = 0; i < nDust; i++) {
     cone(V2, rng, rx, ry, rz, 1.3, 0.6);
