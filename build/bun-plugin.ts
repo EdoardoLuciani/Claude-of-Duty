@@ -8,21 +8,31 @@
  * Dev bundles each target once per load: restart `bun run dev` after editing one.
  */
 import { execFileSync, type ExecFileSyncOptionsWithStringEncoding } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 
 import type { BunPlugin, OnLoadResult, OnResolveResult } from 'bun';
 
 const PATTERN = /new URL\(\s*'([^']+)\.ts',\s*import\.meta\.url\s*\)/g;
+const ROOT = resolve(import.meta.dirname, '..');
 const REVISION = ((): string => {
   const options: ExecFileSyncOptionsWithStringEncoding = {
-    cwd: resolve(import.meta.dirname, '..'),
+    cwd: ROOT,
     encoding: 'utf8',
+    maxBuffer: 256 * 1024 * 1024,
     stdio: ['ignore', 'pipe', 'ignore'],
   };
   try {
     const head = execFileSync('git', ['rev-parse', 'HEAD'], options).trim();
-    const dirty = execFileSync('git', ['status', '--porcelain'], options).trim();
-    return head + (dirty ? '+dirty' : '');
+    // Uncommitted work is hashed, so that two dirty builds can be told apart.
+    const diff = execFileSync('git', ['diff', 'HEAD', '--binary'], options);
+    const untracked = ['ls-files', '--others', '--exclude-standard', '-z'];
+    const added = execFileSync('git', untracked, options).split('\0').filter(Boolean);
+    if (!diff && !added.length) return head;
+    const hash = createHash('sha256').update(diff);
+    for (const file of added) hash.update(file).update(readFileSync(resolve(ROOT, file)));
+    return `${head}+dirty.${hash.digest('hex').slice(0, 12)}`;
   } catch {
     return 'unknown'; // Source archives need not include Git metadata or the Git binary.
   }
