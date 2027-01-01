@@ -154,7 +154,8 @@ test('a target behind a soldier never bends the head or gun to the floor', (): v
       a.setState({ clip, speed: 0, aimTarget: target, lookTarget: target, aimWeight: 0.55 });
       a.update(1 / 60);
       const head = new THREE.Vector3().setFromMatrixColumn(bones[RIG.index('Head')].matrixWorld, 2);
-      for (const [part, dir] of [['head', head] as const, ['gun', a.muzzleDir] as const])
-        assert.ok(dir.y > -0.25, `${clip}, ${degrees} degrees behind: ${part} dips ${dir.y}`);
+      const at = `${clip}, target ${degrees} degrees from the front`;
+      assert.ok(head.y > -0.25, `${at}: head dips ${head.y}`);
+      assert.ok(a.muzzleDir.y > -0.25, `${at}: gun dips ${a.muzzleDir.y}`);
     }
 });

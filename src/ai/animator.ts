@@ -423,18 +423,15 @@ export class Animator {
     this._applyWorld(i, dq);
   }
 
-  /** A target behind the body, mirrored to the front: the shortest turn to it would dip the
-   * head and gun through the floor. Level with the shoulders both agree, so nothing snaps. */
+  /** Mirror a target behind the body to the front: the shortest turn to it would dip the head
+   * and gun through the floor. One directly to the side stays put, so crossing over is smooth. */
   _ahead(target: THREE.Vector3): THREE.Vector3 {
     const body = this.bones[0].parent;
     if (!body) return target;
-    const m = body.matrixWorld.elements;
-    const length = Math.hypot(m[8], m[10]);
-    const x = m[8] / length,
-      z = m[10] / length;
-    const behind = (target.x - m[12]) * x + (target.z - m[14]) * z;
-    if (behind >= 0) return target;
-    return this._front.set(target.x - 2 * behind * x, target.y, target.z - 2 * behind * z);
+    const forward = this._v.setFromMatrixColumn(body.matrixWorld, 2).normalize();
+    const origin = this._v2.setFromMatrixPosition(body.matrixWorld);
+    const offset = this._front.copy(target).sub(origin);
+    return offset.dot(forward) < 0 ? offset.reflect(forward).add(origin) : target;
   }
 
   _aimIk(target: THREE.Vector3, weight: number): void {

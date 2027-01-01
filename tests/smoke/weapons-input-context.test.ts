@@ -921,7 +921,7 @@ test('the wheel and fire work the radio', (): void => {
   frame({ wheel: -2 });
   tap('Mouse0');
   assert(wp.radio.markingTarget && strikes === 0, 'the request only turns the laser on');
-  assert.equal(prompts[prompts.length - 1].key, bindingLabel('fire'));
+  assert.equal(prompts[prompts.length - 1].text, 'LAUNCH AT LASER');
   tap('Mouse2');
   assert(wp.radioEquipped && !wp.radio.markingTarget, 'aim cancels the laser');
   tap('Mouse0');
