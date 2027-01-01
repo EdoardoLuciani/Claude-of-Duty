@@ -8,7 +8,7 @@ import * as THREE from 'three';
 
 import type { EngineContext } from '../core/context.ts';
 import type { EngineEventMap } from '../core/events.ts';
-import { clamp } from '../core/math.ts';
+import { clamp, wrapAngle } from '../core/math.ts';
 import type { Rng } from '../core/rng.ts';
 import type { PhysicsSystem } from '../physics/index.ts';
 import { EVIDENCE, STATE } from './agent-state.ts';
@@ -18,7 +18,6 @@ import { INFANTRY } from './capabilities.ts';
 import { Combat, RELOCATE_GIVE_UP } from './combat.ts';
 import { CoverPeek } from './cover-peek.ts';
 import { FiringPositions } from './firing-positions.ts';
-import { wrapAngle } from './footwork.ts';
 import { GrenadeThrow } from './grenade-throw.ts';
 import type { AiSystem } from './index.ts';
 import { LadderClimb } from './ladder-climb.ts';
@@ -795,8 +794,8 @@ export class Agent {
       suppress: this.suppression * 0.8,
     });
 
-    // ANIMATION RATE LOD. The pose write, the three IK chains and the two foot
-    // ground rays are the whole per-actor cost, and for an actor that cannot
+    // ANIMATION RATE LOD. The pose solve, the bone writes and the stepping boots'
+    // ground probes are the whole per-actor cost, and for an actor that cannot
     // reach a pixel this frame (see AiSystem._updateRelevance) they buy nothing.
     // Evaluate a third as often and hand the solver the accumulated dt, so the
     // stride clock, the recoil spring and the reload timeline stay on the same

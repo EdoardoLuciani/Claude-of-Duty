@@ -47,7 +47,7 @@ export class GrenadeThrow {
 
   unsafe(target: THREE.Vector3): boolean {
     const { agent } = this;
-    const from = this.hand(_v);
+    const from = this.hand();
     const land = _v3;
     if (agent.ai.predictGrenadeLand(from, target, land) < 0) return true;
     if (agent.position.distanceToSquared(land) < GRENADE_RADIUS * GRENADE_RADIUS) return true;
@@ -62,9 +62,9 @@ export class GrenadeThrow {
   }
 
   /** Where the grenade leaves his hand. */
-  private hand(out: THREE.Vector3): THREE.Vector3 {
+  private hand(): THREE.Vector3 {
     const { position, yaw, scale } = this.agent;
-    return out
+    return _v
       .fromArray(THROW_POINT)
       .multiplyScalar(scale)
       .applyAxisAngle(THREE.Object3D.DEFAULT_UP, yaw)
@@ -93,7 +93,7 @@ export class GrenadeThrow {
   private release(): void {
     const { agent, target } = this;
     // A squadmate can have run into the way since.
-    if (this.unsafe(target) || !agent.ai.throwGrenade(agent, this.hand(_v), target)) {
+    if (this.unsafe(target) || !agent.ai.throwGrenade(agent, this.hand(), target)) {
       this.cooldown = 0.45;
       return;
     }

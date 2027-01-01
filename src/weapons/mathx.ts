@@ -6,7 +6,7 @@
  * mutates its target or returns a scalar. No `new` inside update().
  */
 
-import { Spring, TAU } from '../core/math.ts';
+import { Spring } from '../core/math.ts';
 
 interface SignedRng {
   signed(): number;
@@ -111,11 +111,4 @@ export class Noise1 {
     }
     return sum / norm;
   }
-}
-
-/** Wrap an angle into (-PI, PI]. */
-export function wrapPi(a: number): number {
-  a = (a + Math.PI) % TAU;
-  if (a < 0) a += TAU;
-  return a - Math.PI;
 }

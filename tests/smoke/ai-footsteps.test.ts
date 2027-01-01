@@ -13,7 +13,8 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 
 import type { Agent } from '../../src/ai/agent.ts';
-import type { Animator, FloorHit } from '../../src/ai/animator.ts';
+import type { Animator } from '../../src/ai/animator.ts';
+import type { FloorHit } from '../../src/ai/footwork.ts';
 import type { EngineEventMap } from '../../src/core/events.ts';
 import { makeAgent } from '../lib/agent-fixture.ts';
 import { createTestContext } from '../lib/context.ts';

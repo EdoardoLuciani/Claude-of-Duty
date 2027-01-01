@@ -6,7 +6,8 @@
 import * as THREE from 'three';
 
 import { hasOwn } from '../core/guards.ts';
-import { clamp, clamp01, damp, lerp, smoothstep, TAU } from '../core/math.ts';
+import { clamp, clamp01, damp, lerp, smoothstep, wrapAngle } from '../core/math.ts';
+import { RIG } from './rig.ts';
 
 const { PI, sin, cos, min, max, abs, exp, hypot, atan2 } = Math;
 
@@ -34,7 +35,7 @@ const WALK = {
   /** How far the heel kicks up behind during the swing. */
   kick: 0.25,
 };
-export type Gait = typeof WALK;
+type Gait = typeof WALK;
 const JOG: Gait = {
   rate: 1.3,
   duty: 0.35,
@@ -87,8 +88,9 @@ const WALK_SPEED = 1.4,
 const KEYS = Object.keys(WALK).filter((key): key is keyof Gait => hasOwn(WALK, key));
 
 /** Sole geometry about the ankle, in rig metres: height, then the two points it rocks over. */
-const ANKLE = 0.088;
-const BALL = { y: 0.03, z: 0.13 };
+const [FOOT, TOE] = ['FootR', 'ToeR'].map((name): THREE.Vector3 => RIG.bindPos[RIG.index(name)]);
+const ANKLE = FOOT.y;
+const BALL = { y: TOE.y, z: TOE.z - FOOT.z };
 const HEEL = { y: 0, z: -0.055 };
 
 /** Seconds a correcting step takes, and the drift that causes one. */
@@ -107,8 +109,6 @@ export interface FloorHit {
   nz: number;
 }
 export type FloorProbe = (x: number, z: number, y: number, out: FloorHit) => boolean;
-
-export const wrapAngle = (a: number): number => a - TAU * Math.round(a / TAU);
 
 /** Smoothstep for a boot that set off at `begun`, part way through its arc after a reversal. */
 const ease = (low: number, high: number, w: number, begun: number): number => {
@@ -269,11 +269,8 @@ export class Footwork {
     this.faced = yaw;
     for (const foot of this.feet) {
       this.home(foot, root, yaw);
-      foot.ground.copy(this.target);
-      this.ground(foot, root, foot.ground);
-      foot.yaw = yaw + foot.stance.yaw;
-      foot.swing = -1;
-      foot.pitch = foot.height = 0;
+      this.land(foot, root, yaw + foot.stance.yaw);
+      foot.pitch = 0;
     }
   }
 
@@ -359,11 +356,8 @@ export class Footwork {
         this.roll(dt, foot, phase / duty);
         continue;
       }
-      if (foot.swing < 0) this.liftOff(foot);
       // Land where the hip will be, ahead by its share of the coming contact.
-      const time = planted
-        ? contact * gait.reach - (phase / duty) * contact
-        : (1 - phase) / gait.rate + contact * gait.reach;
+      const time = contact * gait.reach + ((planted ? 0 : 1) - phase) / gait.rate;
       const lateral = foot.side * gait.track * this.scale;
       this.target.set(
         root.x + velocity.x * time + cos(facing) * lateral,
@@ -375,14 +369,16 @@ export class Footwork {
         this.land(foot, root, toe);
         this.roll(dt, foot, phase / duty);
       } else {
+        if (foot.swing < 0) this.liftOff(foot);
         foot.swing = (phase - duty) / (1 - duty);
         this.carry(dt, foot, root, toe, gait.lift, this.strikePitch());
       }
     }
   }
 
-  /** A stride run backward is its mirror image, so a reversal carries on from the same pose
-   * instead of dragging the body down over a boot that has just landed ahead. */
+  /** Turned back on himself, he carries on from the same pose instead of dragging the body down over
+   * the wrong boot: one he was just lifting pushes off, and a stride run backward is its mirror
+   * image. */
   private mirror(root: THREE.Vector3): void {
     const { course, velocity, gait } = this;
     if (course.dot(velocity) > -0.2 * this.speed) return;
@@ -390,10 +386,8 @@ export class Footwork {
     for (const foot of this.feet) {
       if (foot.swing < 0 || foot.swing > 0.4) continue;
       // Only just lifted, it goes straight back down to push off, and the other steps instead.
-      this.target.copy(foot.ground);
-      const { height } = foot;
-      this.land(foot, root, foot.yaw);
-      foot.height = height;
+      foot.swing = -1;
+      this.ground(foot, root, foot.ground);
       const other = foot === this.right ? this.left : this.right;
       if (other.swing >= 0) this.liftOff(other);
       this.phase = (gait.duty + (foot === this.right ? 0.5 : 0)) % 1;

@@ -8,17 +8,15 @@
 
 import * as THREE from 'three';
 
-import { clamp, damp, lerp, smoothstep, Spring, TAU } from '../core/math.ts';
-import { Footwork, wrapAngle } from './footwork.ts';
+import { clamp, damp, lerp, smoothstep, Spring, TAU, wrapAngle } from '../core/math.ts';
+import { Footwork } from './footwork.ts';
 import type { FloorHit, FloorProbe } from './footwork.ts';
 import type { LadderDirection, LadderPhase } from './ladder.ts';
 import * as Pose from './poses.ts';
-import { BORE_DIR, BORE_ORIGIN, Rig } from './rig.ts';
+import { BORE_DIR, BORE_ORIGIN, GRIP_L, Rig } from './rig.ts';
 import type { SoldierWeapon } from './soldier.ts';
 
 const { sin, cos, min, max, abs, hypot, atan2, sqrt } = Math;
-
-export type { FloorHit } from './footwork.ts';
 
 /** Furthest the torso and rifle turn off the body, and the head off the torso. */
 const AIM_YAW = 1.25;
@@ -56,7 +54,12 @@ const turn = (out: THREE.Quaternion, yaw: number, pitch: number, roll: number): 
 /** Yaw of a target, mirrored to the front when it is behind: turning the short way round to it
  * would drag the rifle through the body. One straight to the side stays put, so crossing over is
  * smooth. */
-const frontYaw = (x: number, z: number): number => atan2(x, abs(z));
+const frontYaw = (to: THREE.Vector3): number => atan2(to.x, abs(to.z));
+/** Pitch down to a target from `height`. */
+const downPitch = (to: THREE.Vector3, height: number): number =>
+  atan2(height - to.y, hypot(to.x, to.z));
+/** Advance a one-shot's clock, which goes inactive past `end`. */
+const tick = (t: number, end: number, dt: number): number => (t < 0 || t + dt > end ? -1 : t + dt);
 
 /** Rotation whose Y axis runs along `dir` and whose X axis is `normal`, both unit and square. */
 function limbFrame(
@@ -100,7 +103,7 @@ function makeLimb(rig: Rig, ...names: [upper: string, lower: string, end: string
     lowerLength,
     upperBind: frame(first),
     lowerBind: frame(second),
-    swing: upper === rig.index('UpperArmR') || upper === rig.index('UpperArmL') ? first : null,
+    swing: names[0].startsWith('UpperArm') ? first : null,
   };
 }
 
@@ -136,8 +139,9 @@ export class Animator {
     suppress: 0,
   };
   climbing = false;
-  private climbTravel = 0;
-  private climbPhase: LadderPhase = 'align';
+  private onLadder = false;
+  /** Progress through a climbing cycle, from 0 to 1. */
+  private climbCycle = 0;
   // One-shots run from 0 for their duration; negative is inactive.
   reloadT = -1;
   private reloadTime = 2.4;
@@ -162,6 +166,8 @@ export class Animator {
   private run = 0;
   private hurt = 0;
   private climb = 0;
+  /** How hard he is ducking from fire, never quite still. */
+  private ducked = 0;
   /** How far the trailing boot of a kneel is up on its toes. */
   private heel = 0;
   private lookYaw = 0;
@@ -175,7 +181,6 @@ export class Animator {
   private swingPitch = 0;
   /** Lowering that keeps both planted boots in reach. */
   private dip = 0;
-  private height = 0;
   /** Weight shifted over the boot that stands while the other corrects his stance. */
   private shift = 0;
   /** Top of what he is vaulting, above his feet as he leaves the ground. */
@@ -291,7 +296,7 @@ export class Animator {
       new THREE.Vector3(...p).sub(hand);
     this.butt = fromHand(BORE_ORIGIN);
     this.muzzle = fromHand(weapon?.muzzle ?? [-0.067, 1.327, 0.63]);
-    this.foregrip = fromHand(weapon?.foregrip ?? [-0.097, 1.304, 0.367]);
+    this.foregrip = fromHand(weapon?.foregrip ?? GRIP_L);
     this.magazine = fromHand(weapon?.magBottom ?? [-0.105, 1.11, 0.297]);
     this.ejection = fromHand(weapon?.ejection ?? [-0.133, 1.372, 0.243]);
   }
@@ -304,8 +309,8 @@ export class Animator {
    * holds its pose. Getting on and off the ladder is ordinary walking. */
   setClimb(active: boolean, travel: number, direction: LadderDirection, phase: LadderPhase): void {
     this.climbing = active;
-    this.climbTravel = direction === 'up' ? travel : -travel;
-    this.climbPhase = active ? phase : 'align';
+    this.onLadder = active && phase === 'shaft';
+    this.climbCycle = Pose.climbPhase(direction === 'up' ? travel : -travel);
     if (active) {
       this.reloadT = this.vaultT = this.throwT = -1;
       for (const spring of this.springs) spring.reset();
@@ -321,34 +326,33 @@ export class Animator {
   /** Flinch from a round that hit `region` travelling along `x`, `z` in the body's space. */
   hit(region: string, x: number, z: number, strength = 1): void {
     if (this.climbing) return;
-    const k = strength;
     const side = region.endsWith('R') ? -1 : 1;
-    this.shoveX.impulse(0.9 * x * k);
-    this.shoveZ.impulse(0.9 * z * k);
+    this.shoveX.impulse(0.9 * x * strength);
+    this.shoveZ.impulse(0.9 * z * strength);
     const { brace } = this.footwork;
-    brace.x = clamp(brace.x + 0.13 * x * k, -0.2, 0.2);
-    brace.z = clamp(brace.z + 0.13 * z * k, -0.2, 0.2);
+    brace.x = clamp(brace.x + 0.13 * x * strength, -0.2, 0.2);
+    brace.z = clamp(brace.z + 0.13 * z * strength, -0.2, 0.2);
     if (region === 'head') {
-      this.nod.impulse(13 * z * k);
-      this.pitch.impulse(6.5 * z * k);
-      this.roll.impulse(-7 * x * k);
-      this.sink.impulse(2.5 * k);
-      this.knock.impulse(-3 * k);
+      this.nod.impulse(13 * z * strength);
+      this.pitch.impulse(6.5 * z * strength);
+      this.roll.impulse(-7 * x * strength);
+      this.sink.impulse(2.5 * strength);
+      this.knock.impulse(-3 * strength);
     } else if (region.startsWith('leg')) {
-      this.sink.impulse(6.5 * k);
-      this.buckle.impulse(5.5 * side * k);
-      this.pitch.impulse(6 * k);
-      this.nod.impulse(4 * k);
-      this.knock.impulse(6.5 * k);
+      this.sink.impulse(6.5 * strength);
+      this.buckle.impulse(5.5 * side * strength);
+      this.pitch.impulse(6 * strength);
+      this.nod.impulse(4 * strength);
+      this.knock.impulse(6.5 * strength);
     } else {
-      const arm = region.startsWith('arm') ? 1 : 0;
-      this.pitch.impulse(lerp(8.5, 4, arm) * z * k);
-      this.roll.impulse(-5 * x * k);
+      const arm = region.startsWith('arm');
+      this.pitch.impulse((arm ? 4 : 8.5) * z * strength);
+      this.roll.impulse(-5 * x * strength);
       // A hit beside the spine spins him about it.
-      this.twist.impulse(side * lerp(4, 7, arm) * z * k);
-      this.nod.impulse(-5 * z * k);
-      this.sink.impulse(2.5 * k);
-      this.knock.impulse(lerp(5, 7.5, arm) * k);
+      this.twist.impulse(side * (arm ? 7 : 4) * z * strength);
+      this.nod.impulse(-5 * z * strength);
+      this.sink.impulse(2.5 * strength);
+      this.knock.impulse((arm ? 7.5 : 5) * strength);
     }
   }
 
@@ -393,13 +397,9 @@ export class Animator {
     this.torso(reload, toss, vault);
     this.rifle(reload, toss, vault);
     this.write();
-    for (const key of ['reloadT', 'vaultT', 'throwT'] as const) {
-      if (this[key] < 0) continue;
-      this[key] += dt;
-      const end =
-        key === 'reloadT' ? this.reloadTime : key === 'vaultT' ? this.vaultTime : Pose.THROW_TIME;
-      if (this[key] > end) this[key] = -1;
-    }
+    this.reloadT = tick(this.reloadT, this.reloadTime, dt);
+    this.vaultT = tick(this.vaultT, this.vaultTime, dt);
+    this.throwT = tick(this.throwT, Pose.THROW_TIME, dt);
   }
 
   /** A new soldier starts in his state rather than easing into it. */
@@ -407,9 +407,6 @@ export class Animator {
     return this.started ? damp(from, to, rate, dt) : to;
   }
 
-  private get onLadder(): boolean {
-    return this.climbing && this.climbPhase === 'shaft';
-  }
   /** Deeper in a fight than at ease. */
   private get breath(): number {
     return sin(this.lungs) * (1 - this.climb) * (1 + 0.5 * this.aim);
@@ -421,10 +418,18 @@ export class Animator {
   private get crouched(): number {
     return this.lower.value;
   }
-  /** How hard he is ducking from fire, never quite still. */
-  private get ducked(): number {
-    const { value } = this.duck;
-    return value * (1 + 0.16 * sin(this.clock * 9.1) * sin(this.clock * 3.7));
+  /** The stride's swing, led by the right leg, and his weight over the leg that stands: the right at
+   * 1, the left at -1. */
+  private get swing(): number {
+    return cos(TAU * this.footwork.phase) * this.travel;
+  }
+  private get over(): number {
+    const { phase, gait } = this.footwork;
+    return cos(TAU * (phase - gait.duty / 2)) * this.travel;
+  }
+  /** Lean of a climb toward the leg that stands. */
+  private get sway(): number {
+    return Pose.climbSway(this.climbCycle) * this.climb;
   }
 
   private locate(): void {
@@ -440,7 +445,6 @@ export class Animator {
     const st = this.state,
       { footwork } = this;
     const { onLadder } = this;
-    const standing = footwork.moving ? 0 : 1;
     this.clock += dt;
     this.lungs += dt * (1.5 + 1.1 * this.aim + 2 * this.duck.value);
     if (this.airborne && !this.vaulting) {
@@ -462,14 +466,15 @@ export class Animator {
     this.lower.damping = crouch ? 0.78 : 1;
     this.lower.step(dt, crouch);
     this.duck.step(dt, this.climbing ? 0 : min(1, st.suppress));
-    this.travel = this.ease(this.travel, 1 - standing, 11, dt);
+    this.ducked = this.duck.value * (1 + 0.16 * sin(this.clock * 9.1) * sin(this.clock * 3.7));
+    this.travel = this.ease(this.travel, footwork.moving ? 1 : 0, 11, dt);
     this.run = this.ease(this.run, smoothstep(2.8, 3.9, footwork.speed), 8, dt);
     this.hurt = this.ease(this.hurt, st.hurt ? 1 : 0, 3, dt);
     footwork.limp = this.hurt;
     this.climb = this.ease(this.climb, onLadder ? 1 : 0, 14, dt);
     const { swing } = footwork.right;
     const kneeling =
-      st.crouch && standing === 1 && this.crouched > 0.25 && (swing < 0 || swing > 0.5);
+      st.crouch && !footwork.moving && this.crouched > 0.25 && (swing < 0 || swing > 0.5);
     this.heel = this.ease(this.heel, kneeling ? 1 : 0, 12, dt);
     for (const spring of this.springs) if (spring.value || spring.velocity) spring.step(dt, 0);
 
@@ -482,15 +487,15 @@ export class Animator {
       pitch = -0.2;
     } else if (st.lookTarget) {
       this.toBody(st.lookTarget, _v);
-      yaw = frontYaw(_v.x, _v.z);
-      pitch = atan2(1.6 - _v.y, hypot(_v.x, _v.z));
+      yaw = frontYaw(_v);
+      pitch = downPitch(_v, 1.6);
     } else yaw *= 1 - 0.6 * this.travel;
     this.lookYaw = this.ease(this.lookYaw, yaw, st.lookTarget ? 10 : 5, dt);
     this.lookPitch = this.ease(this.lookPitch, clamp(pitch, -0.7, 0.7), 10, dt);
     if (st.aimTarget) {
       this.toBody(st.aimTarget, _v);
-      const onYaw = clamp(frontYaw(_v.x, _v.z), -AIM_YAW, AIM_YAW),
-        onPitch = clamp(atan2(1.4 - _v.y, hypot(_v.x, _v.z)), -AIM_PITCH, AIM_PITCH);
+      const onYaw = clamp(frontYaw(_v), -AIM_YAW, AIM_YAW),
+        onPitch = clamp(downPitch(_v, 1.4), -AIM_PITCH, AIM_PITCH);
       // He tracks a target exactly, but swings across to a new one.
       if (this.started && hypot(onYaw - this.onYaw, onPitch - this.onPitch) > 9 * dt) {
         this.swingYaw += this.onYaw - onYaw;
@@ -513,20 +518,18 @@ export class Animator {
     this.swivel.step(dt, 0);
 
     const { velocity, acceleration } = footwork;
-    const s = sin(this.yaw),
-      c = cos(this.yaw);
-    this.surge.step(dt, clamp((acceleration.x * s + acceleration.z * c) * 0.022, -0.26, 0.2));
-    const aside = (acceleration.x * c - acceleration.z * s) * 0.022,
-      across = (velocity.x * c - velocity.z * s) * 0.065 * (1 - 0.7 * this.run);
-    this.veer.step(dt, -clamp(aside + across, -0.28, 0.28));
+    _v.copy(acceleration).applyAxisAngle(_up, -this.yaw);
+    _v2.copy(velocity).applyAxisAngle(_up, -this.yaw);
+    this.surge.step(dt, clamp(0.022 * _v.z, -0.26, 0.2));
+    const across = 0.065 * _v2.x * (1 - 0.7 * this.run);
+    this.veer.step(dt, -clamp(0.022 * _v.x + across, -0.28, 0.28));
     this.effort.step(dt, min(0.09, 0.006 * hypot(acceleration.x, acceleration.z)));
     this.started = true;
   }
 
   /** Solve where the boots are, then the pelvis and legs they carry. */
   private boots(dt: number, vault: number, toss: number): void {
-    const { footwork, root, scale, travel, crouched } = this;
-    const { onLadder } = this;
+    const { footwork, root, scale, travel, crouched, onLadder, climbCycle } = this;
     // Steps and kerbs move the controller at once; the body follows over a stride.
     const lag = this.floor - root.y;
     this.floor =
@@ -536,15 +539,15 @@ export class Animator {
 
     const { gait, phase, along, heading } = footwork;
     // Pelvis: lowest as weight comes onto a leg, over the boot that holds it.
-    const low = lerp(gait.duty / 2, gait.duty / 2 - 0.25, smoothstep(0.42, 0.6, gait.duty));
+    const low = gait.duty / 2 - 0.25 * smoothstep(0.42, 0.6, gait.duty);
     const bob = -gait.bob * cos(2 * TAU * (phase - low)) * travel;
-    const over = cos(TAU * (phase - gait.duty / 2)) * travel;
+    const { over, sway } = this;
     const [right, left] = footwork.feet;
     const stepping = (left.swing >= 0 ? 1 : 0) - (right.swing >= 0 ? 1 : 0);
     this.shift = damp(this.shift, stepping * (1 - travel), 9, dt);
     const kneel = crouched * (1 - travel);
-    const idle = (1 - travel) * (1 - this.aim) * (1 - crouched) * (1 - this.climb);
-    const shift = sin(this.clock * 0.9) * max(idle, 0.75 * (1 - travel) * (1 - this.climb));
+    const idle = max(0.75, (1 - this.aim) * (1 - crouched)) * (1 - travel) * (1 - this.climb);
+    const shift = sin(this.clock * 0.9) * idle;
     const favour = this.hurt * travel;
     const wind = Pose.throwShift(toss);
     const stand = lerp(lerp(0.014, 0.05, this.aim), Pose.KNEEL.drop, crouched);
@@ -569,14 +572,10 @@ export class Animator {
       -(gait.sway + 0.03 * favour) * over + 0.035 * shift - 0.045 * this.shift + this.shoveX.value;
     pelvis.y += (this.floor - root.y) / scale + bob - drop;
     pelvis.z += wind + this.shoveZ.value - 0.05 * kneel - 0.05 * this.ducked;
-    const climb = Pose.climbPhase(this.climbTravel);
-    const sway = Pose.climbSway(climb) * this.climb;
     pelvis.lerp(_v.set(0.05 * sway, 0.97, 0.06), this.climb);
     turn(
       this.turns[this.hips],
-      heading * (1 - this.climb) +
-        0.6 * Pose.throwTwist(toss) +
-        gait.twist * along * cos(TAU * phase) * travel,
+      heading * (1 - this.climb) + 0.6 * Pose.throwTwist(toss) + gait.twist * along * this.swing,
       this.lean() * 0.4 + 0.12 * kneel,
       // The hip drops on the side that swings, but hikes up a stair.
       (-0.075 + 0.18 * max(0, footwork.slope)) * over -
@@ -587,6 +586,8 @@ export class Animator {
         this.buckle.value * 0.6
     );
 
+    const posed = Pose.envelope(vault, 0.3, 0.2),
+      placed = 1 - max(this.climb, posed);
     // Boots, in the body's space.
     for (let i = 0; i < 2; i++) {
       const foot = footwork.feet[i],
@@ -599,8 +600,8 @@ export class Animator {
       this.pitches[i] = pitch;
       foot.ankle(pitch, scale, _v);
       this.toBody(_v, ankle);
-      if (this.vaulting) this.poseFoot(i, Pose.envelope(vault, 0.3, 0.2), Pose.vaultFoot, vault);
-      if (this.climb > 0.001) this.poseFoot(i, this.climb, Pose.climbFoot, climb);
+      if (this.vaulting) this.poseFoot(i, posed, Pose.vaultFoot, vault);
+      if (this.climb > 0.001) this.poseFoot(i, this.climb, Pose.climbFoot, climbCycle);
     }
 
     let dip = 0;
@@ -615,15 +616,13 @@ export class Animator {
     }
     this.dip = damp(this.dip, min(0.36, dip), dip > this.dip ? 45 : 10, dt);
     pelvis.y -= this.dip * (1 - this.climb);
-    this.height = pelvis.y;
-    if (!this.heft.value) this.heft.reset(this.height);
-    this.heft.step(dt, this.height);
+    if (!this.heft.value) this.heft.reset(pelvis.y);
+    this.heft.step(dt, pelvis.y);
 
     for (let i = 0; i < 2; i++) {
       const leg = this.legs[i],
         foot = footwork.feet[i],
         side = foot.side;
-      const placed = 1 - max(this.climb, Pose.envelope(vault, 0.3, 0.2));
       const facing = heading + clamp(wrapAngle(foot.yaw - this.yaw - heading), -0.9, 0.9);
       const toe = facing * placed;
       const hip = this.place(leg.upper);
@@ -690,15 +689,14 @@ export class Animator {
 
   /** Rifle and shoulders trail the body's rise and fall: positive while they have yet to come down. */
   private get lag(): number {
-    return clamp(this.heft.value - this.height, -0.06, 0.06) * (1 - this.climb);
+    return clamp(this.heft.value - this.joints[this.hips].y, -0.06, 0.06) * (1 - this.climb);
   }
 
   private torso(reload: number, toss: number, vault: number): void {
     const { footwork, aim, travel, turns } = this;
-    const { gait, phase, along, heading, slope } = footwork;
-    const { breath } = this;
-    const stride = gait.twist * along * cos(TAU * phase) * travel;
-    const over = cos(TAU * (phase - gait.duty / 2)) * travel;
+    const { gait, along, heading, slope } = footwork;
+    const { breath, over, sway } = this;
+    const stride = gait.twist * along * this.swing;
     const working = Pose.envelope(reload, 0.1, 0.12);
     // Over the obstacle the chest goes down to the planted hand, then comes up for the landing.
     const plunge = Pose.envelope(vault / 0.75, 0.3, 0.55);
@@ -728,7 +726,7 @@ export class Animator {
         this.roll.value -
         0.14 * this.hurt -
         0.3 * this.buckle.value -
-        0.08 * Pose.climbSway(Pose.climbPhase(this.climbTravel)) * this.climb -
+        0.08 * sway -
         0.25 * plunge
     );
     turns[this.spine[0]].slerpQuaternions(turns[this.hips], turns[chest], 0.18);
@@ -750,8 +748,7 @@ export class Animator {
       this.nod.value -
       0.03 * this.recoil.value -
       0.1 * this.climb;
-    const reaching = 0.16 * Pose.climbSway(Pose.climbPhase(this.climbTravel)) * this.climb;
-    turn(turns[this.head], yaw + reaching, pitch, 0.2 * aim + this.roll.value * 0.5);
+    turn(turns[this.head], yaw + 0.16 * sway, pitch, 0.2 * aim + this.roll.value * 0.5);
     turn(
       turns[this.neck],
       lerp(across, yaw, 0.45),
@@ -791,7 +788,7 @@ export class Animator {
 
     const [sx, sy, sz] = Pose.SHOULDERED;
     const kick = this.recoil.value;
-    const swing = cos(TAU * footwork.phase) * this.travel;
+    const { swing } = this;
     _pivot
       .fromArray(BORE_ORIGIN)
       .sub(rig.bindPos[chest])
@@ -817,8 +814,8 @@ export class Animator {
     const { aimTarget } = this.state;
     if (aimTarget && aim > 0.001) {
       this.toBody(aimTarget, _v).sub(_pivot);
-      const onYaw = clamp(frontYaw(_v.x, _v.z), -AIM_YAW, AIM_YAW),
-        onPitch = clamp(atan2(-_v.y, hypot(_v.x, _v.z)), -AIM_PITCH, AIM_PITCH);
+      const onYaw = clamp(frontYaw(_v), -AIM_YAW, AIM_YAW),
+        onPitch = clamp(downPitch(_v, 0), -AIM_PITCH, AIM_PITCH);
       // Short of the sights he covers the same ground with the muzzle low.
       yaw = lerp(yaw, onYaw + this.swingYaw, aim);
       pitch = lerp(pitch, onPitch + this.swingPitch, aim);
@@ -852,7 +849,7 @@ export class Animator {
     const [right, left] = this.arms;
     _hand.copy(this.butt).negate().applyQuaternion(_gun).add(_pivot);
     if (this.climb > 0.001) {
-      Pose.climbHand(false, Pose.climbPhase(this.climbTravel), _v);
+      Pose.climbHand(false, this.climbCycle, _v);
       _hand.lerp(_v, this.climb);
     }
     _pole.set(lerp(-0.35, -0.7, aim), -1, -0.45).lerp(_v2.set(-0.4, -1, 0), this.climb);
@@ -902,7 +899,7 @@ export class Animator {
       off = planted;
     }
     if (this.climb > 0.001) {
-      Pose.climbHand(true, Pose.climbPhase(this.climbTravel), _v);
+      Pose.climbHand(true, this.climbCycle, _v);
       _hand.lerp(_v, this.climb);
       _pole.lerp(_v2.set(0.4, -1, 0), this.climb);
       off = this.climb;
@@ -977,9 +974,10 @@ export class Animator {
     for (let i = 0; i < rig.count; i++) {
       const p = rig.parent[i],
         bone = bones[i];
-      bone.quaternion.copy(parentBind[i]);
-      if (p >= 0) bone.quaternion.multiply(_q2.copy(turns[p]).conjugate());
-      bone.quaternion.multiply(turns[i]).multiply(rig.bindQuat[i]);
+      // Every write to a bone's quaternion also recomputes its Euler angles, so write it once.
+      _q.copy(parentBind[i]);
+      if (p >= 0) _q.multiply(_q2.copy(turns[p]).conjugate());
+      bone.quaternion.copy(_q.multiply(turns[i]).multiply(rig.bindQuat[i]));
       bone.position.copy(p < 0 ? this.joints[i] : rig.localPos[i]);
       bone.updateMatrix();
     }

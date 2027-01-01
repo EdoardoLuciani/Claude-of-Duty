@@ -38,9 +38,13 @@ export function setStance(
   duck: number
 ): void {
   for (let i = 0; i < 2; i++) {
-    const { stance } = feet[i];
-    for (const key of ['x', 'z', 'yaw'] as const)
-      stance[key] = lerp(lerp(EASY[i][key], FIGHTING[i][key], fight), KNEELING[i][key], kneel);
+    const { stance } = feet[i],
+      easy = EASY[i],
+      fighting = FIGHTING[i],
+      kneeling = KNEELING[i];
+    stance.x = lerp(lerp(easy.x, fighting.x, fight), kneeling.x, kneel);
+    stance.z = lerp(lerp(easy.z, fighting.z, fight), kneeling.z, kneel);
+    stance.yaw = lerp(lerp(easy.yaw, fighting.yaw, fight), kneeling.yaw, kneel);
   }
   // Ducking, he drops the right boot back and out.
   feet[0].stance.x -= 0.07 * duck * (1 - kneel);
@@ -92,9 +96,9 @@ export function setCarry(
 export const envelope = (t: number, rise: number, fall: number): number =>
   smoothstep(0, rise, t) * (1 - smoothstep(1 - fall, 1, t));
 
-/** Reload beats, as shares of its duration: the magazine is pulled, a fresh one fetched from the
- * chest, seated, and the bolt sent home. */
-export const RELOAD = { pulled: 0.26, fetched: 0.46, seated: 0.64, bolt: 0.8 };
+/** When a reload jolts the rifle, as shares of its duration: the fresh magazine seats, and the bolt
+ * is sent home. */
+export const RELOAD = { seated: 0.64, bolt: 0.8 };
 /** Where the support hand is, `t` of the way through: shares of [magazine, pouch, bolt], the rest
  * being the foregrip, and how far it has dragged the magazine down. */
 export function reloadHand(

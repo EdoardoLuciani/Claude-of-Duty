@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 
-import { clamp, clamp01, damp, lerp, Spring, TAU } from '../core/math.ts';
+import { clamp, clamp01, damp, lerp, Spring, TAU, wrapAngle } from '../core/math.ts';
 import type { Rng } from '../core/rng.ts';
 import type { BuiltWeaponDef } from './attachment-rules.ts';
 import { HIP_SWAY } from './defs.ts';
-import { Noise1, Spring3, wrapPi } from './mathx.ts';
+import { Noise1, Spring3 } from './mathx.ts';
 import type { ViewState } from './runtime-types.ts';
 
 /** Turn-lag spring rates (Hz) for the bare gun; heavier builds scale them down. */
@@ -64,8 +64,8 @@ export class Sway {
     const yaw = _e.y;
     const pitch = _e.x;
     if (this.hasPrev && dt > 1e-5) {
-      const dy = wrapPi(yaw - this.prevYaw) / dt;
-      const dp = wrapPi(pitch - this.prevPitch) / dt;
+      const dy = wrapAngle(yaw - this.prevYaw) / dt;
+      const dp = wrapAngle(pitch - this.prevPitch) / dt;
       // Low-pass, then clamp: a teleport must not throw the gun off screen.
       this.turnRate.yaw = damp(this.turnRate.yaw, clamp(dy, -9, 9), 18, dt);
       this.turnRate.pitch = damp(this.turnRate.pitch, clamp(dp, -9, 9), 18, dt);

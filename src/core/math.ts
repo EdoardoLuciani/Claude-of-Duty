@@ -24,6 +24,9 @@ export function damp(current: number, target: number, rate: number, dt: number):
 
 export const TAU = Math.PI * 2;
 
+/** The same angle within half a turn of zero. */
+export const wrapAngle = (a: number): number => a - TAU * Math.round(a / TAU);
+
 /** Rec.709 relative luminance of linear RGB. */
 export function luminance(r: number, g: number, b: number): number {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;

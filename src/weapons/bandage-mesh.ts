@@ -12,6 +12,7 @@ import {
 } from 'three/tsl';
 
 import { loadGLTF } from '../core/gltf-loader.ts';
+import { wrapAngle } from '../core/math.ts';
 import { adoptSurface, samplePackedSurface } from '../core/packed-surface.ts';
 import { isSingleMaterialMesh } from '../core/three-guards.ts';
 import {
@@ -22,7 +23,6 @@ import {
   BANDAGE_WIDTH,
   BANDAGE_WOUND,
 } from './bandage-path.ts';
-import { wrapPi } from './mathx.ts';
 
 export const BANDAGE_URL = 'models/player/bandage.glb';
 
@@ -43,7 +43,7 @@ function addSoak(geometry: THREE.BufferGeometry, lap: (vertex: number) => number
   const { position } = geometry.attributes;
   const at = new Float32Array(position.count);
   for (let i = 0; i < at.length; i++) {
-    const around = wrapPi(Math.atan2(position.getY(i), position.getX(i)) - angle) * radius;
+    const around = wrapAngle(Math.atan2(position.getY(i), position.getX(i)) - angle) * radius;
     at[i] = Math.hypot(around, position.getZ(i) - station) / SOAK_REACH + lap(i) * SOAK_LAP;
   }
   geometry.setAttribute('soakAt', new THREE.BufferAttribute(at, 1));
