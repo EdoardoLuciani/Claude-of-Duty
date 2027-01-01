@@ -11,6 +11,7 @@ import assert from 'node:assert/strict';
 import { Object3D } from 'three';
 
 import { AudioSystem } from '../../src/audio/index.ts';
+import reference from '../../src/audio/samples/reference.json';
 import { bindingLabel, DEFAULT_BINDINGS } from '../../src/core/bindings.ts';
 import type { EngineContext } from '../../src/core/context.ts';
 import type { EngineEventMap } from '../../src/core/events.ts';
@@ -56,6 +57,35 @@ test('waiting never restores health and a heal clamps at max', (): void => {
   hp.dead = true;
   hp.value = 0;
   check('heal refuses a dead player', hp.heal(50) === 0 && hp.value === 0);
+});
+
+test('a racing heart still rests longer than the gap inside a beat', (): void => {
+  const hp = makeHealth();
+  hp.setDebugValue(1);
+  let beat = 0;
+  const beats: number[] = [];
+  hp.ctx.events.on('player:heartbeat', (): void => void beats.push(beat));
+  for (; beat < 600; beat++) hp.update(1 / 60);
+  const [lub, dub] = reference.files.heartbeat.pulsePeaksSec;
+  const gap = dub - lub;
+  assert(beats.length > 10, 'the heart keeps beating');
+  for (let i = 1; i < beats.length; i++)
+    assert((beats[i] - beats[i - 1]) / 60 - gap > gap * 1.4, 'thumps stay in pairs');
+});
+
+test('crossfire splashes both sides, then clears', (): void => {
+  const hp = makeHealth();
+  const right = hp.ctx.camera.position.clone(),
+    left = right.clone();
+  right.x += 5;
+  left.x -= 5;
+  hp.damage(20, right);
+  hp.damage(20, left);
+  hp.damage(20, right);
+  assert(hp.splash.x > 0.9 && hp.splash.z < -0.5, 'opposite hits do not cancel');
+  assert(Math.abs(hp.splash.y) + Math.abs(hp.splash.w) < 1e-6);
+  for (let i = 0; i < 600; i++) hp.update(1 / 60);
+  assert(hp.splash.length() < 0.001);
 });
 
 test('armour absorbs damage before health', (): void => {

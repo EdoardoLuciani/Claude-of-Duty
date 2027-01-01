@@ -2,7 +2,7 @@ import { test } from 'bun:test';
 import assert from 'node:assert/strict';
 
 import { Texture } from 'three';
-import { texture, vec3 } from 'three/tsl';
+import { screenUV, texture, vec3, vec4 } from 'three/tsl';
 import {
   type Node,
   PerspectiveCamera,
@@ -36,7 +36,7 @@ for (const effects of [false, true])
         fogged = node;
         return texture(borrowed.texture);
       },
-      postPass: { asColorNode: (color): Node<'vec4'> => color, resize(): void {} },
+      postPass: { asColorNode: (lens): Node<'vec4'> => vec4(lens.sharp(screenUV), 1) },
       afterDepth(): void {},
     });
     // Only Low materialises its fog; the compute pass publishes a storage texture.

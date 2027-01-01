@@ -286,8 +286,7 @@ export class RenderSystem {
     const pr = Math.min(globalThis.devicePixelRatio || 1, 1) * this.q.renderScale;
     this.renderer.setPixelRatio(pr);
     this.renderer.setSize(w, h, false);
-    const { width, height } = this.renderer.getDrawingBufferSize(this.screenSize);
-    this._postPass?.resize(width, height);
+    this.renderer.getDrawingBufferSize(this.screenSize);
   }
 
   /** World casters whose sun-shadow depth bypasses Three; see StaticShadowPass. */
@@ -310,7 +309,6 @@ export class RenderSystem {
   /** Must run before prewarm builds the graph. */
   registerPass(pass: PostPass): void {
     this._postPass = pass;
-    pass.resize(this.screenSize.width, this.screenSize.height);
   }
   async warmGraph(): Promise<void> {
     const deadline = performance.now() + WARM_GRAPH_TIMEOUT_MS;

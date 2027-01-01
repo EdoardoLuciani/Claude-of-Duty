@@ -36,9 +36,9 @@ const gaussian = Fn<[RTTNode], Node<'vec3'>>(([source]): Node<'vec3'> => {
 
 // Reconstruct coarse levels with a cubic B-spline, not a bilinear tent.
 // Pair its four weights along each axis to evaluate it in four bilinear samples.
-const reconstruct = Fn<[RTTNode], Node<'vec3'>>(([source]): Node<'vec3'> => {
+const reconstruct = Fn<[RTTNode, Node<'vec2'>], Node<'vec3'>>(([source, uv]): Node<'vec3'> => {
   const size = textureSize(source).toVec2();
-  const p = screenUV.mul(size).sub(0.5).toVar();
+  const p = uv.mul(size).sub(0.5).toVar();
   const f = p.fract().toVar();
   const g = f.oneMinus().toVar();
   const a = g.mul(g).mul(g).div(6).toVar();
@@ -61,10 +61,22 @@ const reconstruct = Fn<[RTTNode], Node<'vec3'>>(([source]): Node<'vec3'> => {
     .add(source.sample(hi).rgb.mul(hiWeight.x.mul(hiWeight.y)));
 });
 
+/** The exposed linear image, glare included, for an effect that bends or blurs it. */
+export interface LensImage {
+  sharp(uv: Node<'vec2'>): Node<'vec3'>;
+  /** About 1% of the screen height out of focus. */
+  soft(uv: Node<'vec2'>): Node<'vec3'>;
+  /** Light arriving from the surrounding part of the screen. */
+  ambient(): Node<'vec3'>;
+}
+/** Level 1 is an eighth of the screen's resolution, level 6 a few pixels across. */
+const SOFT = 1,
+  AMBIENT = 6;
+
 /** In-frame, linear veiling glare. The sharp image gives up exactly the mass
  * assigned to the wing kernels. Exposure commutes with this convolution. */
 export function createGlare(color: Node<'vec4'>): {
-  node: Node<'vec4'>;
+  lens: LensImage;
   setSize(width: number, height: number, projectionY: number): void;
 } {
   const options = { depthBuffer: false };
@@ -91,7 +103,7 @@ export function createGlare(color: Node<'vec4'>): {
       const weight = weights[i];
       If(weight.greaterThan(0), (): void => {
         // The prefilter already has the wing target's resolution.
-        sum.addAssign((i === 0 ? level.rgb : reconstruct(level)).mul(weight));
+        sum.addAssign((i === 0 ? level.rgb : reconstruct(level, screenUV)).mul(weight));
       });
     }
     return vec4(sum, 0);
@@ -99,7 +111,11 @@ export function createGlare(color: Node<'vec4'>): {
   const glow = rtt(wing(), 1, 1, options);
   glow.name = 'glareWing';
   return {
-    node: vec4(hdr.rgb.mul(core).add(glow.rgb), color.a),
+    lens: {
+      sharp: (uv): Node<'vec3'> => hdr.sample(uv).rgb.mul(core).add(glow.sample(uv).rgb),
+      soft: (uv): Node<'vec3'> => reconstruct(levels[SOFT], uv).mul(core).add(glow.sample(uv).rgb),
+      ambient: (): Node<'vec3'> => reconstruct(levels[AMBIENT], screenUV),
+    },
     setSize(width, height, projectionY): void {
       hdr.setSize(width, height);
       let w = Math.max(1, Math.floor(width / 4)),

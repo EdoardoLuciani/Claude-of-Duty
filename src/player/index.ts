@@ -25,8 +25,6 @@ interface PlayerHudState extends HealHudState {
   health: number;
   maxHealth: number;
   armour: number;
-  hurt: number;
-  pulse: number;
 }
 
 const _path = new THREE.Line3();
@@ -50,7 +48,7 @@ export class PlayerSystem {
 
   /** Lets `ai` / `physics` recognise the local player from an owner pointer. */
   isPlayer: boolean = true;
-  lowHealthPass: LowHealthPass | null = null;
+  readonly lowHealthPass = new LowHealthPass();
   hitbox: Collider | null = null;
   _nearMissShots: Float64Array = new Float64Array(64);
   _nearMissCursor: number = 0;
@@ -91,7 +89,7 @@ export class PlayerSystem {
   };
   _tmp: THREE.Vector3 = new THREE.Vector3();
 
-  init(ctx: EngineContext): void {
+  async init(ctx: EngineContext): Promise<void> {
     this.ctx = ctx;
     this.physics = ctx.get('physics');
     ctx.rng.fork(); // keeps later systems' seeds
@@ -125,7 +123,6 @@ export class PlayerSystem {
     this._syncHitbox();
 
     // ---- low-health treatment -------------------------------------------
-    this.lowHealthPass = new LowHealthPass();
     ctx.get('render').registerPass(this.lowHealthPass);
 
     // ---- incoming damage / suppression ----------------------------------
@@ -140,6 +137,7 @@ export class PlayerSystem {
         `${spawn.feet.z.toFixed(1)} · walk ${STANCE.stand.speed} sprint ${MOVE.sprintSpeed} m/s · ` +
         `jump ${JUMP_SPEED.toFixed(2)} m/s (apex 0.60 m)`
     );
+    await this.lowHealthPass.load();
   }
 
   _resolveSpawn(): { feet: THREE.Vector3; yaw: number } {
@@ -226,7 +224,7 @@ export class PlayerSystem {
       else this.rig.forward.set(0, 0, -1).applyQuaternion(ctx.camera.quaternion);
     }
 
-    this.lowHealthPass?.sync(this.health);
+    this.lowHealthPass.sync(this.health);
     this._syncHitbox();
     this._publishState();
   }
@@ -447,8 +445,6 @@ export class PlayerSystem {
     h.health = hp.value;
     h.maxHealth = hp.max;
     h.armour = hp.armour;
-    h.hurt = hp.effect;
-    h.pulse = hp.pulse;
     this.healCtrl.fillHud(h);
   }
 

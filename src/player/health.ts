@@ -12,6 +12,10 @@ import type { CameraRig } from './camera.ts';
 import { approach } from './springs.ts';
 import { HEALTH } from './tuning.ts';
 
+/** One heart sound `t` seconds after it starts: a sharp squeeze, then a slow release. */
+const thump = (t: number, release: number): number =>
+  t <= 0 ? 0 : 1.25 * (1 - Math.exp(-t / 0.018)) * Math.exp(-t / release);
+
 export class Health {
   declare ctx: EngineContext;
   declare rig: CameraRig | null;
@@ -25,6 +29,9 @@ export class Health {
   lastDamageTime: number = -100;
   suppression: number = 0;
   hitFlash: number = 0;
+  /** Screen directions (y down) of recent wounds, each 0..1 long: XY and ZW. Two, so that
+   * crossfire marks both sides instead of cancelling out. */
+  readonly splash = new THREE.Vector4(0, 0, 0, 0);
   // Beat phase controls cadence; age tracks the recording's two visual thumps.
   beatPhase: number = 0;
   beatAge: number = 1; // silence until the first recorded beat
@@ -59,8 +66,8 @@ export class Health {
     this.dead = false;
     this.suppression = 0;
     this.hitFlash = 0;
+    this.splash.set(0, 0, 0, 0);
     this.effect = 0;
-    this.beatPhase = 0;
     this.beatAge = 1;
     this.pulse = 0;
     this.lastDamageTime = -100;
@@ -102,8 +109,10 @@ export class Health {
 
     // ---- felt response --------------------------------------------------
     const severity = clamp01(dealt / 45);
-    if (dealt > 0)
+    if (dealt > 0) {
       this.hitFlash = clamp01(this.hitFlash + HEALTH.effect.hitFlash * (0.4 + severity));
+      if (from) this._addSplash(angle, 0.45 + severity * 0.55);
+    }
     this.addSuppression(HEALTH.suppression.perHit * (0.5 + severity));
     if (this.rig) {
       // Damage feedback returns instead of permanently moving the sightline.
@@ -146,6 +155,24 @@ export class Health {
     return dealt;
   }
 
+  /** Join the wound that already points this way, or take over the fainter one. */
+  _addSplash(angle: number, strength: number): void {
+    const s = this.splash;
+    let x = Math.sin(angle) * strength,
+      y = -Math.cos(angle) * strength;
+    const first = s.x * x + s.y * y,
+      second = s.z * x + s.w * y;
+    const joins = Math.max(first, second) > 0;
+    const useFirst = joins ? first >= second : Math.hypot(s.x, s.y) <= Math.hypot(s.z, s.w);
+    if (joins) {
+      x += useFirst ? s.x : s.z;
+      y += useFirst ? s.y : s.w;
+    }
+    const scale = 1 / Math.max(1, Math.hypot(x, y));
+    if (useFirst) [s.x, s.y] = [x * scale, y * scale];
+    else [s.z, s.w] = [x * scale, y * scale];
+  }
+
   heal(amount: number): number {
     if (this.dead || amount <= 0) return 0;
     const before = this.value;
@@ -170,18 +197,21 @@ export class Health {
     // ---- pools ----------------------------------------------------------
     this.suppression = Math.max(0, this.suppression - H.suppression.decay * dt);
     this.hitFlash = approach(this.hitFlash, 0, H.effect.hitFlashTau, dt);
+    this.splash.multiplyScalar(approach(1, 0, H.effect.splashTau, dt));
 
     // ---- low-health treatment weight ------------------------------------
-    // Fresh wounds hit harder; settled injuries retain a reduced grade.
+    // Fresh wounds hit harder; settled ones ease off, but less the closer to death.
+    // Death holds the full treatment until the next spawn resets it.
     const f = this.fraction;
-    const wound = Math.sqrt(clamp01((H.lowThreshold - f) / H.lowThreshold));
+    const wound = this.low ? lerp(0.12, 1, Math.pow(1 - f / H.lowThreshold, 0.75)) : 0;
     const since = this.ctx.time.elapsed - this.lastDamageTime;
     const fresh = 1 - clamp01((since - 0.4) / H.effect.woundSettle);
-    const target = wound * lerp(H.effect.persistScale, 1, fresh);
-    this.effect = approach(this.effect, this.dead ? 0 : target, 0.25, dt);
+    const target = wound * lerp(lerp(H.effect.persistScale, 1, wound * wound), 1, fresh);
+    const tau = target > this.effect ? 0.25 : H.effect.recoverTau;
+    this.effect = approach(this.effect, target, tau, dt);
 
     // ---- heartbeat ------------------------------------------------------
-    if (this.low && this.effect > 0.004) {
+    if (this.low && !this.dead && this.effect > 0.004) {
       const freq = lerp(
         H.effect.heartbeatMin,
         H.effect.heartbeatMax,
@@ -195,12 +225,12 @@ export class Health {
         this.ctx.events.emit('player:heartbeat', { strength: this.effect });
       }
       // Seconds since the recording started, not fractions of the variable-rate cycle.
+      const [lub, dub] = H.effect.thumps;
       const t = this.beatAge;
-      const thump = (c: number, w: number, g: number): number =>
-        g * Math.exp(-((t - c) * (t - c)) / (2 * w * w));
-      this.pulse = (thump(0.08, 0.035, 1) + thump(0.31, 0.045, 0.62)) * this.effect;
+      this.pulse = clamp01(thump(t - lub, 0.1) + 0.6 * thump(t - dub, 0.12)) * this.effect;
     } else {
-      this.beatPhase = 0;
+      // The first beat follows the wound closely.
+      this.beatPhase = 0.7;
       this.beatAge = 1;
       this.pulse = 0;
     }

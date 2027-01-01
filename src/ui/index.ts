@@ -36,8 +36,6 @@ const HUD_DEFAULTS = {
   bandages: 2,
   healing: false,
   healProgress: 0,
-  hurt: 0,
-  pulse: 0,
   credits: 0,
   marketIn: 0,
   spares: [30, 30] as readonly number[],
@@ -154,7 +152,6 @@ export class UiSystem {
       if (e.amount > 0) {
         const intensity = clamp01(e.amount / 40);
         this.arcs.spawn(this._tmp.x, this._tmp.z, 0.45 + intensity * 0.55);
-        this.health.onDamage(intensity);
       }
     });
 

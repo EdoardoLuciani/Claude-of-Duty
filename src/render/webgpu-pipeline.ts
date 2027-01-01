@@ -56,15 +56,14 @@ import { getParallaxRayOffset } from '../materials/shader-tsl.ts';
 import type { FogBuilder } from '../sky/volumetrics.ts';
 import { createAoBilateralBlur } from './ao-blur-webgpu.ts';
 import { createFogCompute } from './fog-compute-webgpu.ts';
-import { createGlare } from './glare-webgpu.ts';
+import { createGlare, type LensImage } from './glare-webgpu.ts';
 import { HALF_FLOAT_MAX, packHdr, preGain } from './pre-gain.ts';
 import { RoomLighting } from './room-lights.ts';
 import { TemporalResolve } from './temporal-resolve.ts';
 
 export interface PostPass {
-  /** Must not sample neighbouring pixels: it reads this fragment's colour directly. */
-  asColorNode(color: Node<'vec4'>): Node<'vec4'>;
-  resize(width: number, height: number): void;
+  /** The last linear step before tone mapping. */
+  asColorNode(lens: LensImage): Node<'vec4'>;
 }
 export interface PipelineOptions {
   /** TAA, GTAO and shadowed fog; off only on Low. */
@@ -214,17 +213,15 @@ export function createWorldViewPipeline(
   const worldRgb = warped.rgb.clamp(0, HALF_FLOAT_MAX);
   const viewRgb = view.rgb.clamp(0, HALF_FLOAT_MAX);
   // The view pass is premultiplied; retain its partially transparent optic glass.
-  const composite = postPass.asColorNode(
-    vec4(worldRgb.mul(view.a.clamp(0, 1).oneMinus()).add(viewRgb), 1)
-  );
+  const composite = worldRgb.mul(view.a.clamp(0, 1).oneMinus()).add(viewRgb);
   // Storage is already pre-exposed (preGain is this frame's exposure).
-  const exposed = vec4(composite.rgb.clamp(0, HALF_FLOAT_MAX), 1);
+  const exposed = vec4(composite.clamp(0, HALF_FLOAT_MAX), 1);
   const glare = createGlare(exposed);
   // The authored LUT is display-referred; grade AFTER AgX and sRGB encoding.
   // Dither the graded value last: the canvas keeps only 8 bits of a smooth night sky.
   const final = dither(
     lut3D(
-      renderOutput(glare.node, AgXToneMapping, SRGBColorSpace),
+      renderOutput(postPass.asColorNode(glare.lens), AgXToneMapping, SRGBColorSpace),
       texture3D(grade),
       grade.image.width,
       float(1)
