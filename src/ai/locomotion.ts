@@ -11,9 +11,8 @@ const _v = new THREE.Vector3();
 const _stop = new THREE.Vector3();
 /** How hard he brakes into the place he is going (m/s²). */
 const BRAKING = 7;
-/** How hard he pulls up to turn back, and how hard he sets off (m/s²). */
-const PULL_UP = 20;
-const PUSH_OFF = 12;
+/** How fast he can change his velocity, to set off, turn or stop (m/s²). */
+const TRACTION = 16;
 
 /** Steers a soldier along its route, around teammates and through the character controller. */
 export class Locomotion {
@@ -22,10 +21,6 @@ export class Locomotion {
   private want = 0;
   /** Fastest he can go and still stop where he means to (m/s). */
   private brake = Infinity;
-  /** Direction he last moved in. */
-  private readonly course = new THREE.Vector3();
-  /** Pulling up along `course` before he turns back. */
-  private halting = false;
 
   constructor(private readonly agent: Agent) {}
 
@@ -56,48 +51,37 @@ export class Locomotion {
     this.avoidTeammates();
     if (this.steer.lengthSq() > 1e-6) this.steer.normalize();
     this.face(dt);
-    if (this.pullUp(dt)) {
-      this.move(agent.speed * dt, dt);
-      return;
-    }
 
-    // speed: ease toward the request so starts and stops have weight
     const pace = this.want * (agent.crouch ? 0.42 : 1) * (1 - agent.suppression * 0.25);
-    const targetSpeed = Math.min(pace, this.brake) * this.setOff();
-    const change = (targetSpeed - agent.speed) * Math.min(1, dt * 7);
-    agent.speed += Math.min(change, PUSH_OFF * dt);
-    if (agent.speed < 0.05) agent.speed = 0;
-
-    // Dense corners can be closer than one running frame: never overshoot them.
-    this.move(Math.min(agent.speed * dt, distance), dt);
+    const speed = Math.min(pace, this.brake) * this.setOff();
+    const { velocity } = agent;
+    if (!this.canCoast()) {
+      // Only what already takes him the new way is safe to keep.
+      const kept = Math.max(0, velocity.dot(this.steer));
+      velocity.set(this.steer.x * kept, velocity.y, this.steer.z * kept);
+    }
+    _v.copy(this.steer)
+      .multiplyScalar(speed)
+      .sub(velocity)
+      .setY(0)
+      .clampLength(0, TRACTION * dt);
+    velocity.add(_v);
+    agent.speed = Math.hypot(velocity.x, velocity.z);
+    this.move(distance, dt);
   }
 
-  /** A turn costs him speed. To turn back he first brakes the way he was going, given the room;
-   * `steer` then keeps to that line. */
-  private pullUp(dt: number): boolean {
-    const { agent, course, steer } = this;
-    if (this.want === 0) this.halting = false;
-    if (steer.lengthSq() === 0) return false;
-    const kept = course.dot(steer);
-    if (kept >= 0) this.halting = false;
-    else if (!this.halting && agent.speed > 1) {
-      _stop.copy(agent.position).addScaledVector(course, agent.speed ** 2 / (2 * PULL_UP));
-      const { x, y, z } = _stop;
-      this.halting =
-        agent.ai.grid.sampleGround(x, z, y, _stop) !== 0 && y - _stop.y < INFANTRY.stepHeight;
-      if (!this.halting) agent.speed = 0;
-    }
-    if (this.halting) {
-      agent.speed -= PULL_UP * dt;
-      if (agent.speed > 0) {
-        steer.copy(course);
-        return true;
-      }
-      agent.speed = 0;
-      this.halting = false;
-    } else if (kept < 0.7 && course.lengthSq() > 0) agent.speed *= (1 + Math.max(0, kept)) / 2;
-    course.copy(steer);
-    return false;
+  /** Whether there is room to keep going his own way while he stops or turns sharply. */
+  private canCoast(): boolean {
+    const { agent } = this;
+    // A pending proof needs him to stay where it started.
+    if (agent.travel.pathPending && agent.travel.waitingNav) return false;
+    if (agent.speed < 1 || agent.velocity.dot(this.steer) > 0.7 * agent.speed) return true;
+    _stop.copy(agent.velocity).setY(0);
+    _stop.multiplyScalar(agent.speed / (2 * TRACTION)).add(agent.position);
+    return (
+      agent.ai.grid.sampleGround(_stop.x, _stop.z, _stop.y, _stop) !== 0 &&
+      agent.position.y - _stop.y < INFANTRY.stepHeight
+    );
   }
 
   /** The ladder that starts at the current waypoint, if any. */
@@ -135,20 +119,22 @@ export class Locomotion {
           : INFANTRY.arrivalRadius
         : Math.min(
             INFANTRY.cornerRadius,
-            Math.max(0.01, wp.distanceTo(agent.travel.path[agent.travel.pathIndex + 1]) / 2)
+            Math.max(0.1, wp.distanceTo(agent.travel.path[agent.travel.pathIndex + 1]) / 2)
           );
-      if (d < radius && (!final || Math.abs(wp.y - agent.position.y) <= INFANTRY.arrivalHeight)) {
-        agent.travel.pathIndex++;
-        if (agent.travel.pathIndex >= agent.travel.pathLen) {
-          agent.travel.hasMoveTarget = false;
-          if (!agent.recovery.active && agent.travel.pathObjective !== 'local')
-            agent.recovery.clearFailures();
-        }
+      const arrived =
+        d < radius && (!final || Math.abs(wp.y - agent.position.y) <= INFANTRY.arrivalHeight);
+      if (arrived) agent.travel.pathIndex++;
+      if (arrived && final) {
+        agent.travel.hasMoveTarget = false;
+        if (!agent.recovery.active && agent.travel.pathObjective !== 'local')
+          agent.recovery.clearFailures();
       } else if (d > 1e-6) {
         to.multiplyScalar(1 / d);
         this.steer.copy(to);
         this.want = agent.desiredSpeed;
-        if (final) this.brake = Math.max(1, Math.sqrt(2 * BRAKING * d));
+        // Routes end in two points that can coincide, so look past this one.
+        const left = agent.position.distanceTo(agent.travel.path[agent.travel.pathLen - 1]);
+        this.brake = Math.max(1, Math.sqrt(2 * BRAKING * left));
       }
     }
 
@@ -226,15 +212,17 @@ export class Locomotion {
     agent.turnBody(agent.speed > 0.3 ? 6.5 : 3.4, dt);
   }
 
-  /** Move `travel` metres through the character controller, noticing whatever is in the way. */
-  private move(travel: number, dt: number): void {
+  /** Move through the character controller, noticing whatever is in the way. */
+  private move(distance: number, dt: number): void {
     const { agent } = this;
+    // Dense corners can be closer than one running frame: never overshoot them.
+    const step = _v.copy(agent.velocity).setY(0).multiplyScalar(dt).clampLength(0, distance);
     const c = agent.controller;
     if (c) {
       const g = agent.phys.gravity;
       agent.velocity.y += g * dt;
       c.setHeight(agent.crouch ? INFANTRY.crouchHeight * agent.scale : agent.height);
-      c.move(this.steer.x * travel, agent.velocity.y * dt, this.steer.z * travel);
+      c.move(step.x, agent.velocity.y * dt, step.z);
       agent.position.copy(c.position);
       agent.grounded = c.grounded;
       if (c.grounded && agent.velocity.y < 0) agent.velocity.y = 0;
@@ -245,8 +233,8 @@ export class Locomotion {
       }
       agent.recovery.noteStep(c.lastMoveBlocked && agent.speed > 0.5, dt);
     } else {
-      agent.position.x += this.steer.x * travel;
-      agent.position.z += this.steer.z * travel;
+      agent.position.x += step.x;
+      agent.position.z += step.z;
     }
   }
 }

@@ -248,7 +248,9 @@ export class Combat {
         failed: agent.positions.failed,
         now: this.clock,
       });
-      if (pick !== NAV_PENDING) agent.travel.repathTimer = agent.rng.range(2.2, 4.5);
+      // He moved while the search was out: ask again once he has settled.
+      if (pick === NAV_CANCELLED) agent.travel.repathTimer = 0.3;
+      else if (pick !== NAV_PENDING) agent.travel.repathTimer = agent.rng.range(2.2, 4.5);
       if (pick !== NAV_PENDING && pick !== NAV_CANCELLED && pick && pick !== agent.cover) {
         agent.peek.end();
         agent.cover = pick;

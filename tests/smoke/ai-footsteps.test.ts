@@ -171,6 +171,75 @@ test('turning back at a run, he brakes and keeps his boots under him', (): void 
   }
 });
 
+test('called off mid-run, he brakes to a stop if there is floor to do it on', (): void => {
+  for (const floor of [true, false]) {
+    const agent = makeAgent();
+    agent.ai.grid.sampleGround = (x, z, y, out): number => (out.set(x, y, z), floor ? 1 : 0);
+    const { travel, position } = agent;
+    agent.desiredSpeed = 4.4;
+    travel.path[0] = new THREE.Vector3(3, 0, 0);
+    travel.path[1] = new THREE.Vector3(40, 0, 0);
+    travel.pathLen = 2;
+    travel.hasMoveTarget = true;
+    let { speed } = agent;
+    for (let i = 0; i < 90; i++) {
+      agent.locomotion.update(1 / 60);
+      assert.ok(agent.speed >= speed - 1e-6, 'he keeps his speed past a waypoint');
+      ({ speed } = agent);
+    }
+    travel.stop();
+    const from = position.x;
+    for (let i = 0; i < 30; i++) {
+      const { x } = position;
+      agent.locomotion.update(1 / 60);
+      const now = (position.x - x) * 60;
+      if (floor) assert.ok(speed - now < 0.4, `he loses ${speed - now} m/s in a frame`);
+      speed = now;
+    }
+    assert.equal(speed, 0);
+    assert.equal(agent.speed, 0);
+    const slid = position.x - from;
+    assert.ok(floor ? slid > 0.3 && slid < 0.6 : slid === 0, `he runs on for ${slid} m`);
+  }
+});
+
+test('he brakes into the end of a route that turns just before it', (): void => {
+  const agent = makeAgent();
+  agent.ai.grid.sampleGround = (x, z, y, out): number => (out.set(x, y, z), 1);
+  const { travel, position } = agent;
+  const goal = new THREE.Vector3(6, 0, 0.5);
+  // Planned routes end in the goal on the navmesh, then the goal itself.
+  [new THREE.Vector3(6, 0, 0), goal, goal].forEach((p, i): void => void (travel.path[i] = p));
+  travel.pathLen = 3;
+  travel.pathObjective = 'local';
+  travel.hasMoveTarget = true;
+  agent.desiredSpeed = 4.4;
+  const was = new THREE.Vector3();
+  for (let i = 0; i < 150; i++) {
+    was.copy(agent.velocity);
+    agent.locomotion.update(1 / 60);
+    const jolt = agent.velocity.distanceTo(was);
+    assert.ok(jolt < 0.4, `his velocity jumps by ${jolt} m/s in a frame`);
+  }
+  assert.equal(agent.speed, 0);
+  assert.ok(position.distanceTo(goal) < 0.15, `he stops ${position.distanceTo(goal)} m away`);
+});
+
+test('turning back at a run with no floor ahead, he stops before he sets off', (): void => {
+  const agent = makeAgent();
+  agent.ai.grid.sampleGround = (): number => 0;
+  const { travel, velocity } = agent;
+  agent.desiredSpeed = 4.4;
+  travel.stepTo(new THREE.Vector3(40, 0, 0));
+  for (let i = 0; i < 90; i++) agent.locomotion.update(1 / 60);
+  assert.ok(velocity.x > 4);
+  // In a fight he need not turn round first.
+  agent.hasTarget = true;
+  travel.stepTo(new THREE.Vector3(-40, 0, 0));
+  agent.locomotion.update(1 / 60);
+  assert.ok(velocity.x <= 0 && velocity.x > -0.4, `he leaves at ${velocity.x} m/s`);
+});
+
 test('walking reports gait, surface and cadence', (): void => {
   const s = soldier();
   const walked = s.run(4, 1.42);
