@@ -163,7 +163,8 @@ function deathRows(runs: TelemetryRun[]): Row[] {
         (e): boolean => Number(e.t) >= now - LAST_HITS && Number(e.t) <= now
       );
       const from = new Set(hits.map((e): string => e.data.source ?? 'a fall'));
-      const sample = run.playerSamples.findLast((s): boolean => Number(s.t) <= now);
+      // Not the frame of the death itself, which has already put the gun away.
+      const sample = run.playerSamples.findLast((s): boolean => Number(s.t) < now);
       const doing = [
         sample?.stance,
         sample?.sprinting && 'sprinting',

@@ -23,8 +23,8 @@ import { samplePlayer, SoldierSampler } from './samples.ts';
 
 const PLAYER_HZ = 10;
 const ENEMY_HZ = 5;
-/** Play, in seconds, that may be lost without asking or saving. */
-const UNSAVED_GRACE = 5;
+/** Player samples that may be lost without asking or saving: five seconds of play. */
+const UNSAVED_GRACE = 5 * PLAYER_HZ;
 /** How long the status line reports a mark or an export, in seconds. */
 const NOTICE = 3;
 
@@ -58,6 +58,17 @@ function summarize({ events, elapsed }: Recording, now: number): TelemetrySummar
   return { duration: over ? final.t : n3(now - elapsed), wave, kills, end };
 }
 
+/** A build carries its revision; the dev server tells which code it serves now. */
+async function loadedRevision(): Promise<string> {
+  if (import.meta.BUILD_REVISION) return import.meta.BUILD_REVISION;
+  try {
+    const response = await fetch('/revision');
+    return response.ok ? await response.text() : 'unknown';
+  } catch {
+    return 'unknown';
+  }
+}
+
 /**
  * Opt-in local gameplay recorder, loaded only for `?telemetry=1` and started after
  * shader warm-up, so ordinary play pays no cost. F7 marks a moment with a note and a
@@ -74,17 +85,19 @@ export class TelemetrySystem {
   private pad!: MarkPad;
   private readonly soldiers = new SoldierSampler();
   private assets: Promise<Record<string, string>> = Promise.resolve({});
+  private revision: Promise<string> = Promise.resolve('unknown');
   private nextPlayer = 0;
   private nextEnemy = 0;
   /** Engine time at which the status line changes again. */
   private nextStatus = 0;
-  /** Player samples since the last export. */
-  private unsaved = 0;
+  /** Player samples so far, and how many of them the last export held. */
+  private recorded = 0;
+  private exported = 0;
 
   private readonly onKey = (e: KeyboardEvent): void => {
     if (e.repeat) return;
     if (e.code === 'F7') this.mark();
-    else if (e.code === 'F8') void this.download();
+    else if (e.code === 'F8') this.save();
     else if (!this.pad.handleKey(e.code)) return;
     e.preventDefault();
   };
@@ -109,11 +122,12 @@ export class TelemetrySystem {
 
   start(): void {
     this.assets = hashAssets();
+    this.revision = loadedRevision();
     this.beginRun();
   }
 
   private get worthSaving(): boolean {
-    return this.unsaved >= UNSAVED_GRACE * PLAYER_HZ;
+    return this.recorded - this.exported >= UNSAVED_GRACE;
   }
 
   private beginRun(): void {
@@ -122,7 +136,7 @@ export class TelemetrySystem {
       format: TELEMETRY_FORMAT,
       run: this.runs.length + 1,
       startedAt: new Date().toISOString(),
-      revision: import.meta.BUILD_REVISION ?? 'unknown',
+      revision: '',
       path: location.pathname + location.search,
       mode: config.mode,
       quality: config.quality,
@@ -163,7 +177,7 @@ export class TelemetrySystem {
     const raw = this.ctx.time.raw - run.raw;
     if (raw >= this.nextPlayer) {
       run.playerSamples.push(samplePlayer(this.ctx, this.stamp(run)));
-      this.unsaved++;
+      this.recorded++;
       this.nextPlayer = (Math.floor(raw * PLAYER_HZ) + 1) / PLAYER_HZ;
     }
     if (raw >= this.nextEnemy) {
@@ -191,22 +205,30 @@ export class TelemetrySystem {
     };
     run.marks.push(mark);
     this.pad.add(mark);
+    this.recorded += UNSAVED_GRACE; // A mark alone is worth saving.
     this.status(`MARK ${run.marks.length} SAVED · F8 EXPORT`, NOTICE);
+  }
+
+  private save(): void {
+    this.download().catch((error: unknown): void => {
+      console.error('[telemetry] export failed', error);
+      this.status('EXPORT FAILED · F8 RETRY', NOTICE);
+    });
   }
 
   /** Save every run so far, and the mark screenshots, as one archive. Recording goes on. */
   async download(): Promise<void> {
     if (!this.runs.length) return;
     this.pad.closeNote();
-    this.unsaved = 0;
-    const assets = await this.assets;
+    const { recorded } = this;
+    const [assets, revision] = await Promise.all([this.assets, this.revision]);
     const shots = await this.pad.screenshots(
       this.runs.flatMap(({ marks }): TelemetryMark[] => marks)
     );
     const files = this.runs.map((run): { name: string; data: Blob } => {
       const { meta, playerSamples, enemySamples, events, marks } = run;
       const file = {
-        meta: { ...meta, assets },
+        meta: { ...meta, assets, revision },
         summary: summarize(run, this.ctx.time.elapsed),
         playerSamples,
         enemySamples,
@@ -219,13 +241,14 @@ export class TelemetrySystem {
     link.href = URL.createObjectURL(await packTgz([...files, ...shots]));
     link.download = `cod-telemetry-${this.runs[0].meta.startedAt.replace(/[:.]/g, '-')}.tgz`;
     link.click();
+    this.exported = recorded;
     setTimeout((): void => URL.revokeObjectURL(link.href), 1000);
     this.status(`EXPORTED ${link.download}`, NOTICE);
   }
 
   /** Leaving for the Start menu would lose the runs, so it saves them. */
   dispose(): void {
-    if (this.worthSaving) void this.download();
+    if (this.worthSaving) this.save();
     removeEventListener('keydown', this.onKey, true);
     removeEventListener('beforeunload', this.onBeforeUnload);
     this.pad.dispose();

@@ -119,6 +119,33 @@ test('closing a note keeps its picture and does not take input back', async (): 
   assert.deepEqual(await picture.data.bytes(), JPEG);
 });
 
+// Until the file exists, closing the page would lose the runs.
+test('leaving asks first until an export has finished', async (): Promise<void> => {
+  stubPage();
+  const listeners = new Map<string, (e: unknown) => void>();
+  vi.stubGlobal('addEventListener', (type: string, run: (e: unknown) => void): void => {
+    listeners.set(type, run);
+  });
+  const { ctx } = playContext();
+  const recorder = new TelemetrySystem();
+  recorder.init(ctx);
+  recorder.start();
+  const asks = (): boolean => {
+    let asked = false;
+    listeners.get('beforeunload')!({ preventDefault: (): boolean => (asked = true) });
+    return asked;
+  };
+  assert.equal(asks(), false);
+  for (let i = 0; i < 60; i++) {
+    ctx.time.raw = i / 10;
+    recorder.lateUpdate(0.1);
+  }
+  const saving = recorder.download();
+  assert.equal(asks(), true, 'the export is still being packed');
+  await saving;
+  assert.equal(asks(), false);
+});
+
 // The archive must also open with the system tar, which is what users extract it with.
 test('an export holds one file per run and the marks, and recording goes on', async (): Promise<void> => {
   const elements = stubPage();
