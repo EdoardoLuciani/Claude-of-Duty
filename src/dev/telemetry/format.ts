@@ -22,17 +22,11 @@ export const TELEMETRY_EVENTS = [
   'ai:bark',
   'wave:start',
   'wave:complete',
-  'score:change',
   'market:open',
   'market:close',
   'market:purchase',
   'ammo:pickup',
   'intel:secured',
-  'player:state',
-  'player:jump',
-  'player:mantle',
-  'player:land',
-  'player:footstep',
   'player:death',
   'player:respawn',
   'player:heal',
@@ -98,14 +92,10 @@ export interface PlayerSample extends TelemetryStamp {
   ads: boolean;
   grenades: number;
   actions: string[];
-  move: [number | null, number | null];
-  look: [number | null, number | null];
   wave: number;
   remaining: number;
   incoming: boolean;
-  score: number;
   kills: number;
-  marketOpen: boolean;
   credits: number;
 }
 
@@ -171,11 +161,8 @@ export interface TelemetryMeta {
   mode: RuntimeConfig['mode'];
   quality: string;
   viewport: [number, number];
-  userAgent: string;
   playerHz: number;
   enemyHz: number;
-  /** Content hash of every model and sound loaded, by path. */
-  assets: Record<string, string>;
   /** The tuning constants in effect, by subsystem. */
   tuning: Record<string, unknown>;
 }

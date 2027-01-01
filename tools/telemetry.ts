@@ -197,8 +197,8 @@ function flatten(value: unknown, path = '', out = new Map<string, string>()): Ma
 /** What differs between the setups of several archives. */
 function setupRows(archives: TelemetryRun[][]): [string, ...string[]][] {
   const setups = archives.map(([{ meta }]): Map<string, string> => {
-    const { revision, path, mode, quality, assets, tuning } = meta;
-    return flatten({ revision, path, mode, quality, assets, tuning });
+    const { revision, path, mode, quality, tuning } = meta;
+    return flatten({ revision, path, mode, quality, tuning });
   });
   const keys = new Set(setups.flatMap((setup): string[] => [...setup.keys()]));
   return [...keys]

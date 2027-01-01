@@ -45,7 +45,6 @@ function stubPage(): Record<string, unknown>[] {
   vi.stubGlobal('window', {});
   vi.stubGlobal('addEventListener', (): void => {});
   vi.stubGlobal('requestAnimationFrame', (draw: () => void): void => draw());
-  vi.stubGlobal('isSecureContext', false);
   vi.stubGlobal('innerWidth', 1280);
   vi.stubGlobal('innerHeight', 720);
   return elements;
@@ -180,7 +179,7 @@ test('an export holds one file per run and the marks, and recording goes on', as
   events.emit('wave:start', { wave: 1, enemies: 1, squads: 1, perSquad: 1 });
   await recorder.download();
   ctx.time.elapsed = 46;
-  events.emit('player:jump', { position: new Vector3() });
+  events.emit('wave:complete', { wave: 1, nextWave: 2, delay: 1 });
   assert.equal(recorder.runs[1].events.length, 2, 'exporting does not end the recording');
 
   const directory = mkdtempSync(join(tmpdir(), 'cod-telemetry-'));

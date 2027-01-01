@@ -7,7 +7,6 @@ import * as WEAPONS from '../../weapons/defs.ts';
 import { n3, numberField } from '../diagnostic-values.ts';
 import { probeMap } from '../map-probe.ts';
 import { packTgz } from './archive.ts';
-import { hashAssets } from './assets.ts';
 import {
   TELEMETRY_EVENTS,
   TELEMETRY_FORMAT,
@@ -84,7 +83,6 @@ export class TelemetrySystem {
   private ctx!: EngineContext;
   private pad!: MarkPad;
   private readonly soldiers = new SoldierSampler();
-  private assets: Promise<Record<string, string>> = Promise.resolve({});
   private revision: Promise<string> = Promise.resolve('unknown');
   private nextPlayer = 0;
   private nextEnemy = 0;
@@ -121,7 +119,6 @@ export class TelemetrySystem {
   }
 
   start(): void {
-    this.assets = hashAssets();
     this.revision = loadedRevision();
     this.beginRun();
   }
@@ -141,10 +138,8 @@ export class TelemetrySystem {
       mode: config.mode,
       quality: config.quality,
       viewport: [innerWidth, innerHeight],
-      userAgent: navigator.userAgent,
       playerHz: PLAYER_HZ,
       enemyHz: ENEMY_HZ,
-      assets: {},
       tuning: { ai: AI, player: PLAYER, intel: INTEL, weapons: WEAPONS },
     };
     this.runs.push({
@@ -221,14 +216,14 @@ export class TelemetrySystem {
     if (!this.runs.length) return;
     this.pad.closeNote();
     const { recorded } = this;
-    const [assets, revision] = await Promise.all([this.assets, this.revision]);
+    const revision = await this.revision;
     const shots = await this.pad.screenshots(
       this.runs.flatMap(({ marks }): TelemetryMark[] => marks)
     );
     const files = this.runs.map((run): { name: string; data: Blob } => {
       const { meta, playerSamples, enemySamples, events, marks } = run;
       const file = {
-        meta: { ...meta, assets, revision },
+        meta: { ...meta, revision },
         summary: summarize(run, this.ctx.time.elapsed),
         playerSamples,
         enemySamples,

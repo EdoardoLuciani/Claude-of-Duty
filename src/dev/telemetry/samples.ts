@@ -8,7 +8,6 @@ import type { EnemySample, PlayerSample, TelemetryStamp } from './format.ts';
 const ACTIONS = Object.keys(DEFAULT_BINDINGS).filter((name): name is ActionId =>
   hasOwn(DEFAULT_BINDINGS, name)
 );
-const move = { x: 0, y: 0 };
 const hud = { score: 0, wave: 0, enemiesRemaining: 0, waveIncoming: false, nextWaveIn: 0 };
 
 export function samplePlayer(ctx: EngineContext, stamp: TelemetryStamp): PlayerSample {
@@ -16,10 +15,8 @@ export function samplePlayer(ctx: EngineContext, stamp: TelemetryStamp): PlayerS
   const p = ctx.get('player');
   const w = ctx.get('weapons');
   const game = ctx.get('game');
-  const market = ctx.get('market');
   const { health: hp, healCtrl } = p;
   const { mode, mag, reserve } = w.state;
-  input.moveVector(move);
   game.fillHud(hud);
   return {
     ...stamp,
@@ -50,15 +47,11 @@ export function samplePlayer(ctx: EngineContext, stamp: TelemetryStamp): PlayerS
     ads: w.adsProgress > 0.5,
     grenades: w.grenade.count,
     actions: ACTIONS.filter((name): boolean => input.action(name)),
-    move: [n3(move.x), n3(move.y)],
-    look: [n3(input.look.x), n3(input.look.y)],
     wave: hud.wave,
     remaining: hud.enemiesRemaining,
     incoming: hud.waveIncoming,
-    score: hud.score,
     kills: game.kills,
-    marketOpen: market.open,
-    credits: market.credits,
+    credits: ctx.get('market').credits,
   };
 }
 
