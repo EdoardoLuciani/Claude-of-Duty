@@ -59,8 +59,9 @@ export const FOLEY_MIX = {
   impactLevel: { concrete: 1.5, asphalt: 1.5, plaster: 1.2, sand: 2 } as Partial<
     Record<SurfaceName, number>
   >,
-  // The player's own boots: quiet feedback, below the enemy steps worth hearing.
-  ownStep: 0.15,
+  // The player's own boots, on top of `gait`: barely there, because they never stop. Walking is
+  // cut most; running keeps some feedback.
+  ownStep: { walk: 0.05, run: 0.08, crouch: 0.05 },
   ownLand: 0.55,
   enemyStep: 0.63,
   gait: GAIT_LEVEL,

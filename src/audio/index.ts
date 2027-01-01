@@ -809,7 +809,7 @@ export class AudioSystem {
       {
         surface: p.surface,
         gait,
-        level: FOLEY_MIX.ownStep,
+        level: FOLEY_MIX.ownStep[gait],
       },
       'foley',
       0.4
