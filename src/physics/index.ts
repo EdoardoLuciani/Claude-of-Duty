@@ -775,15 +775,6 @@ export class PhysicsSystem {
     this.ctx.events.emit('bullet:segment', e);
   }
 
-  emitImpact(
-    hit: ReturnType<Ballistics['fire']>['impacts'][number],
-    shot: ReturnType<Ballistics['fire']>,
-    actorDamage: boolean
-  ): void {
-    this.ctx.events.emit('bullet:impact', hit);
-    if (hit.actor && !hit.exit && actorDamage) this.emitBulletDamage(hit, shot);
-  }
-
   /** Timed rounds retain actor contacts, never the resolver's pooled payload. */
   selectBulletRegion(
     hit: ActorRegionImpact,

@@ -172,6 +172,10 @@ export const CAMERA = {
     sprintScale: 1.7,
   },
 
+  /** How fast the eye follows the feet over kerbs, debris and stairs. Lower is smoother, but
+   * sinks the view further on a long flight of stairs. */
+  stepLag: { freq: 6 },
+
   land: {
     /** Fall speed at which a landing starts to register at all. */
     minSpeed: 2.2,

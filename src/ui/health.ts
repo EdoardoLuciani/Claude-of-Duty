@@ -4,7 +4,6 @@ export interface HealthState {
   health: number;
   maxHealth: number;
   armour: number;
-  maxArmour: number;
 }
 /** Vitals animation state. */
 export class HealthFx {

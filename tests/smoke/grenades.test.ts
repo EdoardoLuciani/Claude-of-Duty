@@ -163,14 +163,14 @@ test('grenade and radio equip, cook, throw and send', async (): Promise<void> =>
   assert.equal(wp.reloader.start(), false, 'reload is blocked while the grenade is equipped');
 
   hold('fire');
-  assert.equal(wp.cooking, true, 'LMB starts the cook');
+  assert.equal(wp._hands.state, 'cooking', 'LMB starts the cook');
   assert.equal(wp.grenade.count, 1, 'the pin is pulled — the grenade is spent');
   assert(calls.includes('cook:long'), 'viewmodel cocks for the long throw');
   for (let i = 0; i < 10; i++) step(); // hold: the fuse burns
-  assert.equal(wp.cooking, true, 'still cooking while the button is held');
+  assert.equal(wp._hands.state, 'cooking', 'still cooking while the button is held');
   assert(!calls.some((call): boolean => call.startsWith('throw:')), 'not thrown while held');
   release('fire'); // commits the throw
-  assert.equal(wp.cooking, false, 'release ends the cook');
+  assert.notEqual(wp._hands.state, 'cooking', 'release ends the cook');
   assert.equal(calls.at(-1), 'throw:long', 'LMB release commits a long throw');
 
   // The release beat spawns the live grenade with the long-launch velocity.
@@ -191,11 +191,11 @@ test('grenade and radio equip, cook, throw and send', async (): Promise<void> =>
   tap('grenade');
   assert.equal(wp.grenadeEquipped, true);
   hold('ads');
-  assert.equal(wp.cooking, true, 'RMB starts the cook');
+  assert.equal(wp._hands.state, 'cooking', 'RMB starts the cook');
   assert.equal(wp.grenade.count, 0, 'second grenade spent');
   assert(calls.includes('cook:short'), 'viewmodel cocks for the short throw');
   for (let i = 0; i < 5; i++) step();
-  assert.equal(wp.cooking, true, 'still cooking while RMB is held');
+  assert.equal(wp._hands.state, 'cooking', 'still cooking while RMB is held');
   release('ads');
   assert.equal(calls.at(-1), 'throw:short', 'RMB throws SHORT');
 
@@ -232,7 +232,7 @@ test('grenade and radio equip, cook, throw and send', async (): Promise<void> =>
     input.down.clear();
   };
   overcook();
-  assert.equal(wp.cooking, false, 'overcook ends the cook');
+  assert.notEqual(wp._hands.state, 'cooking', 'overcook ends the cook');
   assert.equal(wp.grenadeEquipped, false, 'overcook drops the grenade in the hand');
   assert.equal(events.length, 1, 'overcook emits exactly one explosion');
   assert.deepEqual(

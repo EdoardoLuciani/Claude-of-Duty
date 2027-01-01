@@ -2,6 +2,7 @@ import { type BitmapFont, Container, Graphics, WebGPURenderer } from 'pixi.js';
 import type { Renderer } from 'three/webgpu';
 
 import { clamp, clamp01 } from '../core/math.ts';
+import { HEALTH } from '../player/tuning.ts';
 import type { AmmoState } from './ammo.ts';
 import type { HealthFx, HealthState } from './health.ts';
 import { AMMO_HEIGHT, AMMO_WIDTH, PixiAmmoView } from './pixi-ammo-view.ts';
@@ -173,7 +174,7 @@ export class PixiHud {
     const plateTint = health.armourFlash > 0.01 ? 0xc9efff : 0xffffff,
       armourAlpha = Math.round(health.armourShown * 1000) / 1000,
       armourVisible = health.armourShown >= 0.01,
-      armourFill = clamp01(s.armour / s.maxArmour);
+      armourFill = clamp01(s.armour / HEALTH.maxArmour);
     if (
       this.armour.visible !== armourVisible ||
       (armourVisible &&

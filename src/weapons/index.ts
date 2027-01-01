@@ -70,7 +70,6 @@ interface WeaponHudState {
   magazineOut: boolean;
   reloadProgress: number;
   lethalCount: number;
-  cooking: boolean;
   grenadeEquipped: boolean;
   /** Switch state; null when the held weapon doesn't have that emitter. */
   flashlight: boolean | null;
@@ -110,7 +109,7 @@ export class WeaponSystem {
   declare audio: EngineSystems['audio'];
   declare ui: EngineSystems['ui'];
   _debugFrame: number = 0;
-  declare _scriptFrames: number[] | null;
+  _scriptFrames: number[] = [];
   // Each action owns its state; what they share is in this class.
   readonly trigger: Trigger = new Trigger(this);
   readonly shells: ShellEjector = new ShellEjector(this);
@@ -475,10 +474,6 @@ export class WeaponSystem {
     return this._hands.grenadeEquipped;
   }
 
-  get cooking(): boolean {
-    return this._hands.cookAction !== null;
-  }
-
   get radioEquipped(): boolean {
     return this._hands.state === 'radio';
   }
@@ -566,7 +561,6 @@ export class WeaponSystem {
     h.reloadProgress =
       h.reloading && vm.clip?.duration ? Math.min(1, vm.clipT / vm.clip.duration) : 0;
     h.lethalCount = this.grenade.count;
-    h.cooking = this.cooking;
     h.grenadeEquipped = this.grenadeEquipped;
     const held = this.heldRailEntry;
     h.flashlight = held?.flashlightEmitter ? s.flashlightEnabled : null;
@@ -948,13 +942,8 @@ export class WeaponSystem {
     this.resetWeaponAmmo(s);
     if (kind === 'fire') s.mag = 22;
 
-    if (kind === 'ads') {
-      vm.adsT = 1;
-      this._state.ads = true;
-    } else {
-      vm.adsT = 0;
-      this._state.ads = false;
-    }
+    this._state.ads = kind === 'ads';
+    vm.adsT = Number(this._state.ads);
     this._state.sprint = false;
     this._state.speed = 0;
     // Stage smoke and brass first, then fire on the exact lockstep capture frame
@@ -962,9 +951,7 @@ export class WeaponSystem {
     if (kind === 'fire') {
       const grab = Math.round(opts.grabFrame ?? 90);
       this._scriptFrames = [grab - 21, grab - 14, grab - 7, grab].filter((f): boolean => f >= 2);
-    } else {
-      this._scriptFrames = null;
-    }
+    } else this._scriptFrames = [];
   }
 
   /** Swap without the draw animation: market purchases, harness and debug. */
@@ -994,9 +981,8 @@ export class WeaponSystem {
   }
 
   _runDebug(): void {
-    this._debugFrame = this._debugFrame + 1;
+    this._debugFrame++;
     const frames = this._scriptFrames;
-    if (!frames) return;
     // Checked here, not in debugPose(): the harness equips the requested weapon afterwards.
     // A pump or bolt cycle outlasts the staging shots and would block the capture-frame shot.
     const def = this.current;

@@ -26,7 +26,6 @@ export class Health {
   value: number = HEALTH.max;
   /** Consumable buffer, bought at the market. Absorbs before health; no regen. */
   armour: number = 0;
-  maxArmour: number = HEALTH.maxArmour;
   dead: boolean = false;
   lastDamageTime: number = -100;
   suppression: number = 0;
@@ -56,10 +55,6 @@ export class Health {
 
   get fraction(): number {
     return clamp01(this.value / this.max);
-  }
-
-  get low(): boolean {
-    return this.fraction < HEALTH.lowThreshold;
   }
 
   reset(): void {
@@ -187,9 +182,9 @@ export class Health {
     return applied;
   }
 
-  /** Buy armour at the market: 50 HP per plate, capped at maxArmour. */
+  /** Buy armour at the market: 50 HP per plate, capped at HEALTH.maxArmour. */
   addArmour(amount: number): void {
-    this.armour = Math.min(this.maxArmour, this.armour + Math.max(0, amount));
+    this.armour = Math.min(HEALTH.maxArmour, this.armour + Math.max(0, amount));
   }
 
   addSuppression(a: number): void {
@@ -218,7 +213,7 @@ export class Health {
     this.effect = approach(this.effect, target, tau, dt);
 
     // ---- heartbeat ------------------------------------------------------
-    if (this.low && !this.dead && this.effect > 0.004) {
+    if (depth > 0 && !this.dead && this.effect > 0.004) {
       const freq = lerp(H.effect.heartbeatMin, H.effect.heartbeatMax, depth);
       this.beatPhase += dt * freq;
       this.beatAge += dt;

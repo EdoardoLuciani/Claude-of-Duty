@@ -1,22 +1,6 @@
+type Report = 'mcx' | 'mpx' | 'rifle' | 'lmg' | 'pistol' | 'shotgun' | 'sniper';
 /** Required recorded firearm banks. */
-export type SampleKind =
-  | 'mcx'
-  | 'mpx'
-  | 'rifle'
-  | 'ak'
-  | 'lmg'
-  | 'pistol'
-  | 'shotgun'
-  | 'sniper'
-  | 'ak-distant'
-  | 'rifle-distant'
-  | 'pistol-distant'
-  | 'lmg-distant'
-  | 'sniper-distant'
-  | 'shotgun-distant'
-  | 'mcx-distant'
-  | 'mpx-distant'
-  | `${'rifle' | 'mcx' | 'mpx' | 'lmg' | 'sniper' | 'pistol' | 'shotgun'}-suppressed${'' | '-distant'}`;
+export type SampleKind = `${'ak' | Report | `${Report}-suppressed`}${'' | '-distant'}`;
 
 export interface WeaponProfile {
   sample: SampleKind;

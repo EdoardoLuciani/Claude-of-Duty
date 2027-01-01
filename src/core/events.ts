@@ -88,7 +88,6 @@ export interface EngineEventMap {
   'weapon:shell': {
     position: Vector3;
     velocity: Vector3;
-    actor?: unknown;
     weapon?: EventWeapon;
     caseLen?: number;
     caseRadius?: number;

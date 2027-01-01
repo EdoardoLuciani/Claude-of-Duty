@@ -263,3 +263,45 @@ test('a missile shakes the view and gives the aim back', (): void => {
   assert.deepEqual([movement.yaw, movement.pitch], aim, 'never moves the aim itself');
   assert.equal(player.health.value, player.health.max, 'shock alone is harmless');
 });
+
+// The feet snap onto a kerb at once; the view eases up after them and ends at full eye height.
+test('the view eases over a kerb, but follows a jump exactly', (): void => {
+  const { player, ctx, frame } = fixture();
+  const { rig, movement } = player;
+  addBox(ctx.get('physics'), [0, 0.075, -12, 4, 0.15, 20]);
+  player.teleport(new THREE.Vector3(0, STANCE.stand.eye, 0), 0);
+  frame({ down: ['KeyW'] });
+  let feet = 0;
+  let eye = 0;
+  for (let i = 0; i < 90; i++) {
+    const from = [movement.renderPosition.y, rig.eyePosition.y];
+    frame();
+    feet = Math.max(feet, movement.renderPosition.y - from[0]);
+    eye = Math.max(eye, rig.eyePosition.y - from[1]);
+  }
+  assert(movement.position.y > 0.14, 'walked onto the kerb');
+  assert(feet > 0.04, `the feet snap: ${feet}`);
+  assert(eye < feet * 0.6, `the eye eases: ${eye} against ${feet}`);
+  assert(Math.abs(rig.stepLag.value - rig.stepLag.target) < 0.001, 'and catches up');
+
+  frame({ down: ['Space'] });
+  for (let i = 0; i < 10; i++) frame();
+  assert.equal(player.airborne, true);
+  assert(Math.abs(rig.stepLag.value - rig.stepLag.target) < 0.001, 'a jump is not smoothed');
+});
+
+test('the view keeps up with a flight of stairs', (): void => {
+  const { player, ctx, frame } = fixture();
+  for (let i = 1; i <= 20; i++)
+    addBox(ctx.get('physics'), [0, (0.19 * i) / 2, -2 - 0.275 * i, 4, 0.19 * i, 0.275]);
+  player.teleport(new THREE.Vector3(0, STANCE.stand.eye, 0), 0);
+  frame({ down: ['KeyW'] });
+  let sag = 0;
+  for (let i = 0; i < 95; i++) {
+    frame();
+    const { stepLag } = player.rig;
+    sag = Math.max(sag, stepLag.target - stepLag.value);
+  }
+  assert(player.movement.position.y > 3, `climbed the flight: ${player.movement.position.y}`);
+  assert(sag < 0.2, `the view sinks ${sag} m`);
+});

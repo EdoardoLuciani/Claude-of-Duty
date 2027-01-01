@@ -235,11 +235,7 @@ test('day, night, outage and dark-sky lighting', async (): Promise<void> => {
 
   // Power changes affect lamps and their emissive lenses, never interior bulbs.
   const lens = new MeshStandardNodeMaterial({ emissive: 0xffffff });
-  const nightCtx = createTestContext({
-    providers: { sky: fixture<SkySystem>({ sunAltitude: -1 }) },
-  });
   const world = new WorldSystem();
-  world.ctx = nightCtx;
   world.root = new THREE.Group();
   world._material = (): typeof lens => lens;
   world._addLights([

@@ -1,15 +1,13 @@
 import * as THREE from 'three';
 
 /** Solar/lunar altitude and azimuth derive from site latitude, date and local solar hour.
- * Azimuth: north=-Z at 0 degrees, east=+X at 90 degrees; northAngle rotates art direction.
+ * Azimuth: north=-Z at 0 degrees, east=+X at 90 degrees.
  * The authored 45N solstice site places sunset near 19.71 solar hours.
  */
 
 const SITE = {
   latitudeDeg: 45.0,
   dayOfYear: 172, // summer solstice
-  /** Rotates north in world space. 0 keeps north at -Z. */
-  northAngleDeg: 0,
   /** Moon hour-angle offset and declination in degrees. 244 / +28 places the moon
    * at altitude 22 / azimuth 288 in the 01:30 capture, with a visible terminator.
    */
@@ -17,13 +15,6 @@ const SITE = {
   moonDeclinationDeg: 28.0,
 };
 
-interface CelestialSite {
-  latitudeDeg: number;
-  dayOfYear: number;
-  northAngleDeg: number;
-  moonHourOffsetDeg: number;
-  moonDeclinationDeg: number;
-}
 interface AltAzResult {
   alt: number;
   az: number;
@@ -66,15 +57,9 @@ function altAz(
 }
 
 /** World-space unit vector from altitude/azimuth. Points *toward* the body. */
-function dirFromAltAz(
-  alt: number,
-  az: number,
-  northAngleRad: number,
-  out: THREE.Vector3
-): THREE.Vector3 {
-  const a = az + northAngleRad;
+function dirFromAltAz(alt: number, az: number, out: THREE.Vector3): THREE.Vector3 {
   const ca = Math.cos(alt);
-  return out.set(ca * Math.sin(a), Math.sin(alt), -ca * Math.cos(a)).normalize();
+  return out.set(ca * Math.sin(az), Math.sin(alt), -ca * Math.cos(az)).normalize();
 }
 
 /**
@@ -82,7 +67,6 @@ function dirFromAltAz(
  * `sun`/`moon` are unit world directions pointing at the body.
  */
 export class Celestial {
-  site: CelestialSite;
   sun: THREE.Vector3 = new THREE.Vector3(0, 1, 0);
   moon: THREE.Vector3 = new THREE.Vector3(0, -1, 0);
   sunAlt: number = 0;
@@ -91,40 +75,32 @@ export class Celestial {
   moonAz: number = 0;
   /** Illuminated fraction of the lunar disc, 0..1. */
   moonPhase: number = 1;
-  /** Angular separation sun-moon; drives the terminator on the disc. */
-  moonElongation: number = Math.PI;
   _aa: AltAzResult = { alt: 0, az: 0 };
   _m: THREE.Matrix4 = new THREE.Matrix4();
   _tilt: THREE.Matrix4 = new THREE.Matrix4();
 
-  constructor(site: CelestialSite = SITE) {
-    this.site = { ...site };
-  }
-
   setHour(hour: number): this {
-    const s = this.site;
-    const north = s.northAngleDeg * DEG;
+    const s = SITE;
     const decl = solarDeclination(s.dayOfYear);
     const H = (hour - 12) * 15 * DEG;
 
     altAz(H, decl, s.latitudeDeg, this._aa);
     this.sunAlt = this._aa.alt;
     this.sunAz = this._aa.az;
-    dirFromAltAz(this.sunAlt, this.sunAz, north, this.sun);
+    dirFromAltAz(this.sunAlt, this.sunAz, this.sun);
 
     const Hm = H + s.moonHourOffsetDeg * DEG;
     altAz(Hm, s.moonDeclinationDeg * DEG, s.latitudeDeg, this._aa);
     this.moonAlt = this._aa.alt;
     this.moonAz = this._aa.az;
-    dirFromAltAz(this.moonAlt, this.moonAz, north, this.moon);
+    dirFromAltAz(this.moonAlt, this.moonAz, this.moon);
 
-    this.moonElongation = Math.acos(THREE.MathUtils.clamp(this.sun.dot(this.moon), -1, 1));
-    this.moonPhase = 0.5 * (1 - Math.cos(this.moonElongation));
+    this.moonPhase = 0.5 * (1 - this.sun.dot(this.moon));
 
     // Equatorial -> world rotation for the starfield: the sky turns 15 deg/hour
     // about the polar axis, which is tilted from vertical by (90 - latitude).
     const polarTilt = (90 - s.latitudeDeg) * DEG;
-    this._m.makeRotationY(-H + north);
+    this._m.makeRotationY(-H);
     this._m.premultiply(this._tilt.makeRotationX(polarTilt));
     return this;
   }

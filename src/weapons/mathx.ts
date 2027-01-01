@@ -7,10 +7,7 @@
  */
 
 import { Spring } from '../core/math.ts';
-
-interface SignedRng {
-  signed(): number;
-}
+import type { Rng } from '../core/rng.ts';
 
 /** Three independent springs sharing frequency/damping — position or euler. */
 export class Spring3 {
@@ -67,7 +64,7 @@ export class Noise1 {
   size: number;
   t: Float32Array;
 
-  constructor(rng: SignedRng, size: number) {
+  constructor(rng: Pick<Rng, 'signed'>, size: number) {
     this.size = size;
     this.t = new Float32Array(size);
     for (let i = 0; i < size; i++) this.t[i] = rng.signed();

@@ -94,13 +94,7 @@ export class ProjectileSim {
     pellet = 0,
     shooter: unknown = this.ctx.get('player')
   ): Projectile {
-    let p: Projectile | null = null;
-    for (let i = 0; i < this.pool.length; i++) {
-      if (!this.pool[i].alive) {
-        p = this.pool[i];
-        break;
-      }
-    }
+    let p = this.pool.find((slot): boolean => !slot.alive);
     if (!p) {
       // Oldest round yields its slot rather than dropping the shot.
       p = this.live.shift()!;
@@ -123,7 +117,6 @@ export class ProjectileSim {
     p.shooter = shooter;
     if (pellet === 0) this._shot = this.physics.nextShotId();
     p.shot = this._shot;
-    p.speed = def.muzzleVelocity;
     p.hitActors.length = 0;
     p.layers = p.materialTime = 0;
     p.hasImpact = false;

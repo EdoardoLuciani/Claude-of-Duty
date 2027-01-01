@@ -229,11 +229,6 @@ export class FxSystem {
     motorExhaust(this, nozzle, aft, speed, speed * dt);
   }
 
-  /** Clear every projected impact decal; weapon state is untouched. */
-  clearDecals(): void {
-    this.decals.clear();
-  }
-
   /** Eject a casing or spent shotgun hull as a pooled physics body. */
   spawnShell(position: THREE.Vector3, velocity: THREE.Vector3, opts: ShellOptions = {}): void {
     this.now = this.ctx.time.elapsed;
@@ -305,14 +300,6 @@ export class FxSystem {
       opacity: this.rng.range(0.7, 1),
       maxAngle: 70,
     });
-  }
-
-  /** World-space sun direction for recipe-level cluster self-shadowing: sub-puffs
-   * thrown away from the light start darker. Per-sprite lighting alone gives every
-   * sub-puff the same treatment.
-   */
-  sunWorld(): { x: number; y: number; z: number } {
-    return this.ctx.get('sky').keyDirection;
   }
 
   /** Refraction sprite (hot gas, shimmer). */
