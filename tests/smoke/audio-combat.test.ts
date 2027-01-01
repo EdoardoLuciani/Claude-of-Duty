@@ -179,14 +179,14 @@ test('recorded combat foley routes by material, family and timing', (): void => 
   audio._onReload({ weapon: 'rifle', phase: 'magout' });
   assert.equal(at(calls, -1)[0], 'reload');
   assert.equal(nearCalls.length, 2);
-  // A squad firing together is as loud as one rifle, but the nearest keeps its level.
-  const share = (actor: string, dist: number): number => audio._shareEnemyFire(actor, dist);
-  assert.equal(share('near', 10), 1);
-  assert(Math.abs(share('level', 10) - Math.SQRT1_2) < 1e-12);
-  assert(share('far', 40) < 0.6);
+  // A squad firing together is as loud as one rifle, but the clearest keeps its level.
+  const share = (actor: string, level: number): number => audio._shareEnemyFire(actor, level);
+  assert.equal(share('clear', 0.4), 1);
+  assert(Math.abs(share('equal', 0.4) - Math.SQRT1_2) < 1e-12);
+  assert(share('faint', 0.1) < 0.6);
   actx.currentTime += 1.5;
-  assert.equal(share('far', 40), 1, 'alone again once the others stop');
-  assert(share('near', 10) > 0.95, 'a distant rifle barely softens a close one');
+  assert.equal(share('faint', 0.1), 1, 'alone again once the others stop');
+  assert(share('clear', 0.4) > 0.95, 'a distant or walled-off rifle barely softens a clear one');
   // The first state report is not a stance change, so it must not rustle.
   const reported = { sprinting: true, sliding: false, ads: false, grounded: true, mantling: false };
   calls.length = 0;

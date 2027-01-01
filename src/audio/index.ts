@@ -27,6 +27,7 @@ import { TentRadio } from './music.ts';
 import { FOLEY_MIX } from './physical.ts';
 import { radioCue } from './radio.ts';
 import type { ReactionKind } from './reactions.ts';
+import { RELOAD_MIX } from './reloads.ts';
 import { WeaponSampleBank } from './samples.ts';
 import {
   defaultVolumes,
@@ -146,8 +147,8 @@ export class AudioSystem {
   /* per-frame rate limits */
   _budget: AudioBudget = { impact: 0, step: 0, aiStep: 0, whizz: 0 };
   _lastBarkTime: number = -99;
-  /** Each shooting enemy's last round: context time and distance. */
-  _enemyFire: Map<unknown, { at: number; dist: number }> = new Map();
+  /** Each shooter's last round: context time and level at the listener. */
+  _enemyFire: Map<unknown, { at: number; level: number }> = new Map();
   _lastReactionEnd: number = -99;
   _callouts: CalloutPlayer | null = null;
   _calloutBlocks: number = 0;
@@ -437,7 +438,10 @@ export class AudioSystem {
           }
         );
       case 'reload':
-        return this.samples!.reload(o.reloadWeapon ?? '', o.phase, rng, { when });
+        return this.samples!.reload(o.reloadWeapon ?? '', o.phase, rng, {
+          when,
+          level: o.phase === 'pump' ? RELOAD_MIX.pumpLevel : RELOAD_MIX.level,
+        });
       case 'grenade':
       case 'bomb':
         return this.samples!.explosion(kind, rng, {
@@ -588,7 +592,7 @@ export class AudioSystem {
     if (kind === 'hurt' && (now - this._lastBarkTime < 0.42 || now < this._lastReactionEnd))
       return false;
     this._lastBarkTime = now;
-    const o = { bark: kind, voice, level: kind === 'hurt' ? 0.85 : 1 };
+    const o = { bark: kind, voice, level: kind === 'hurt' ? 0.65 : 0.7 };
     const played = this._playAt('bark', position, o, 'voice', 0.85);
     if (played) this._callouts?.stop(voice);
     return played;
@@ -694,35 +698,41 @@ export class AudioSystem {
     const mixer = this.mixer!;
     const w = p.weapon;
     const name = typeof w === 'string' ? w : (w?.audio ?? w?.id);
-    const profile = resolveProfile(name, typeof w === 'object' && w?.muzzleGas === 'trapped');
+    const suppressed = typeof w === 'object' && w?.muzzleGas === 'trapped';
+    const profile = resolveProfile(name, suppressed);
     if (!profile) return;
 
     if (isPlayerActor(p.actor)) {
       // The complete recording owns its action and decay; no additional body or reverb.
       this._playDry('shot', { profile, firstPerson: true }, 'weapons', 0);
+      if (suppressed) this._shareEnemyFire(p.actor, 1);
       mixer.duck(0.55, 0.1, 'weapons');
     } else {
       const dist = this.field!.distanceTo(p.origin);
-      const gain = this._shareEnemyFire(p.actor, dist);
-      this._playAt('shot', p.origin, { profile, gain }, 'weapons', 0.95);
+      const occlusion = this.field!.occlusionAt(p.origin.x, p.origin.y, p.origin.z);
+      // A solid wall takes about 20 dB off a report, counting the highs it muffles.
+      const level = reportDistanceGain(dist) * (1 - 0.9 * occlusion);
+      const gain = this._shareEnemyFire(p.actor, level);
+      this._playAt('shot', p.origin, { profile, gain, occlusion }, 'weapons', 0.95);
       mixer.duck(clamp(0.5 - dist * 0.004, 0.12, 0.5), 0.08, 'weapons');
     }
   }
 
-  /** Enemies firing together share the loudness of one, or a squad buries the player's gun.
-   * Nearer rifles count fully and farther ones less, so the closest threat stays on top. */
-  _shareEnemyFire(actor: unknown, dist: number): number {
+  /** Enemies firing together share the loudness of one, or a squad buries the player's gun. A
+   * suppressed player gun takes a share too; any other is loud enough without.
+   * Louder rifles count fully and fainter ones less, so the clearest threat stays on top. */
+  _shareEnemyFire(actor: unknown, level: number): number {
     const now = this.actx!.currentTime;
     let others = 0;
     for (const [shooter, last] of this._enemyFire) {
       if (now - last.at > ENEMY_FIRE_HOLD) this._enemyFire.delete(shooter);
-      else if (shooter !== actor) others += Math.min(1, (dist / last.dist) ** 2);
+      else if (shooter !== actor) others += Math.min(1, (last.level / level) ** 2);
     }
     const own = this._enemyFire.get(actor);
     if (own) {
       own.at = now;
-      own.dist = dist;
-    } else this._enemyFire.set(actor, { at: now, dist });
+      own.level = level;
+    } else this._enemyFire.set(actor, { at: now, level });
     return 1 / Math.sqrt(1 + others);
   }
 
@@ -864,11 +874,11 @@ export class AudioSystem {
     if (!this.running) return;
     if (p.stance !== this._stance) {
       this._stance = p.stance;
-      this._playDry('cloth', { level: 0.9 }, 'foley', 0.12);
+      this._playDry('cloth', { level: 0.7 }, 'foley', 0.12);
     }
     if (p.ads !== this._ads) {
       this._ads = p.ads;
-      this._playDry('cloth', { level: 0.45 }, 'foley', 0.1);
+      this._playDry('cloth', { level: 0.4 }, 'foley', 0.1);
     }
   }
 
@@ -895,7 +905,7 @@ export class AudioSystem {
     // or room send. A break already includes its plate/gear contact.
     this._playDry('damage', { amount, armourAbsorbed, plateBreak: p.plateBreak }, 'ui', 0);
     // Gunfire dips too, so a hit reads through the rounds that caused it.
-    this.mixer!.duck(0.5, 0.12, 'ui', 1);
+    this.mixer!.duck(0.6, 0.15, 'ui', 1);
   }
 
   _onDeath(p: EngineEventMap['actor:death']): void {
@@ -944,6 +954,7 @@ export class AudioSystem {
           profile,
           extraDelay: i * rate * rng.range(0.9, 1.1),
           maxDist: 400,
+          gain: 0.7,
           occlusion: 0, // it is over the rooftops, not through them
         },
         'weapons',
@@ -964,7 +975,7 @@ export class AudioSystem {
         maxDist: 400,
         occlusion: 0,
         // Distant environmental punctuation, not a second foreground blast.
-        gain: 0.14,
+        gain: 0.1,
       },
       'explosions',
       0.25

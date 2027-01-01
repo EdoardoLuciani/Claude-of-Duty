@@ -52,7 +52,7 @@ const GAIT_LEVEL: Record<Gait, number> = {
   walk: 0.62,
   run: 1,
   crouch: 0.42,
-  land: 0.715,
+  land: 0.57,
 };
 const GEAR_LEVEL: Record<Gait, number> = { walk: 0.25, run: 0.7, crouch: 0.08, land: 1 };
 export const FOLEY_MIX = {
@@ -80,9 +80,9 @@ export const FOLEY_MIX = {
   } as Partial<Record<FoleyKind, number>>,
   gear: GEAR_LEVEL,
   gearLevel: 0.45,
-  cloth: 0.25,
+  cloth: 0.17,
   /** Lowpass corner in Hz: the takes are close-miked and hiss in the head-locked mix. */
-  clothCutoff: 3500,
+  clothCutoff: 3000,
   fall: 1.25,
   supplyGear: 0.6,
   stepSend: 0.3,

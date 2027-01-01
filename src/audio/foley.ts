@@ -143,7 +143,7 @@ export function uiSound(
         hz: 1760,
         at: t0,
         dur: 0.06,
-        level: 0.42,
+        level: 0.65,
         attack: 0.002,
         decay: 0.03,
         lp: 3600,

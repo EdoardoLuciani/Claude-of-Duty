@@ -45,7 +45,7 @@ interface PendingConcussion {
   attack: number;
 }
 
-const TINNITUS_GAIN = 0.003;
+const TINNITUS_GAIN = 0.0022;
 const HEARING_SETTLE_SECONDS = 0.03;
 
 const CONCUSSION_CUTOFF_RATIO = 0.075; // full concussion bottoms out at 1.5 kHz

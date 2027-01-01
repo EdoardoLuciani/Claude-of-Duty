@@ -12,6 +12,7 @@ import { Rng } from '../../src/core/rng.ts';
 import type { MuzzleGas } from '../../src/weapons/attachment-rules.ts';
 import { WEAPON_DEFS } from '../../src/weapons/defs.ts';
 import {
+  at,
   audioFixture,
   FixtureAudioBuffer,
   fixtureBuffer,
@@ -46,9 +47,11 @@ test('every firearm bank switches on the next shot at every range', (): void => 
   audio.mixer = fixtureMixer(actx);
   audio.field = fixture<SpatialField>({
     distanceTo: ({ x }): number => Math.abs(x),
+    occlusionAt: (_x, _y, z): number => (z ? 1 : 0), // anything off the x axis is walled off
   });
   type Seen = { profile: WeaponProfile | undefined; path: string; buffers: string[] };
   const captured: Seen[] = [];
+  const gains: number[] = [];
   function capture(
     options: NonNullable<Parameters<AudioSystem['_playAt']>[2]>,
     distance: number,
@@ -76,6 +79,7 @@ test('every firearm bank switches on the next shot at every range', (): void => 
     assert.equal(kind, 'shot');
     assert(options);
     assert((options.gain ?? 1) <= 1, 'no per-shot boost');
+    gains.push(options.gain ?? 1);
     return capture(options, Math.abs(x), 'spatial');
   };
   const expected = {
@@ -125,6 +129,19 @@ test('every firearm bank switches on the next shot at every range', (): void => 
     }
     assert.equal(JSON.stringify(def), original, 'routing does not mutate definitions');
   }
+  // Enemies firing behind a wall barely soften one shooting in the open, even from farther away.
+  const shoot = (id: number, x: number, z: number): void =>
+    audio._onFire({
+      weapon: 'ai_rifle',
+      origin: new Vector3(x, 0, z),
+      actor: { id },
+      dir: new Vector3(),
+    });
+  actx.currentTime += 1;
+  gains.length = 0;
+  for (const id of [1, 2, 3]) shoot(id, 10, 1);
+  shoot(4, 20, 0);
+  assert(at(gains, -1) > 0.9);
   assert.equal(WEAPON_DEFS.smg.audio, 'mpx');
   assert.equal(resolveProfile(null), WEAPON_PROFILES.rifle);
   assert.equal(resolveProfile('ai_rifle'), WEAPON_PROFILES.rifle);

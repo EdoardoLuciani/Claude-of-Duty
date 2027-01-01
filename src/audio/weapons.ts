@@ -7,10 +7,10 @@ import { hasOwn } from '../core/guards.ts';
 import { clamp } from '../core/math.ts';
 import type { SampleKind, WeaponProfile } from './types.ts';
 
-/** +17 dB positional presentation vs a 0.5 m reference, so enemy fire stays a threat at range.
+/** +20 dB positional presentation vs a 0.5 m reference, so enemy fire stays a threat at range.
  * Own reports bypass this gain. Not a measured microphone distance or SPL. */
 const REPORT_DISTANCE = {
-  reference: 0.5 * 10 ** (17 / 20),
+  reference: 5,
   blendStart: 20,
   blendEnd: 140,
 } as const;

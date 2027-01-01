@@ -182,7 +182,8 @@ export class WeaponSampleBank {
     if (!kind) throw new Error(`[audio] no recorded reload cue for ${weapon}/${phase}`);
     const buffer = this._nextTake(this.reloadBuffers[kind], rng);
     // Preserve authored attack timing and action duration; vary takes, not pitch.
-    return this._playRecording(buffer, rng.range(0.97, 1.03), o.when, RELOAD_MIX.send);
+    const level = (o.level ?? 1) * rng.range(0.97, 1.03);
+    return this._playRecording(buffer, level, o.when, RELOAD_MIX.send);
   }
 
   /** Stable recorded identity; no pitch shifting and no immediate repeated take. */
@@ -245,7 +246,11 @@ export class WeaponSampleBank {
     const layers: AudioVoice[] = [];
     if (o.armourAbsorbed > 0) {
       const level = mixed ? HIT_MIX.mixedArmour : 1;
-      layers.push(this.hit(o.plateBreak ? 'break' : 'armour', rng, { when, level }));
+      layers.push(
+        o.plateBreak
+          ? this.hit('break', rng, { when, level: level * HIT_MIX.plateBreak })
+          : this.hit('armour', rng, { when, level })
+      );
     }
     if (o.amount > 0) {
       const level = mixed ? HIT_MIX.mixedHealth : 1;

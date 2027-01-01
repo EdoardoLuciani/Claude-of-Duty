@@ -26,8 +26,8 @@ export const ENVIRONMENT_GAIN = {
   creak: 22.5,
   settle: 8,
   birds: 4,
-  vehicle: 4,
-  heli: 10,
+  vehicle: 3,
+  heli: 6,
 } as const;
 export function environmentBank(kind: EnvironmentKind): EnvironmentBank {
   return `environment-${kind}`;
