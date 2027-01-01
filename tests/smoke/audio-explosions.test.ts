@@ -133,6 +133,7 @@ test('explosions play full recorded takes without repeats', (): void => {
   for (const kind of ['grenade', 'bomb'] as const) {
     audio._onExplosion({
       kind,
+      shot: 1,
       position: new Vector3(0, 0, -30),
       radius: kind === 'bomb' ? 20 : 10,
       damage: 0,
@@ -159,7 +160,13 @@ for (const [distance, least, most] of [
     audio._playAt = (): boolean => true;
     for (const kind of ['grenade', 'bomb'] as const) {
       const mixer = (audio.mixer = fixtureMixer(actx));
-      audio._onExplosion({ kind, position: new Vector3(0, 0, -distance), radius: 10, damage: 0 });
+      audio._onExplosion({
+        kind,
+        shot: 1,
+        position: new Vector3(0, 0, -distance),
+        radius: 10,
+        damage: 0,
+      });
       const dip = mixer.buses.ambience.duckAmount;
       assert(dip >= least && dip <= most, `${kind} at ${distance} m dips the mix by ${dip}`);
     }

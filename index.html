@@ -150,6 +150,15 @@
         background: var(--ui-accent);
         animation: startup-sweep 1.4s ease-in-out infinite;
       }
+      /* A transform keeps moving while loading blocks the main thread. */
+      .startup-bar[data-progress]::after {
+        width: 100%;
+        opacity: 1;
+        animation: none;
+        transform: scaleX(var(--progress));
+        transform-origin: left;
+        transition: transform 0.6s ease-out;
+      }
       @keyframes startup-sweep {
         from {
           transform: translateX(-100%);
@@ -163,6 +172,9 @@
           animation: none;
           width: 100%;
           opacity: 0.5;
+        }
+        .startup-bar[data-progress]::after {
+          transition: none;
         }
       }
       #startup[data-failed] .startup-bar {
@@ -511,6 +523,7 @@
       (() => {
         const panel = document.getElementById('startup');
         const status = document.getElementById('startup-status');
+        const bar = panel.querySelector('.startup-bar');
         const detail = document.getElementById('startup-detail');
         const reload = document.getElementById('startup-reload');
         const ui = document.getElementById('ui');
@@ -528,7 +541,11 @@
           }
         };
         const inputs = ['keydown', 'keyup', 'mousedown', 'mouseup', 'click', 'wheel', 'touchstart'];
-        const stage = (text) => {
+        const progress = (fraction) => {
+          bar.toggleAttribute('data-progress', fraction !== undefined);
+          bar.style.setProperty('--progress', fraction ?? 0);
+        };
+        const stage = (text, fraction) => {
           if (failed) return;
           if (!active) {
             active = true;
@@ -538,6 +555,7 @@
               window.addEventListener(type, block, { capture: true, passive: false });
           }
           status.textContent = text;
+          progress(fraction);
         };
         const dismiss = () => {
           active = false;
@@ -575,6 +593,7 @@
         stage('Initializing…');
         window.__STARTUP__ = {
           stage,
+          progress,
           complete: () => {
             if (!failed) dismiss();
           },

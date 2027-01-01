@@ -6,8 +6,11 @@ declare global {
           | 'Loading world…'
           | 'Loading weapons and equipment…'
           | 'Preparing graphics…'
-          | 'Returning to Start Menu…'
+          | 'Returning to Start Menu…',
+        progress?: number
       ): void;
+      /** Fill the loading bar to a 0..1 fraction; a stage without one sweeps instead. */
+      progress(fraction: number): void;
       complete(): void;
       terminal(): void;
       fail(error: unknown): void;

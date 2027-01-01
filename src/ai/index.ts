@@ -12,6 +12,7 @@ import {
   clearGrenades,
   GRENADE_BODY,
   GRENADE_FUSE,
+  launchGrenade,
   type LiveGrenade,
   updateGrenades,
 } from '../core/grenades.ts';
@@ -311,6 +312,8 @@ export class AiSystem {
           point: this._v3.copy(a.eye),
           incident: this._v.clone(),
           source: e.source,
+          weapon: e.kind,
+          shot: e.shot,
         });
       }
     });
@@ -729,7 +732,8 @@ export class AiSystem {
     this._nextWaveAt = this.ctx.time.elapsed + OPENING_WAVE_DELAY;
   }
 
-  onAgentFire(agent: Agent, origin: THREE.Vector3, dir: THREE.Vector3): boolean {
+  /** The round's shot id, or 0 when it would hit an ally and was not fired. */
+  onAgentFire(agent: Agent, origin: THREE.Vector3, dir: THREE.Vector3): number {
     const ctx = this.ctx;
     const phys = this.phys;
     // Resolve once, including penetration scatter, before committing fire, FX or
@@ -752,7 +756,7 @@ export class AiSystem {
           !hit.exit && hit.actor !== agent && hit.actor instanceof Agent && hit.actor.alive
       )
     )
-      return false;
+      return 0;
 
     if (!ctx.config.deterministic && !agent.staged) {
       const p = this.playerPosition(this._v);
@@ -795,7 +799,7 @@ export class AiSystem {
         stopReason: shot.stopReason,
       });
     }
-    return true;
+    return shot.shot;
   }
 
   emitReload(agent: Agent): void {
@@ -865,19 +869,13 @@ export class AiSystem {
   }
 
   throwGrenade(agent: Agent, from: THREE.Vector3, target: THREE.Vector3): boolean {
-    const phys = this.phys;
     const { dx, dz, dist, vy, vh, valid } = this._grenadeLob(from, target);
     if (!valid) return false;
     const mesh = this.ctx.get('weapons').createGrenade();
-    mesh.position.copy(from);
     this.root.add(mesh);
-    const body = phys.addRigidBody({
-      ...GRENADE_BODY,
-      position: from,
-      velocity: { x: (dx / dist) * vh, y: vy, z: (dz / dist) * vh },
-      object3D: mesh,
-    });
-    this._grenades.push({ body, mesh, fuse: GRENADE_FUSE, source: agent });
+    const velocity = { x: (dx / dist) * vh, y: vy, z: (dz / dist) * vh };
+    const grenade = { mesh, fuse: GRENADE_FUSE, source: agent };
+    launchGrenade(this._grenades, grenade, from, velocity, this.ctx, this.phys);
     return true;
   }
 
@@ -995,9 +993,6 @@ export class AiSystem {
     completion.count = n;
     completion.outcome = grid.lastOutcome;
     completion.reason = grid.lastReason;
-    completion.resolvedFloor = grid.resolvedFloor;
-    completion.startSurface = grid.startSurface;
-    completion.goalSurface = grid.goalSurface;
     return completion;
   }
 

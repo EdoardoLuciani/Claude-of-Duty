@@ -77,9 +77,9 @@ function aimMuzzle(a: Agent): void {
 
 function attachShots(a: Agent): { origin: THREE.Vector3; dir: THREE.Vector3 }[] {
   const shots: Array<{ origin: THREE.Vector3; dir: THREE.Vector3 }> = [];
-  a.ai.onAgentFire = (_agent, origin, dir): boolean => {
+  a.ai.onAgentFire = (_agent, origin, dir): number => {
     shots.push({ origin: origin.clone(), dir: dir.clone() });
-    return true;
+    return 1;
   };
   return shots;
 }
@@ -564,10 +564,10 @@ test('fire cadence is independent of frame rate', (): void => {
     a.ai.emitReload = (): void => {};
     const times: number[] = [];
     let t = 0;
-    a.ai.onAgentFire = (): boolean => {
-      if (held.has(a)) return false; // a resolved-shot friendly rejection
+    a.ai.onAgentFire = (): number => {
+      if (held.has(a)) return 0; // a resolved-shot friendly rejection
       times.push(t);
-      return true;
+      return 1;
     };
     const step = (dt: number): number => {
       t += dt;

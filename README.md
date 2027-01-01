@@ -87,6 +87,7 @@ bun test --parallel # tests only
 bun test ai-fire -t 'clear shot' # one test
 bun run test:e2e # plays the game on your GPU and compares screenshots; --update accepts changes
 bun tools/capture.ts --shot=hero --out=/tmp/hero.png # one staged screenshot
+bun tools/telemetry.ts ~/Downloads/cod-telemetry-*.tgz # report on recorded runs (?telemetry=1)
 bun tools/profile.ts # combat frame times on your GPU; report in /tmp/combat-profile.json
 ```
 

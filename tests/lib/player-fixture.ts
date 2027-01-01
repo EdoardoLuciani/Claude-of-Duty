@@ -92,7 +92,8 @@ export function initializeWeapons(
   };
   withDefaults(ctx, defaults, (): void => weapons._connect(ctx));
   // Nothing spawns, so its physics is never queried.
-  weapons.sim.spawn = (): ReturnType<ProjectileSim['spawn']> => fixture({});
+  weapons.sim.spawn = (): ReturnType<ProjectileSim['spawn']> =>
+    fixture<ReturnType<ProjectileSim['spawn']>>({ shot: 1 });
   weapons.viewmodel = viewmodel;
   weapons.pickups = ammoPickupFixture(weapons);
   for (const id of WEAPON_IDS) {

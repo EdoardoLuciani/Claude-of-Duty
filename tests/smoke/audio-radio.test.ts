@@ -83,7 +83,7 @@ test('radio recordings, functional tones and strike acknowledgment', (): void =>
   assert(w.radio.equip());
   w.radioSys = new RadioSystem();
   w.radioSys.callStrike = (): boolean => {
-    events.emit('radio:strike', { position: new Vector3() });
+    events.emit('radio:strike', { position: new Vector3(), source: null, shot: 1 });
     return true;
   };
   w.audio = new AudioSystem();
