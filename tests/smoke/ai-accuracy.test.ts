@@ -9,6 +9,8 @@ import type { Agent } from '../../src/ai/agent.ts';
 import { Animator } from '../../src/ai/animator.ts';
 import { AiSystem } from '../../src/ai/index.ts';
 import { RIG } from '../../src/ai/rig.ts';
+import type { SquadBrain } from '../../src/ai/squad-brain.ts';
+import type { Squad } from '../../src/ai/squad.ts';
 import { acquireSeconds, COMBAT } from '../../src/ai/tuning.ts';
 import { EventBus } from '../../src/core/registry.ts';
 import { Rng } from '../../src/core/rng.ts';
@@ -16,6 +18,7 @@ import { PhysicsSystem } from '../../src/physics/index.ts';
 import type { PlayerStance } from '../../src/player/tuning.ts';
 import { type AgentPatch, makeAgent } from '../lib/agent-fixture.ts';
 import { brainAi, brainAnimator, BrainPlayer, eventPhysics } from '../lib/ai-brain-fixture.ts';
+import { fixture } from '../lib/fixture.ts';
 import { addTriangles } from '../lib/static-world.ts';
 
 /**
@@ -232,6 +235,77 @@ test('acquisition, spread and hit rates stay inside the tuned windows', (): void
     'suppression must widen dispersion'
   );
 
+  /* learned squads are deadly once still, and shoot wide on the move or in a long spray */
+  {
+    const phys = eventPhysics(events);
+    const ai = makeAi(new BrainPlayer(phys), phys);
+    const a = makeShooter(ai, 10, new Rng(SEEDS[0]), {
+      state: STATE.COMBAT,
+      hasTarget: true,
+      wantFire: true,
+      squad: fixture<Squad>({ brain: fixture<SquadBrain>({}), elevated: null }),
+      rifle: { burstLeft: 2000, ammo: 2000 },
+    });
+    ai.playerPosition(a.lastKnown);
+    const shots = recordShots(ai);
+    const rateAt = (speed: number, sustained = false): number => {
+      a.speed = speed;
+      shots.length = 0;
+      for (let i = 0; i < 220; i++) {
+        if (!sustained) a.rifle.kick = 0;
+        dumpShots(a, 1);
+        a.rifle.kick = Math.min(a.rifle.kick, 6);
+      }
+      return hitRate(shots);
+    };
+    const running = rateAt(3);
+    a.suppression = 1;
+    const pinned = rateAt(3);
+    a.suppression = 0;
+    a.rifle.fireCooldown = 1;
+    a.speed = 0;
+    a.rifle.update(COMBAT.settleTime);
+    const settled = rateAt(0);
+    assert.ok(running < settled * 0.8, `running ${running.toFixed(3)} vs ${settled.toFixed(3)}`);
+    assert.ok(
+      pinned < running && pinned > running * 0.45,
+      `suppression adds to movement, not multiplies: ${pinned.toFixed(3)} vs ${running.toFixed(3)}`
+    );
+    assert.ok(settled > BASELINE.spread.stand[10][1], 'an aimed shot beats the usual AI');
+    a.position.z = 50;
+    const far = rateAt(0);
+    const spraying = rateAt(0, true);
+    assert.ok(far > 0.75, `an aimed shot hits at 50 m: ${far.toFixed(3)}`);
+    assert.ok(spraying < far * 0.8, `spray ${spraying.toFixed(3)} vs ${far.toFixed(3)}`);
+    a.position.z = 10;
+
+    // the gun never trails the player, and holds fire until it points at them
+    shots.length = 0;
+    a.animator.muzzleDir.set(0.2, 0, -1).normalize();
+    a.rifle.fireCooldown = 0;
+    a.rifle.update(DT);
+    assert.equal(shots.length, 0, 'the gun is still swinging round');
+    assert.ok(a.aimTarget.distanceTo(a.lastKnown) < 0.1, 'aims where the player is now');
+
+    // the first sight of the player spoils the aim less than moving does, and passes sooner
+    a.wantFire = false;
+    a.targetVisible = false;
+    a.rifle.update(COMBAT.resight + 0.1);
+    a.targetVisible = true;
+    a.rifle.update(0.01);
+    assert.ok(a.rifle.unsteady > 0 && a.rifle.unsteady < 1, `first sight ${a.rifle.unsteady}`);
+    a.rifle.update(COMBAT.settleTime * COMBAT.firstSight);
+    assert.equal(a.rifle.unsteady, 0, 'a soldier standing still settles within a moment');
+
+    // the eyes see the chest over a wall that blocks the lower gun: it aims at the head instead
+    a.targetSample = 0;
+    ai.playerPosition(a.lastKnown);
+    const chest = a.lastKnown.y;
+    a.rifle.muzzleClear = (target): boolean => target.y > chest + 0.2;
+    for (let i = 0; i < 120; i++) a.rifle.update(DT);
+    assert.ok(a.aimTarget.y > chest + 0.2, `aims at ${a.aimTarget.y}, chest ${chest}`);
+  }
+
   /* aimed fire (lerp + wobble + spread) */
   function runEncounter(
     dist: number,
@@ -305,7 +379,9 @@ test('acquisition, spread and hit rates stay inside the tuned windows', (): void
   const spawnTtfs = mean(
     SEEDS.map((s): number => {
       const gap = new Rng(s).range(COMBAT.firstBurstMin, COMBAT.firstBurstMax);
-      const r = runEncounter(10, 'stand', false, s, { rifle: { burstCooldown: gap } });
+      const r = runEncounter(10, 'stand', false, s, {
+        rifle: { burstCooldown: gap },
+      });
       assert.ok(r.ttfs != null, 'spawn burst never fired');
       return r.ttfs;
     })

@@ -1,0 +1,10 @@
+[package]
+name = "squad-lab"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[profile.release]
+opt-level = 3
+debug = 1
+panic = "abort"

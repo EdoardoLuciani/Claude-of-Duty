@@ -33,7 +33,7 @@ import { EVIDENCE_TTL, Search, SEARCH_DURATION, SEARCH_RADIUS } from './search.t
 import type { SoldierModel, VariantName } from './soldier.ts';
 import type { Squad } from './squad.ts';
 import { Travel } from './travel.ts';
-import { acquireSeconds, COMBAT, COVER_ARRIVE, TACTICS } from './tuning.ts';
+import { acquireSeconds, COMBAT, COVER_ARRIVE, CROUCHED_EYE, TACTICS } from './tuning.ts';
 import { Vault } from './vault.ts';
 
 const VISUAL_LOCK = 2;
@@ -118,6 +118,8 @@ export class Agent {
   fireX: number = 0;
   fireZ: number = 0;
   suppression: number = 0;
+  /** Something was fired at this soldier; the learned brain clears it once noted. */
+  shotAt: boolean = false;
   /** Shots that already suppressed this actor: the 96 live projectile slots plus instantaneous AI rounds. */
   private suppressedShots: Float64Array = new Float64Array(128);
   private suppressedCursor: number = 0;
@@ -263,7 +265,9 @@ export class Agent {
   }
 
   get eye(): THREE.Vector3 {
-    return this._eye.set(this.position.x, this.position.y + this.eyeHeight, this.position.z);
+    // Scripted soldiers look over the cover they crouch behind; learned ones see what their gun can reach.
+    const height = this.crouch && this.squad?.brain ? CROUCHED_EYE * this.scale : this.eyeHeight;
+    return this._eye.set(this.position.x, this.position.y + height, this.position.z);
   }
 
   update(dt: number): void {
@@ -348,7 +352,9 @@ export class Agent {
 
     if (visible) {
       // reaction: fast head-on and close, slow at the edge of vision
-      this.awareness = Math.min(1, this.awareness + dt / acquireSeconds(dist, this.alertness));
+      const needed =
+        acquireSeconds(dist, this.alertness) + (this.squad?.brain ? COMBAT.learnedAcquire : 0);
+      this.awareness = Math.min(1, this.awareness + dt / needed);
       this.noteEvidence(player, EVIDENCE.VISUAL, 0);
       this.alertness = 1;
       if (this.awareness >= 1) {
@@ -389,7 +395,7 @@ export class Agent {
     if (d >= 12) return;
     this.alertness = Math.max(this.alertness, 0.5);
     if (d < 3.2 && this._impactCooldown <= 0) {
-      this.suppress(0.5 * (1 - d / 3.2));
+      this.nearMiss(0.5 * (1 - d / 3.2));
       this._impactCooldown = TACTICS.impactInterval;
     }
   }
@@ -450,11 +456,21 @@ export class Agent {
     this.cover = null;
   }
 
-  /** Rounds cracking past raise suppression, which drives the flinch + duck. */
+  /** Raise suppression, which drives the flinch + duck. */
   suppress(amount: number): void {
     if (!this.alive) return;
+    this.shotAt = true;
     this.suppression = Math.min(COMBAT.suppressMax, this.suppression + amount);
     this.alertness = 1;
+  }
+
+  /** A round that did not hit suppresses a scripted soldier. A learned one keeps a steady aim
+   * and decides what to do about it. */
+  private nearMiss(amount: number): void {
+    if (this.squad?.brain) {
+      this.shotAt = true;
+      this.alertness = 1;
+    } else this.suppress(amount);
   }
 
   /** Suppress once per shot, however many segments of its flight pass by. */
@@ -463,7 +479,7 @@ export class Agent {
       if (this.suppressedShots.includes(shot)) return;
       this.suppressedShots[this.suppressedCursor++ % this.suppressedShots.length] = shot;
     }
-    this.suppress(amount);
+    this.nearMiss(amount);
   }
 
   setState(s: AiState): void {
@@ -494,6 +510,10 @@ export class Agent {
     this.wantFire = false;
     this.combatAction = null;
     this.combat.clock += dt;
+    if (this.squad?.brain?.engaged) {
+      this.squad.brain.drive(this, dt);
+      return;
+    }
     // Incoming fire sends a covered fighter back to protection before another
     // peek. Without cover, keep fighting while the normal picker finds shelter.
     if (

@@ -67,7 +67,11 @@ local storage; only changed values are saved. With no saved preset, boot saves t
 `suggestQuality()` result as if the player chose it. Captures ignore preferences and use
 `?q=`. `?capture=1` bypasses the menu and handoff (Survival by default;
 `&map=training-grounds` for the range). In Survival, `?telemetry=1` records the session
-(F7 marks, F8 exports) and `?enemies=0` keeps waves from spawning.
+(F7 marks, F8 exports) and `?enemies=0` keeps waves from spawning. `?squads=learned` hands
+soldiers that have noticed the player to a trained network (`src/ai/squad-brain.ts`): they share
+what they know, but each picks where to go and how to shoot. The network is trained offline in
+[tools/squad-lab](tools/squad-lab/README.md); the asset build joins it with the map's sightlines
+and routes.
 
 The Start handoff and the market overlay keep gameplay suspended until the browser answers the
 pointer-lock request (`src/ui/mouse-capture.ts`). A denied lock never blocks play.

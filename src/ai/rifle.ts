@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { EVIDENCE, STATE } from './agent-state.ts';
 import type { Agent } from './agent.ts';
 import { FRIENDLY_HOLD } from './intent.ts';
-import { applySpread, COMBAT, COVER_ARRIVE, TACTICS } from './tuning.ts';
+import { applySpread, COMBAT, COVER_ARRIVE, type FireStyle, TACTICS } from './tuning.ts';
 
 const FIRE_BLOCK = Object.freeze({
   ACQUIRING: 'acquiring',
@@ -15,11 +15,11 @@ const FIRE_BLOCK = Object.freeze({
   SUPPRESSED: 'suppressed',
   FRIENDLY: 'friendly',
 });
-const MUZZLE_AIM_DOT = 0.72;
 
 const _v = new THREE.Vector3();
 const _v2 = new THREE.Vector3();
 const _muzzleDir = new THREE.Vector3();
+const _part = new THREE.Vector3();
 
 /** Aims and fires a soldier's rifle, holding fire for blocked muzzles and teammates. */
 export class Rifle {
@@ -36,6 +36,13 @@ export class Rifle {
   friendlyBlock: number = 0;
   muzzleBlocked: boolean = false;
   fireBlock: string | null = null;
+  /** 1 at firing pace, less on first sight of the player, falling to 0 as the soldier settles. */
+  unsteady: number = 0;
+  /** Seconds since the player was last in view. */
+  private unseen = Infinity;
+  style: FireStyle = COMBAT;
+  /** Recoil built up by recent rounds. */
+  kick: number = 0;
 
   constructor(private readonly agent: Agent) {
     this.fireRate = agent.variantName === 'irregular' ? COMBAT.fireRateIrregular : COMBAT.fireRate;
@@ -61,7 +68,8 @@ export class Rifle {
       dy = target.y - from.y,
       dz = target.z - from.z;
     const len = Math.hypot(dx, dy, dz) || 1;
-    return (dir.x * dx + dir.y * dy + dir.z * dz) / len >= MUZZLE_AIM_DOT;
+    const least = agent.squad?.brain ? COMBAT.learnedAimDot : COMBAT.aimDot;
+    return (dir.x * dx + dir.y * dy + dir.z * dz) / len >= least;
   }
 
   muzzleClear(target: THREE.Vector3): boolean {
@@ -117,6 +125,16 @@ export class Rifle {
     const { agent } = this;
     this.fireCooldown -= dt;
     this.burstCooldown -= dt;
+    this.kick *= Math.exp(-dt / COMBAT.kickTime);
+    this.unsteady = Math.max(
+      Math.min(1, agent.speed / TACTICS.suppressedMoveSpeed),
+      this.unsteady - dt / COMBAT.settleTime
+    );
+    this.unseen += dt;
+    if (agent.targetVisible && agent.hasTarget) {
+      if (this.unseen > COMBAT.resight) this.unsteady = Math.max(this.unsteady, COMBAT.firstSight);
+      this.unseen = 0;
+    }
     if (agent.climb.live) {
       agent.wantFire = false;
       this.fireBlock = 'ladder';
@@ -126,12 +144,19 @@ export class Rifle {
     const reported =
       agent.squad?.elevated === agent &&
       (!agent.hasTarget || agent.lastKnownKind !== EVIDENCE.VISUAL);
-    const t =
+    let t =
       reported && agent.squad
         ? agent.squad.contact
         : agent.hasTarget || agent.lastKnownAge < 3
           ? agent.lastKnown
           : null;
+    // The gun sits lower than the eyes: aim at a part of the player that it can reach.
+    if (t && agent.squad?.brain && agent.targetVisible && agent.hasTarget && !this.muzzleClear(t))
+      for (let part = 0; part < 3; part++)
+        if (part !== agent.targetSample && this.muzzleClear(agent.ai.playerPosition(_part, part))) {
+          t = _part;
+          break;
+        }
     if (t) {
       // Track the exposed body sample (or the remembered/reported cue).
       _v.set(t.x, t.y + COMBAT.aimChest, t.z);
@@ -141,7 +166,8 @@ export class Rifle {
       _v.x += Math.sin(wobbleT) * wob * dist * COMBAT.aimWobbleLat;
       _v.y += Math.sin(wobbleT * 1.7 + 1.1) * wob * dist * COMBAT.aimWobbleVert;
       _v.z += Math.cos(wobbleT * 0.8) * wob * dist * COMBAT.aimWobbleLat;
-      agent.aimTarget.lerp(_v, Math.min(1, dt * COMBAT.aimTrack));
+      // A learned soldier's gun never trails: only its reaction and turning take time.
+      agent.aimTarget.lerp(_v, agent.squad?.brain ? 1 : Math.min(1, dt * COMBAT.aimTrack));
     } else {
       const fwd = _v.set(Math.sin(agent.yaw), 0, Math.cos(agent.yaw));
       _v2
@@ -208,9 +234,9 @@ export class Rifle {
     }
     if (this.burstLeft <= 0) {
       if (this.burstCooldown > 0) return false;
-      this.burstLeft = agent.rng.int(COMBAT.burstMin, COMBAT.burstMax);
+      this.burstLeft = agent.rng.int(this.style.burstMin, this.style.burstMax);
       this.burstCooldown =
-        agent.rng.range(COMBAT.burstGapMin, COMBAT.burstGapMax) +
+        agent.rng.range(this.style.burstGapMin, this.style.burstGapMax) +
         agent.suppression * COMBAT.burstGapSuppress;
     }
     if (this.fireCooldown > 0) return false;
@@ -218,7 +244,15 @@ export class Rifle {
     const an = agent.animator;
     const origin = an.muzzleWorld;
     const dir = _muzzleDir.copy(an.muzzleDir);
-    applySpread(dir, agent.rng, this.spread * (1 + agent.suppression * COMBAT.suppressSpread));
+    // A learned soldier's rifle fires once it is up, where they aim: their spread covers the rest.
+    if (agent.squad?.brain) dir.subVectors(agent.aimTarget, origin).normalize();
+    const wide = agent.squad?.brain
+      ? COMBAT.settledSpread +
+        this.kick ** 2 * COMBAT.kickSpread +
+        agent.suppression * COMBAT.learnedSuppressSpread +
+        this.unsteady * COMBAT.moveSpread
+      : 1 + agent.suppression * COMBAT.suppressSpread;
+    applySpread(dir, agent.rng, this.spread * wide);
     if (this.blockedByFriend(origin, dir) || !agent.ai.onAgentFire(agent, origin, dir)) {
       this.friendlyBlock += dt;
       if (this.friendlyBlock >= FRIENDLY_HOLD) agent.combat.breakFriendlyPeek();
@@ -230,6 +264,7 @@ export class Rifle {
     // (a burst gap, a block, a reload) does not bank rounds.
     const carry = this.fireCooldown > -dt ? this.fireCooldown : 0;
     this.fireCooldown = 1 / this.fireRate + carry;
+    this.kick++;
     this.burstLeft--;
     this.ammo--;
     an.fire(1);

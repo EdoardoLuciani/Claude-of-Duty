@@ -1,0 +1,290 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Squad lab replays</title>
+<style>
+  body {
+    margin: 0;
+    background: #14171b;
+    color: #d8dde3;
+    font:
+      14px/1.45 system-ui,
+      sans-serif;
+  }
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 18px;
+    align-items: center;
+    padding: 10px 16px;
+    background: #1b1f25;
+  }
+  main {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    padding: 10px;
+  }
+  h2 {
+    margin: 0 0 4px;
+    font-size: 14px;
+    font-weight: 600;
+  }
+  h2 small {
+    color: #97a1ad;
+    font-weight: 400;
+  }
+  canvas {
+    width: 100%;
+    display: block;
+    background: #101317;
+    border-radius: 6px;
+  }
+  button,
+  select {
+    font: inherit;
+    color: inherit;
+    background: #2a3038;
+    border: 1px solid #3a424c;
+    border-radius: 5px;
+    padding: 3px 9px;
+  }
+  button[aria-pressed='true'] {
+    background: #47617c;
+  }
+  input[type='range'] {
+    width: 260px;
+  }
+  footer {
+    padding: 0 16px 14px;
+    color: #97a1ad;
+  }
+  i {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    margin: 0 4px 0 12px;
+  }
+</style>
+<header>
+  <label
+    >Player camps on
+    <select id="floor"></select
+  ></label>
+  <span id="runs"></span>
+  <button id="play">Pause</button>
+  <select id="speed">
+    <option value="1">1×</option>
+    <option value="2" selected>2×</option>
+    <option value="4">4×</option>
+  </select>
+  <input id="time" type="range" min="0" value="0" step="0.01" aria-label="Time" />
+  <span id="clock"></span>
+</header>
+<main>
+  <section>
+    <h2>Current rules (approximation) <small id="end0"></small></h2>
+    <canvas id="c0"></canvas>
+  </section>
+  <section>
+    <h2>Learned <small id="end1"></small></h2>
+    <canvas id="c1"></canvas>
+  </section>
+</main>
+<footer>
+  <i style="background: #ffb000"></i>player <i style="background: #5b8def"></i>soldier on the ground
+  <i style="background: #37c6a0"></i>upper floor <i style="background: #e58cff"></i>roof
+  <i style="background: #ff5a4d; opacity: 0.5"></i>where the squad thinks the player is. White ring:
+  climbing a ladder. Square: crouched. The number is the height in metres. Trails show the last 12
+  seconds.
+</footer>
+<script>
+  const DATA = /*DATA*/ null;
+  const { fights, plan } = DATA,
+    A = plan.area,
+    $ = (id) => document.getElementById(id);
+  const floors = [...new Set(fights.map((f) => f.floor))];
+  $('floor').innerHTML = floors.map((f) => `<option>${f}</option>`).join('');
+  const query = new URLSearchParams(location.search);
+  let run = +(query.get('run') ?? 1),
+    t = +(query.get('t') ?? 0),
+    playing = !query.has('t'),
+    last = 0;
+  if (query.has('floor')) $('floor').value = query.get('floor');
+  const pick = (ai) =>
+    fights.find((f) => f.floor === $('floor').value && f.run === run && f.ai === ai);
+  const color = (y) => (y < 2 ? '#5b8def' : y < 5.5 ? '#37c6a0' : '#e58cff');
+  const walls = plan.plan.map((s) => {
+    const p = new Path2D();
+    for (const [x, z, u, v] of s) {
+      p.moveTo(x, z);
+      p.lineTo(u, v);
+    }
+    return p;
+  });
+  function draw(canvas, fight, time) {
+    const w = canvas.clientWidth * devicePixelRatio,
+      k = w / (A.x1 - A.x0),
+      h = Math.round(k * (A.z1 - A.z0));
+    if (canvas.width !== Math.round(w)) {
+      canvas.width = w;
+      canvas.height = h;
+    }
+    const g = canvas.getContext('2d');
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, canvas.width, canvas.height);
+    g.setTransform(k, 0, 0, k, -A.x0 * k, -A.z0 * k);
+    g.lineWidth = 0.09;
+    ['#39424d', '#4d5a68', '#5d5268'].forEach((c, i) => {
+      g.strokeStyle = c;
+      g.stroke(walls[i]);
+    });
+    const n = fight.frames.length,
+      at = Math.min(time * 4, n - 1),
+      i = Math.floor(at),
+      f = fight.frames[i],
+      q = fight.frames[Math.min(i + 1, n - 1)];
+    g.fillStyle = '#ff5a4d';
+    for (const [x, , z, m] of f.b) {
+      g.globalAlpha = Math.min(0.55, 0.1 + m * 1.5);
+      g.beginPath();
+      g.arc(x, z, 0.8, 0, 7);
+      g.fill();
+    }
+    g.globalAlpha = 1;
+    f.u.forEach((_, j) => {
+      const player = j === f.u.length - 1;
+      for (let s = Math.max(1, i - 48); s <= i; s++) {
+        const [x, , z] = fight.frames[s - 1].u[j],
+          [u, y, v] = fight.frames[s].u[j];
+        g.globalAlpha = 0.6 * (1 - (i - s) / 48);
+        g.strokeStyle = player ? '#ffb000' : color(y);
+        g.lineWidth = 0.18;
+        g.beginPath();
+        g.moveTo(x, z);
+        g.lineTo(u, v);
+        g.stroke();
+      }
+    });
+    g.globalAlpha = 1;
+    f.u.forEach((u, j) => {
+      const player = j === f.u.length - 1,
+        b = q.u[j],
+        r = at - i,
+        x = u[0] + (b[0] - u[0]) * r,
+        z = u[2] + (b[2] - u[2]) * r;
+      const [, y, , yaw, hp, flags] = u,
+        c = player ? '#ffb000' : color(y);
+      if (hp <= 0) {
+        g.strokeStyle = c;
+        g.globalAlpha = 0.6;
+        g.lineWidth = 0.2;
+        g.beginPath();
+        g.moveTo(x - 0.5, z - 0.5);
+        g.lineTo(x + 0.5, z + 0.5);
+        g.moveTo(x + 0.5, z - 0.5);
+        g.lineTo(x - 0.5, z + 0.5);
+        g.stroke();
+        g.globalAlpha = 1;
+        return;
+      }
+      g.fillStyle = c;
+      g.globalAlpha = 0.12;
+      g.beginPath();
+      g.moveTo(x, z);
+      g.arc(x, z, 7, Math.PI / 2 - yaw - 0.9, Math.PI / 2 - yaw + 0.9);
+      g.fill();
+      g.globalAlpha = 1;
+      if (flags & 4) {
+        g.strokeStyle = '#fff2b0';
+        g.lineWidth = 0.1;
+        g.beginPath();
+        g.moveTo(x, z);
+        const foes = player ? f.u.slice(0, -1).filter((o) => o[4] > 0) : [f.u.at(-1)];
+        const o = foes.sort((a, b) => Math.abs(turn(a)) - Math.abs(turn(b)))[0];
+        function turn(p) {
+          const d = Math.atan2(p[0] - x, p[2] - z) - yaw;
+          return Math.atan2(Math.sin(d), Math.cos(d));
+        }
+        if (o) {
+          g.lineTo(o[0], o[2]);
+          g.stroke();
+        }
+      }
+      g.beginPath();
+      if (flags & 1) g.rect(x - 0.55, z - 0.55, 1.1, 1.1);
+      else g.arc(x, z, 0.65, 0, 7);
+      g.fill();
+      if (flags & 8) {
+        g.strokeStyle = '#fff';
+        g.lineWidth = 0.2;
+        g.stroke();
+      }
+      g.fillStyle = '#e8edf2';
+      g.font = '1.2px system-ui';
+      g.fillText(y.toFixed(0), x + 0.9, z + 0.4);
+      g.fillStyle = '#000a';
+      g.fillRect(x - 0.8, z - 1.25, 1.6, 0.25);
+      g.fillStyle = hp > 50 ? '#7bd88f' : '#ff7a6b';
+      g.fillRect(x - 0.8, z - 1.25, 1.6 * Math.min(1, hp / (player ? 150 : 100)), 0.25);
+    });
+    for (const [x, , z, boom] of f.g) {
+      g.strokeStyle = g.fillStyle = '#ff8c42';
+      g.lineWidth = 0.15;
+      g.beginPath();
+      g.arc(x, z, boom ? 4 : 0.35, 0, 7);
+      if (boom) {
+        g.globalAlpha = 0.45;
+        g.fill();
+        g.globalAlpha = 1;
+      } else g.fill();
+    }
+  }
+  function sync() {
+    const runs = Math.max(...fights.map((f) => f.run));
+    $('runs').replaceChildren(
+      ...Array.from({ length: runs }, (_, i) => {
+        const b = document.createElement('button');
+        b.textContent = `Try ${i + 1}`;
+        b.ariaPressed = String(run === i + 1);
+        b.onclick = () => {
+          run = i + 1;
+          t = 0;
+          sync();
+        };
+        return b;
+      })
+    );
+    const pair = [pick('current'), pick('learned')];
+    $('time').max = Math.max(...pair.map((f) => f.frames.length / 4));
+    pair.forEach((f, i) => {
+      $(`end${i}`).textContent =
+        `ends after ${(f.frames.length / 4).toFixed(0)} s: ${f.end}, ${f.lost} of 4 soldiers lost`;
+    });
+  }
+  $('floor').onchange = () => {
+    t = 0;
+    sync();
+  };
+  $('play').onclick = () => {
+    playing = !playing;
+    $('play').textContent = playing ? 'Pause' : 'Play';
+  };
+  $('time').oninput = () => {
+    t = +$('time').value;
+  };
+  function tick(now) {
+    if (playing) t = Math.min(t + ((now - last) / 1000) * $('speed').value, +$('time').max);
+    last = now;
+    $('time').value = t;
+    $('clock').textContent = `${t.toFixed(0)} s`;
+    draw($('c0'), pick('current'), t);
+    draw($('c1'), pick('learned'), t);
+    requestAnimationFrame(tick);
+  }
+  sync();
+  requestAnimationFrame((n) => {
+    last = n;
+    tick(n);
+  });
+</script>

@@ -1,0 +1,3 @@
+[build]
+rustflags = ["-C", "target-cpu=native"]
+target-dir = "../../.cache/squad-lab/target"

@@ -31,8 +31,17 @@ import { CoverMap, NAV_CANCELLED, NAV_PENDING, SurfaceNav } from './nav.ts';
 import { PATH_DEFERRED, type PathCompletion, type PathResult } from './path-result.ts';
 import { RIG } from './rig.ts';
 import { soldierLevel, type SoldierModel, VARIANT_NAMES, type VariantName } from './soldier.ts';
+import { SquadBrain } from './squad-brain.ts';
+import { SquadMap } from './squad-map.ts';
 import { Squad } from './squad.ts';
-import { COMBAT, GRENADE, OPENING_WAVE_DELAY, SURVIVAL_WAVES, WAVE_SPAWN } from './tuning.ts';
+import {
+  COMBAT,
+  GRENADE,
+  LEARNED_WAVES,
+  OPENING_WAVE_DELAY,
+  SURVIVAL_WAVES,
+  WAVE_SPAWN,
+} from './tuning.ts';
 
 /** Farthest a body reaches from its hips, with an arm and the rifle stretched out (m). */
 const BODY_REACH = 1.5;
@@ -121,6 +130,10 @@ export class AiSystem {
   _variants: Map<VariantName, SoldierModel> = new Map();
   agents: Agent[] = [];
   squads: Squad[] = [];
+  /** Set by `?squads=learned`: new squads then follow a trained network. */
+  squadMap: SquadMap | null = null;
+  /** One for every learned squad: they share all they know. */
+  private brain: SquadBrain | null = null;
   /** Assigned once by init(); missing or incompatible navigation fails boot. */
   declare grid: SurfaceNav;
   declare cover: CoverMap;
@@ -368,6 +381,10 @@ export class AiSystem {
     await nav.worker.start();
     this.grid = nav;
     this.cover = new CoverMap(nav, phys);
+    // Node fixtures have no location.
+    const search = (globalThis as Partial<typeof globalThis>).location?.search ?? '';
+    if (new URLSearchParams(search).get('squads') === 'learned')
+      this.squadMap = await SquadMap.load('models/squads/squads.bin.gz');
     console.info(
       `[ai] nav ${nav.components.size} polygons · ${this.cover.points.length} cover points · ${(performance.now() - t0).toFixed(0)}ms`
     );
@@ -468,7 +485,10 @@ export class AiSystem {
     const far = spawns.filter((s): boolean => s.position.distanceTo(player) > 18);
     if (!far.length) return 0;
 
-    const { squads, perSquad: per } = opts;
+    // Learned soldiers think for themselves and arrive alone; a scripted squad starts together.
+    const alone = this.squadMap !== null;
+    const squads = alone ? opts.squads * opts.perSquad : opts.squads,
+      per = alone ? 1 : opts.perSquad;
     const reachCache = new Map<THREE.Vector3, number>();
     const taken: THREE.Vector3[] = [];
     const eye = this.playerPosition(new THREE.Vector3(), 1);
@@ -592,7 +612,8 @@ export class AiSystem {
 
   /** Materialise and publish a wave. Returns zero when no valid spawn exists. */
   startWave(number: number): number {
-    const config = SURVIVAL_WAVES[Math.min(number, SURVIVAL_WAVES.length) - 1];
+    const waves = this.squadMap ? LEARNED_WAVES : SURVIVAL_WAVES;
+    const config = waves[Math.min(number, waves.length) - 1];
     const made = this.populate(config);
     if (made <= 0) return 0;
     this._wave = number;
@@ -697,6 +718,8 @@ export class AiSystem {
 
   createSquad(): Squad {
     const s = new Squad(this, this.rng.fork());
+    if (this.squadMap)
+      s.brain = this.brain ??= new SquadBrain(this.agents, this.rng.fork(), this.squadMap);
     this.squads.push(s);
     return s;
   }
@@ -709,6 +732,7 @@ export class AiSystem {
     this.ladderClaims.clear();
     this._ladderQueue.clear();
     this.squads.length = 0;
+    this.brain = null;
     clearGrenades(this._grenades, this.phys);
     this._dust.length = 0;
     this._wave = 0;
@@ -895,6 +919,7 @@ export class AiSystem {
     this._updateRelevance(ctx);
 
     for (const s of this.squads) s.update(dt);
+    this.brain?.update(dt);
 
     let waveAlive = 0;
     for (let i = this.agents.length - 1; i >= 0; i--) {

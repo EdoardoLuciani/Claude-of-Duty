@@ -4,8 +4,11 @@ import assert from 'node:assert/strict';
 
 import * as THREE from 'three';
 
+import { STATE } from '../../src/ai/agent-state.ts';
 import type { Agent } from '../../src/ai/agent.ts';
 import { AiSystem } from '../../src/ai/index.ts';
+import type { SquadBrain } from '../../src/ai/squad-brain.ts';
+import type { Squad } from '../../src/ai/squad.ts';
 import { EventBus } from '../../src/core/registry.ts';
 import { PhysicsSystem } from '../../src/physics/index.ts';
 import { BASE_ATTACHMENTS, buildDef } from '../../src/weapons/attachment-rules.ts';
@@ -13,6 +16,7 @@ import { ProjectileSim } from '../../src/weapons/ballistics.ts';
 import type { WeaponId } from '../../src/weapons/defs.ts';
 import { makeAgent } from '../lib/agent-fixture.ts';
 import { createTestContext } from '../lib/context.ts';
+import { fixture } from '../lib/fixture.ts';
 
 const v = (x = 0, y = 1, z = 0): THREE.Vector3 => new THREE.Vector3(x, y, z);
 
@@ -85,6 +89,23 @@ test('suppression deduplicates per round and receiver', (): void => {
   agents[1].alive = true;
   emit(104);
   assert.deepEqual(counts, [4, 4]);
+});
+
+test('a learned soldier notices a near miss but keeps a steady aim', (): void => {
+  const squad = fixture<Squad>({ brain: fixture<SquadBrain>({}) });
+  const learned = makeAgent({ position: v(5, 1, 1), state: STATE.COMBAT, squad });
+  const scripted = makeAgent({ position: v(5, 1, -1) });
+  const { sim } = range([learned, scripted]);
+  sim.spawn(v(0, 2), v(1, 0), buildDef('rifle', BASE_ATTACHMENTS), 0, {});
+  for (let i = 0; i < 5; i++) sim.fixedUpdate(1 / 120);
+  assert.ok(scripted.suppression > 0);
+  assert.deepEqual([learned.suppression, learned.shotAt], [0, true]);
+  learned.applyDamage(10, 'torso', v(5, 1, 1));
+  assert.ok(learned.suppression > 0, 'a hit still rattles');
+
+  assert.equal(learned.eye.y, scripted.eye.y);
+  learned.crouch = scripted.crouch = true;
+  assert.ok(learned.eye.y < scripted.eye.y - 0.5, 'crouching lowers what a learned soldier sees');
 });
 
 test('a supersonic round cracks from its path without revealing the shooter', (): void => {

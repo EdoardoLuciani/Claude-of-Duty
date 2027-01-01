@@ -27,6 +27,7 @@ export class Reposition {
     if (
       this.plan ||
       this.active ||
+      agent.squad?.brain?.engaged ||
       agent.combat.clock < this.retryAt ||
       !agent.hasTarget ||
       (agent.state !== STATE.COMBAT && agent.state !== STATE.SUPPRESSED) ||

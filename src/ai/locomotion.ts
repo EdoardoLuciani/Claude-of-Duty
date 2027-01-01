@@ -204,7 +204,9 @@ export class Locomotion {
     const reported =
       sq?.elevated === agent && (!agent.hasTarget || agent.lastKnownKind !== EVIDENCE.VISUAL);
     const look = reported ? sq.contact : agent.lastKnown;
-    if (engaged && (reported ? sq.contactAge : agent.lastKnownAge) < 8) {
+    if (sq?.brain?.engaged && !agent.targetVisible) {
+      agent.targetYaw = sq.brain.gaze(agent);
+    } else if (engaged && (reported ? sq.contactAge : agent.lastKnownAge) < 8) {
       agent.targetYaw = Math.atan2(look.x - agent.position.x, look.z - agent.position.z);
     } else if (this.want > 0.2) {
       agent.targetYaw = Math.atan2(this.steer.x, this.steer.z);

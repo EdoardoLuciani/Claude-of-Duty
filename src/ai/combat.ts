@@ -453,6 +453,7 @@ export class Combat {
     this.engaging = false;
     this.engageCooldown = FRIENDLY_HOLD;
     agent.rifle.friendlyBlock = 0;
+    if (agent.squad?.brain?.engaged) return;
     // A blocked defensive shot must not discard an active flank/retreat route.
     if (agent.state === STATE.COMBAT || agent.state === STATE.SUPPRESSED) {
       agent.reposition.start('friendly-lane');

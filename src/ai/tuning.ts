@@ -15,9 +15,14 @@ export const COMBAT = {
   acquireBase: 0.16,
   acquirePerM: 0.0075,
   acquireCold: 0.28,
+  /** Extra seconds a learned soldier takes to notice the player. */
+  learnedAcquire: 0.15,
   acquireDecay: 0.35,
 
   aimTrack: 6,
+  /** Cosine of how far off the gun may point and still fire, and for learned soldiers. */
+  aimDot: 0.72,
+  learnedAimDot: 0.985,
   aimIdleTrack: 3,
   aimChest: 0.05,
   aimWobble: 0.012,
@@ -38,6 +43,21 @@ export const COMBAT = {
   spread: 0.032,
   spreadY: 0.8,
   suppressSpread: 1.5,
+  /** Learned squads multiply `spread` by the sum of these: a settled aim, recoil by the
+   *  square of recent rounds (fading over `kickTime` s), per unit of suppression, and at firing
+   *  pace, gone `settleTime` s after stopping. Deadly once still and wild on the run, so that
+   *  stopping to shoot from afar beats running in; a cheaper `moveSpread` trains run-and-gun.
+   *  tools/squad-lab trains with the same numbers. */
+  settledSpread: 0.12,
+  kickSpread: 0.04,
+  kickTime: 0.5,
+  learnedSuppressSpread: 0.15,
+  moveSpread: 2,
+  settleTime: 0.5,
+  /** Seconds without the player in view before the next sight counts as a first one. */
+  resight: 1,
+  /** How unsteady that leaves a soldier, against 1 at firing pace. */
+  firstSight: 0.05,
 
   burstMin: 3,
   burstMax: 7,
@@ -50,6 +70,22 @@ export const COMBAT = {
   suppressDecay: 0.55,
   suppressMax: 1.6,
 } as const;
+
+/** Eye height of a crouched learned soldier (m), also used to bake what they can see. */
+export const CROUCHED_EYE = 1.02;
+
+/** Rounds in a burst, and seconds from the start of one burst to the next. */
+export type FireStyle = Readonly<
+  Record<'burstMin' | 'burstMax' | 'burstGapMin' | 'burstGapMax', number>
+>;
+/** What a learned soldier chooses from: hold fire, aimed shots, bursts or a long spray.
+ *  tools/squad-lab trains with the same numbers. */
+export const LEARNED_FIRE: readonly (FireStyle | null)[] = [
+  null,
+  { burstMin: 1, burstMax: 2, burstGapMin: 0.35, burstGapMax: 0.7 },
+  COMBAT,
+  { burstMin: 12, burstMax: 20, burstGapMin: 1.4, burstGapMax: 2.2 },
+];
 
 /** Seconds of active play before the first wave spawns. */
 export const OPENING_WAVE_DELAY = 15;
@@ -66,8 +102,13 @@ export const SURVIVAL_WAVES = [
   { squads: 1, perSquad: 5 },
   { squads: 1, perSquad: 6 },
 ] as const;
+/** The same for learned soldiers, who are far harder one by one. */
+export const LEARNED_WAVES = [1, 2, 3, 3, 4, 4, 5, 5, 6].map(
+  (perSquad): { squads: number; perSquad: number } => ({ squads: 1, perSquad })
+);
 
-/** Where a squad may appear, metres: from the player, from a spawn point and from other squads. */
+/** Where a squad may appear, metres: from the player, from a spawn point and from other squads.
+ *  tools/squad-lab trains with the same distances. */
 export const WAVE_SPAWN = { near: 25, far: 70, spread: 25, apart: 6 } as const;
 
 /** Enemy grenade launch/clearance, metres and seconds. */

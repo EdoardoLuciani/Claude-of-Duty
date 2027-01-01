@@ -23,6 +23,7 @@ import {
   PLANT_RADIUS,
 } from './intent.ts';
 import type { SurfaceNav } from './nav.ts';
+import type { SquadBrain } from './squad-brain.ts';
 import { TACTICS } from './tuning.ts';
 let _nextSquad = 1;
 type SquadAgent = Agent;
@@ -32,6 +33,8 @@ export class Squad {
   rng: Rng;
   members: SquadAgent[] = [];
   ai: AiSystem;
+  /** Learned orders; while it is engaged it replaces everything below contact sharing. */
+  brain: SquadBrain | null = null;
   peekTokens: number = 1;
   peekHolders: Set<number> = new Set();
   grenadeCooldown: number = 6;
@@ -133,6 +136,7 @@ export class Squad {
       }
     }
 
+    if (this.brain) return;
     this._updatePlant(dt);
     this._updateIntent();
     this._updatePressure(dt);
