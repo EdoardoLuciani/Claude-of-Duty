@@ -225,10 +225,9 @@ never put a CSS filter over the canvas.
 - Depth is reversed. The first-person view owns the nearest tenth of the range, so it draws first
   and never meets a wall.
 - World meshes never move or change after load. The renderer takes them from `world.meshes`, not
-  the scene, and frees them once uploaded, unless telemetry is on. It sorts triangles and prop
-  copies along one grid of squares for culling. Their sun shadows are redrawn only when the sun
-  has moved. Whatever moves casts into a small map round the camera. Opt out with
-  `castShadow = false`.
+  the scene, and frees them once uploaded. It sorts triangles and prop copies along one grid of
+  squares for culling. Their sun shadows are redrawn only when the sun has moved. Whatever moves
+  casts into a small map round the camera. Opt out with `castShadow = false`.
 - Lamps cast no shadows; a point lamp stops at its room's ceiling (`userData.ceiling`). The
   flashlight is one retained spotlight owned by Weapons, and its shadow map is drawn only while
   it is on. Lamps out of view are skipped; past `MAX.lamps` in view, the rest stay dark.

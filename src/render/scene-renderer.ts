@@ -481,8 +481,7 @@ export class SceneRenderer {
 
     this.objectEnd = MAX.objects;
     for (const mesh of world) this.addStatic(mesh);
-    // The GPU has it all now; only telemetry looks at the meshes again.
-    if (!ctx.peek('telemetry')) ctx.get('world').meshes = [];
+    ctx.get('world').meshes = []; // the GPU has it all now
     device.queue.writeBuffer(this.uniforms, 0, this.data);
 
     const fx = ctx.get('fx');

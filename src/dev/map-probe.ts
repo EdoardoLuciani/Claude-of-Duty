@@ -1,14 +1,7 @@
-import * as THREE from 'three';
-
-import type { EngineContext, EngineSystems } from '../core/context.ts';
-import { n3, type RecordedVector, vec } from './diagnostic-values.ts';
-
-type World = EngineSystems['world'];
+import type { EngineContext } from '../core/context.ts';
+import { n3, vec } from './diagnostic-values.ts';
 
 const AIM_RANGE = 24;
-
-const raycaster = new THREE.Raycaster();
-const v = new THREE.Vector3();
 
 /** Describe the map around an F7 mark: what the player looks at and stands near. */
 export function probeMap(ctx: EngineContext): Record<string, unknown> {
@@ -19,19 +12,18 @@ export function probeMap(ctx: EngineContext): Record<string, unknown> {
   const eye = ctx.camera.position;
   const forward = player.forward.clone().normalize();
 
-  const visual = aimVisual(world, eye, forward);
   const hit = physics.raycast(eye, forward, AIM_RANGE, physics.MASK.WORLD);
   // Hits are pooled; copy before the probes below reuse them.
-  const physical = hit.hit
+  const target = hit.hit ? hit.point.clone() : null;
+  const aim = hit.hit
     ? {
         mesh: physics.staticWorld.objects[hit.staticObject].name,
         surface: hit.surface,
-        distance: hit.distance,
-        point: hit.point.clone(),
+        distance: n3(hit.distance),
+        point: vec(hit.point),
         normal: vec(hit.normal),
       }
     : null;
-  const target = visual?.point ?? physical?.point;
   const look = target ?? eye.clone().addScaledVector(forward, 4);
   return {
     pose: {
@@ -43,41 +35,12 @@ export function probeMap(ctx: EngineContext): Record<string, unknown> {
       fov: n3(ctx.camera.fov),
       stance: player.stance,
     },
-    aim: {
-      visual: visual && { ...visual, distance: n3(visual.distance), point: vec(visual.point) },
-      physics: physical && {
-        ...physical,
-        distance: n3(physical.distance),
-        point: vec(physical.point),
-      },
-      gap: visual && physical ? n3(physical.distance - visual.distance) : null,
-    },
+    aim,
     near: {
       building: world.nearestBuilding(feet.x, feet.z),
       buildingLook: world.nearestBuilding(look.x, look.z),
       groundFeet: n3(physics.groundHeight(feet.x, feet.z, feet.y + 2)),
       groundHit: target ? n3(physics.groundHeight(target.x, target.z, target.y + 2)) : null,
     },
-  };
-}
-
-interface AimVisual {
-  palette: string;
-  distance: number;
-  point: THREE.Vector3;
-  normal: RecordedVector | null;
-}
-
-function aimVisual(world: World, origin: THREE.Vector3, dir: THREE.Vector3): AimVisual | null {
-  raycaster.far = AIM_RANGE;
-  raycaster.set(origin, dir);
-  const hit = raycaster.intersectObjects(world.meshes, false).at(0);
-  if (!hit) return null;
-  const mesh = hit.object;
-  return {
-    palette: mesh.name,
-    distance: hit.distance,
-    point: hit.point,
-    normal: hit.face ? vec(v.copy(hit.face.normal).transformDirection(mesh.matrixWorld)) : null,
   };
 }

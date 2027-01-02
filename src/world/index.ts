@@ -106,7 +106,6 @@ export class WorldSystem {
       if (!isSingleMaterialMesh(object)) return;
       const { name: palette, userData } = object.material;
       if (!hasOwn(PALETTE, palette)) throw new Error(`[world] unknown palette ${palette}`);
-      object.name = palette;
       object.castShadow = userData.castShadow !== false;
       this.meshes.push(Object.assign(object, { material: this._material(palette) }));
     });
