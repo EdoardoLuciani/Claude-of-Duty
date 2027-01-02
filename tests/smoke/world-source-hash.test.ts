@@ -28,7 +28,6 @@ test('every imported world input invalidates the cache', (): void => {
       'src/core/config.ts',
       'tools/lib/export-glb.ts',
       'src/core/three-guards.ts',
-      'src/ai/nav.ts',
       'src/core/math.ts',
       'src/sky/celestial.ts',
       'tools/lib/transfer-format.ts',

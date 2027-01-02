@@ -1,4 +1,4 @@
-import * as AI from '../../ai/tuning.ts';
+import { REACTION, RIFLE } from '../../ai/soldier.ts';
 import type { EngineContext, SystemId } from '../../core/context.ts';
 import type { EngineEventMap, EngineEventName } from '../../core/events.ts';
 import * as INTEL from '../../intel/tuning.ts';
@@ -17,7 +17,7 @@ import {
 } from './format.ts';
 import { MarkPad } from './marks.ts';
 import { recordPayload } from './payload.ts';
-import { samplePlayer, SoldierSampler } from './samples.ts';
+import { sampleEnemies, samplePlayer } from './samples.ts';
 
 const PLAYER_HZ = 10;
 const ENEMY_HZ = 5;
@@ -67,7 +67,6 @@ export class TelemetrySystem {
   readonly runs: Recording[] = [];
   private ctx!: EngineContext;
   private pad!: MarkPad;
-  private readonly soldiers = new SoldierSampler();
   private revision!: Promise<string>;
   private nextPlayer = 0;
   private nextEnemy = 0;
@@ -124,7 +123,7 @@ export class TelemetrySystem {
       viewport: [innerWidth, innerHeight],
       playerHz: PLAYER_HZ,
       enemyHz: ENEMY_HZ,
-      tuning: { ai: AI, player: PLAYER, intel: INTEL, weapons: WEAPONS },
+      tuning: { ai: { REACTION, RIFLE }, player: PLAYER, intel: INTEL, weapons: WEAPONS },
     };
     this.runs.push({
       meta,
@@ -135,7 +134,6 @@ export class TelemetrySystem {
       elapsed: time.elapsed,
       raw: time.raw,
     });
-    this.soldiers.reset();
     this.nextPlayer = this.nextEnemy = 0;
   }
 
@@ -160,7 +158,7 @@ export class TelemetrySystem {
       this.nextPlayer = (Math.floor(raw * PLAYER_HZ) + 1) / PLAYER_HZ;
     }
     if (raw >= this.nextEnemy) {
-      run.enemySamples.push(this.soldiers.sample(this.ctx, this.stamp(run)));
+      run.enemySamples.push(sampleEnemies(this.ctx, this.stamp(run)));
       this.nextEnemy = (Math.floor(raw * ENEMY_HZ) + 1) / ENEMY_HZ;
     }
     if (this.ctx.time.raw >= this.nextStatus)

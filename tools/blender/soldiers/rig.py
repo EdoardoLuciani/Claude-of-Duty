@@ -1,4 +1,4 @@
-"""Runtime bind rig, weapon frame and skin weights. Actor metres: +X left, +Y up, +Z forward."""
+"""Skeleton, weapon frame and skin weights. Actor metres: +X left, +Y up, +Z forward."""
 import json
 import sys
 from pathlib import Path
@@ -7,7 +7,7 @@ import numpy as np
 from player_arms.sculpt import smoothstep, unit
 
 OUT = Path(__file__).resolve().parents[3] / '.cache/blender/soldiers' / sys.argv[sys.argv.index('--') + 1]
-RIG = json.loads((OUT / 'rig.json').read_text())
+RIG = json.loads((Path(__file__).resolve().parent / 'skeleton.json').read_text())
 NAMES = RIG['names']
 J = {name: np.array(p) for name, p in zip(NAMES, RIG['bindPos'])}
 

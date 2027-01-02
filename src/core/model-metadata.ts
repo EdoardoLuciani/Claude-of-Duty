@@ -71,17 +71,8 @@ export interface WorldManifest {
     collision: string;
     minimap: string;
     sky: string;
-    nav?: string | undefined;
   };
   minimap: WorldMinimap;
-  navigation?:
-    | {
-        version: number;
-        sha256: string;
-        polygons?: number | undefined;
-        components?: number | undefined;
-      }
-    | undefined;
   transform: number[];
   bounds: { min: ModelVec3; max: ModelVec3 };
   spawns: Array<{ position: ModelVec3; forward?: ModelVec3 | undefined; yaw: number; tag: string }>;
@@ -112,6 +103,5 @@ export interface WorldPrefetch {
   visual: Group;
   collision: Group | undefined;
   skyBytes: ArrayBuffer | undefined;
-  navBytes: ArrayBuffer | undefined;
   minimapPng: Promise<Blob>;
 }

@@ -79,7 +79,7 @@ try {
   await page.keyboard.up('KeyW');
   await save('walk');
 
-  // Put one enemy in the open ahead, then turn, aim and shoot until it drops.
+  // Put one enemy that only stands there in the open ahead, then aim and shoot until it drops.
   const loaded = await mag();
   await page.evaluate((): void => {
     const { ctx } = window.__ENGINE__!;
@@ -94,10 +94,12 @@ try {
         const at = yaw + turn;
         const sx = position.x - Math.sin(at) * distance,
           sz = position.z - Math.cos(at) * distance;
-        if (!ai.grid.sampleGround(sx, sz, position.y, spot)) continue;
+        const cell = ai.grid.cell({ x: sx, y: position.y, z: sz });
+        if (cell < 0) continue;
+        ai.grid.point(cell, spot);
         chest.copy(spot).y += 1.25;
         if (!physics.lineOfSight(player.eyePosition, chest)) continue;
-        ai.spawn('vanguard', spot, at + Math.PI);
+        ai.spawn('vanguard', spot, at + Math.PI).script = (): void => {};
         return;
       }
     throw Error('no open ground ahead of the player');
@@ -113,18 +115,9 @@ try {
     page.evaluate((): { x: number; y: number } | null => {
       const { ctx, camera } = window.__ENGINE__!;
       const player = ctx.get('player'),
-        enemy = ctx.get('ai').agents[0];
-      if (player.dead) throw Error('the player died');
-      if (!enemy.alive) return null;
-      // At this range soldiers often win against a pistol; who wins is not what this checks.
-      player.health.value = 100;
-      // The live hitbox: a leaning or peeking body is not above its feet.
-      const torso = enemy.colliders.find((c): boolean => c.part === 'torso')!;
-      const to = camera.position
-        .clone()
-        .set(torso.ax + torso.bx, torso.ay + torso.by, torso.az + torso.bz)
-        .multiplyScalar(0.5)
-        .sub(camera.position);
+        enemy = ctx.get('ai').agents.at(0);
+      if (!enemy) return null;
+      const to = enemy.target(0, camera.position.clone()).sub(camera.position);
       // Shots follow the bore, which recoil lifts off the view until the sights settle.
       const bore = ctx.get('weapons').viewmodel.aimDir(to.clone());
       const yaw = Math.atan2(-to.x, -to.z) - Math.atan2(-bore.x, -bore.z);

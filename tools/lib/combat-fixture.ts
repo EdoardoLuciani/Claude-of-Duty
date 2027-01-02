@@ -20,16 +20,12 @@ export function combatLane(
         fx = Math.sin(angle),
         fz = Math.cos(angle);
       const positions = [];
-      let component;
       for (const [distance, lateral] of [[0, 0], ...slots]) {
         const x = anchor.position.x + fx * distance - fz * lateral;
         const z = anchor.position.z + fz * distance + fx * lateral;
         const p = eye.clone();
-        const ref = ai.grid.sampleGround(x, z, anchor.position.y, p);
-        if (!ref || Math.hypot(p.x - x, p.z - z) > 0.1 || !ai.grid.canStand(p)) break;
-        const next = ai.grid.components.get(ref);
-        if (positions.length && next !== component) break;
-        component = next;
+        const cell = ai.grid.cell({ x, y: anchor.position.y, z });
+        if (cell < 0 || Math.hypot(ai.grid.point(cell, p).x - x, p.z - z) > 0.3) break;
         target.copy(p);
         target.y += 1.2;
         if (positions.length && !physics.lineOfSight(eye, target, physics.MASK.SIGHT)) break;

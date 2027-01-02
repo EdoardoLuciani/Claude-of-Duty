@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 
-import type { Agent } from '../ai/agent.ts';
+import type { Soldier } from '../ai/soldier.ts';
 import type { Engine } from '../core/engine.ts';
 import type { WeaponSystem } from '../weapons/index.ts';
 import type { Viewmodel } from '../weapons/viewmodel.ts';
-import { stageFirefight } from './ai-stage.ts';
+import { pose, stageFirefight } from './ai-stage.ts';
 import { type FieldProbe, measureField } from './field-meter.ts';
 import { stageFxBurst, stopFxBurst } from './fx-stage.ts';
 
@@ -51,7 +51,7 @@ function shotGround(e: Engine, x: number, y: number, z: number): THREE.Vector3 {
   return hit.point;
 }
 
-let skyActor: Agent | null = null;
+let skyActor: Soldier | null = null;
 
 function stageSkyActor(e: Engine): void {
   const ai = e.ctx.get('ai'),
@@ -60,13 +60,12 @@ function stageSkyActor(e: Engine): void {
   p.y = 0;
   p.normalize().multiplyScalar(2.85).add(camera.position);
   const floor = shotGround(e, p.x, p.y, p.z);
-  const a = ai.spawn(
+  skyActor = ai.spawn(
     'vanguard',
     floor,
     Math.atan2(camera.position.x - p.x, camera.position.z - p.z)
   );
-  a.staged = { update: (actor, dt): void => actor.drive(dt) };
-  skyActor = a;
+  pose(skyActor);
 }
 
 const SHOTS: Record<string, ShotDefinition> = {
@@ -321,15 +320,8 @@ export function installShotApi(engine: Engine): (frames?: number) => Promise<num
     engine.ctx.get('weapons').debugPose('idle');
     engine.ctx.get('radio').clearStrike();
     stopFxBurst(engine.ctx.get('fx'));
-    if (skyActor) {
-      const agents = engine.ctx.peek('ai')?.agents,
-        i = agents?.indexOf(skyActor) ?? -1;
-      if (agents && i >= 0) {
-        skyActor.dispose();
-        agents.splice(i, 1);
-      }
-      skyActor = null;
-    }
+    if (skyActor) engine.ctx.get('ai').remove(skyActor);
+    skyActor = null;
 
     if (shot.time !== undefined) engine.ctx.get('sky').setTimeOfDay(shot.time);
     shot.apply?.(engine, options);

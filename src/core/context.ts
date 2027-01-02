@@ -1,7 +1,6 @@
 import type { PerspectiveCamera, Scene } from 'three';
 
 import type { AiSystem } from '../ai/index.ts';
-import type { SoldierSystem } from '../ai/soldier.ts';
 import type { AudioSystem } from '../audio/index.ts';
 import type { TelemetrySystem } from '../dev/telemetry/index.ts';
 import type { FxSystem } from '../fx/index.ts';
@@ -15,6 +14,7 @@ import type { RadioSystem } from '../radio/index.ts';
 import type { RangeSystem } from '../range/index.ts';
 import type { RenderSystem } from '../render/index.ts';
 import type { SkySystem } from '../sky/index.ts';
+import type { SoldierSystem } from '../soldiers/model.ts';
 import type { UiSystem } from '../ui/index.ts';
 import type { WeaponSystem } from '../weapons/index.ts';
 import type { WorldSystem } from '../world/index.ts';

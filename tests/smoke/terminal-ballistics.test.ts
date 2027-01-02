@@ -5,10 +5,6 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
-import { Agent } from '../../src/ai/agent.ts';
-import type { Animator } from '../../src/ai/animator.ts';
-import { AiSystem } from '../../src/ai/index.ts';
-import { COMBAT } from '../../src/ai/tuning.ts';
 import { AudioSystem } from '../../src/audio/index.ts';
 import type { EngineContext } from '../../src/core/context.ts';
 import type { BulletSegmentEvent, EngineEventMap } from '../../src/core/events.ts';
@@ -25,7 +21,6 @@ import { Health } from '../../src/player/health.ts';
 import { PlayerSystem } from '../../src/player/index.ts';
 import { BASE_ATTACHMENTS, buildDef } from '../../src/weapons/attachment-rules.ts';
 import { ProjectileSim } from '../../src/weapons/ballistics.ts';
-import { makeAgent } from '../lib/agent-fixture.ts';
 import { createTestContext } from '../lib/context.ts';
 import { fixture as checkedFixture } from '../lib/fixture.ts';
 import { boxMesh } from '../lib/static-world.ts';
@@ -412,28 +407,16 @@ test('killing an actor does not change downstream hits', (): void => {
 // Highest intersected region wins exactly once; receiver does not repeat falloff.
 test('the highest region hit wins once', (): void => {
   const f = fixture();
-  const a = makeAgent({ alive: true });
-  actor(f, 4, { radius: 0.2, owner: a });
-  actor(f, 4, { radius: 0.1, owner: a, part: 'head', damageScale: 3 });
-  let applied = 0;
-  a.applyDamage = (amount): void => {
-    applied += amount;
-  };
-  const ai = new AiSystem();
-  applyDefinedPatch(ai, {
-    agents: [a],
-    ctx: createTestContext({ events: f.events }),
-  });
-  ai.playerPosition = (): never => {
-    throw new Error('damage must not depend on player position');
-  };
-  ai._wireEvents(ai.ctx);
+  const owner = {};
+  actor(f, 4, { radius: 0.2, owner });
+  actor(f, 4, { radius: 0.1, owner, part: 'head', damageScale: 3 });
   const shot = fire(f, { speed: 100, dragK: 0.015 });
   assert.equal(f.damage.length, 1);
-  assert.equal(f.damage[0].part, 'head');
-  assert.equal(applied, shot.impacts[0].damage * 3);
+  const [{ part, amount }] = f.damage;
+  assert.equal(part, 'head');
+  assert.equal(amount, shot.impacts[0].damage * 3);
   // Drag and the torso the round crosses first leave about 84; a repeat would take ~8 more.
-  assert.ok(applied < 90 && applied > 80);
+  assert.ok(amount < 90 && amount > 80);
 });
 
 // Region selection is bounded by the resolved path, not the original ray.
@@ -889,122 +872,6 @@ test('the pool stays bounded when the oldest round is recycled', (): void => {
   assert.equal(new Set(sim.live).size, sim.pool.length, 'recycled slots must not be stepped twice');
   sim.clear();
 });
-
-// Enemy fire has no second player-only trace; staged actors cannot hurt the player.
-for (const staged of [false, true])
-  test(`enemy fire is traced once (staged: ${staged})`, (): void => {
-    const f = fixture();
-    wall(f, 'wood', 0.05);
-    const player = { isPlayer: true };
-    actor(f, 4, { layer: f.phys.LAYER.PLAYER, radius: 0.1, owner: player });
-    const ai = new AiSystem();
-    applyDefinedPatch(ai, {
-      phys: f.phys,
-      ctx: createTestContext({
-        events: f.events,
-      }),
-    });
-    const agent = checkedFixture<Parameters<AiSystem['onAgentFire']>[0]>(
-      {
-        id: 1,
-        ...(staged ? { staged: { update: (): void => {} } } : {}),
-        animator: checkedFixture<Animator>({ ejectWorld: v() }),
-      },
-      ['staged']
-    );
-    actor(f, 0, { radius: 0.3, owner: agent });
-    ai.onAgentFire(agent, v(), v(1, 0));
-    assert.equal(f.damage.length, staged ? 0 : 1);
-    if (!staged) assert.ok(f.damage[0].amount < COMBAT.damage);
-  });
-
-// Penetration can leave a straight safe lane and reach an ally. Resolve once;
-// either reject before all publication/weapon state, or publish that exact shot.
-for (const friendly of [true, false])
-  test(`a deflected shot is resolved once (friendly: ${friendly})`, (): void => {
-    const f = fixture();
-    wall(f, 'wood', 0.05);
-    let draws = 0,
-      traces = 0,
-      recoil = 0,
-      fires = 0;
-    f.phys.ballistics.rng = { gauss: (): number => (++draws % 2 ? 50 : 0) };
-    const cast = f.phys.raycastCoords.bind(f.phys);
-    f.phys.raycastCoords = (...args): ReturnType<PhysicsSystem['raycastCoords']> => {
-      traces++;
-      return cast(...args);
-    };
-    const ai = new AiSystem();
-    applyDefinedPatch(ai, {
-      phys: f.phys,
-      agents: [],
-      ctx: projectileContext(f, true),
-      playerPosition: (out: THREE.Vector3): THREE.Vector3 => out.copy(v(8)),
-    });
-    const a = makeAgent({
-      ai,
-      phys: f.phys,
-      ctx: ai.ctx,
-      alive: true,
-      wantFire: true,
-      hasTarget: true,
-      targetVisible: true,
-      lastKnownAge: 0,
-      lastKnown: v(10),
-      rng: checkedFixture<Rng>({ gauss: (): number => 0 }),
-      animator: checkedFixture<Animator>({
-        reloading: false,
-        throwing: false,
-        vaulting: false,
-        muzzleWorld: v(),
-        muzzleDir: v(1, 0),
-        ejectWorld: v(),
-        fire: (): void => {
-          recoil++;
-        },
-      }),
-      rifle: { ammo: 10, burstLeft: 3, burstCooldown: 0, fireCooldown: 0 },
-    });
-    a.rifle.muzzleClear = a.rifle.muzzleAligned = (): boolean => true;
-    const target = friendly ? makeAgent({ alive: true }) : { isPlayer: true };
-    const c = actor(f, 8, { radius: 0.12, owner: target });
-    // Scatter at the wood exit is dz/dx = -.03 * (.05 / (.32 * .9)) * 50.
-    const z = -(8 - 2.025) * 0.03 * (0.05 / (0.32 * 0.9)) * 50;
-    c.setSegment(8, 0.3, z, 8, 1.5, z);
-    ai.agents.push(a);
-    if (target instanceof Agent) {
-      target.position.set(8, 0, z);
-      ai.agents.push(target);
-    }
-    f.events.on('weapon:fire', (): number => fires++);
-    assert.equal(
-      a.rifle.blockedByFriend(v(), v(1, 0)),
-      false,
-      'straight guard cannot see the deflected contact'
-    );
-    traces = 0;
-    a.rifle.update(1 / 60);
-    const resolved = f.phys.ballistics.result;
-    assert.ok(
-      resolved.impacts.some((i): boolean => i.actor === target),
-      'controlled deflection reaches the off-lane actor'
-    );
-    assert.equal(draws, 4, 'one resolution: scatter at wood and flesh exits only');
-    assert.equal(
-      traces,
-      5,
-      'one physical trace, including overlap probes, without a world-blind safety ray'
-    );
-    assert.equal(f.damage.length, friendly ? 0 : 1);
-    assert.equal(f.effects.length, friendly ? 0 : resolved.impacts.length);
-    assert.equal(f.segments.length, friendly ? 0 : resolved.segments.length);
-    assert.equal(fires, friendly ? 0 : 1);
-    assert.equal(recoil, friendly ? 0 : 1);
-    assert.equal(a.rifle.ammo, friendly ? 10 : 9);
-    assert.equal(a.rifle.burstLeft, friendly ? 3 : 2);
-    assert.equal(a.rifle.fireCooldown > 0, !friendly);
-    assert.equal(a.rifle.friendlyBlock, friendly);
-  });
 
 // Near-miss audio and suppression use clipped segments, not infinite muzzle rays.
 test('near misses use clipped segments', (): void => {

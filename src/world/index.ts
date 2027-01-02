@@ -33,7 +33,7 @@ export class WorldSystem {
   meshes: WorldMesh[] = [];
   _v: THREE.Vector3 = new THREE.Vector3();
   declare root: THREE.Group;
-  declare _xform: THREE.Matrix4;
+  declare transform: THREE.Matrix4;
   declare _inv: THREE.Matrix4;
   declare buildings: WorldManifest['buildings'];
   declare spawnPoints: Array<{ position: THREE.Vector3; yaw: number }>;
@@ -79,8 +79,8 @@ export class WorldSystem {
 
     this.root = visual;
     this.root.name = 'world';
-    this._xform = new THREE.Matrix4().fromArray(meta.transform);
-    this._inv = this._xform.clone().invert();
+    this.transform = new THREE.Matrix4().fromArray(meta.transform);
+    this._inv = this.transform.clone().invert();
     this.buildings = meta.buildings;
     this.spawnPoints = meta.spawns.map((spawn): { position: THREE.Vector3; yaw: number } => ({
       position: new THREE.Vector3().fromArray(spawn.position),
@@ -205,7 +205,7 @@ export class WorldSystem {
 
   // ---------------------------------------------------------------- queries --
   levelToWorld(x: number, y: number, z: number, out = new THREE.Vector3()): THREE.Vector3 {
-    return out.set(x, y, z).applyMatrix4(this._xform);
+    return out.set(x, y, z).applyMatrix4(this.transform);
   }
 
   worldToLevel(x: number, y: number, z: number, out = new THREE.Vector3()): THREE.Vector3 {

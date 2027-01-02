@@ -20,12 +20,10 @@
     "build:ci": "OW_SKIP_ASSETS=1 bun build/bun.ts build"
   },
   "dependencies": {
-    "@recast-navigation/core": "0.44.0",
     "pixi.js": "8.24.0",
     "three": "0.188.0"
   },
   "devDependencies": {
-    "@recast-navigation/generators": "0.44.0",
     "@types/bun": "^1.5.0",
     "@types/node": "^26.6.12",
     "@types/pngjs": "^6.0.5",

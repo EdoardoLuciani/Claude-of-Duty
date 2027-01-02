@@ -35,10 +35,9 @@ test('Training Grounds loads alone with a supported spawn and practice targets',
   const models = new ModelSystem(map);
   await models.init();
   // Geometry must finish independently of the HUD image.
-  const { meta, collision, navBytes, minimapPng } = await models.worldPrefetch;
+  const { meta, collision, minimapPng } = await models.worldPrefetch;
   releaseMinimap.resolve();
   assert((await minimapPng).size > 0);
-  assert.equal(navBytes, undefined);
   assert.deepEqual(
     requests.sort(),
     [

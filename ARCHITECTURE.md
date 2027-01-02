@@ -7,26 +7,26 @@ rules that span subsystems; how one module works is documented beside its code.
 
 ## Subsystems
 
-| id / directory             | responsibility                                              |
-| -------------------------- | ----------------------------------------------------------- |
-| `models` (core/models.ts)  | Cooked world loading                                        |
-| `render`                   | The picture: one raw WebGPU pass, shadow maps, exposure     |
-| `materials`                | Baked surface library, prop atlas, surface materials        |
-| `sky`                      | Atmosphere, day/night, environment, sky maps                |
-| `world` + tools/worldgen   | Level meshes, metadata, props, spawns                       |
-| `physics`                  | Collision, controllers, rigid bodies, ragdolls, penetration |
-| `player`                   | Movement, camera, health, armour, healing                   |
-| `soldiers` (ai/soldier.ts) | Enemy meshes, materials, levels of detail                   |
-| `weapons`                  | Definitions, GLB adapters, viewmodel, handling, ballistics  |
-| `fx`                       | Particles, impacts, decals, blood, shells                   |
-| `ai`                       | Soldiers, navigation, perception, waves                     |
-| `game`                     | Survival state, score/rewards, HUD threat cues              |
-| `market`                   | Loadout catalog, between-wave shop/economy                  |
-| `intel`                    | Cache spawning, interaction and credits                     |
-| `range`                    | Practice counter and parkour circuit                        |
-| `radio`                    | Missile strike: approach, flight, impact                    |
-| `ui`                       | HUD, menus, overlays                                        |
-| `audio`                    | Recordings/synthesis, spatialization, occlusion             |
+| id / directory            | responsibility                                              |
+| ------------------------- | ----------------------------------------------------------- |
+| `models` (core/models.ts) | Cooked world loading                                        |
+| `render`                  | The picture: one raw WebGPU pass, shadow maps, exposure     |
+| `materials`               | Baked surface library, prop atlas, surface materials        |
+| `sky`                     | Atmosphere, day/night, environment, sky maps                |
+| `world` + tools/worldgen  | Level meshes, metadata, props, spawns                       |
+| `physics`                 | Collision, controllers, rigid bodies, ragdolls, penetration |
+| `player`                  | Movement, camera, health, armour, healing                   |
+| `soldiers`                | Enemy meshes, materials, levels of detail, animation clips  |
+| `weapons`                 | Definitions, GLB adapters, viewmodel, handling, ballistics  |
+| `fx`                      | Particles, impacts, decals, blood, shells                   |
+| `ai`                      | Soldiers, their network, waves                              |
+| `game`                    | Survival state, score/rewards, HUD threat cues              |
+| `market`                  | Loadout catalog, between-wave shop/economy                  |
+| `intel`                   | Cache spawning, interaction and credits                     |
+| `range`                   | Practice counter and parkour circuit                        |
+| `radio`                   | Missile strike: approach, flight, impact                    |
+| `ui`                      | HUD, menus, overlays                                        |
+| `audio`                   | Recordings/synthesis, spatialization, occlusion             |
 
 `src/core/`, `src/main.ts`, `src/dev/`, `tools/` and `build/` are shared infrastructure.
 
@@ -47,8 +47,6 @@ rules that span subsystems; how one module works is documented beside its code.
   hook releases only what outlives both: workers, WASM memory, audio, DOM elements and
   listeners, other renderers, and module-level references to the session.
 - Market uses `ctx.get('weapons')`, never its own `WeaponSystem`.
-- The AI attachment worker restores its own query world from a snapshot and never touches live
-  physics buffers.
 - Use `ctx.rng` or a retained fork, never `Math.random()`. Interpolate with `time.alpha`.
   Preallocate hot-path state. Dispose GPU resources that are replaced or dropped while a
   session runs, never borrowed ones.
@@ -75,14 +73,20 @@ screenshot; F8 downloads every run so far without stopping, and so does leaving 
 through `readTelemetry()`, which rejects other format versions. `tools/telemetry.ts` reports on an
 archive or compares several.
 
-A trained network (`src/ai/squad-brain.ts`) gives soldiers every order from the moment they appear:
-each picks where to go and how to shoot. They share what they have seen and heard, never the
-player's real position, and search the whole map until there is a sign of the player. The network is trained offline in
-[tools/squad-lab](tools/squad-lab/README.md), where soldiers think with the same modules
-(`src/ai/squad-belief.ts`, `squad-options.ts`, `squad-policy.ts`, `squad-map.ts`) and the numbers in
-`src/ai/tuning.ts`; retrain after changing what they describe to the network. The asset build writes
-the network and the map's sightlines and routes to `public/models/squads/`; Survival does not start
-without them.
+A trained network (`src/ai/net.ts`) plays each soldier (`src/ai/soldier.ts`) the way a person plays
+with a controller. Five times a second it picks where to move, how far to turn, and whether to
+crouch, fire and throw a grenade. It gets what `look` lists and nothing else:
+
+- how far walls are around it, its own state, its nearest teammate and any grenade it sees;
+- where the squad last saw or heard the player. One soldier's view is everybody's, and the player's
+  real position and gun are never known;
+- the next steps of the walk there, or else to ground nobody has looked at lately (`src/ai/grid.ts`).
+
+The body follows a few rules the network cannot change: it faces whoever it sees, needs a moment to
+notice them, trails them slightly as they move, and its aim is off while it moves and after each
+shot. `tools/train.ts` trains the network by letting it fight itself in this same code on the real
+map, so retrain after changing any of it. The weights are `public/ai/brain.bin`; Survival does not
+start without them.
 
 The Start handoff and the market overlay keep gameplay suspended until the browser answers the
 pointer-lock request (`src/ui/mouse-capture.ts`). A denied lock never blocks play.
@@ -124,14 +128,13 @@ capture:
 `src/physics/surfaces.ts` owns `SurfaceName`; carry it through physics, events, FX and
 audio. Collision/ballistic metadata is validated, never guessed.
 
-Static collision is final once the world has loaded: navigation, cached AI proofs and the
-attachment worker's snapshot rely on it and never check for changes.
+Static collision is final once the world has loaded: the soldiers' walking grid is built from it
+once and never checks for changes.
 
 The game and the sky bake each build a kd-tree with `src/physics/ray-tree.ts`: the game's loads
 quickly, and the bake's traces quickly. Editing that file traces the sky again, so code which only
 the game needs belongs in `static-world.ts`. Box queries list triangles in ascending order, since
-contact ties go to the first, so movement does not depend on the tree. The attachment worker's
-snapshot answers capsule queries only.
+contact ties go to the first, so movement does not depend on the tree.
 
 `physics.fireBullet()` returns a pooled result valid until the next call. Player and AI
 rounds share this resolver with no separate range dropoff curve: quadratic air drag slows
@@ -152,7 +155,7 @@ round.
 
 Checked TypeScript in `tools/worldgen/` is the world source; see its
 [README](tools/worldgen/README.md). `bun tools/export-world.ts` builds meshes, collision,
-minimap and (Survival) navigation, then validates the content-hashed products. Survival
+and minimap, then validates the content-hashed products. Survival
 uses `public/models/world/`, Training Grounds `public/models/world/training/`.
 Each map's `level.json` names its hashed products. `public/404.html` makes Cloudflare Pages
 answer a missing file with a 404 instead of the start page. Don't serve hashed files as
@@ -164,10 +167,9 @@ immutable: a browser could keep a miss from the middle of a deploy.
   `prop` palettes sample through mesh UVs.
 - Visual meshes are packed: byte normals and colors, no UVs on world-projected finishes.
   Collision keeps its own full-precision geometry.
-- Bundles ship props instanced and `src/world/prop-merge.ts` merges them at load; collision and
-  navigation never see the merge.
-- The game trusts first-party navigation and lighting bakes; the offline validator checks
-  them.
+- Bundles ship props instanced and `src/world/prop-merge.ts` merges them at load; collision
+  never sees the merge.
+- The game trusts first-party lighting bakes; the offline validator checks them.
 - Range stations and target faces come from manifest markers via `WorldQueries`; runtime
   code never imports authoring coordinates.
 
@@ -190,15 +192,6 @@ with a small compute pass when either changes. It does not model specular or tra
 
 In a capture, `window.__MEASURE_FIELD__({ position, normal })` reads this light in lux;
 `tests/e2e/sky-reference.ts` compares it with an independent path tracer.
-
-## AI physical planning
-
-Recast initializes alongside world loading; Training has no AI and skips it.
-`src/ai/attachment.ts` is the shared attachment oracle for authoring and runtime. AI owns
-one worker that queries a transferred collision snapshot. Unknown results are never
-treated as success or unreachable; failures are terminal, with no main-thread fallback.
-`AiSystem.requestPath()` either completes or returns an explicit deferral that leaves the
-active route intact.
 
 ## Render
 
@@ -281,7 +274,7 @@ GLBs and `tools/build-assets.ts` rebuilds stale ones during dev and build.
   from launch to impact. The target is fixed at launch, and a mark no clear approach reaches
   is refused without spending the charge.
 - Strike dust blocks sight: `src/core/strike-dust.ts` defines the cloud, `src/fx/strike.ts` draws
-  it, and `ai.dustBlocks()` hides the player from soldiers and soldiers from HUD contacts.
+  it, and `ai.dust` hides the player from soldiers and soldiers from HUD contacts.
 - `weapons.createInspectionModel()` returns a clone for the market preview that borrows
   geometry, materials and maps; `createSupplyInspection()` does the same for ammo, grenades
   and bandages. A failed model or renderer never blocks a purchase.
@@ -314,11 +307,7 @@ GLBs and `tools/build-assets.ts` rebuilds stale ones during dev and build.
   magnified scope ADS, so the bore stays inside the aperture. Shots follow the bore with fixed
   mechanical dispersion: stance and movement move the barrel, never widen the cone.
 - Only muzzle devices change the report, blast shake and flash.
-- AI soldiers hear a shot two ways. The muzzle blast carries to the build's `reportRange` and
-  gives away roughly where the shooter is; only muzzle devices change it. A supersonic round's
-  crack carries `crackRange` from the flown `bullet:segment` path and points at the path,
-  never the shooter. It is the weakest evidence: any fresh contact outranks it, and a blast or
-  hit replaces it.
+- AI soldiers hear a shot as far as the build's `reportRange`.
 - Read `RAIL_MODULES` and `suppresses()`, never attachment IDs. Stock, suppressor and
   brake are mutually exclusive. A failed asset disables only its own key.
 - The bore exit is the fitted device's socket, else the weapon's; keep the base socket as
@@ -332,16 +321,13 @@ GLBs and `tools/build-assets.ts` rebuilds stale ones during dev and build.
 ### Characters, FX and audio
 
 - `tools/blender/soldiers/` authors one GLB per enemy variant. `soldiers` owns its geometry,
-  material and textures; agents borrow them and own a skeleton. Each soldier is one draw with
+  material and textures; actors borrow them and own a skeleton. Each soldier is one draw with
   one material. `ai` swaps the mesh's level of detail by the actor's height on screen, for
-  the shadow passes too. Joints match `RIG` by name, and empties mark the rifle's sockets.
-- Soldiers are animated in code, from the ground up. `ai/footwork.ts` plants each boot in the
-  world and steps it from the ground travel it measures, so a boot never slides and the strides
-  follow any direction or speed. `ai/locomotion.ts` gives the body momentum to match: soldiers
-  take time to set off, turn and stop, and slow toward their destination. `ai/animator.ts` then solves the pelvis, torso, rifle and arms,
-  in the body's space; `ai/poses.ts` holds the stances, carries and whole-body moves. Shots leave
-  from the animated muzzle, but the AI plans fire lanes from `muzzlePlanned`, where the muzzle
-  will be once the rifle is up. A thrown grenade leaves the hand partway through the throw.
+  the shadow passes too. Joints match `skeleton.json` by name, and empties mark the rifle's sockets.
+- Every movement is a clip authored in `tools/blender/soldiers/motion.py`, shared by all variants.
+  `src/soldiers/puppet.ts` only blends them: one set moves the legs at the speed of the body, one
+  holds the arms, and the rest add pitch, recoil and flinches on top. Bullets leave from the eye, so
+  whoever is in view can be hit; the flash is at the muzzle.
 - FX atlases and recorded audio are required. Gameplay sound is recorded; synthesis is only
   for UI and tinnitus. Shop music is offline-synthesized and baked into
   `public/audio/market-music.opus` (`tools/export-market-music.ts`). Requests without a

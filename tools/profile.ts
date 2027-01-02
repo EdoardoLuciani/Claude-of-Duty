@@ -195,10 +195,8 @@ try {
                 throw new Error('subsystem id unavailable');
               observe(sys, sys.constructor.id, phase);
             }
-          for (const phase of ['canAttach', 'project', 'lineOfWalk', 'findRoute'] as const)
-            observe(ai.grid, 'nav', phase);
-          for (const phase of ['update', 'drive'] as const) observe(ai.brain, 'brain', phase);
-          observe(ai.grid._probe, 'attachment-controller', 'move', true);
+          observe(ai.grid, 'grid', 'spread');
+          observe(ai.squad, 'squad', 'update');
         }
         r.render = (...args): void => {
           const start = performance.now();

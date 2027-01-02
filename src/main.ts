@@ -1,6 +1,4 @@
-import { AiSystem } from './ai/index.ts';
-import { prefetchSoldiers, SoldierSystem } from './ai/soldier.ts';
-import { prefetchSquad } from './ai/squad-assets.ts';
+import { AiSystem, prefetchBrain } from './ai/index.ts';
 import { AudioSystem } from './audio/index.ts';
 import { recordGameEvent } from './core/analytics.ts';
 import { createConfig, QUALITY_PRESETS } from './core/config.ts';
@@ -25,6 +23,7 @@ import { RangeSystem } from './range/index.ts';
 import { RenderSystem } from './render/index.ts';
 import { suggestQuality, webGpuUnsupported } from './render/webgpu-device.ts';
 import { SkySystem } from './sky/index.ts';
+import { prefetchSoldiers, SoldierSystem } from './soldiers/model.ts';
 import { UiSystem } from './ui/index.ts';
 import { failureReport, StartMenu } from './ui/start.ts';
 import { prefetchWeaponAssets, WeaponSystem } from './weapons/index.ts';
@@ -169,7 +168,7 @@ async function bootSession(map: PlayableMap): Promise<void> {
   if (survivalSystems) prefetchSoldiers();
   prefetchWeaponAssets();
   if (survivalSystems) prefetchIntelCase();
-  if (survivalSystems) prefetchSquad();
+  if (survivalSystems) prefetchBrain();
   await init;
 
   const pump = capture ? (await import('./dev/shots.ts')).installShotApi(engine) : null;

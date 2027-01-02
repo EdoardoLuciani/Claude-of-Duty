@@ -7,15 +7,12 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { gunzipSync } from 'node:zlib';
 
-import { init } from '@recast-navigation/core';
-
 import { errorMessage } from '../src/core/guards.ts';
 import type { WorldManifest } from '../src/core/model-metadata.ts';
 import { PLAYABLE_MAPS, SESSION_MODE_POLICY } from '../src/core/playable-maps.ts';
 import { SURFACE_NAMES } from '../src/physics/surfaces.ts';
 import { PALETTE } from '../src/world/palette.ts';
 import { readWorldManifest } from './lib/model-metadata-parse.ts';
-import { checkedLadderDescriptors, validateNav } from './lib/nav-format.ts';
 import {
   TRANSFER_GZIP_LIMIT,
   TRANSFER_LIMIT,
@@ -196,21 +193,6 @@ await attempt('sky transfer', (): void => {
     transferInputs(ROOT, meta.assets.collision, meta.transform)
   );
 });
-let navPolygons = 0;
-if (survival)
-  await attempt('nav bake', async (): Promise<void> => {
-    const { navigation, assets, volumes = [] } = meta;
-    await init();
-    const { polygons, componentCount } = validateNav(gunzipSync(readAsset('nav', 'bin.gz')), {
-      ...(navigation && { sha256: navigation.sha256 }),
-      sourceHash: meta.sourceHash,
-      collisionAsset: assets.collision,
-      ladders: checkedLadderDescriptors(volumes),
-    });
-    if (polygons !== navigation?.polygons || componentCount !== navigation.components)
-      throw new Error('statistics disagree');
-    navPolygons = polygons;
-  });
 
 if (errors.length) {
   for (const message of errors) console.error(`[validate-world] ${message}`);
@@ -223,6 +205,5 @@ if (errors.length) {
 const { drawCalls, instances } = meta.stats;
 console.log(
   `[validate-world] ok — ${drawCalls} draws, ${instances} instances, ` +
-    `${meta.stats.collideTris} collision tris, ${(compressedBytes / 1048576).toFixed(1)} MiB compressed` +
-    (survival ? `, nav ${navPolygons} polygons` : '')
+    `${meta.stats.collideTris} collision tris, ${(compressedBytes / 1048576).toFixed(1)} MiB compressed`
 );

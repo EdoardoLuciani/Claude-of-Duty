@@ -38,13 +38,12 @@ export class ModelSystem {
     const minimapPng = watch(
       this._fetch(`${base}/${assets.minimap}`).then((r): Promise<Blob> => r.blob())
     );
-    const [visual, collision, skyBytes, navBytes] = await Promise.all([
+    const [visual, collision, skyBytes] = await Promise.all([
       this._loadWorldGLB(`${base}/${assets.visual}`),
       this._loadWorldGLB(`${base}/${assets.collision}`),
       this._loadWorldBytes(`${base}/${assets.sky}`),
-      assets.nav ? this._loadWorldBytes(`${base}/${assets.nav}`) : undefined,
     ]);
-    return { meta, visual, collision, skyBytes, navBytes, minimapPng };
+    return { meta, visual, collision, skyBytes, minimapPng };
   }
 
   async _fetch(url: string, init?: RequestInit): Promise<Response> {

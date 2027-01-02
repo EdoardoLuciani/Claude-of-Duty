@@ -5,8 +5,7 @@
 import type { AiSystem, WaveHudState } from '../ai/index.ts';
 import type { EngineContext, SystemId } from '../core/context.ts';
 import { isPlayerActor } from '../core/guards.ts';
-import type { SearchState } from './search-assist.ts';
-import { resetSearchState, tickSearchAssist } from './search-assist.ts';
+import { Contacts } from './contacts.ts';
 
 interface GameHudState extends WaveHudState {
   score: number;
@@ -24,7 +23,7 @@ export class GameSystem {
   declare ai: AiSystem;
   score: number = 0;
   kills: number = 0;
-  _search: SearchState = { quietSince: -1, lastCueAt: -1 };
+  declare contacts: Contacts;
 
   static readonly id = 'game';
   static readonly deps: SystemId[] = ['ai'];
@@ -32,6 +31,7 @@ export class GameSystem {
   async init(ctx: EngineContext): Promise<void> {
     this.ctx = ctx;
     this.ai = ctx.get('ai');
+    this.contacts = new Contacts(ctx, this.ai);
 
     // AI handles damage first (the dependency guarantees listener order) and
     // marks the shared payload `killed` when this hit actually ended the actor.
@@ -44,9 +44,6 @@ export class GameSystem {
         isPlayerActor(target) ||
         !isPlayerActor(e.source)
       )
-        return;
-      // Staged actors and the visual player corpse are not gameplay enemies.
-      if (('staged' in target && target.staged) || ('silentDeath' in target && target.silentDeath))
         return;
       const points = SCORE.elimination + (e.headshot ? SCORE.headshot : 0);
       this.kills++;
@@ -69,25 +66,13 @@ export class GameSystem {
   reset(): void {
     this.score = 0;
     this.kills = 0;
-    resetSearchState(this._search);
+    this.contacts.reset();
   }
 
-  /** Quiet-survivor search cue. Uses elapsed time so pause/shop cannot advance it. */
   update(_dt: number, ctx: EngineContext): void {
     if (ctx.config.deterministic) return;
-    const player = ctx.get('player');
-    if (player.dead) {
-      resetSearchState(this._search);
-      return;
-    }
-    const cue = tickSearchAssist(this._search, ctx.time.elapsed, this.ai.agents, player.position);
-    if (!cue) return;
-    const { x, z } = cue.position;
-    ctx.events.emit('hud:search', {
-      bearing: cue.bearing,
-      building: ctx.get('world').nearestBuilding(x, z),
-      remaining: cue.remaining,
-    });
+    if (ctx.get('player').dead) this.contacts.reset();
+    else this.contacts.update();
   }
 
   /** Write the run's part of the HUD state. Polled by `ui` every lateUpdate. */

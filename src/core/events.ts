@@ -14,8 +14,6 @@ interface EventWeaponDescriptor {
   audio?: string;
   muzzleGas?: MuzzleGas;
   reportRange?: number;
-  crackRange?: number;
-  crackLead?: number;
 }
 export type EventWeapon = EventWeaponId | EventWeaponDescriptor | null;
 /** Mechanical beats also cover post-shot manual actions; end is hand settle only. */
@@ -159,6 +157,7 @@ export interface EngineEventMap {
     stance: PlayerStance;
   };
   'ai:footstep': {
+    actor: unknown;
     position: Vector3;
     surface: SurfaceName;
     gait: Gait;

@@ -51,8 +51,7 @@ export function createCombatProfile(
     player = ctx.get('player');
   const weapons = ctx.get('weapons'),
     input = engine.input;
-  for (const actor of ai.agents) actor.dispose();
-  ai.agents.length = 0;
+  for (const actor of ai.agents) ai.remove(actor);
   const offsets: [number, number][] = [
     [2, 0],
     [10, -2],
@@ -76,7 +75,7 @@ export function createCombatProfile(
       Math.atan2(base.x - p.x, base.z - p.z)
     );
     actor.health = 10000;
-    actor.grenade.held = false; // This bounded baseline isolates gun combat.
+    actor.grenades = 0; // This bounded baseline isolates gun combat.
   }
   input.enabled = true;
   input.frozen = false;
@@ -172,12 +171,12 @@ export function createCombatProfile(
     },
     after(): void {
       if (engine.error) throw new Error(`engine failure: ${JSON.stringify(engine.error)}`);
-      if (player.dead || !ai.agents.every((a): boolean => a.alive && !a.staged))
-        throw new Error('living-combat fixture died or used staged AI');
+      if (player.dead || !ai.agents.every((a): boolean => a.alive))
+        throw new Error('living-combat fixture died');
       if (bucket) {
         const distance = Math.hypot(player.position.x - x, player.position.z - z);
         bucket.frames++;
-        if (ai.agents.some((a): boolean => a.hasTarget && a.targetVisible)) bucket.activeAiFrames++;
+        if (ai.agents.some((a): boolean => !!a.seeing)) bucket.activeAiFrames++;
         bucket.distance += distance;
         report.frames++;
         report.distance += distance;

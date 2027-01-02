@@ -1,220 +1,70 @@
 import * as THREE from 'three';
 
-import type { Agent } from '../ai/agent.ts';
 import type { AiSystem } from '../ai/index.ts';
-import type { VariantName } from '../ai/soldier.ts';
+import type { Soldier } from '../ai/soldier.ts';
+import type { VariantName } from '../soldiers/model.ts';
 
-// Own scratch: staged agents run inside AiSystem.update, which uses its own.
-const _player = new THREE.Vector3();
-const _forward = new THREE.Vector3();
-const _side = new THREE.Vector3();
-const _probe = new THREE.Vector3();
+const UP = new THREE.Vector3(0, 1, 0);
 
-interface StagePose {
-  crouch: boolean;
-  speed: number;
-  fire: boolean;
-  heading: THREE.Vector3;
-  /** Seconds between reloads, or 0. */
-  reloadEvery: number;
-  sinceReload: number;
-  suppression: number;
+/** Shows `soldier` doing one thing, harmlessly: it still aims, fires and moves by itself. */
+export function pose(
+  soldier: Soldier,
+  { move = 0, crouch = false, fire = false, reload = false } = {}
+): void {
+  soldier.power = 0;
+  soldier.script = (s): void => {
+    s.picks.set([move, 0, +crouch, +fire, 0]);
+    s.crouch = crouch;
+    if (reload) s.rounds = 0;
+  };
 }
 
-/**
- * Pin an agent into a photogenic combat beat: it still animates, aims and
- * fires for real, it just does not get to decide where to stand.
- */
-function updateStagedAgent(ai: AiSystem, a: Agent, s: StagePose, dt: number): void {
-  const p = ai.playerPosition(_player);
-  a.hasTarget = true;
-  a.targetVisible = true;
-  a.alertness = 1;
-  a.lastKnown.copy(p);
-  a.lastKnownAge = 0;
-  a.crouch = s.crouch;
-  a.aimWeight = 1;
-  a.suppression = s.suppression;
-  a.desiredSpeed = s.speed;
-  a.wantFire = s.fire;
-  if (s.speed) {
-    a.travel.hasMoveTarget = true;
-    if (!a.travel.path[0]) a.travel.path[0] = new THREE.Vector3();
-    a.travel.path[0].copy(a.position).addScaledVector(s.heading, 6);
-    a.travel.pathLen = 1;
-    a.travel.pathIndex = 0;
-  } else {
-    a.travel.hasMoveTarget = false;
+/** The walkable spot in view nearest to a place in the picture: -1 to 1 across it, metres away. */
+function slot(ai: AiSystem, across: number, depth: number, taken: THREE.Vector3[]): THREE.Vector3 {
+  const { camera } = ai.ctx,
+    { at, size } = ai.grid,
+    wide = Math.tan((camera.fov * Math.PI) / 360) * camera.aspect,
+    spot = new THREE.Vector3(),
+    probe = new THREE.Vector3(),
+    visible = (up: number): boolean =>
+      ai.phys.lineOfSight(camera.position, probe.copy(spot).setY(spot.y + up), ai.phys.MASK.SIGHT);
+  let best: THREE.Vector3 | null = null,
+    least = Infinity;
+  for (let cell = 0; cell < size; cell++) {
+    spot.fromArray(at, cell * 3);
+    if (Math.abs(spot.y + 1.7 - camera.position.y) > 1) continue;
+    camera.worldToLocal(probe.copy(spot));
+    const off = Math.abs(probe.x / (-probe.z * wide) - across) * 9 + Math.abs(-probe.z - depth) / 2;
+    if (probe.z > -3 || off >= least || taken.some((t): boolean => t.distanceTo(spot) < 2.4))
+      continue;
+    // In the open, where the light is.
+    if (ai.phys.raycastAny(spot, UP, 30, ai.phys.MASK.WORLD)) continue;
+    if (!visible(1.25) || !visible(1.62)) continue;
+    least = off;
+    best = spot.clone();
   }
-  s.sinceReload += dt;
-  if (s.reloadEvery && s.sinceReload > s.reloadEvery && !a.animator.reloading) {
-    s.sinceReload = 0;
-    a.animator.reload(2.4);
-  }
-  a.locomotion.update(dt);
-  a.rifle.update(dt);
-  a.drive(dt);
+  if (!best) throw new Error('[ai] no room for the shot');
+  taken.push(best);
+  return best;
 }
 
-/**
- * Compose a staged enemy into the frame: find the walkable spot whose
- * projected screen position and depth best match the requested composition,
- * that the camera can actually see, that is not on top of another actor, and
- * that has cover nearby. Occlusion is checked at chest and head height, which
- * is what stops a soldier being placed behind a market stall.
- */
-function stageSlot(
-  ai: AiSystem,
-  cam: THREE.PerspectiveCamera,
-  ndcX: number,
-  wantDepth: number,
-  placed: THREE.Vector3[]
-): THREE.Vector3 {
-  const F = _forward.set(0, 0, -1).applyQuaternion(cam.quaternion);
-  F.y = 0;
-  F.normalize();
-  const rx = F.z,
-    rz = -F.x; // camera right, flattened
-  const tanH = Math.tan((cam.fov * Math.PI) / 360) * cam.aspect;
-  const ideal = new THREE.Vector3()
-    .copy(cam.position)
-    .addScaledVector(F, wantDepth)
-    .add(_side.set(rx, 0, rz).multiplyScalar(ndcX * tanH * wantDepth));
-  const yRef = cam.position.y - 1.7;
-  const out = new THREE.Vector3(ideal.x, yRef, ideal.z);
-  const chest = _probe;
-  const spacing = 0.8,
-    span = Math.ceil(7 / spacing);
-  let bestScore = Infinity,
-    bestX = 0,
-    bestY = 0,
-    bestZ = 0;
-  for (let dz = -span; dz <= span; dz++) {
-    for (let dx = -span; dx <= span; dx++) {
-      if (!ai.grid.sampleGround(ideal.x + dx * spacing, ideal.z + dz * spacing, yRef, out))
-        continue;
-      const x = out.x,
-        fy = out.y,
-        z = out.z;
-      if (Math.abs(fy - yRef) > 1.0) continue;
-      // spacing from the men already placed
-      let tooClose = false;
-      for (const q of placed) {
-        if (Math.hypot(q.x - x, q.z - z) < 2.4) {
-          tooClose = true;
-          break;
-        }
-      }
-      if (tooClose) continue;
-      // project
-      const ex = x - cam.position.x,
-        ez = z - cam.position.z;
-      const depth = ex * F.x + ez * F.z;
-      if (depth < 3) continue;
-      const lateral = ex * rx + ez * rz;
-      const ndc = lateral / (depth * tanH);
-      // must be visible: chest and head
-      chest.set(x, fy + 1.25, z);
-      if (!ai.phys.lineOfSight(cam.position, chest, ai.phys.MASK.SIGHT)) continue;
-      chest.set(x, fy + 1.62, z);
-      if (!ai.phys.lineOfSight(cam.position, chest, ai.phys.MASK.SIGHT)) continue;
-      let score = Math.abs(ndc - ndcX) * 9 + Math.abs(depth - wantDepth) * 0.5;
-      // Same cover preference, sampled only for competitive staging slots.
-      if (score > bestScore + 8 * 0.35) continue;
-      for (let k = 0; k < 8; k++) {
-        const angle = (k * Math.PI) / 4;
-        if (
-          ai.phys.raycastAnyCoords(
-            x,
-            fy + 1.2,
-            z,
-            Math.cos(angle),
-            0,
-            Math.sin(angle),
-            1.3,
-            ai.phys.MASK.WORLD
-          )
-        )
-          score -= 0.35;
-      }
-      if (score < bestScore) {
-        bestScore = score;
-        bestX = x;
-        bestY = fy;
-        bestZ = z;
-      }
-    }
-  }
-  if (!Number.isFinite(bestScore)) throw new Error('[ai] no physical staging slot');
-  out.set(bestX, bestY, bestZ);
-  return out;
-}
-
-/**
- * A staged firefight in front of the shot camera:
- * one man up and firing from behind hard cover, one crouched and peeking, one
- * moving between positions, one reloading further back.
- */
+/** A firefight in front of the shot camera, with one man already down. */
 export function stageFirefight(ai: AiSystem): void {
-  const cam = ai.ctx.camera;
-  // A firefight the critic can actually see: drop the sun low enough to rake
-  // down the street so the characters are lit, not silhouetted. This shot is
-  // ours to compose; every other shot keeps its own time of day.
+  const { camera } = ai.ctx,
+    taken: THREE.Vector3[] = [];
+  camera.updateMatrixWorld();
+  // Low enough to rake down the street, so they are lit and not silhouettes.
   ai.ctx.get('sky').setTimeOfDay(17.9);
-  const F = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion);
-  F.y = 0;
-  F.normalize();
-  const right = new THREE.Vector3(F.z, 0, -F.x);
-
-  /** [variant, ndcX, depth, crouch, speed, fire, reloadEvery] */
-  const LAYOUT: Array<[VariantName, number, number, boolean, number, boolean, number]> = [
-    // hero: up and firing, left of frame, close enough to read the kit
-    ['vanguard', -0.44, 8.0, false, 0, true, 0],
-    // second man crouched in cover, right of frame
-    ['breacher', 0.3, 12.0, true, 0, true, 0],
-    // one caught mid-stride between positions
-    ['irregular', -0.14, 16.0, false, 4.1, false, 0],
-    // one reloading behind cover on the far right
-    ['vanguard', 0.6, 9.5, true, 0, true, 3.4],
-    // depth: a fifth man well down the street
-    ['irregular', -0.26, 22.0, false, 0, true, 0],
-  ];
-
-  const placedPositions: THREE.Vector3[] = [];
-  for (const [variant, ndcX, d, crouch, speed, fire, reload] of LAYOUT) {
-    const pos = stageSlot(ai, cam, ndcX, d, placedPositions);
-    const yaw = Math.atan2(cam.position.x - pos.x, cam.position.z - pos.z);
-    const a = ai.spawn(variant, pos, yaw);
-    const pose: StagePose = {
-      crouch,
-      speed,
-      fire,
-      heading: right.clone().multiplyScalar(-1),
-      reloadEvery: reload,
-      sinceReload: 0,
-      suppression: crouch ? 0.15 : 0,
-    };
-    a.staged = {
-      update: (agent, dt): void => updateStagedAgent(ai, agent, pose, dt),
-    };
-    // stagger the burst timers so the frame catches muzzle flashes
-    a.rifle.burstCooldown = ai.rng.range(0, 0.3);
-    a.rifle.burstLeft = ai.rng.int(2, 6);
-    a.aimTarget.copy(ai.playerPosition(_player));
-    a.animator.update(0.016);
-    placedPositions.push(pos.clone());
-  }
-
-  // One man already down, handed to the ragdoll solver with the round's
-  // impulse — it dresses the tableau and it exercises the death path.
-  const dPos = stageSlot(ai, cam, -0.58, 9.4, placedPositions);
-  const casualty = ai.spawn(
-    'breacher',
-    dPos,
-    Math.atan2(cam.position.x - dPos.x, cam.position.z - dPos.z)
-  );
-  casualty.animator.update(0.016);
-  const hit = new THREE.Vector3(dPos.x, dPos.y + 1.35, dPos.z);
-  const inc = new THREE.Vector3().subVectors(hit, cam.position).normalize();
-  casualty.applyDamage(260, 'torso', hit, inc);
+  const place = (variant: VariantName, across: number, depth: number): Soldier => {
+    const at = slot(ai, across, depth, taken);
+    return ai.spawn(variant, at, Math.atan2(camera.position.x - at.x, camera.position.z - at.z));
+  };
+  pose(place('vanguard', -0.44, 8), { fire: true });
+  pose(place('breacher', 0.3, 12), { crouch: true, fire: true });
+  pose(place('irregular', -0.14, 16), { move: 3 });
+  pose(place('vanguard', 0.6, 9.5), { crouch: true, reload: true });
+  pose(place('irregular', -0.26, 22), { fire: true });
+  const casualty = place('breacher', -0.58, 9.4),
+    hit = casualty.target(0, new THREE.Vector3());
+  casualty.hurt(260, hit, hit.clone().sub(camera.position).normalize());
 }

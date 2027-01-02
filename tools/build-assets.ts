@@ -3,12 +3,11 @@
  * Build every generated runtime asset, skipping steps whose inputs are unchanged.
  * Blender and gltfpack are needed only when a Blender step is stale.
  * OW_SKIP_ASSETS=1 (`bun run build:ci`) skips Blender/model assets, but builds the world, which
- * runs Blender only for a changed prop recipe, and what soldiers know of it.
+ * runs Blender only for a changed prop recipe.
  *
  * One bounded pool runs player arms, then the independent standalone builds (attachments, props,
  * soldiers, surfaces, FX textures), then the weapons, which load player-arms.blend and so wait
- * for the arms. World generation runs alongside and keeps its own cache. The soldiers' view of
- * the map comes last, from the finished world.
+ * for the arms. World generation runs alongside and keeps its own cache.
  *
  * Input hashes live in .cache/assets/, outside node_modules so `bun ci` keeps them.
  * Usage: bun tools/build-assets.ts [--force]   Env: BLENDER, GLTFPACK tool paths.
@@ -40,7 +39,6 @@ import {
 import { blenderInputFiles, hashAssetInputs } from './lib/asset-inputs.ts';
 import { BLENDER, BLENDER_VERSION } from './lib/blender.ts';
 import { sourceClosure } from './lib/source-hash.ts';
-import { worldSourceHash } from './worldgen/source-hash.ts';
 
 interface AssetStep {
   id: string;
@@ -103,21 +101,12 @@ const PROC: AssetStep = {
   commands: [bun('tools/export-proc-textures.ts')],
 };
 
-/** The soldiers' trained network. */
-const BRAIN: AssetStep = {
-  id: 'squad-brain',
-  inputs: [...sourceClosure(ROOT, ['tools/export-squad-brain.ts']), 'tools/squad-lab/brains.bin'],
-  outputs: ['public/models/squads/brain.bin'],
-  commands: [bun('tools/export-squad-brain.ts')],
-};
-
-/** What soldiers know of the map: the finished world's sightlines and routes. */
-const SQUADS: AssetStep = {
-  id: 'squads',
-  inputs: sourceClosure(ROOT, ['tools/export-squad-arena.ts']),
-  salt: [worldSourceHash(ROOT)],
-  outputs: ['public/models/squads/squads.bin.gz'],
-  commands: [bun('tools/export-squad-arena.ts')],
+/** The soldiers' skeleton and animation clips, small enough to ship as exported. */
+const MOTION: AssetStep = {
+  id: 'motion',
+  inputs: ['tools/blender/soldiers/motion.py', 'tools/blender/soldiers/skeleton.json'],
+  outputs: ['.cache/blender/soldiers/motion.blend', 'public/models/soldiers/motion.glb'],
+  commands: [blender('tools/blender/soldiers/motion.py')],
 };
 
 /** A Blender build: `tools` starts with the build script or its directory, plus
@@ -126,15 +115,12 @@ const SQUADS: AssetStep = {
 interface BlenderBuild {
   tools: string[];
   args?: readonly string[];
-  /** Script that writes the runtime calibration the build reads into the model's directory. */
-  reference?: string;
   /** False when the build script saves no editable .blend. */
   blend?: false;
 }
 const soldier = (name: string): BlenderBuild => ({
-  tools: ['tools/blender/soldiers', 'src/ai/rig.ts'],
+  tools: ['tools/blender/soldiers/build.py', 'tools/blender/soldiers/skeleton.json'],
   args: ['--', name],
-  reference: 'tools/blender/soldiers/reference.ts',
   blend: false,
 });
 /** Builds that differ from `blenderBuild`'s defaults. */
@@ -169,7 +155,7 @@ function blenderBuild(id: ModelId): BlenderBuild {
 /** One Blender build plus its gltfpack cook for a MODEL_COOKS entry. */
 function cookStep(id: ModelId, salt: string[]): AssetStep {
   const { directory, source, output } = MODEL_COOKS[id];
-  const { tools, args = [], reference, blend } = blenderBuild(id);
+  const { tools, args = [], blend } = blenderBuild(id);
   return {
     id,
     inputs: tools,
@@ -181,7 +167,6 @@ function cookStep(id: ModelId, salt: string[]): AssetStep {
       ...(blend === false ? [] : [`${directory}/${source.replace(/\.glb$/, '.blend')}`]),
     ],
     commands: [
-      ...(reference ? [bun(reference, directory)] : []),
       blender(tools[0].endsWith('.py') ? tools[0] : `${tools[0]}/build.py`, ...args),
       bun('build/models.ts', id),
     ],
@@ -299,8 +284,7 @@ if (!process.env.OW_SKIP_ASSETS) {
   const weapons = cooks
     .filter((id): boolean => !!authoredDirectory(id))
     .map((id): AssetStep => ({ ...cookStep(id, [armsHash]), after: ARMS }));
-  await pool([ARMS, ...standalone, PROC, ...weapons]);
+  await pool([ARMS, MOTION, ...standalone, PROC, ...weapons]);
 }
 const worldCode = await world;
-if (!failed && worldCode === 0) await pool([BRAIN, SQUADS]);
 process.exit(failed ? 1 : worldCode);
