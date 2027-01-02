@@ -208,6 +208,9 @@ fog/haze → first-person pass → exposure → glare → low-health lens effect
   prepass exactly once per frame at every quality.
 - On temporal presets, World Resolution scales the world input lattice, not the drawing
   buffer. Low has no temporal resolve.
+- The temporal resolve runs `src/render/jetsr.wgsl`, a verbatim copy from the
+  [jetsr](https://github.com/EdoardoLuciani/jetsr) repository; change the algorithm there. It sees no
+  camera matrices, so everything visible, sky included, must write its motion in the prepass.
 - World meshes stay static after load: their shadows draw through a raw WebGPU pass
   (`src/render/static-shadows-webgpu.ts`), which `tests/e2e/world-smoke.ts` compares with
   Three's. Materials report caster coverage via `shadowCutout()`; surfaces whose mask needs

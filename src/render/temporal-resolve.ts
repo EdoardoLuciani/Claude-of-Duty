@@ -170,8 +170,9 @@ export class TemporalResolve {
     const prev = this.skyToPrev.mul(vec4(ndc, 1, 1));
     const material = new NodeMaterial();
     material.name = 'Sky motion';
+    // Writing the far plane's own clear depth changes nothing, but marks the mesh as opaque:
+    // the renderer drops materials without depth writes from the prepass.
     material.vertexNode = vec4(positionGeometry.xy, 1, 1);
-    material.depthWrite = false;
     material.fog = false;
     material.fragmentNode = mrt({
       output: vec4(0),
