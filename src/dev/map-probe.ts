@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 import type { EngineContext, EngineSystems } from '../core/context.ts';
-import { field, n3, type RecordedVector, vec } from './diagnostic-values.ts';
+import { n3, type RecordedVector, vec } from './diagnostic-values.ts';
 
 type World = EngineSystems['world'];
 
@@ -62,8 +62,7 @@ export function probeMap(ctx: EngineContext): Record<string, unknown> {
 }
 
 interface AimVisual {
-  mesh: string;
-  palette: unknown;
+  palette: string;
   distance: number;
   point: THREE.Vector3;
   normal: RecordedVector | null;
@@ -76,8 +75,7 @@ function aimVisual(world: World, origin: THREE.Vector3, dir: THREE.Vector3): Aim
   if (!hit) return null;
   const mesh = hit.object;
   return {
-    mesh: mesh.name,
-    palette: field(mesh.userData, 'palette') ?? null,
+    palette: mesh.name,
     distance: hit.distance,
     point: hit.point,
     normal: hit.face ? vec(v.copy(hit.face.normal).transformDirection(mesh.matrixWorld)) : null,

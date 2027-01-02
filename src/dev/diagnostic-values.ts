@@ -2,7 +2,7 @@ import type { Vector3Like } from 'three';
 
 // Optional browser/renderer extensions and loaded metadata enter diagnostics as
 // unknown. Keep absent measurements absent rather than manufacturing counters.
-export function field(value: unknown, key: string): unknown {
+function field(value: unknown, key: string): unknown {
   if (!value || typeof value !== 'object') return undefined;
   return Reflect.get(value, key);
 }

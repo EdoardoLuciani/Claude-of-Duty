@@ -1,7 +1,8 @@
 #!/usr/bin/env bun
-/** Compile the authored worlds and cook meshoptimizer collision. */
+/** Compile and cook the authored worlds. */
 import { createHash } from 'node:crypto';
-import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -13,6 +14,7 @@ import { Assembler } from '#worldgen/builder';
 import { bakeMinimap } from '#worldgen/minimap-bake';
 import { bakePhysicsNav } from '#worldgen/nav-bake';
 
+import { gltfpack } from '../build/gltfpack.ts';
 import { PLAYABLE_MAPS, SESSION_MODE_POLICY } from '../src/core/playable-maps.ts';
 import { isMesh } from '../src/core/three-guards.ts';
 import { PhysicsSystem } from '../src/physics/index.ts';
@@ -53,6 +55,22 @@ function cacheReady(out: string, sourceHash: string): boolean {
     // The compiler decides which assets a map has; the validator below checks that set.
     Object.values(manifest.assets).every((name): boolean => !!name && existsSync(join(out, name)))
   );
+}
+
+/** Compress the drawn world. The materials name the finishes, so they stay apart, and have
+ * no maps, so it must be told to keep the texture coordinates. 16 bits hold positions within 2 mm
+ * in town. */
+function cookVisual(glb: Buffer): Buffer {
+  const scratch = mkdtempSync(join(tmpdir(), 'world-cook-'));
+  try {
+    const source = join(scratch, 'source.glb');
+    const cooked = join(scratch, 'cooked.glb');
+    writeFileSync(source, glb);
+    gltfpack(source, cooked, '-km -ke -kv -mi -vpf -vp 16 -vtf -vt 16 -cc'.split(' '));
+    return readFileSync(cooked);
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
 }
 
 /** JSON would turn NaN or Infinity into null. */
@@ -110,8 +128,7 @@ async function compileWorld(
   const skyBake = gatherSky();
   const visualScene = new THREE.Scene();
   visualScene.add(visualRoot);
-  const visualBuffer = await exportGlb(visualScene);
-  const visualGzip = gzipSync(visualBuffer, { level: 9 });
+  const visualGzip = gzipSync(cookVisual(await exportGlb(visualScene)), { level: 9 });
   const visualFile = assetName('visual', visualGzip);
   const minimap = bakeMinimap(phys.staticWorld, metadata);
   const minimapFile = assetName('minimap', minimap, 'png');

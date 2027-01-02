@@ -105,14 +105,13 @@ export class Assembler {
     return this.identity ? matrix : _xm.copy(this.xform).multiply(matrix);
   }
 
-  /** A stand-in the game replaces by `palette`; finishes share it where their GLB needs match. */
-  private material(key: string): THREE.Material {
-    const { name, opts } = finish(key);
-    const vertexColors = !!opts.vertexMasks;
-    return this.materials.getOrInsertComputed(
-      `${name}|${vertexColors}`,
-      (): THREE.Material => new THREE.MeshStandardMaterial({ name, vertexColors })
-    );
+  /** A stand-in that names the finish; the cook keeps materials, but not what nodes say. */
+  private material(key: string, castShadow = true): THREE.Material {
+    return this.materials.getOrInsertComputed(`${key}|${castShadow}`, (): THREE.Material => {
+      const material = new THREE.MeshStandardMaterial({ name: key });
+      if (!castShadow) material.userData.castShadow = false;
+      return material;
+    });
   }
 
   // --------------------------------------------------------- static batch --
@@ -239,7 +238,6 @@ export class Assembler {
       this.stats.staticTris += indices.length / 3;
       const mesh = new THREE.Mesh(geo, material);
       mesh.name = name;
-      mesh.userData.palette = key;
       root.add(mesh);
       this.stats.drawCalls++;
     }
@@ -250,7 +248,7 @@ export class Assembler {
       const n = p.matrices.length;
       if (n === 0) continue;
       pack(p.geo, p.key);
-      const mesh = new THREE.InstancedMesh(p.geo, this.material(p.key), n);
+      const mesh = new THREE.InstancedMesh(p.geo, this.material(p.key, p.castShadow), n);
       mesh.name = `prop_${id}`;
       for (const [i, matrix] of p.matrices.entries()) mesh.setMatrixAt(i, matrix);
       if (!p.visualOnly) {
@@ -258,8 +256,6 @@ export class Assembler {
         Object.assign(collider.userData, impact(p.key, p));
         collisionSource.add(collider);
       }
-      mesh.userData.palette = p.key;
-      mesh.userData.castShadow = p.castShadow !== false;
       root.add(mesh);
       this.stats.drawCalls++;
       this.stats.instances += n;

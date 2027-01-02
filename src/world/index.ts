@@ -104,10 +104,10 @@ export class WorldSystem {
     this.root.updateWorldMatrix(true, true);
     this.root.traverse((object): void => {
       if (!isSingleMaterialMesh(object)) return;
-      const palette: unknown = object.userData.palette;
-      if (typeof palette !== 'string' || !hasOwn(PALETTE, palette))
-        throw new Error(`[world] unknown palette on ${object.name}`);
-      object.castShadow = object.userData.castShadow !== false;
+      const { name: palette, userData } = object.material;
+      if (!hasOwn(PALETTE, palette)) throw new Error(`[world] unknown palette ${palette}`);
+      object.name = palette;
+      object.castShadow = userData.castShadow !== false;
       this.meshes.push(Object.assign(object, { material: this._material(palette) }));
     });
     // Nothing here moves, so the renderer takes `meshes` once and the scene need not hold them.

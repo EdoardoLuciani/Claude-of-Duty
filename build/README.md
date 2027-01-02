@@ -2,7 +2,7 @@
 
 `build/models.ts` cooks native Blender exports into `.runtime.glb` files with gltfpack.
 Per-model settings live in `MODEL_COOKS` and
-`GLTFPACK_FLAGS`.
+`GLTFPACK_FLAGS`. `tools/export-world.ts` cooks the drawn world with the same tool.
 
 Install native **gltfpack 1.3 with BasisU support** from the
 [official release](https://github.com/zeux/meshoptimizer/releases/tag/v1.3), then:

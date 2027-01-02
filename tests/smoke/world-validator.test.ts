@@ -43,11 +43,11 @@ test('valid products pass and diagnostics are aggregated', (): void => {
         nodes: [
           {
             mesh: 0,
-            extras: { palette: 'missing' },
             extensions: { EXT_mesh_gpu_instancing: { attributes: { TRANSLATION: 0, SCALE: 1 } } },
           },
         ],
-        meshes: [{ primitives: [{ indices: 2 }] }],
+        meshes: [{ primitives: [{ indices: 2, material: 0 }] }],
+        materials: [{ name: 'missing' }],
         accessors: [{ count: 2 }, { count: 3 }, { count: 5 }],
       })
     );
@@ -79,7 +79,7 @@ test('valid products pass and diagnostics are aggregated', (): void => {
       'minimap PNG is invalid',
       'manifest bounds are inverted on axis 0',
       'duplicate spawn id "duplicate"',
-      'unknown or missing palette',
+      'unknown palette "missing"',
       'not divisible by three',
       'inconsistent GPU instance accessor counts',
     ])

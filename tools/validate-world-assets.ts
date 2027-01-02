@@ -33,7 +33,10 @@ interface Gltf {
     extras?: Record<string, unknown>;
     extensions?: { EXT_mesh_gpu_instancing?: { attributes: Record<string, number> } };
   }[];
-  meshes: { primitives: { indices: number; attributes: Record<string, number> }[] }[];
+  meshes: {
+    primitives: { indices: number; material: number; attributes: Record<string, number> }[];
+  }[];
+  materials: { name?: string }[];
   accessors: { count: number; type: string }[];
 }
 
@@ -44,7 +47,7 @@ const { values: args } = parseArgs({
 const manifestPath = resolve(ROOT, args.manifest);
 const meta = readWorldManifest(manifestPath);
 const errors: string[] = [];
-const paletteKeys: ReadonlySet<unknown> = new Set(Object.keys(PALETTE));
+const finishes: ReadonlySet<unknown> = new Set(Object.keys(PALETTE));
 const surfaces: ReadonlySet<unknown> = new Set(SURFACE_NAMES);
 let compressedBytes = 0;
 
@@ -101,10 +104,11 @@ function meshNodes({ nodes, meshes, accessors }: Gltf, kind: string): MeshNode[]
 
 function inspectVisual(gltf: Gltf): Omit<WorldManifest['stats'], 'collideTris'> {
   const nodes = meshNodes(gltf, 'visual');
-  const stats = { drawCalls: nodes.length, staticTris: 0, instTris: 0, instances: 0 };
-  for (const { label, extras, triangles, instances } of nodes) {
-    if (!paletteKeys.has(extras.palette))
-      fail(`${label} has unknown or missing palette "${String(extras.palette)}"`);
+  const stats = { drawCalls: 0, staticTris: 0, instTris: 0, instances: 0 };
+  for (const { name } of gltf.materials)
+    if (!finishes.has(name)) fail(`visual material has unknown palette "${name}"`);
+  for (const { primitives, triangles, instances } of nodes) {
+    stats.drawCalls += primitives.length;
     if (instances === undefined) stats.staticTris += triangles;
     else {
       stats.instances += instances;
