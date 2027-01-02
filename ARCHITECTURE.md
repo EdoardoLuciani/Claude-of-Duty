@@ -227,7 +227,8 @@ fog/haze → first-person pass → exposure → glare → low-health lens effect
   Three's. Materials report caster coverage via `shadowCutout()`; surfaces whose mask needs
   their node graph stay in Three's pass.
 - Surface materials (`src/materials/shader-tsl.ts`) pass authored numbers and colours as
-  uniforms so palettes share pipelines; only feature switches may change shader code.
+  uniforms so palettes share pipelines; only feature switches may change shader code. They skip
+  Three's per-draw refresh, so a uniform that changes at runtime belongs in `renderGroup`.
 - A surface is two maps from [`world_surfaces/`](tools/blender/world_surfaces/README.md):
   albedo with height, and normal, roughness and occlusion or metalness. A finish may name an
   `under` surface that shows where world-position noise, height, wear and grime break the top coat. Detail and macro
