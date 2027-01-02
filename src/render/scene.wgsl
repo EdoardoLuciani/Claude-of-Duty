@@ -9,7 +9,7 @@ struct Frame {
   eye: vec3f, exposure: f32, // the exposure is written by the meter
   sun: vec3f, lamps: f32,
   sunColor: vec3f, time: f32,
-  size: vec2f, dt: f32,
+  size: vec2f, dt: f32, jump: f32, // the time of day was set, so the eye starts adapted
   lens: vec3f, lensCorner: f32, // the red dot's window, in the world
   lensRight: vec3f, lensWidth: f32,
   lensUp: vec3f, lensHeight: f32,
@@ -65,6 +65,7 @@ struct Varyings {
   @location(3) masks: vec3f,
   @location(4) @interpolate(flat) material: u32,
   @location(5) @interpolate(flat) layer: u32,
+  @location(6) @interpolate(flat) view: u32,
 }
 
 fn place(v: Vertex) -> mat4x4f {
@@ -79,7 +80,8 @@ fn place(v: Vertex) -> mat4x4f {
   let world = model * vec4f(v.position, 1);
   let o = objects[v.object];
   return Varyings(frame.views[o.view] * world, world.xyz, (model * vec4f(v.normal.xyz, 0)).xyz, v.uv, v.masks.rgb, o.material,
-    select(0u, u32(v.uv.x), materials[o.material].kind == ARMS)); // glove and sleeve
+    select(0u, u32(v.uv.x), materials[o.material].kind == ARMS), // glove and sleeve
+    o.view);
 }
 @vertex fn depthVertex(@location(0) position: vec3f, @builtin(instance_index) object: u32) -> @builtin(position) @invariant vec4f {
   return frame.views[0] * (objects[object].model * vec4f(position, 1));
@@ -105,13 +107,15 @@ fn shadowTap(map: texture_depth_2d, clip: vec3f) -> f32 {
   }
   return sum / 4;
 }
+// Past a map's far end nothing can cast, but its empty depth would compare as shadow.
+fn covers(clip: vec3f) -> bool { return all(abs(clip.xy) < vec2f(1)) && clip.z < 1; }
 fn sunlight(world: vec3f, n: vec3f) -> f32 {
   let p = vec4f(world + n * 0.05, 1);
-  let far = frame.shadowViews[0] * p;
-  let near = frame.shadowViews[1] * p;
+  let far = (frame.shadowViews[0] * p).xyz;
+  let near = (frame.shadowViews[1] * p).xyz;
   var lit = 1.0;
-  if (all(abs(far.xy) < vec2f(1))) { lit = shadowTap(sunMap, far.xyz); }
-  if (lit > 0 && all(abs(near.xy) < vec2f(1))) { lit *= shadowTap(nearSunMap, near.xyz); }
+  if (covers(far)) { lit = shadowTap(sunMap, far); }
+  if (lit > 0 && covers(near)) { lit *= shadowTap(nearSunMap, near); }
   return lit;
 }
 
@@ -249,7 +253,8 @@ fn shade(in: Varyings, front: bool) -> vec4f {
   let v = normalize(frame.eye - in.world);
   let f0 = mix(vec3f(0.04 * m.specular), albedo, metal);
   let diffuse = albedo * (1 - metal);
-  let probe = bounced(in.world, n);
+  // The weapon can poke through a wall; the eye that holds it cannot.
+  let probe = bounced(select(in.world, frame.eye, in.view == 1), n);
   var light = vec3f(0);
   let ndl = dot(n0, frame.sun);
   if (ndl > 0) { light += sunlight(in.world, n0) * frame.sunColor * shine(n, v, frame.sun, diffuse, f0, rough); }
@@ -300,13 +305,16 @@ struct Ray { @builtin(position) clip: vec4f, @location(0) world: vec4f }
   return vec4f(display(select(skyAt(dir, 0), high, uv.y > 0)), 1);
 }
 
+const LIFT = 0.03; // metres
 // Bullet holes and blood: already clipped to the walls on the CPU.
 struct Decal { @builtin(position) clip: vec4f, @location(0) world: vec3f, @location(1) normal: vec3f, @location(2) uv: vec2f, @location(3) alpha: f32 }
 @vertex fn decalVertex(@location(0) p: vec3f, @location(1) n: vec3f, @location(2) uv: vec2f, @location(3) life: vec4f) -> Decal {
   let age = (frame.time - life.x) * life.y;
-  if (age < 0 || age > 1) { return Decal(vec4f(0, 0, -1, 1), p, n, uv, 0); }
-  // Collision walls are plainer than what is drawn: lift the mark towards the eye.
-  return Decal(frame.views[0] * vec4f(mix(p, frame.eye, 0.01), 1), p, n, uv, life.w * (1 - smoothstep(life.z, 1, age)));
+  let back = frame.eye - p;
+  if (age < 0 || age > 1 || dot(n, back) <= 0) { return Decal(vec4f(0, 0, -1, 1), p, n, uv, 0); }
+  // Collision walls are plainer than what is drawn: lift the mark towards the eye, but not past
+  // what stands before the wall.
+  return Decal(frame.views[0] * vec4f(p + back * min(0.01, LIFT / length(back)), 1), p, n, uv, life.w * (1 - smoothstep(life.z, 1, age)));
 }
 @fragment fn decalFragment(in: Decal) -> @location(0) vec4f {
   let c = textureSample(colorMap, tiled, in.uv, 0);
@@ -314,7 +322,8 @@ struct Decal { @builtin(position) clip: vec4f, @location(0) world: vec3f, @locat
   if (alpha < 0.004) { discard; }
   let n = normalize(in.normal);
   let light = sunlight(in.world, n) * frame.sunColor * max(dot(n, frame.sun), 0) + bounced(in.world, n).rgb;
-  return vec4f(display(c.rgb * light / PI), alpha);
+  let lamps = lampLight(in.world, n, normalize(frame.eye - in.world), c.rgb, vec3f(0), 1);
+  return vec4f(display(c.rgb * light / PI + lamps), alpha);
 }
 
 // Sprites fly along a closed-form path, so the CPU writes each one once.
@@ -463,8 +472,8 @@ fn milReticle(p: vec2f, pixel: f32) -> f32 {
   let low = clamp(-log2(seen * SCENE_LUX / 250) / 12, 0, 1);
   let goal = clamp(0.145 * exp2(-3.5 * low) / seen, 0.003, 100000);
   let stops = log2(goal / exposure);
-  // A new session or a jump in time starts adapted.
-  if (exposure == 0 || abs(stops) > 6) { exposure = goal; return; }
-  let pace = select(4.0, 2.0, stops > 0) * frame.dt;
+  if (frame.jump > 0) { exposure = goal; return; }
+  // A flash or a bright doorway must never change the whole picture at once.
+  let pace = min(select(4.0, 2.0, stops > 0) * frame.dt, 0.25);
   exposure *= exp2(clamp(stops * (1 - exp(-2 * frame.dt)), -pace, pace));
 }

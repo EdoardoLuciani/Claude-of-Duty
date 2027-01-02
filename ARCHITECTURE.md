@@ -241,8 +241,8 @@ never put a CSS filter over the canvas.
   captures, on death and while paused.
 - Lighting is scene-linear in `SCENE_LUX` units (`src/sky/atmosphere.ts`). Practicals are
   authored in candela.
-- The meter reads 64 points of the picture on the GPU and walks the exposure there. The CPU sees it
-  a few frames late as `cameraGain`, which caps the muzzle flash for photosensitive safety.
+- The meter reads 64 points of the picture on the GPU and walks the exposure there, jumping
+  only when the time of day is set. The CPU sees it a few frames late as `cameraGain`, which caps the muzzle flash for photosensitive safety.
 - Indicator LEDs and handheld displays self-dim against that exposure (`steady` in the shader);
   light sources keep their authored luminance.
 - A surface is two maps from [`world_surfaces/`](tools/blender/world_surfaces/README.md):

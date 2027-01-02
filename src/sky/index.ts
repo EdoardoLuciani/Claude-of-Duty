@@ -41,6 +41,8 @@ export class SkySystem {
   declare renderer: Renderer;
   celestial: Celestial = new Celestial();
   hour: number = CLOCK.startHour;
+  /** Times the hour was set rather than reached: the picture starts adapted to the new light. */
+  jumps = 0;
   declare clockRunning: boolean;
 
   // ---- shared uniform nodes ---------------------------------------------
@@ -185,6 +187,7 @@ export class SkySystem {
   /** Hour of day, 0..24 local solar time. Rebakes every map. */
   setTimeOfDay(hours: number): this {
     this.hour = ((hours % 24) + 24) % 24;
+    this.jumps++;
     this._updateCelestial();
     this._bake();
     this.drawHeavens(0, this.heavens.width);

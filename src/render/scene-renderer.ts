@@ -140,6 +140,7 @@ interface Surface {
   material: Material;
   group: GPUBindGroup;
   pipeline: GPURenderPipeline;
+  depthPipeline: GPURenderPipeline;
   cutout: boolean;
   blended: boolean;
 }
@@ -284,7 +285,6 @@ export class SceneRenderer {
   private readonly cellSeen = new Uint8Array(GRID * GRID);
 
   private readonly skyPipeline: GPURenderPipeline;
-  private readonly depthPipeline: GPURenderPipeline;
   private readonly scopePipeline: GPURenderPipeline;
   private readonly eyePipeline: GPURenderPipeline;
   private readonly eyeGroup: GPUBindGroup;
@@ -298,6 +298,7 @@ export class SceneRenderer {
   private readonly meterRead: GPUBuffer;
   private meterGroup: GPUBindGroup | null = null;
   private frames = 0;
+  private skyJumps = 0;
 
   private readonly decals: { stream: Stream; group: GPUBindGroup; pipeline: GPURenderPipeline };
   private readonly sprites: Array<{
@@ -466,10 +467,6 @@ export class SceneRenderer {
     this.frame.set(transfer.inverse.elements, AT.probes);
 
     this.skyPipeline = this.pipeline('skyVertex', 'skyFragment');
-    this.depthPipeline = this.pipeline('depthVertex', 'depthFragment', {
-      buffers: VERTEX_BUFFERS.slice(0, 1),
-      writeMask: 0,
-    });
     this.scopePipeline = this.pipeline('screenVertex', 'scopeFragment', { blend: over });
     this.eyePipeline = this.pipeline('screenVertex', 'eyeFragment', { blend: multiply });
     this.eyeGroup = this.maps(ctx.get('player').injury.map);
@@ -666,7 +663,17 @@ export class SceneRenderer {
           ...(blended && { blend, depth: { depthBias: 16, depthBiasSlopeScale: 2 } }),
         })
     );
-    const surface = { index, material, group, pipeline, cutout, blended };
+    // Depth from a side that is not drawn would leave a hole in the picture.
+    const depthPipeline = this.pipelines.getOrInsertComputed(
+      `depth/${cullMode}`,
+      (): GPURenderPipeline =>
+        this.pipeline('depthVertex', 'depthFragment', {
+          buffers: VERTEX_BUFFERS.slice(0, 1),
+          cullMode,
+          writeMask: 0,
+        })
+    );
+    const surface = { index, material, group, pipeline, depthPipeline, cutout, blended };
     this.surfaces.set(material, surface);
     return surface;
   }
@@ -966,6 +973,8 @@ export class SceneRenderer {
     frame[AT.size] = target.width;
     frame[AT.size + 1] = target.height;
     frame[AT.size + 2] = ctx.time.dt;
+    frame[AT.size + 3] = sky.jumps === this.skyJumps ? 0 : 1;
+    this.skyJumps = sky.jumps;
     const scoped = this.sights();
     const hurt = this.injury(dim);
 
@@ -1138,9 +1147,12 @@ export class SceneRenderer {
     this.drawMoving(pass, true, false);
     pass.setViewport(0, 0, width, height, 0, FAR_DEPTH);
     // Lay down world depth first, so each pixel is shaded about once.
-    pass.setPipeline(this.depthPipeline);
-    for (const mesh of this.statics)
-      if (!mesh.surface.blended && !mesh.surface.cutout) this.drawStatic(pass, mesh, mesh.seen);
+    for (const mesh of this.statics) {
+      const { blended, cutout, depthPipeline } = mesh.surface;
+      if (blended || cutout) continue;
+      pass.setPipeline(depthPipeline);
+      this.drawStatic(pass, mesh, mesh.seen);
+    }
     this.drawMoving(pass, false, false);
     for (const mesh of this.statics) if (!mesh.surface.blended) this.drawSurface(pass, mesh);
     pass.setPipeline(this.skyPipeline);

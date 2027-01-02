@@ -212,6 +212,27 @@ try {
     }
   });
 
+  // A grenade next to a dark-adapted eye must not change the whole picture at once.
+  const flashStops = await page.evaluate(async (): Promise<number> => {
+    const engine = window.__ENGINE__,
+      pump = window.__PUMP__;
+    if (!engine || !pump) throw Error('capture not ready');
+    window.__APPLY_SHOT__!('night');
+    await pump(40);
+    const { camera, events } = engine,
+      render = engine.ctx.get('render'),
+      before = render.cameraGain;
+    const position = camera.getWorldDirection(camera.position.clone());
+    position.multiplyScalar(3).add(camera.position).setY(0.3);
+    events.emit('explosion', { kind: 'grenade', shot: 0, position, radius: 6, damage: 0 });
+    let most = 0;
+    for (let frame = 0; frame < 20; frame++) {
+      await pump(1);
+      most = Math.max(most, Math.abs(Math.log2(render.cameraGain / before)));
+    }
+    return most;
+  });
+
   // Quitting must release the session. Module caches may hold the last one, so watch the first across a second.
   await page.route('**/api/analytics*', (route): Promise<void> => route.fulfill({ status: 204 }));
   await page.goto(`http://127.0.0.1:${port}/?q=low&enemies=0`);
@@ -323,6 +344,10 @@ try {
     if (!opening.walkable) failures.push(`${opening.name} is not walkable just inside`);
   }
   if (sessionLeaked) failures.push('quitting a match kept its whole session in memory');
+  if (!(flashStops > 0 && flashStops < 2))
+    failures.push(
+      `a grenade at night moved the exposure ${flashStops} stops in a third of a second`
+    );
   if (!hudText.draws) failures.push('changed HUD text did not redraw');
   if (hudText.uploads) failures.push(`changed HUD text uploaded ${hudText.uploads} canvases`);
   console.log(
