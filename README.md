@@ -31,7 +31,7 @@ streetlights, muzzle flashes and whatever you light yourself.
   missile lands on the mark. Then hope you're not standing too close.
 - **Move like a soldier.** Sprint, slide, vault, climb ladders, lean around corners and go
   prone. Bandage wounds mid-fight and buy armour plates between waves.
-- **Light that behaves.** A physically based sky, volumetric fog and a clock that runs from
+- **Light that behaves.** A physically based sky and a clock that runs from
   late afternoon into night. Recorded weapon audio echoes off the walls and is muffled by them.
 
 ## Two ways to play

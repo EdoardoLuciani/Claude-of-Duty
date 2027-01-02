@@ -269,7 +269,9 @@ fn shade(in: Varyings, front: bool) -> vec4f {
   light += lampLight(in.world, n, v, diffuse, f0, rough);
   light += open * probe.rgb * diffuse / PI;
   let edge = pow(1 - max(dot(n, v), 0), 5) * (1 - rough);
-  light += open * probe.w * (f0 + (1 - f0) * edge) * skyAt(reflect(-v, n), 2 + rough * 6) * (1 - 0.5 * rough);
+  // A mirror sees the sky as far as it is open, and lit surroundings in the rest.
+  let around = mix(probe.rgb / PI, skyAt(reflect(-v, n), 2 + rough * 6), probe.w);
+  light += open * (f0 + (1 - f0) * edge) * around * (1 - 0.5 * rough);
   if (m.kind != ARMS) { light += steady(m.emissive) * textureSampleLevel(extraMap, tiled, uv, 0, 0).rgb; }
   var seen = display(haze(light, in.world));
   if (m.kind == WORLD && alpha < 1) { // glass is as solid as what it reflects
