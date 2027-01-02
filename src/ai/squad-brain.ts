@@ -1,8 +1,8 @@
 /**
  * What soldiers do, decided by a trained network. This file gives the orders and follows them
- * through: what soldiers believe (squad-belief.ts), the options they weigh (squad-options.ts) and
- * the network (squad-policy.ts) are shared with their training in tools/squad-lab. Routes, aim,
- * fire and climbing stay with the soldier's own components. All soldiers fight as one and share
+ * through: what soldiers believe (squad-belief.ts), the options they weigh (squad-options.ts), the
+ * network (squad-policy.ts) and how an order is obeyed (squad-mind.ts) are shared with their
+ * training in tools/squad-lab. Routes, aim and climbing stay with the soldier's own components. All soldiers fight as one and share
  * what they have seen and heard; nobody knows the player's real position.
  */
 import * as THREE from 'three';
@@ -10,7 +10,7 @@ import * as THREE from 'three';
 import type { LiveGrenade } from '../core/grenades.ts';
 import type { Rng } from '../core/rng.ts';
 import type { Agent } from './agent.ts';
-import { CONTACT_AGE, DOUBT } from './evidence.ts';
+import { DOUBT } from './evidence.ts';
 import { seeing } from './sight.ts';
 import type { SquadAssets } from './squad-assets.ts';
 import { Belief, type Eye, NO_CONTACT, Outlook, TRACK } from './squad-belief.ts';
@@ -48,7 +48,7 @@ class SoldierMind extends Mind {
   readonly noticed = new WeakSet<LiveGrenade>();
 
   constructor({ health, rng }: Agent, now: number) {
-    super(now + rng.float() * THINK, rng.range(-1, 1), rng.range(-1, 1));
+    super(now, rng);
     this.health = health;
   }
   get dest(): number {
@@ -170,13 +170,15 @@ export class SquadBrain {
       belief.sight(place === NOWHERE ? map.nearest(sighting) : place);
       this.sighted = false;
     }
-    const eyes: Eye[] = [];
+    outlook.contactAge = belief.update(this.eyes()) ? 0 : outlook.contactAge + TRACK;
+  }
+  /** Whoever keeps watch, located only when the belief asks. */
+  private *eyes(): Generator<Eye> {
     for (const m of this.members) {
       if (!m.alive || m.climb.live) continue;
-      const place = map.locate(m.position, m.phys);
-      if (place !== NOWHERE) eyes.push({ place, yaw: m.yaw, posture: m.crouch ? 1 : 0 });
+      const place = this.map.locate(m.position, m.phys);
+      if (place !== NOWHERE) yield { place, yaw: m.yaw, posture: m.crouch ? 1 : 0 };
     }
-    outlook.contactAge = belief.update(eyes) ? 0 : outlook.contactAge + TRACK;
   }
 
   /** Give a soldier's orders and follow them through. */
@@ -278,15 +280,14 @@ export class SquadBrain {
   gaze(agent: Agent): number {
     const mind = this.minds.get(agent);
     if (!mind || mind.at === NOWHERE) return agent.targetYaw;
-    const { position, lastKnown } = agent,
+    const { position, targetYaw } = agent,
       { steer } = agent.locomotion,
-      contact =
-        agent.lastKnownAge < CONTACT_AGE
-          ? Math.atan2(lastKnown.x - position.x, lastKnown.z - position.z)
-          : null,
       heading = agent.speed > 0.2 && steer.lengthSq() > 0 ? Math.atan2(steer.x, steer.z) : null,
       eye: Stance = agent.crouch ? 1 : 0;
-    return mind.gaze(agent, this.outlook, mind.at, eye, agent.targetYaw, contact, heading);
+    return (
+      mind.gaze(agent, position.x, position.z, heading) ??
+      this.outlook.face(mind.at, eye, targetYaw)
+    );
   }
 
   private decide(agent: Agent, mind: SoldierMind): void {
@@ -312,7 +313,7 @@ export class SquadBrain {
       moving: agent.travel.hasMoveTarget,
       climbing: false, // on a ladder nobody decides
       seeing: seeing(agent) ? 1 : 0,
-      suppression: Math.min(COMBAT.suppressMax, agent.suppression),
+      suppression: agent.suppression,
       hurtAge: mind.hurtAge,
       ammo: agent.rifle.ammo / COMBAT.magSize,
       reloading,

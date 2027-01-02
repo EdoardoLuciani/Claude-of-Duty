@@ -37,7 +37,7 @@ export class Script {
         this.flanker = null;
       }
     }
-    // The opening gunshot is the first known position.
+    // At first they go by where the player is likeliest to be.
     if (this.known === NOWHERE) this.known = now.best;
   }
 
@@ -47,7 +47,6 @@ export class Script {
       { map } = arena,
       { contactAge, now } = sides[SQUAD].outlook,
       here = u.to;
-    if (u.climbing) return this.keep(u);
     if (!this.high?.alive) this.high = null;
     if (this.high === u) return here === this.perch ? this.peek(u) : this.go(u, this.perch, 1);
     if (contactAge < 3) {
@@ -91,7 +90,7 @@ export class Script {
   }
   /** Half the time up and shooting, half behind cover. */
   private peek(u: Unit): void {
-    const up = u.suppressed < 1.15 && this.fight.rng.float() < 0.55;
+    const up = u.suppression < 1.15 && this.fight.rng.float() < 0.55;
     this.fight.order(u, STAY, u.to, up ? 0 : 1);
   }
   /** Run into a firefight or across the map; take care when searching close by. */

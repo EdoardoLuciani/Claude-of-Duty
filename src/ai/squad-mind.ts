@@ -1,7 +1,8 @@
 /** One soldier's orders and what follows from them: when to think again, how to move, whether to
  * fire and where to look. The game and training (tools/squad-lab) share these rules. */
+import type { Rng } from '../core/rng.ts';
+import { type Contact, CONTACT_AGE } from './evidence.ts';
 import { seeing, type Watcher } from './sight.ts';
-import type { Outlook } from './squad-belief.ts';
 import { RUN_SPEED, type Stance } from './squad-map.ts';
 import {
   BURST,
@@ -30,12 +31,16 @@ export class Mind {
   /** Seconds since being hit; a near miss counts as a hit a second ago. */
   hurtAge: number = 99;
 
-  constructor(
-    public decideAt: number,
-    /** Temperament, -1 to 1: how much losses matter, and how much time does. */
-    readonly care: number,
-    readonly haste: number
-  ) {}
+  decideAt: number;
+  /** Temperament, -1 to 1: how much losses matter, and how much time does. */
+  readonly care: number;
+  readonly haste: number;
+
+  constructor(now: number, rng: Pick<Rng, 'float' | 'range'>) {
+    this.decideAt = now + rng.float() * THINK;
+    this.care = rng.range(-1, 1);
+    this.haste = rng.range(-1, 1);
+  }
 
   /** A reason to think again. */
   hurry(now: number): void {
@@ -82,20 +87,18 @@ export class Mind {
     return !!this.style && (seeing(w) || this.covers(w));
   }
 
-  /** Where to look without the player in view: at the latest contact while covering it or under
-   * fire, along a direct route, or where the player is likeliest to come into view. */
+  /** Where to look from x, z without the player in view: at the latest contact while covering it or
+   * under fire, or along a direct route. Otherwise null: wherever the player is likeliest to come
+   * into view (`Outlook.face`). */
   gaze(
-    w: Readonly<Watcher>,
-    outlook: Outlook,
-    at: number,
-    eye: Stance,
-    yaw: number,
-    contact: number | null,
+    w: Readonly<Watcher & Contact>,
+    x: number,
+    z: number,
     heading: number | null
-  ): number {
-    if (contact !== null && (this.covers(w) || this.underFire)) return contact;
-    if (heading !== null && this.order === RUN) return heading;
-    return outlook.face(at, eye, yaw);
+  ): number | null {
+    if (w.lastKnownAge < CONTACT_AGE && (this.covers(w) || this.underFire))
+      return Math.atan2(w.lastKnown.x - x, w.lastKnown.z - z);
+    return this.order === RUN ? heading : null;
   }
 }
 

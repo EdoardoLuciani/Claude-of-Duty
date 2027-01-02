@@ -6,6 +6,15 @@
  * through walls. Accuracy windows are locked by tests/smoke/ai-accuracy.test.ts.
  */
 
+import { hasOwn } from '../core/guards.ts';
+
+/** Actor scale per variant; every variant shares the rig. A wave takes them in turn. */
+export const VARIANTS = { vanguard: 1, irregular: 0.985, breacher: 1.025 };
+export type VariantName = keyof typeof VARIANTS;
+export const VARIANT_NAMES = Object.keys(VARIANTS).filter((name): name is VariantName =>
+  hasOwn(VARIANTS, name)
+);
+
 export const COMBAT = {
   viewRange: 80,
   /** Cosine of how far off their gaze a calm soldier notices the player, and one with a target. */

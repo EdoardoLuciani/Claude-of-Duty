@@ -7,17 +7,10 @@ import type { MeshStandardNodeMaterial } from 'three/webgpu';
 
 import type { EngineContext, SystemId } from '../core/context.ts';
 import { loadGLTF, prefetchAssets } from '../core/gltf-loader.ts';
-import { hasOwn } from '../core/guards.ts';
 import { adoptSurface } from '../core/packed-surface.ts';
 import { isSkinnedMesh, isTexture } from '../core/three-guards.ts';
 import { RIG } from './rig.ts';
-
-/** Actor scale per variant; every variant shares the rig. */
-export const VARIANTS = { vanguard: 1, irregular: 0.985, breacher: 1.025 };
-export type VariantName = keyof typeof VARIANTS;
-export const VARIANT_NAMES = Object.keys(VARIANTS).filter((name): name is VariantName =>
-  hasOwn(VARIANTS, name)
-);
+import { VARIANT_NAMES, type VariantName, VARIANTS } from './tuning.ts';
 
 const soldierUrl = (name: VariantName): string => `models/soldiers/${name}.glb`;
 /** Boot-only: start the downloads the soldier system claims in init. */

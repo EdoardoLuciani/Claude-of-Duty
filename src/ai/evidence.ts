@@ -29,17 +29,36 @@ const VISUAL_LOCK = 2;
 export interface Contact {
   lastKnownKind: EvidenceKind | null;
   lastKnownAge: number;
+  /** Chest height in the game, and the floor in training. */
+  readonly lastKnown: { x: number; y: number; z: number };
 }
 
-/** Whether a new contact replaces what is already known. */
-export function replaces(
+/** Record a contact at x, y, z unless what is already known is better. Returns whether it was. */
+export function note(
+  contact: Contact,
+  kind: EvidenceKind,
+  age: number,
+  x: number,
+  y: number,
+  z: number
+): boolean {
+  if (!replaces(contact, kind, age)) return false;
+  contact.lastKnownKind = kind;
+  contact.lastKnownAge = age;
+  contact.lastKnown.x = x;
+  contact.lastKnown.y = y;
+  contact.lastKnown.z = z;
+  return true;
+}
+
+function replaces(
   { lastKnownKind, lastKnownAge }: Contact,
   kind: EvidenceKind,
   age: number
 ): boolean {
   const { CRACK, GUNFIRE, SOUND, BLAST, VISUAL } = EVIDENCE;
   // A crack never blocks better evidence, such as the direction of the hit that follows it.
-  const located = lastKnownAge < 1e6 && lastKnownKind !== CRACK,
+  const located = lastKnownKind !== CRACK,
     recent = lastKnownAge < COMBAT.gunfireLock;
   if (kind === CRACK && located && recent) return false;
   if (lastKnownKind === GUNFIRE && (kind === SOUND || kind === BLAST) && recent) return false;

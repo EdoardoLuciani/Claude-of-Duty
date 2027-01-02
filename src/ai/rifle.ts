@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 import type { Agent } from './agent.ts';
-import { Trigger } from './trigger.ts';
+import { total, Trigger } from './trigger.ts';
 import { applySpread, COMBAT } from './tuning.ts';
 
 const _v = new THREE.Vector3();
@@ -15,7 +15,7 @@ export class Rifle extends Trigger {
   muzzleBlocked: boolean = false;
 
   constructor(private readonly agent: Agent) {
-    super(agent.variantName === 'irregular', agent.rng);
+    super(agent.variantName, agent.rng);
   }
 
   /** The rifle is up and pointing at `target`. */
@@ -96,10 +96,10 @@ export class Rifle extends Trigger {
   /** Fire one round if every gate allows it; false ends this frame's fire. */
   private fireRound(dt: number): boolean {
     const { agent } = this;
-    if (this.ammo <= 0) {
-      agent.animator.reload(this.reloadTime);
+    const seconds = this.reload();
+    if (seconds) {
+      agent.animator.reload(seconds);
       agent.ai.emitReload(agent);
-      this.ammo = COMBAT.magSize;
       return false;
     }
     if (!this.due(agent.suppression, agent.rng)) return false;
@@ -108,9 +108,8 @@ export class Rifle extends Trigger {
     const origin = an.muzzleWorld;
     // Once it is up, the rifle fires where he aims: the spread covers the rest.
     const dir = _muzzleDir.subVectors(agent.aimTarget, origin).normalize();
-    const spread = this.spread(agent.suppression),
-      { settled, recoil, suppression, movement } = spread;
-    applySpread(dir, agent.rng, settled + recoil + suppression + movement);
+    const spread = this.spread(agent.suppression);
+    applySpread(dir, agent.rng, total(spread));
     const shot = this.blockedByFriend(origin, dir) ? 0 : agent.ai.onAgentFire(agent, origin, dir);
     if (!shot) {
       this.friendlyBlock = true;

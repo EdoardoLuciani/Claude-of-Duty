@@ -118,6 +118,22 @@ test('a sound counts once, however unevenly frames arrive, and a blast not at al
   note.mockRestore();
 });
 
+test('a footstep tells soldiers which floor the player is on', (): void => {
+  const { ai, run } = squad({ [STAY]: 50 }, [0, 0]);
+  ai._wireEvents(ai.ctx);
+  const note = spyOn(Belief.prototype, 'note');
+  const position = new THREE.Vector3(0, 3, 5);
+  ai.ctx.events.emit('player:footstep', {
+    position,
+    surface: 'concrete',
+    running: true,
+    stance: 'stand',
+  });
+  run(DT);
+  expect(note.mock.calls.map(([, y]): number => y)).toEqual([3]);
+  note.mockRestore();
+});
+
 test('a soldier off the known places still gets orders', (): void => {
   const { soldiers, run } = squad({ [RUN]: 50 }, [12, 0]);
   run(2);

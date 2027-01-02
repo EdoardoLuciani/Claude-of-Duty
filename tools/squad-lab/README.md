@@ -13,18 +13,10 @@ game, copy it over that file and run `bun tools/build-assets.ts`. `eval` repeats
 every floor the player could hold, for the learned squad and for the hand-written one it replaced;
 run it once per `--floor` to spread the work. `replay` writes a page that shows both side by side.
 
-Soldiers here run the game's own rules, so a change to any of them changes both:
-
-- `src/ai/sight.ts` and `evidence.ts`: recognising the player, hearing, and which clue counts.
-- `src/ai/squad-belief.ts`, `squad-options.ts`, `squad-policy.ts` and `squad-map.ts`: where the
-  player may be, what there is to do, the network, and the map.
-- `src/ai/squad-mind.ts` and `trigger.ts`: following orders, when to think again, where to look,
-  pace, bursts, reloads and spread.
-- `src/ai/tuning.ts`: the numbers.
-
-Retrain after changing one: the network only knows the fights it was trained on. `fight.ts` keeps
-only what the game leaves to physics and animation, such as walking, sight lines and hits, and the
-player.
+Soldiers here run the game's own rules, listed in [ARCHITECTURE.md](../../ARCHITECTURE.md), so a
+change to one changes both. Retrain after it: the network only knows the fights it was trained on.
+`fight.ts` keeps only what the game leaves to physics and animation, such as walking, sight lines
+and hits, and the player.
 
 - `fight.ts` is the fight: one to six soldiers against a player whose health, armour and aim
   follow recorded games. Nothing groups the soldiers: any teamwork is learned. Options never name

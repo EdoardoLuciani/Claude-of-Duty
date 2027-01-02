@@ -6,7 +6,8 @@ import * as THREE from 'three/webgpu';
 
 import { AiSystem } from '../../src/ai/index.ts';
 import { RIG } from '../../src/ai/rig.ts';
-import { soldierLevel, SoldierSystem, VARIANT_NAMES } from '../../src/ai/soldier.ts';
+import { soldierLevel, SoldierSystem } from '../../src/ai/soldier.ts';
+import { VARIANT_NAMES } from '../../src/ai/tuning.ts';
 import type { RenderSystem } from '../../src/render/index-webgpu.ts';
 import { createTestContext } from '../lib/context.ts';
 import { fixture } from '../lib/fixture.ts';

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 import type { Agent } from '../ai/agent.ts';
 import type { AiSystem } from '../ai/index.ts';
-import type { VariantName } from '../ai/soldier.ts';
+import type { VariantName } from '../ai/tuning.ts';
 
 // Own scratch: staged agents run inside AiSystem.update, which uses its own.
 const _player = new THREE.Vector3();

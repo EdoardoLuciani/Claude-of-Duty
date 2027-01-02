@@ -1,9 +1,9 @@
-import { TAU } from '../core/math.ts';
 /**
  * What one side believes about where its enemies are, from what it has seen and heard: a chance
  * for every place on the map. Nobody is ever told a real position. Soldiers in the game and both
  * sides in training (tools/squad-lab) reason with these same steps.
  */
+import { TAU } from '../core/math.ts';
 import type { Rng } from '../core/rng.ts';
 import { NOWHERE, type SquadMap, type Stance } from './squad-map.ts';
 

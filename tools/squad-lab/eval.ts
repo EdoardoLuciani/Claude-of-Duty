@@ -47,7 +47,7 @@ function midway({ map: { pos } }: Arena, u: Unit): Spot {
   return [along(0), along(1), along(2)];
 }
 
-/** Everyone who is due makes up their mind; `note` hears of every pick a network makes. */
+/** Everyone who is due makes up their mind, soldiers only once off a ladder; `note` hears of every pick a network makes. */
 export function decide(
   fight: Fight,
   policies: readonly Policy[],
@@ -57,7 +57,7 @@ export function decide(
   const { options } = fight;
   script?.watch();
   for (const [i, u] of fight.units.entries()) {
-    if (!u.alive || fight.t < u.decideAt) continue;
+    if (!u.alive || fight.t < u.decideAt || (u.climbing && u.side === SQUAD)) continue;
     if (script && u.side === SQUAD) {
       script.decide(u);
       continue;

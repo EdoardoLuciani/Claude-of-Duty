@@ -43,10 +43,18 @@ import { SurfaceNav } from './nav.ts';
 import { PATH_DEFERRED, type PathCompletion, type PathResult } from './path-result.ts';
 import { RIG } from './rig.ts';
 import { BLAST_LOUDNESS, STEP_LOUDNESS } from './sight.ts';
-import { soldierLevel, type SoldierModel, VARIANT_NAMES, type VariantName } from './soldier.ts';
+import { soldierLevel, type SoldierModel } from './soldier.ts';
 import { loadSquad, type SquadAssets } from './squad-assets.ts';
 import { SquadBrain } from './squad-brain.ts';
-import { COMBAT, GRENADE, OPENING_WAVE_DELAY, SURVIVAL_WAVES, WAVE_SPAWN } from './tuning.ts';
+import {
+  COMBAT,
+  GRENADE,
+  OPENING_WAVE_DELAY,
+  SURVIVAL_WAVES,
+  VARIANT_NAMES,
+  type VariantName,
+  WAVE_SPAWN,
+} from './tuning.ts';
 
 /** Farthest a body reaches from its hips, with an arm and the rifle stretched out (m). */
 const BODY_REACH = 1.5;
@@ -318,7 +326,9 @@ export class AiSystem {
 
     ctx.events.on('player:footstep', (e): void => {
       const loud = e.running ? STEP_LOUDNESS.run : STEP_LOUDNESS.walk;
-      for (const a of this.agents) if (a.alive) a.hear(e.position, loud);
+      // A contact is the body making the sound, not the floor under it.
+      const body = this._v.copy(e.position).setY(e.position.y + 1);
+      for (const a of this.agents) if (a.alive) a.hear(body, loud);
     });
 
     ctx.events.on('intel:noise', (e): void => {

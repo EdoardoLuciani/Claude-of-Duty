@@ -1,7 +1,7 @@
 /** What a soldier's rifle does between the order to fire and the round: bursts, pace, recoil and how
  * steady it is held. The game and training (tools/squad-lab) share these rules. */
 import type { Rng } from '../core/rng.ts';
-import { COMBAT, type FireStyle } from './tuning.ts';
+import { COMBAT, type FireStyle, type VariantName } from './tuning.ts';
 
 /** What widens a round's spread, each as 1-sigma radians. */
 export type Spread = {
@@ -10,11 +10,12 @@ export type Spread = {
   suppression: number;
   movement: number;
 };
+export const total = ({ settled, recoil, suppression, movement }: Spread): number =>
+  settled + recoil + suppression + movement;
 
 export class Trigger {
   readonly fireRate: number;
-  /** Seconds to change magazines. */
-  readonly reloadTime: number;
+  private readonly reloadTime: number;
   style: FireStyle = COMBAT;
   burstLeft: number = 0;
   fireCooldown: number = 0;
@@ -25,7 +26,8 @@ export class Trigger {
   /** 1 at firing pace, less on first sight of the player, falling to 0 as the soldier settles. */
   unsteady: number = 0;
 
-  constructor(irregular: boolean, rng: Pick<Rng, 'range'>) {
+  constructor(variant: VariantName, rng: Pick<Rng, 'range'>) {
+    const irregular = variant === 'irregular';
     this.fireRate = irregular ? COMBAT.fireRateIrregular : COMBAT.fireRate;
     this.reloadTime = irregular ? COMBAT.reloadIrregular : COMBAT.reload;
     this.burstCooldown = rng.range(COMBAT.firstBurstMin, COMBAT.firstBurstMax);
@@ -45,6 +47,13 @@ export class Trigger {
   /** The player came into view: the aim takes a moment to settle. */
   startle(): void {
     this.unsteady = Math.max(this.unsteady, COMBAT.firstSight);
+  }
+
+  /** Change an empty magazine: the seconds that takes, or 0 when there are rounds left. */
+  reload(): number {
+    if (this.ammo > 0) return 0;
+    this.ammo = COMBAT.magSize;
+    return this.reloadTime;
   }
 
   /** Whether a round goes now, starting the next burst when it is time for one. */

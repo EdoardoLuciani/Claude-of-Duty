@@ -13,7 +13,7 @@ import type { Rng } from '../core/rng.ts';
 import type { PhysicsSystem } from '../physics/index.ts';
 import { Animator } from './animator.ts';
 import { INFANTRY } from './capabilities.ts';
-import { type Contact, EVIDENCE, type EvidenceKind, replaces } from './evidence.ts';
+import { type Contact, CONTACT_AGE, EVIDENCE, type EvidenceKind, note } from './evidence.ts';
 import { GrenadeThrow } from './grenade-throw.ts';
 import type { AiSystem } from './index.ts';
 import { LadderClimb } from './ladder-climb.ts';
@@ -22,11 +22,11 @@ import type { NavCache } from './nav.ts';
 import { StuckRecovery } from './recovery.ts';
 import { Rifle } from './rifle.ts';
 import { RIG } from './rig.ts';
-import { inView, listen, watch, type Watcher } from './sight.ts';
-import type { SoldierModel, VariantName } from './soldier.ts';
+import { hear, inView, recover, suppress, watch, type Watcher } from './sight.ts';
+import type { SoldierModel } from './soldier.ts';
 import { CROUCHED_EYE } from './squad-map.ts';
 import { Travel } from './travel.ts';
-import { COMBAT } from './tuning.ts';
+import { COMBAT, type VariantName } from './tuning.ts';
 import { Vault } from './vault.ts';
 
 const HITBOXES: Array<[string, string, string, number, number]> = [
@@ -107,7 +107,7 @@ export class Agent implements Watcher, Contact {
   informed: boolean = false;
   /** The player came into view after a while without; the brain clears it once noted. */
   spotted: boolean = false;
-  /** Seconds since the player was last in view. */
+  /** Seconds since the player was last in view and recognised. */
   unseen: number = Infinity;
   alertness: number = 0;
   aimTarget: THREE.Vector3 = new THREE.Vector3();
@@ -246,7 +246,7 @@ export class Agent implements Watcher, Contact {
       this.drive(0);
       return;
     }
-    if (this.lastKnownAge < 1e6) this.lastKnownAge += dt;
+    this.lastKnownAge += dt;
     if (this.climb.live) {
       // Perception is suspended, but retained visual acquisition still expires.
       watch(this, null, dt);
@@ -260,7 +260,7 @@ export class Agent implements Watcher, Contact {
       this.die(this.position, null, 0);
       return;
     }
-    this.suppression = Math.max(0, this.suppression - dt * COMBAT.suppressDecay);
+    recover(this, dt);
     this.grenade.update(dt);
     this.vault.cooldown -= dt;
 
@@ -289,16 +289,13 @@ export class Agent implements Watcher, Contact {
     const eye = this.eye;
     let dist = 0,
       visible = false;
-    const fx = Math.sin(this.yaw),
-      fz = Math.cos(this.yaw);
     // Chest first: the common open-combat case still needs only one ray.
     // Each fallback must pass its own cone/range/LOS; awareness advances ONCE.
     for (let sample = 0; sample < 3; sample++) {
       if (sample) player = this.ai.playerPosition(_v3, sample);
       const to = _dir.copy(player).sub(eye);
       dist = to.length();
-      const dot = (fx * to.x + fz * to.z) / Math.max(dist, 0.001);
-      if (!inView(this, dist, dot)) continue;
+      if (!inView(this, this.yaw, to.x, to.y, to.z)) continue;
       visible =
         !this.ai.dustBlocks(eye, player) &&
         this.phys.lineOfSight(eye, player, this.phys.MASK.SIGHT);
@@ -317,11 +314,9 @@ export class Agent implements Watcher, Contact {
   /** A gunshot or footstep heard from `pos` with a given loudness (metres). */
   hear(pos: THREE.Vector3, loudness: number, kind: EvidenceKind = EVIDENCE.SOUND): void {
     if (!this.alive) return;
-    const err = listen(this, this.position.distanceTo(pos), loudness);
-    if (err === null) return;
-    const ang = this.rng.float() * Math.PI * 2;
-    _v.set(pos.x + Math.cos(ang) * err, pos.y, pos.z + Math.sin(ang) * err);
-    this.noteEvidence(_v, kind, 0);
+    const { x, y, z } = pos,
+      away = this.position.distanceTo(pos);
+    if (hear(this, kind, loudness, away, x, y, z, this.rng)) this.informed = true;
   }
 
   /** Impact locations are danger, not shooter locations. */
@@ -334,19 +329,14 @@ export class Agent implements Watcher, Contact {
 
   /** Record a contact, unless what is already known is better. */
   noteEvidence(pos: THREE.Vector3, kind: EvidenceKind, age: number): void {
-    if (!replaces(this, kind, age)) return;
-    this.lastKnown.copy(pos);
-    this.lastKnownKind = kind;
-    this.lastKnownAge = age;
-    this.informed = true;
+    if (note(this, kind, age, pos.x, pos.y, pos.z)) this.informed = true;
   }
 
   /** Raise suppression, which drives the flinch + duck. */
   suppress(amount: number): void {
     if (!this.alive) return;
     this.shotAt = true;
-    this.suppression = Math.min(COMBAT.suppressMax, this.suppression + amount);
-    this.alertness = 1;
+    suppress(this, amount);
   }
 
   /** A round that did not hit leaves the aim alone: the brain decides what to do about it. */
@@ -499,7 +489,7 @@ export class Agent implements Watcher, Contact {
       crouch: this.crouch,
       hurt: this.health < 35,
       aimTarget: this.aimTarget,
-      lookTarget: this.hasTarget || this.lastKnownAge < 4 ? this.lastKnown : null,
+      lookTarget: this.hasTarget || this.lastKnownAge < CONTACT_AGE ? this.lastKnown : null,
       aimWeight: sprinting ? Math.min(this.aimWeight, 0.1) : this.aimWeight,
       suppress: this.suppression * 0.8,
     });

@@ -5,6 +5,7 @@
  * change to them.
  */
 import { GRENADE_FUSE, GRENADE_RADIUS } from '../core/grenades.ts';
+import { wrapAngle } from '../core/math.ts';
 import type { Rng } from '../core/rng.ts';
 import type { Likely, Outlook } from './squad-belief.ts';
 import { type SquadMap, SquadRoutes, type Stance } from './squad-map.ts';
@@ -28,10 +29,10 @@ export const MOVES = [RUN, COVERED, QUIET] as const;
 export const WAYS = 15;
 
 /** Indices into FIRE_STYLES. */
-export const HOLD = 0,
-  BURST = 2,
+export const BURST = 2,
   SPRAY = 3;
-const AIMED = 1;
+const HOLD = 0,
+  AIMED = 1;
 
 /** Fights are trained up to this long, seconds; the squad's sense of time stops there. */
 export const LONG_FIGHT = 120;
@@ -39,7 +40,7 @@ export const LONG_FIGHT = 120;
 const LONGEST = 70;
 /** A grenade this close is a danger, metres. */
 export const BLAST = 7;
-const THROW_RANGE = 27;
+export const THROW_RANGE = 27;
 /** No grenade lands closer to another soldier than this, metres: they may run into the blast. */
 export const BLAST_CLEAR = GRENADE_RADIUS + GRENADE_FUSE * 4.6;
 /** Metres around a target that a grenade and a missile are thrown to hit. */
@@ -101,10 +102,11 @@ export interface Team {
   elapsed: number;
 }
 
-function turn(from: number, to: number): number {
-  const d = (to - from + Math.PI) % (Math.PI * 2);
-  return Math.abs((d < 0 ? d + Math.PI * 2 : d) - Math.PI);
-}
+const turn = (from: number, to: number): number => Math.abs(wrapAngle(to - from));
+
+/** Whether a live grenade at one place is a danger to someone at another. */
+export const endangers = (map: SquadMap, grenade: number, place: number): boolean =>
+  map.distance(grenade, place) < BLAST && map.seen(1, 0, grenade, place) > 0;
 
 export class Options {
   count = 0;
@@ -380,8 +382,7 @@ export class Options {
   private blast({ grenades }: Team, p: number): number {
     const { map } = this;
     let sum = 0;
-    for (const { place, left } of grenades)
-      if (map.distance(place, p) < BLAST && map.seen(1, 0, place, p) > 0) sum += 1 - 0.15 * left;
+    for (const { place, left } of grenades) if (endangers(map, place, p)) sum += 1 - 0.15 * left;
     return sum;
   }
 }

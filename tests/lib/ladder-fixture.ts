@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { INFANTRY } from '../../src/ai/capabilities.ts';
 import type { LadderCursor, LadderDescriptor, LadderDirection } from '../../src/ai/ladder.ts';
 import { NAV_PROFILE } from '../../src/ai/nav-format.ts';
-import { VARIANTS } from '../../src/ai/soldier.ts';
+import { VARIANTS } from '../../src/ai/tuning.ts';
 import { CharacterController } from '../../src/physics/character.ts';
 import type { StaticWorld } from '../../src/physics/static-world.ts';
 
