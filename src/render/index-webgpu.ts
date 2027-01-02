@@ -29,6 +29,7 @@ import { LampShadows } from './lamp-shadows.ts';
 import type { WallDistance } from './lamp-shadows.ts';
 import { createGradeLut } from './lut.ts';
 import { createHdrMeter } from './meter-webgpu.ts';
+import { RawRenderer } from './raw-renderer.ts';
 import { SkyTransfer } from './sky-transfer.ts';
 import { StaticShadowPass } from './static-shadows-webgpu.ts';
 import type { StaticShadowCaster } from './static-shadows-webgpu.ts';
@@ -74,6 +75,8 @@ export class RenderSystem {
   _meterPass: ReturnType<typeof createHdrMeter> | null = null;
   _staticCasters: readonly StaticShadowCaster[] = [];
   _staticShadows: StaticShadowPass | null = null;
+  /** Experiment, `?raw=1`: draws the game without Three. */
+  _raw: RawRenderer | null = null;
   // A single stable light carries the sky key across the sun/moon handoff.
   _key: DirectionalLight = new DirectionalLight(0xffffff, 0);
   declare _csm: StableCSMShadowNode;
@@ -220,6 +223,14 @@ export class RenderSystem {
   }
 
   render(ctx: EngineContext): void {
+    if (this._raw) {
+      ctx.scene.updateMatrixWorld();
+      ctx.viewScene.updateMatrixWorld();
+      this.indirect.transfer?.update(this.renderer, ctx.get('sky'));
+      this._raw.render();
+      this._exposure = this._raw.exposure;
+      return;
+    }
     ctx.scene.traverseVisible(this._tagPrepassMesh);
     this._syncSun(ctx);
     this._csm.prepareCascades();
@@ -388,6 +399,13 @@ export class RenderSystem {
         [graph.prePass.renderTarget, graph.worldPass.renderTarget],
         this._staticCasters.map(({ mesh }): StaticShadowCaster['mesh'] => mesh)
       );
+      if (new URLSearchParams(location.search).get('raw') === '1')
+        this._raw = new RawRenderer(
+          this.renderer,
+          this.ctx,
+          this._staticCasters,
+          this.indirect.transfer!
+        );
     }
   }
 

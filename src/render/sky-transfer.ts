@@ -142,8 +142,7 @@ const faceLight =
 // Trilinear between the probes this point can see. Each probe knows how far it can see along the
 // axes; its weight falls off steeply past that. Measuring how far past as a share of the reach
 // tells a probe just behind a floor from one a beam cuts off shortly before the ceiling.
-const volumeLight =
-  wgslFn(`fn volumeLight(light:texture_3d<f32>,s:sampler,reach:texture_3d<u32>,p:vec3f,n:vec3f,ambient:vec3f)->vec4f {
+export const VOLUME_LIGHT = `fn volumeLight(light:texture_3d<f32>,s:sampler,reach:texture_3d<u32>,p:vec3f,n:vec3f,ambient:vec3f)->vec4f {
   let size=textureDimensions(reach);
   let q=p+${LOOKUP_BIAS}*n-.5;
   let c=clamp(q,vec3f(0),vec3f(size-1u));
@@ -187,14 +186,15 @@ const volumeLight =
   }
   if(mass<=0){return vec4f(ambient,1);}
   return mix(sum/mass,vec4f(ambient,1),outside);
-}`);
+}`;
+const volumeLight = wgslFn(VOLUME_LIGHT);
 
 /** Indirect light from the sky and the sun, read from one probe volume by every receiver. */
 export class SkyTransfer {
-  private readonly inverse;
+  readonly inverse;
   private readonly hours;
-  private readonly light;
-  private readonly reach;
+  readonly light;
+  readonly reach;
   private readonly sectors = new StorageTexture(SECTORS, 1);
   private readonly average;
   private readonly resolve;

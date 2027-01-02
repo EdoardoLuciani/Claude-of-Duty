@@ -37,7 +37,7 @@ const texel = (r: number, g: number, b: number, a: number): DataTexture => {
 export class MaterialSystem {
   declare renderer: Renderer;
   declare private ctx: MaterialContext;
-  private readonly surfaces = new WeakMap<Material, { params: SurfaceParams; maps: SurfaceMaps }>();
+  readonly surfaces = new WeakMap<Material, { params: SurfaceParams; maps: SurfaceMaps }>();
   private readonly maps = new Map<string, SurfaceMaps>();
   private readonly materials = new Map<string, MeshStandardNodeMaterial>();
   declare private shared: Texture;
