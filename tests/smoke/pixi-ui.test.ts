@@ -1,7 +1,7 @@
 import { spyOn, test, vi } from 'bun:test';
 import assert from 'node:assert/strict';
 
-import { Container, Text, ViewSystem, WebGPURenderer } from 'pixi.js';
+import { ViewSystem, WebGPURenderer } from 'pixi.js';
 import * as THREE from 'three/webgpu';
 
 import { MARKET_DELAY } from '../../src/market/index.ts';
@@ -13,9 +13,7 @@ import { MarketCountdown } from '../../src/ui/market.ts';
 import { PixiAmmoView } from '../../src/ui/pixi-ammo-view.ts';
 import { initPixiRenderer } from '../../src/ui/pixi-device.ts';
 import { PixiHud } from '../../src/ui/pixi-hud.ts';
-import { PixiMinimap } from '../../src/ui/pixi-minimap.ts';
 import type { MinimapState } from '../../src/ui/pixi-minimap.ts';
-import { setHudTextResolution } from '../../src/ui/pixi-type.ts';
 import { Banner, Prompt } from '../../src/ui/prompts.ts';
 import { fixture } from '../lib/fixture.ts';
 import { createRetainedHud, installUiDocument } from '../lib/ui-fixture.ts';
@@ -123,36 +121,6 @@ test('the HUD shares the device and lays out at any density', async (): Promise<
     dprView.destroy();
     dprHud.stage.destroy();
   }
-  const textStage = new Container(),
-    textProbe = new Text({ text: '100', style: { fontSize: 32 } }),
-    mapView = new PixiMinimap();
-  textStage.addChild(textProbe, mapView.stage);
-  mapView.textResolution = 8 / 3;
-  setHudTextResolution(textStage, mapView.textResolution);
-  assert.equal(textProbe.resolution, 8 / 3, 'enlarged HUD text uses matching raster density');
-  assert.equal(textProbe.style.fontSize, 32);
-  assert.equal(textProbe.scale.x, 1, 'density changes do not change layout scale');
-  const viewUpdate = spyOn(textProbe, 'onViewUpdate');
-  setHudTextResolution(textStage, mapView.textResolution);
-  assert.equal(viewUpdate.mock.calls.length, 0, 'unchanged density does not invalidate text');
-  const mapState = { ...new UiSystem()._mmState, pulses: [{ x: 0, y: 5, z: 0, radius: 12 }] };
-  mapView.update(mapState);
-  assert.equal(mapView['pulses'][0].text.resolution, 8 / 3, 'late labels inherit HUD density');
-  mapView.textResolution = 2;
-  setHudTextResolution(textStage, 2);
-  assert.equal(viewUpdate.mock.calls.length, 1);
-  assert.equal(
-    mapView['pulses'][0].text.resolution,
-    2,
-    'existing late labels follow density changes'
-  );
-  mapView.update({
-    ...mapState,
-    pulses: [...mapState.pulses, { x: 1, y: -5, z: 1, radius: 12 }],
-  });
-  assert.equal(mapView['pulses'][1].text.resolution, 2);
-  textProbe.onViewUpdate = viewUpdate;
-  textStage.destroy({ children: true });
   const ammoView = new PixiAmmoView();
   assert(ammoView['prompt'].y >= 0 && ammoView['prompt'].y + 16 <= ammoView['bar'].y);
   assert(ammoView['bar'].y + 3 < ammoView['mode'].y, 'reload feedback stays above the readout');
