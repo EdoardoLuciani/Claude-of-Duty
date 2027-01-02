@@ -6,7 +6,7 @@
 
 import * as THREE from 'three';
 
-import { DEG } from '../core/math.ts';
+import { clamp, DEG } from '../core/math.ts';
 import type { StaticWorld } from './static-world.ts';
 import { MASK, SURFACE_PROPS } from './surfaces.ts';
 
@@ -30,24 +30,37 @@ const POINTS: [bone: string, radius: number, mass: number][] = [
   ['ToeR', 0.04, 1.5],
 ];
 const index = (bone: string): number => POINTS.findIndex(([name]): boolean => name === bone);
-const pair = ([a, b]: [string, string]): [number, number] => [index(a), index(b)];
 const sides = <T>(of: (side: 'L' | 'R') => T[]): T[] => [...of('L'), ...of('R')];
 
-const SPINE = index('Spine1'),
-  [HIP_L, HIP_R] = pair(['UpLegL', 'UpLegR']),
-  [SHOULDER_L, SHOULDER_R] = pair(['UpperArmL', 'UpperArmR']);
-
-/** Limb bones in parent-first order, each aimed at the point at its far end. */
-const AIMED = [
-  ['Neck', 'HeadTop'],
-  ...sides((s): string[][] => [
-    [`UpperArm${s}`, `Forearm${s}`],
-    [`Forearm${s}`, `Hand${s}`],
-    [`UpLeg${s}`, `Leg${s}`],
-    [`Leg${s}`, `Foot${s}`],
-    [`Foot${s}`, `Toe${s}`],
-  ]),
+/**
+ * The segment `from`-`to` stays within `spread` of its parent's direction turned by `bend`, both
+ * in degrees. The parent is a torso half's up, the pelvis's left or the segment from another joint.
+ * Bends turn about the half's left: positive ones forward from up, backward from down.
+ */
+type LimitSpec = [
+  from: string,
+  to: string,
+  half: 'pelvis' | 'chest',
+  parent: string,
+  bend: number,
+  spread: number,
 ];
+/** The limb bones in parent-first order, each from its own joint to the next. */
+const LIMBS = sides((s): LimitSpec[] => [
+  [`UpperArm${s}`, `Forearm${s}`, 'chest', 'up', 120, 100],
+  [`Forearm${s}`, `Hand${s}`, 'chest', `UpperArm${s}`, -70, 72],
+  [`UpLeg${s}`, `Leg${s}`, 'pelvis', 'up', 140, 62],
+  [`Leg${s}`, `Foot${s}`, 'pelvis', `UpLeg${s}`, 68, 70],
+  [`Foot${s}`, `Toe${s}`, 'pelvis', `Leg${s}`, -60, 35],
+]);
+const LIMITS: LimitSpec[] = [
+  ['UpperArmR', 'UpperArmL', 'pelvis', 'left', 0, 35],
+  ['Spine1', 'HeadTop', 'chest', 'up', 8, 22],
+  ...LIMBS,
+];
+
+/** Bones aimed at the point at their far end, parents first. */
+const AIMED = [['Neck', 'HeadTop'], ...LIMBS];
 
 /** Points that keep their distance: the torso halves, the head and the limb bones. */
 const RIGID = [
@@ -57,33 +70,20 @@ const RIGID = [
     ['Spine1', `UpLeg${s}`],
     ['Spine1', `UpperArm${s}`],
     ['HeadTop', `UpperArm${s}`],
-    [`UpperArm${s}`, `Forearm${s}`],
-    [`Forearm${s}`, `Hand${s}`],
-    [`UpLeg${s}`, `Leg${s}`],
-    [`Leg${s}`, `Foot${s}`],
-    [`Foot${s}`, `Toe${s}`],
   ]),
-].map(([a, b]): [number, number] => pair([a, b]));
+  ...LIMBS,
+];
 
-/** How far the spine folds: the least share of their distance a hip and shoulder keep. */
+/** Hips and shoulders, which draw together as the spine folds, to this share of their distance. */
+const FOLDING = sides((s): string[][] => [
+  [`UpLeg${s}`, 'UpperArmL'],
+  [`UpLeg${s}`, 'UpperArmR'],
+]);
 const SPINE_FOLD = 0.9;
 
-type Parent = 'pelvis' | 'chest' | 'hips' | number;
-/**
- * The segment `from`-`to` stays within `spread` of its parent's direction turned by `bend`, both
- * in degrees. Bends turn about the body's left: positive ones forward from up, backward from down.
- */
-const LIMITS: [from: string, to: string, parent: Parent, bend: number, spread: number][] = [
-  ['UpperArmR', 'UpperArmL', 'hips', 0, 35],
-  ['Spine1', 'HeadTop', 'chest', 8, 22],
-  ...sides((s): typeof LIMITS => [
-    [`UpperArm${s}`, `Forearm${s}`, 'chest', 120, 100],
-    [`Forearm${s}`, `Hand${s}`, index(`UpperArm${s}`), -70, 72],
-    [`UpLeg${s}`, `Leg${s}`, 'pelvis', 140, 62],
-    [`Leg${s}`, `Foot${s}`, index(`UpLeg${s}`), 68, 70],
-    [`Foot${s}`, `Toe${s}`, index(`Leg${s}`), -60, 35],
-  ]),
-];
+/** Whether one of the pairs joins these two bones. */
+const joins = (pairs: (string | number)[][], a: string, b: string): boolean =>
+  pairs.some(([m, n]): boolean => (m === a && n === b) || (m === b && n === a));
 
 const ITERATIONS = 8;
 /** Radians a limit may turn a limb in one iteration. */
@@ -119,11 +119,10 @@ interface Link {
 }
 interface Limit {
   segment: [from: Point, to: Point];
-  /** The torso half that turns the other way, so that limits never set a body spinning. */
-  body: Point[];
+  /** Turns the other way, so that limits never set a body spinning. */
+  half: TorsoHalf;
   /** The parent's direction, or the joint it starts from. */
   parent: THREE.Vector3 | Point;
-  left: THREE.Vector3;
   bendCos: number;
   bendSin: number;
   /** Radians. A pose beyond the limit at death starts there and eases back. */
@@ -140,6 +139,7 @@ interface RagdollCapsule {
 /** One rigid half of the torso. */
 interface TorsoHalf {
   bone: THREE.Bone;
+  points: [spine: Point, left: Point, right: Point];
   /** Between the two hips, or the two shoulders. */
   middle: THREE.Vector3;
   left: THREE.Vector3;
@@ -158,7 +158,6 @@ const _m = new THREE.Matrix4();
 const _inverse = new THREE.Matrix4();
 
 export class Ragdoll {
-  sleeping: boolean = false;
   readonly capsules: RagdollCapsule[];
   private readonly points: Point[];
   private readonly links: Link[] = [];
@@ -198,49 +197,40 @@ export class Ragdoll {
     for (let i = 0; i < points.length; i++)
       for (let j = i + 1; j < points.length; j++) {
         const a = points[i],
-          b = points[j];
+          b = points[j],
+          names = [POINTS[i][0], POINTS[j][0]] as const;
         const rest = a.position.distanceTo(b.position);
-        const linked = RIGID.some(
-          ([m, n]): boolean => (m === i && n === j) || (m === j && n === i)
-        );
-        // Other points only keep out of each other.
-        const min = linked ? rest : Math.min(rest, a.radius + b.radius);
-        this.links.push({ a, b, min, max: linked ? rest : Infinity });
-      }
-    for (const hip of [HIP_L, HIP_R])
-      for (const shoulder of [SHOULDER_L, SHOULDER_R]) {
-        const a = points[hip],
-          b = points[shoulder];
+        const rigid = joins(RIGID, ...names);
+        // Points that are not joined only keep out of each other.
+        const apart = joins(FOLDING, ...names) ? rest * SPINE_FOLD : a.radius + b.radius;
         this.links.push({
           a,
           b,
-          min: a.position.distanceTo(b.position) * SPINE_FOLD,
-          max: Infinity,
+          min: rigid ? rest : Math.min(rest, apart),
+          max: rigid ? rest : Infinity,
         });
       }
 
-    const half = (name: string): TorsoHalf => ({
+    const point = (name: string): Point => points[index(name)];
+    const half = (name: string, left: string, right: string): TorsoHalf => ({
       bone: bone(name),
+      points: [point('Spine1'), point(left), point(right)],
       middle: new THREE.Vector3(),
       left: new THREE.Vector3(),
       up: new THREE.Vector3(),
       rest: new THREE.Matrix4(),
     });
-    const pelvis = (this.pelvis = half('Hips'));
-    const chest = (this.chest = half('Spine1'));
+    const pelvis = (this.pelvis = half('Hips', 'UpLegL', 'UpLegR'));
+    const chest = (this.chest = half('Spine1', 'UpperArmL', 'UpperArmR'));
     this.orient('position');
     for (const h of [pelvis, chest]) h.rest.copy(frame(h)).invert().multiply(h.bone.matrixWorld);
 
-    const parents = { pelvis: pelvis.up, chest: chest.up, hips: pelvis.left };
-    const lower = [SPINE, HIP_L, HIP_R].map((i): Point => points[i]),
-      upper = [SPINE, SHOULDER_L, SHOULDER_R].map((i): Point => points[i]);
-    this.limits = LIMITS.map(([from, to, parent, bend, spread]): Limit => {
-      const low = parent === 'hips' || /Leg|Foot/.test(from);
+    const halves = { pelvis, chest };
+    this.limits = LIMITS.map(([from, to, side, parent, bend, spread]): Limit => {
       const limit: Limit = {
-        segment: [points[index(from)], points[index(to)]],
-        body: low ? lower : upper,
-        parent: typeof parent === 'number' ? points[parent] : parents[parent],
-        left: low ? pelvis.left : chest.left,
+        segment: [point(from), point(to)],
+        half: halves[side],
+        parent: parent === 'up' || parent === 'left' ? halves[side][parent] : point(parent),
         bendCos: Math.cos(bend * DEG),
         bendSin: Math.sin(bend * DEG),
         spread: 0,
@@ -251,8 +241,8 @@ export class Ragdoll {
     });
     this.aims = AIMED.map(([name, tip]): Ragdoll['aims'][number] => ({
       bone: bone(name),
-      tip: bone(name).worldToLocal(points[index(tip)].position.clone()),
-      target: points[index(tip)].drawn,
+      tip: bone(name).worldToLocal(point(tip).position.clone()),
+      target: point(tip).drawn,
     }));
 
     const capsule = (
@@ -261,7 +251,7 @@ export class Ragdoll {
       b: THREE.Vector3,
       radius: number
     ): RagdollCapsule => ({ part, a, b, radius: radius * scale });
-    const at = (name: string): THREE.Vector3 => points[index(name)].drawn;
+    const at = (name: string): THREE.Vector3 => point(name).drawn;
     this.capsules = [
       capsule('head', chest.middle, at('HeadTop'), 0.1),
       capsule('torso', chest.middle, at('Spine1'), 0.18),
@@ -277,7 +267,11 @@ export class Ragdoll {
 
   /** The middle of the body. */
   get center(): THREE.Vector3 {
-    return this.points[SPINE].position;
+    return this.pelvis.points[0].position;
+  }
+
+  get sleeping(): boolean {
+    return this.resting >= REST_TIME;
   }
 
   /** Change the speed of whatever is near a world point, in m/s, fading over `radius` metres. */
@@ -286,7 +280,7 @@ export class Ragdoll {
       const near = 1 / (1 + p.position.distanceToSquared(at) / (radius * radius));
       p.velocity.addScaledVector(velocity, near);
     }
-    this.sleeping = this.settled = false;
+    this.settled = false;
     this.grounded = this.resting = 0;
   }
 
@@ -316,17 +310,14 @@ export class Ragdoll {
       if (contact.lengthSq() > 0) {
         touching = true;
         // Being pushed out of the ground is not a bounce.
-        const leaving = velocity.dot(contact.normalize());
-        if (leaving > 0) velocity.addScaledVector(contact, -leaving);
+        if (velocity.dot(contact) > 0) velocity.projectOnPlane(contact);
       }
       velocity.multiplyScalar(keep);
       fastest = Math.max(fastest, velocity.length());
     }
     if (touching) this.grounded += dt;
     this.resting = touching && fastest < REST_SPEED ? this.resting + dt : 0;
-    if (this.resting < REST_TIME) return;
-    this.sleeping = true;
-    for (const p of this.points) p.velocity.set(0, 0, 0);
+    if (this.sleeping) for (const p of this.points) p.velocity.set(0, 0, 0);
   }
 
   /** Pose the skeleton `alpha` of the way from the previous step to the last one. */
@@ -360,12 +351,11 @@ export class Ragdoll {
 
   /** Find which way each half of the torso faces. */
   private orient(at: 'position' | 'drawn'): void {
-    const { points, pelvis, chest } = this;
-    const spine = points[SPINE][at];
-    span(pelvis, points[HIP_L][at], points[HIP_R][at]);
-    pelvis.up.subVectors(spine, pelvis.middle).normalize();
-    span(chest, points[SHOULDER_L][at], points[SHOULDER_R][at]);
-    chest.up.subVectors(chest.middle, spine).normalize();
+    const { pelvis, chest } = this;
+    span(pelvis, at);
+    pelvis.up.subVectors(pelvis.points[0][at], pelvis.middle).normalize();
+    span(chest, at);
+    chest.up.subVectors(chest.middle, chest.points[0][at]).normalize();
   }
 
   /** Push a point out of the world, with friction in proportion to the push. */
@@ -387,17 +377,16 @@ export class Ragdoll {
     if (pushed === 0) return;
     position.add(_push);
     contact.add(_push);
-    _push.divideScalar(pushed);
-    const slide = _v.subVectors(position, previous);
-    slide.addScaledVector(_push, -slide.dot(_push));
+    const slide = _v.subVectors(position, previous).projectOnPlane(_push);
     const slid = slide.length();
     if (slid > 0) position.addScaledVector(slide, -Math.min(1, (friction * pushed) / slid));
   }
 }
 
-function span(half: TorsoHalf, left: THREE.Vector3, right: THREE.Vector3): void {
-  half.middle.addVectors(left, right).multiplyScalar(0.5);
-  half.left.subVectors(left, right).normalize();
+function span({ points, middle, left }: TorsoHalf, at: 'position' | 'drawn'): void {
+  const [, l, r] = points;
+  middle.addVectors(l[at], r[at]).multiplyScalar(0.5);
+  left.subVectors(l[at], r[at]).normalize();
 }
 
 /** A torso half's world frame: X left, Y up, Z forward. */
@@ -417,7 +406,7 @@ function toParent(half: TorsoHalf): THREE.Matrix4 {
 function solveLink({ a, b, min, max }: Link): void {
   _v.subVectors(b.position, a.position);
   const distance = _v.length();
-  const error = distance < min ? distance - min : distance > max ? distance - max : 0;
+  const error = distance - clamp(distance, min, max);
   if (error === 0 || distance < 1e-6) return;
   _v.multiplyScalar(error / (distance * (a.mass + b.mass)));
   a.position.addScaledVector(_v, b.mass);
@@ -425,12 +414,12 @@ function solveLink({ a, b, min, max }: Link): void {
 }
 
 /** The angle between a segment and the middle of its cone; leaves them in `_v` and `_axis`. */
-function bendAngle({ segment: [from, to], parent, left, bendCos, bendSin }: Limit): number {
+function bendAngle({ segment: [from, to], half, parent, bendCos, bendSin }: Limit): number {
   const along =
     parent instanceof THREE.Vector3
       ? _push.copy(parent)
       : _push.subVectors(from.position, parent.position).normalize();
-  _axis.crossVectors(left, along).multiplyScalar(bendSin).addScaledVector(along, bendCos);
+  _axis.crossVectors(half.left, along).multiplyScalar(bendSin).addScaledVector(along, bendCos);
   return _v.subVectors(to.position, from.position).angleTo(_axis);
 }
 
@@ -438,12 +427,12 @@ function bendAngle({ segment: [from, to], parent, left, bendCos, bendSin }: Limi
 function solveLimit(limit: Limit): void {
   const excess = Math.min(bendAngle(limit) - limit.spread, MAX_TURN);
   if (excess <= 0) return;
-  const { segment, body } = limit;
+  const { segment, half } = limit;
   _axis.crossVectors(_v, _axis).normalize();
   const own = inertia(segment, _axis),
-    other = inertia(body, _axis);
+    other = inertia(half.points, _axis);
   turn(segment, _axis, (excess * other) / (own + other));
-  turn(body, _axis, (-excess * own) / (own + other));
+  turn(half.points, _axis, (-excess * own) / (own + other));
 }
 
 /** How hard points are to turn about an axis through their centre of mass. */
