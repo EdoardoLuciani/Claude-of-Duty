@@ -1,4 +1,4 @@
-import { Group, InstancedMesh, Mesh, SkinnedMesh, Texture } from 'three';
+import { Group, InstancedMesh, Mesh, SkinnedMesh } from 'three';
 import type { BufferGeometry, Material } from 'three';
 
 // Concrete predicates retain Three's safe generic defaults; bare instanceof
@@ -21,8 +21,4 @@ export function isSingleMaterialMesh(value: unknown): value is Mesh<BufferGeomet
 
 export function isSkinnedMesh(value: unknown): value is SkinnedMesh {
   return value instanceof SkinnedMesh;
-}
-
-export function isTexture(value: unknown): value is Texture {
-  return value instanceof Texture;
 }

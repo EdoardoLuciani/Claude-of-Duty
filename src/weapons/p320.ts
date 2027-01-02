@@ -17,9 +17,12 @@ export const P320: AuthoredWeaponSpec = {
   hands: handReference,
   ejectDir: [0.82, 0.52, 0.24],
   shell: { caseLen: 0.0192, rimR: 0.00478 },
-  finishes: (material): void => {
+  finish: (scene): void => {
+    const surface = scene.getObjectByName('P320_surface');
+    if (!isSkinnedMesh(surface) || !(surface.material instanceof THREE.MeshStandardMaterial))
+      throw new Error('P320: missing mechanical skin');
     // Proxy luminance from NISTIR 4399, tritium exit-sign photometry.
-    material.emissiveIntensity *= 0.9 / SCENE_LUX;
+    surface.material.emissiveIntensity *= 0.9 / SCENE_LUX;
   },
   createAnimation: createP320Animation,
 };
@@ -36,7 +39,6 @@ function createP320Animation(model: AuthoredWeapon): WeaponAnimation {
   const slideRest = slide.position.clone();
   const barrelRest = barrel.position.clone();
   const magazineRound = node('magazine_round');
-  if (!isSkinnedMesh(node('P320_surface'))) throw new Error('P320: missing mechanical skin');
   const magazineRoundAuthoredScale = new THREE.Vector3();
   let magazineRoundScaleOverridden = false;
   const animation = {

@@ -4,7 +4,6 @@ import type { Renderer } from 'three/webgpu';
 
 import { loadGLTF } from '../core/gltf-loader.ts';
 import { isGroup } from '../core/three-guards.ts';
-import { convertWeaponScene } from './asset-material.ts';
 import {
   type AttachmentConfig,
   fittedMuzzleModel,
@@ -40,10 +39,6 @@ function makeOpticModel(gltf: GLTF): {
   scene.updateMatrixWorld(true);
   const mount = requiredNode(scene, 'MOUNT_base').getWorldPosition(new THREE.Vector3());
   const sight = requiredNode(scene, 'SOCKET_sight').getWorldPosition(new THREE.Vector3());
-  convertWeaponScene(scene, (material): void => {
-    // Three, in the market preview, would otherwise draw two-sided glass twice.
-    material.forceSinglePass = material.transparent;
-  });
   return { scene, mount, sight };
 }
 type OpticModel = ReturnType<typeof makeOpticModel>;
@@ -61,7 +56,6 @@ function makeRigidAttachment(
   scene.updateMatrixWorld(true);
   const mount = requiredNode(scene, 'SOCKET_mount').getWorldPosition(new THREE.Vector3());
   if (output !== null) requiredNode(scene, output);
-  convertWeaponScene(scene);
   return { scene, mount, output };
 }
 type RigidAttachmentModel = ReturnType<typeof makeRigidAttachment>;

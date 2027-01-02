@@ -28,15 +28,8 @@ export class RenderSystem {
       ctx.engine.fail('render', 'deviceLost', error);
       ctx.engine.stop();
     });
-    const canvas = ctx.canvas.getContext('webgpu');
-    if (!canvas) throw new Error('The game canvas has no WebGPU context');
-    this.canvas = canvas;
     this.format = navigator.gpu.getPreferredCanvasFormat();
-    canvas.configure({
-      device: this.renderer.backend.device,
-      format: this.format,
-      alphaMode: 'opaque',
-    });
+    this.canvas = this.open(ctx.canvas, 'opaque');
     for (const camera of [ctx.camera, ctx.viewCamera]) {
       camera.coordinateSystem = this.renderer.coordinateSystem;
       camera.updateProjectionMatrix();
@@ -56,6 +49,14 @@ export class RenderSystem {
     // Made with the first frame, when every system has put its meshes in place.
     this.scene ??= new SceneRenderer(this.renderer, this.canvas, this.format, ctx, this.transfer);
     this.scene.render(this.dim);
+  }
+
+  /** Let the game's GPU device draw to a canvas. */
+  open(canvas: HTMLCanvasElement, alphaMode: GPUCanvasAlphaMode): GPUCanvasContext {
+    const context = canvas.getContext('webgpu');
+    if (!context) throw new Error('The canvas has no WebGPU context');
+    context.configure({ device: this.renderer.backend.device, format: this.format, alphaMode });
+    return context;
   }
 
   /** Metered display gain, for CPU display-referred limits such as the photosensitive flash cap. */

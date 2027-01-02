@@ -204,7 +204,8 @@ active route intact.
 `RenderSystem` (`src/render/index.ts`) owns the canvas and `SceneRenderer`, which draws every
 frame with plain WebGPU and the shaders in `scene.wgsl`. Three supplies the device, the scene
 tree, animation and maths; its renderer only uploads textures, bakes the sky and resolves the
-probe light. The market preview has a Three renderer of its own.
+probe light. The shop's 3D view is `SceneRenderer.preview()`: the
+same buffers and shader with a `Frame` of its own, drawn to a second canvas when it changes.
 
 A frame is one upload, one submit and one pass straight to the canvas, with no anti-aliasing, at
 display brightness: first-person opaque → world depth → world and characters → sky → marks →
@@ -283,7 +284,7 @@ GLBs and `tools/build-assets.ts` rebuilds stale ones during dev and build.
   it, and `ai.dustBlocks()` hides the player from soldiers and soldiers from HUD contacts.
 - `weapons.createInspectionModel()` returns a clone for the market preview that borrows
   geometry, materials and maps; `createSupplyInspection()` does the same for ammo, grenades
-  and bandages. A failed model or renderer never blocks a purchase.
+  and bandages. A failed model never blocks a purchase.
 
 ### Attachments
 
