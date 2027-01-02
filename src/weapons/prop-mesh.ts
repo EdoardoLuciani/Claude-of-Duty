@@ -35,7 +35,6 @@ export async function loadProp(
     instantiate(): THREE.Mesh {
       const prop = new THREE.Mesh(geometry, material);
       prop.name = name;
-      prop.receiveShadow = true;
       return prop;
     },
   };

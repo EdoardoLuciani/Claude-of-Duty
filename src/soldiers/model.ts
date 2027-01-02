@@ -3,8 +3,7 @@ import * as THREE from 'three';
 
 import type { EngineContext, SystemId } from '../core/context.ts';
 import { loadGLTF, prefetchAssets } from '../core/gltf-loader.ts';
-import { adoptSurface } from '../core/packed-surface.ts';
-import { isSkinnedMesh, isTexture } from '../core/three-guards.ts';
+import { isSkinnedMesh } from '../core/three-guards.ts';
 import { type Motion, readMotion } from './puppet.ts';
 
 /** Actor scale per variant. A wave takes them in turn. */
@@ -32,18 +31,15 @@ export interface SoldierModel {
 
 async function loadSoldier(
   renderer: Parameters<typeof loadGLTF>[0],
-  name: VariantName,
-  anisotropy: number
+  name: VariantName
 ): Promise<SoldierModel> {
   const { scene } = await loadGLTF(renderer, url(name)),
     meshes: THREE.SkinnedMesh[] = [];
   for (let mesh; (mesh = scene.getObjectByName(`LOD${meshes.length}`)); meshes.push(mesh))
     if (!isSkinnedMesh(mesh)) throw new Error(`[soldiers] ${name}: expected skinned meshes`);
-  const [{ skeleton, material: source }] = meshes;
-  if (Array.isArray(source)) throw new Error(`[soldiers] ${name}: expected one material`);
-  const material = adoptSurface(source);
+  const [{ skeleton, material }] = meshes;
+  if (Array.isArray(material)) throw new Error(`[soldiers] ${name}: expected one material`);
   material.name = `ai_${name}`;
-  for (const value of Object.values(material)) if (isTexture(value)) value.anisotropy = anisotropy;
   const joints = skeleton.bones.map((bone): string => bone.name),
     hand = skeleton.boneInverses[joints.indexOf('HandR')];
   return {
@@ -67,9 +63,7 @@ export function dress(
   bones: ReadonlyMap<string, THREE.Bone>
 ): THREE.SkinnedMesh {
   const mesh = new THREE.SkinnedMesh(model.levels[0], model.material);
-  mesh.castShadow = mesh.receiveShadow = true;
-  // Clips and ragdolls leave the bounds of the bind pose.
-  mesh.frustumCulled = false;
+  mesh.castShadow = true;
   mesh.bind(
     new THREE.Skeleton(
       model.joints.map((name): THREE.Bone => bones.get(name)!),
@@ -94,8 +88,7 @@ export class SoldierSystem {
   init(ctx: EngineContext): void {
     const { renderer } = ctx.get('render');
     this.motion = loadGLTF(renderer, MOTION).then(readMotion);
-    for (const name of VARIANT_NAMES)
-      this.models.set(name, loadSoldier(renderer, name, ctx.config.q.anisotropy));
+    for (const name of VARIANT_NAMES) this.models.set(name, loadSoldier(renderer, name));
     // The AI awaits these later and reports the failure.
     for (const load of [this.motion, ...this.models.values()]) load.catch((): void => {});
   }

@@ -287,7 +287,7 @@ export const HEALTH = {
     shakeScale: 0.28,
   },
 
-  /** Low-health screen treatment (see LowHealthPass). */
+  /** Low-health screen treatment (see Injury). */
   effect: {
     /** The rest after a beat must stay longer than the gap between its two thumps,
      * or the pairs run together into an even tick. */

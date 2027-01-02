@@ -78,7 +78,7 @@ blender -b -t 2 .cache/blender/weapons/ax338/ax338.blend --python-exit-code 1 \
 - Wire a color/ORM/normal set on one UV layer with `texture_maps.map_textures`.
 - Bake a dense sculpt with per-vertex colour through `project.py`, not Cycles.
 - Bake occlusion into the packed map's red channel. Except for the player arms, export no glTF
-  physical extensions: `src/core/packed-surface.ts` replaces the material with a standard one.
+  physical extensions: the game draws them as standard materials.
 - `tools/build-assets.ts` follows each build script's `tools/blender` imports into its
   cache inputs; shared helpers need no registration. Python files a build never imports,
   such as checks, don't rebuild it.

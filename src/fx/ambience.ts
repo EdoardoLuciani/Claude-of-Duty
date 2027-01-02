@@ -85,7 +85,6 @@ export class Ambience {
     setSpawnColorRamp(s, d, d * 0.97, d * 0.94, d * 1.9, d * 1.86, d * 1.8);
     s.alpha = rng.range(0.3, 0.55);
     s.alphaCurve = 1.7;
-    s.soft = 0.8;
     s.turb = r * 0.5;
     s.turbFreq = 0.55;
     fx.emitLit(s);
@@ -134,7 +133,6 @@ export class Ambience {
       s.i1 = b * 0.6;
       s.alpha = rng.range(0.25, 0.7);
       s.alphaCurve = 1.1;
-      s.soft = 0.05;
       s.turb = rng.range(0.05, 0.22);
       s.turbFreq = rng.range(0.15, 0.5);
       fx.emitMote(s);

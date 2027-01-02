@@ -8,3 +8,7 @@ export const CLOCK = Object.freeze({
   nightHoursPerSecond: (2 * (24 - SUNSET_HOUR)) / 300,
 });
 export const SKY_REBAKE_COS = Math.cos((0.35 * Math.PI) / 180);
+/** Lowest elevation in the sharp sky map, in radians. */
+export const SKY_HORIZON = -0.1;
+/** The map is redrawn a strip at a time, as clouds drift and the sun moves. */
+export const SKY_STRIPS = { count: 8, seconds: 1 / 16 };

@@ -56,7 +56,7 @@ function bounds(strokes: Stroke[], blend: number): [number, number, number, numb
 
 /**
  * Blood on the eye, thrown in from the screen's edges and clear of its centre.
- * RG: surface normal. B: thickness. A: the injury at which blood reaches the pixel; 255 never.
+ * B: thickness. A: the injury at which blood reaches the pixel; 255 never.
  */
 export function buildLensBlood(rng: Rng): Uint8Array {
   const noise = new Noise(rng);
@@ -238,27 +238,9 @@ export function buildLensBlood(rng: Rng): Uint8Array {
     }
 
   const out = new Uint8Array(W * H * 4);
-  // Soften the surface before taking its slope, or every rim glitters like a cliff edge.
-  let surface = height;
-  const at = (x: number, y: number): number => surface[clamp(y, 0, H - 1) * W + clamp(x, 0, W - 1)];
-  for (let pass = 0; pass < 2; pass++) {
-    const soft = new Float32Array(W * H);
-    for (let y = 0; y < H; y++)
-      for (let x = 0; x < W; x++) {
-        let sum = 0;
-        for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) sum += at(x + ox, y + oy);
-        soft[y * W + x] = sum / 9;
-      }
-    surface = soft;
-  }
   for (let y = 0; y < H; y++)
     for (let x = 0; x < W; x++) {
-      const nx = (at(x - 1, y) - at(x + 1, y)) * 1.6 + (at(x - 2, y) - at(x + 2, y)) * 0.8,
-        ny = (at(x, y - 1) - at(x, y + 1)) * 1.6 + (at(x, y - 2) - at(x, y + 2)) * 0.8;
-      const l = Math.hypot(nx, ny, 1);
       const i = (y * W + x) * 4;
-      out[i] = Math.round((nx / l) * 127 + 128);
-      out[i + 1] = Math.round((ny / l) * 127 + 128);
       out[i + 2] = Math.round(clamp01(height[y * W + x] / 1.3) * 255);
       out[i + 3] = Math.round(clamp01(reach[y * W + x]) * 255);
     }

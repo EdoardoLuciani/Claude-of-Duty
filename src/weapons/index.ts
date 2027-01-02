@@ -4,7 +4,7 @@ import type { HealCue } from '../audio/healing.ts';
 import type { EngineContext, EngineSystems, SystemId } from '../core/context.ts';
 import { prefetchAssets } from '../core/gltf-loader.ts';
 import { hasOwn } from '../core/guards.ts';
-import { DEG } from '../core/math.ts';
+import { clamp01, DEG } from '../core/math.ts';
 import type { Rng } from '../core/rng.ts';
 import { AMMO_PICKUP_URL, AmmoPickups } from './ammo-pickups.ts';
 import { ARMS_URL } from './arm-asset.ts';
@@ -23,7 +23,6 @@ import {
   hasAttachmentAssets,
   loadAttachments,
   releaseInstance,
-  slotVisuals,
 } from './attachments.ts';
 import type { AuthoredWeapon } from './authored-weapon.ts';
 import { ProjectileSim } from './ballistics.ts';
@@ -119,7 +118,7 @@ export class WeaponSystem {
   declare radioSys: EngineSystems['radio'];
 
   static readonly id = 'weapons';
-  static readonly deps: SystemId[] = ['materials', 'physics', 'models', 'player'];
+  static readonly deps: SystemId[] = ['physics', 'models', 'player'];
 
   states: Map<WeaponId, WeaponState> = new Map(
     WEAPON_IDS.map((id): [WeaponId, WeaponState] => [id, this._makeState(id)])
@@ -168,8 +167,6 @@ export class WeaponSystem {
         this.grenadeAsset = asset;
         const [pin] = asset.extras;
         const held = asset.instantiate();
-        held.frustumCulled = false; // like the other first-person meshes
-        pin.frustumCulled = false;
         this.viewmodel.heldGrenade.group.add(held);
         this.viewmodel.heldGrenade.seatPin(pin);
       }
@@ -216,9 +213,12 @@ export class WeaponSystem {
   _listen(): void {
     const { ctx } = this;
     const armBlood = this.viewmodel.armAsset.blood;
-    armBlood.setHealthFraction(this.player.health.fraction);
+    const bleed = (fraction: number): void => {
+      armBlood.amount = 1 - clamp01(fraction);
+    };
+    bleed(this.player.health.fraction);
     // Health snapshots already account for armour absorption and actual healing.
-    ctx.events.on('player:health', (e): void => armBlood.setHealthFraction(e.fraction));
+    ctx.events.on('player:health', (e): void => bleed(e.fraction));
     ctx.events.on('player:land', (e): void => this.viewmodel.sway.land(Math.abs(e.velocity)));
     ctx.events.on('player:jump', (): void => this.viewmodel.sway.jump());
     ctx.events.on('player:death', (): void => this._onPlayerDeath());
@@ -368,60 +368,6 @@ export class WeaponSystem {
       const { def, attachments } = this._requireState(record.id);
       this.viewmodel.addWeapon(record, def, attachments, this._attachments);
     }
-  }
-
-  /** Boot-only: stage hidden equipment variants for the shared graph warm. */
-  async prewarmMaterials(): Promise<() => void> {
-    const render = this.ctx.get('render');
-    if (!this.viewmodel.heldGrenade.group.children.length)
-      throw new Error('[weapons] warmup viewmodel not ready');
-    // Deferred assets must finish before the loading screen is released.
-    await this._restTask;
-    const visible: Array<[THREE.Object3D, boolean]> = [];
-    const staged: THREE.Object3D[] = [];
-    const reveal = (object: THREE.Object3D): void => {
-      visible.push([object, object.visible]);
-      object.visible = true;
-    };
-    // The owned source retains warm shader variants between mounted instances.
-    for (const asset of Object.values(this._attachments)) {
-      staged.push(asset.scene);
-      this.viewmodel.rig.add(asset.scene);
-    }
-    reveal(this.viewmodel.anchor); // Hidden while the player is unarmed.
-    reveal(this._laser.mesh);
-    // Warm both bare and fitted states of the authored slot hardware.
-    for (const w of this.viewmodel.weapons.values()) {
-      for (const slot of SLOTS) {
-        const nodes = slotVisuals(w.model, slot);
-        if (nodes?.bare) reveal(nodes.bare);
-        if (nodes?.fitted) reveal(nodes.fitted);
-      }
-    }
-    const groups = Array.from(this.viewmodel.weapons.values(), (w): THREE.Object3D => w.group);
-    groups.push(
-      this.viewmodel.heldRadio.group,
-      this.viewmodel.heldGrenade.group,
-      ...this.viewmodel.heldBandage.parts,
-      this.viewmodel.sights.reticle,
-      this.viewmodel.sights.reticleRing,
-      this.viewmodel.sights.scopeOverlay,
-      ...staged
-    );
-    for (const group of groups) {
-      reveal(group);
-      render.patchMaterials(group);
-    }
-    // A held instance alone misses the world depth and lighting shader variants.
-    for (const object of [this.pickups._makeVisual(), this.createGrenade(), this.createMissile()]) {
-      staged.push(object);
-      this.ctx.scene.add(object);
-      render.patchMaterials(object);
-    }
-    return (): void => {
-      for (const [object, value] of visible) object.visible = value;
-      for (const object of staged) object.removeFromParent();
-    };
   }
 
   _requireState(id: WeaponId): WeaponState {
@@ -586,7 +532,7 @@ export class WeaponSystem {
 
   /** Reset the complete loadout and transient combat state for a fresh run. */
   resetForNewGame(): void {
-    this.viewmodel.armAsset.blood.setHealthFraction(1);
+    this.viewmodel.armAsset.blood.amount = 0;
     for (const [id, s] of this.states) {
       this._resetAttachments(id);
       this.resetWeaponAmmo(s);

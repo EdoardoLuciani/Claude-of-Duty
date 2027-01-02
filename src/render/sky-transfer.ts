@@ -3,10 +3,8 @@ import {
   globalId,
   ivec2,
   ivec3,
-  renderGroup,
   storage,
   texture,
-  texture3D,
   textureStore,
   uniform,
   uvec2,
@@ -142,8 +140,7 @@ const faceLight =
 // Trilinear between the probes this point can see. Each probe knows how far it can see along the
 // axes; its weight falls off steeply past that. Measuring how far past as a share of the reach
 // tells a probe just behind a floor from one a beam cuts off shortly before the ceiling.
-const volumeLight =
-  wgslFn(`fn volumeLight(light:texture_3d<f32>,s:sampler,reach:texture_3d<u32>,p:vec3f,n:vec3f,ambient:vec3f)->vec4f {
+export const VOLUME_LIGHT = `fn volumeLight(light:texture_3d<f32>,s:sampler,reach:texture_3d<u32>,p:vec3f,n:vec3f,ambient:vec3f)->vec4f {
   let size=textureDimensions(reach);
   let q=p+${LOOKUP_BIAS}*n-.5;
   let c=clamp(q,vec3f(0),vec3f(size-1u));
@@ -187,14 +184,15 @@ const volumeLight =
   }
   if(mass<=0){return vec4f(ambient,1);}
   return mix(sum/mass,vec4f(ambient,1),outside);
-}`);
+}`;
 
 /** Indirect light from the sky and the sun, read from one probe volume by every receiver. */
 export class SkyTransfer {
-  private readonly inverse;
+  /** World to probe lattice. */
+  readonly inverse: Matrix4;
   private readonly hours;
-  private readonly light;
-  private readonly reach;
+  readonly light;
+  readonly reach;
   private readonly sectors = new StorageTexture(SECTORS, 1);
   private readonly average;
   private readonly resolve;
@@ -211,7 +209,7 @@ export class SkyTransfer {
       { reach, sites } = lattice(field),
       local = inverse.clone();
     for (let j = 0; j < 3; j++) local.elements[12 + j] -= field.origin[j];
-    this.inverse = uniform(local).setGroup(renderGroup);
+    this.inverse = local;
     this.hours = field.hours.slice(); // Don't retain the whole asset for its clock.
 
     this.reach = new Data3DTexture(reach, w, h, d);
@@ -311,18 +309,5 @@ export class SkyTransfer {
     work.push(this.resolve);
     void renderer.compute(work);
     for (const buffer of this.uploads.splice(0)) buffer.array = new Uint32Array(0);
-  }
-
-  /** Irradiance, and the visible fraction of the sky above the surface. */
-  sample(position: Node<'vec3'>, normal: Node<'vec3'>, ambient: Node<'vec3'>): Node<'vec4'> {
-    const light = texture3D(this.light);
-    return volumeLight({
-      light,
-      s: light,
-      reach: texture3D(this.reach),
-      p: this.inverse.mul(vec4(position, 1)).xyz,
-      n: this.inverse.mul(vec4(normal, 0)).xyz,
-      ambient,
-    }).toVec4();
   }
 }

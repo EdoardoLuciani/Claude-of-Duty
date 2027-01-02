@@ -88,7 +88,7 @@ const skRayleighPhase = Fn<[Node<'float'>], Node<'float'>>(([cosTheta]): Node<'f
   float(3 / (16 * PI)).mul(float(1).add(cosTheta.mul(cosTheta)))
 );
 
-/** Henyey-Greenstein — used by the ground fog, exposed here so both agree. */
+/** Henyey-Greenstein. */
 export const skHG = Fn<[Node<'float'>, Node<'float'>], Node<'float'>>(
   ([cosTheta, g]): Node<'float'> => {
     const g2 = g.mul(g);

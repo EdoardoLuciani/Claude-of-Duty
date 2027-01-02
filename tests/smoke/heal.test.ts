@@ -9,7 +9,6 @@ import { test } from 'bun:test';
 import assert from 'node:assert/strict';
 
 import { Object3D } from 'three';
-import { uniform } from 'three/tsl';
 
 import { AudioSystem } from '../../src/audio/index.ts';
 import reference from '../../src/audio/samples/reference.json';
@@ -21,7 +20,7 @@ import { MarketSystem } from '../../src/market/index.ts';
 import { Health } from '../../src/player/health.ts';
 import type { PlayerSystem } from '../../src/player/index.ts';
 import { HEALING, HEALTH } from '../../src/player/tuning.ts';
-import type { RenderSystem } from '../../src/render/index-webgpu.ts';
+import { RenderSystem } from '../../src/render/index.ts';
 import { UiSystem } from '../../src/ui/index.ts';
 import { Prompt } from '../../src/ui/prompts.ts';
 import { FEED, HEAL_BEATS, HEAL_SECONDS } from '../../src/weapons/bandage-motion.ts';
@@ -466,7 +465,7 @@ test('the heal prompt keeps its owner across handoffs', (): void => {
     const input = createTestInput();
     input.down.add('KeyH');
     const market = new MarketSystem();
-    const render = fixture<RenderSystem>({ blur: uniform(0), registerPass: noop });
+    const render = new RenderSystem();
     const providers: TestProviders = { weapons, audio: new AudioSystem(), market, render };
     const ctx: EngineContext = createTestContext({ input, providers });
     const player = initializePlayer(ctx);

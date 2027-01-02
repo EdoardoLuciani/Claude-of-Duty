@@ -526,7 +526,7 @@ export class Viewmodel {
   aimDir(out: THREE.Vector3): THREE.Vector3 {
     this.boreDir(out);
     const w = this.active;
-    if (w && !this.sights.scopeOverlay.visible && drawnInView(w.muzzleSocket))
+    if (w && !this.sights.scope.visible && drawnInView(w.muzzleSocket))
       viewRayToWorld(this.ctx.camera, this.ctx.viewCamera, out);
     return out;
   }

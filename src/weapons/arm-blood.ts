@@ -1,22 +1,4 @@
 import * as THREE from 'three';
-import {
-  atan,
-  attribute,
-  clamp,
-  float,
-  materialColor,
-  materialRoughness,
-  max,
-  mix,
-  smoothstep,
-  step,
-  texture as textureNode,
-  uniform,
-  vec2,
-  vec3,
-  vec4,
-} from 'three/tsl';
-import type { MeshStandardNodeMaterial, Node } from 'three/webgpu';
 
 import { clamp01 } from '../core/math.ts';
 
@@ -59,19 +41,8 @@ function noise(u: number, v: number, scale: number): number {
   return THREE.MathUtils.lerp(THREE.MathUtils.lerp(a, b, fx), THREE.MathUtils.lerp(c, d, fx), fy);
 }
 
-/** One shared density/clot/wetness map, made at boot, never uploaded on hits. */
-interface ArmBlood {
-  texture: THREE.DataTexture;
-  amount: ReturnType<typeof uniform>;
-  setHealthFraction(fraction: number): void;
-  decorate(
-    material: MeshStandardNodeMaterial,
-    base?: Node<'vec3'>,
-    roughness?: Node<'float'>,
-    eligible?: Node<'float'>
-  ): void;
-}
-export function createArmBlood(): ArmBlood {
+/** Density, clot and wetness of a sleeve's blood, made once at boot. */
+export function createArmBlood(): THREE.DataTexture {
   const stains = [...STAINS];
   // Satellite droplets around the larger contact smears, not evenly tiled dots.
   for (let i = 0; i < 96; i++) {
@@ -123,63 +94,12 @@ export function createArmBlood(): ArmBlood {
   }
   const texture = new THREE.DataTexture(data, WIDTH, HEIGHT);
   texture.name = 'arm-blood-mask';
-  texture.wrapS = THREE.RepeatWrapping;
-  texture.minFilter = texture.magFilter = THREE.LinearFilter;
   texture.needsUpdate = true;
-  const amount = uniform(0);
-  const p = attribute('armBloodPosition', 'vec3');
-  const uv = vec2(
-    atan(p.y, p.x)
-      .div(Math.PI * 2)
-      .add(0.5),
-    p.z.div(LENGTH)
-  );
-  const sample = textureNode(texture).sample(uv);
-  const blood = smoothstep(float(1).sub(amount), float(1.12).sub(amount), sample.r)
-    .mul(step(0.0001, amount))
-    .toVar('armBlood');
-  const soaked = smoothstep(
-    max(0.02, float(0.82).sub(amount)),
-    max(0.08, float(1.08).sub(amount)),
-    sample.r
-  ).mul(smoothstep(0, 0.2, amount));
-  return {
-    texture,
-    amount,
-    setHealthFraction(fraction: number): void {
-      amount.value = 1 - clamp01(fraction);
-    },
-    decorate(
-      material: MeshStandardNodeMaterial,
-      base = materialColor.rgb,
-      roughness = materialRoughness,
-      eligible = float(1)
-    ): void {
-      // Explicit bases let a consolidated surface retain its authored maps/factors.
-      // Eligibility excludes glove surfaces even where their bind positions overlap.
-      const localizedBlood = blood.mul(eligible);
-      const localizedSoaked = soaked.mul(eligible);
-      const stained = mix(vec3(0.004, 0.0003, 0.00035), vec3(0.018, 0.0007, 0.0012), sample.g).mul(
-        clamp(base.rgb.mul(12), vec3(0.55), vec3(1))
-      );
-      const absorbed = mix(
-        base.rgb,
-        base.rgb.mul(vec3(0.32, 0.1, 0.08)),
-        localizedSoaked.mul(0.65)
-      );
-      material.colorNode = vec4(mix(absorbed, stained, localizedBlood), 1);
-      material.roughnessNode = mix(
-        roughness,
-        mix(0.88, 0.6, sample.b.mul(localizedBlood)),
-        localizedBlood
-      );
-      // Same graph at full health and injured: no mid-combat permutations.
-      material.customProgramCacheKey = (): string => 'arm-blood-tsl-v2';
-    },
-  };
+  return texture;
 }
 
-/** Separate bind coordinates survive skinning and do not disturb either UV set. */
+/** Put each vertex's place on the sleeve into its colour, which skinning leaves alone. The
+ * shader reads the angle from x and y, and the share of `LENGTH` from z. */
 export function addArmBloodCoordinates(
   geometry: THREE.BufferGeometry,
   source: THREE.SkinnedMesh,
@@ -189,5 +109,12 @@ export function addArmBloodCoordinates(
   positions.applyMatrix4(source.matrixWorld);
   // Offset the right arm's pattern rather than repeat an identical pair of marks.
   if (side > 0) positions.applyMatrix4(new THREE.Matrix4().makeRotationZ(0.9));
-  geometry.setAttribute('armBloodPosition', positions);
+  const color = new Float32Array(positions.count * 3);
+  for (let i = 0; i < positions.count; i++) {
+    const angle = Math.atan2(positions.getY(i), positions.getX(i));
+    color[i * 3] = 0.5 + Math.cos(angle) / 2;
+    color[i * 3 + 1] = 0.5 + Math.sin(angle) / 2;
+    color[i * 3 + 2] = clamp01(positions.getZ(i) / LENGTH);
+  }
+  geometry.setAttribute('color', new THREE.BufferAttribute(color, 3));
 }

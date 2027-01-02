@@ -13,7 +13,7 @@ import type { Collider, PhysicsSystem } from '../physics/index.ts';
 import { CameraRig } from './camera.ts';
 import { HealController, type HealHudState } from './heal.ts';
 import { Health } from './health.ts';
-import { LowHealthPass } from './lowhealth.ts';
+import { Injury } from './lowhealth.ts';
 import { Movement } from './movement.ts';
 import type { PlayerMoveState } from './movement.ts';
 import { CAMERA, FOOTSTEP, HEALTH, JUMP_SPEED, MOVE, STANCE } from './tuning.ts';
@@ -42,11 +42,11 @@ export class PlayerSystem {
   declare physics: PhysicsSystem;
 
   static readonly id = 'player';
-  static readonly deps: SystemId[] = ['physics', 'world', 'render'];
+  static readonly deps: SystemId[] = ['physics', 'world'];
 
   /** Lets `ai` / `physics` recognise the local player from an owner pointer. */
   isPlayer: boolean = true;
-  readonly lowHealthPass = new LowHealthPass();
+  readonly injury = new Injury();
   hitbox: Collider | null = null;
   _nearMissShots: Float64Array = new Float64Array(64);
   _nearMissCursor: number = 0;
@@ -115,9 +115,6 @@ export class PlayerSystem {
     });
     this._syncHitbox();
 
-    // ---- low-health treatment -------------------------------------------
-    ctx.get('render').registerPass(this.lowHealthPass);
-
     // ---- incoming damage / suppression ----------------------------------
     ctx.events.on('damage:dealt', (e): void => this._onDamageDealt(e));
     ctx.events.on('explosion', (e): void => this._onExplosion(e));
@@ -130,12 +127,7 @@ export class PlayerSystem {
         `${spawn.feet.z.toFixed(1)} · walk ${STANCE.stand.speed} sprint ${MOVE.sprintSpeed} m/s · ` +
         `jump ${JUMP_SPEED.toFixed(2)} m/s (apex 0.60 m)`
     );
-    this.lowHealthPass.load();
-  }
-
-  /** The blood map downloads while later systems start; the graph needs it from its first frame. */
-  async prewarmMaterials(): Promise<void> {
-    await this.lowHealthPass.loaded;
+    this.injury.load();
   }
 
   _resolveSpawn(): { feet: THREE.Vector3; yaw: number } {
@@ -219,7 +211,7 @@ export class PlayerSystem {
       else this.rig.forward.set(0, 0, -1).applyQuaternion(ctx.camera.quaternion);
     }
 
-    this.lowHealthPass.sync(this.health);
+    this.injury.sync(this.health);
     this._syncHitbox();
     this._publishState();
   }

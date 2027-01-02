@@ -2,14 +2,9 @@ import { test } from 'bun:test';
 import assert from 'node:assert/strict';
 
 import * as THREE from 'three';
-import type NodeBuilder from 'three/src/nodes/core/NodeBuilder.js';
-import { uniform } from 'three/tsl';
-import { EnvironmentNode, MeshStandardNodeMaterial, type Renderer } from 'three/webgpu';
 
 import { FxSystem } from '../../src/fx/index.ts';
-import { RenderSystem } from '../../src/render/index-webgpu.ts';
-import { IndirectLighting } from '../../src/render/indirect-webgpu.ts';
-import { LampShadows } from '../../src/render/lamp-shadows.ts';
+import { LightPool } from '../../src/fx/lights.ts';
 import { SCENE_LUX } from '../../src/sky/atmosphere.ts';
 import { SkySystem } from '../../src/sky/index.ts';
 import { WorldSystem } from '../../src/world/index.ts';
@@ -48,7 +43,7 @@ test('day, night, outage and dark-sky lighting', async (): Promise<void> => {
   let sunAltitude = 1;
   Object.defineProperty(sky, 'sunAltitude', { get: (): number => sunAltitude });
   sky.clockRunning = true;
-  sky._bakeSky = sky._bakeEnv = (): void => {};
+  sky._bake = sky['refreshHeavens'] = (): void => {};
   sky.cloudShadowAt = (): number => 1;
   sky._applyLightIntensities = sky._updateCelestial = (): void => {};
   sky.update(0, ctx);
@@ -67,78 +62,18 @@ test('day, night, outage and dark-sky lighting', async (): Promise<void> => {
   sky.update(100, ctx);
   assert.equal(sky.hour, held, 'captures and Training hold explicit time');
 
-  // Adaptation runs in stops even when a doorway changes the target by orders of magnitude.
-  for (const target of [0.001, 100000]) {
-    const eye = new RenderSystem();
-    eye._meterReady = true;
-    eye._exposureTarget = target;
-    eye._updateExposure(0);
-    assert.equal(eye._exposure, 1);
-    eye._updateExposure(1 / 30);
-    const step = Math.log2(eye._exposure);
-    assert.equal(Math.sign(step), Math.sign(Math.log2(target)));
-    assert.ok(Math.abs(step) < 0.3);
-  }
-
-  // The sensor limit cannot depend on the hour outside. A shaded room can ask
-  // for more than the former daylight limit; the darkest scene still saturates
-  // at the existing night sensor limit, rather than lifting its mesopic key.
-  for (const [luminance, expected] of [
-    [1e-9, 128000],
-    [1e-4, null],
-  ] as const) {
-    const r = new RenderSystem();
-    r._meterPass = fixture<NonNullable<RenderSystem['_meterPass']>>({
-      sample: (): Promise<number> => Promise.resolve(luminance),
-    });
-    await r._meter();
-    if (expected) assert.equal(r._exposureTarget, expected);
-    else assert(r._exposureTarget > 5 && r._exposureTarget < 128000);
-  }
-
   // Zero owned directional light is authoritative: no daytime fallback.
   const skyLights = new SkySystem();
   const { sunLight: sun, moonLight: moon } = skyLights;
   skyLights._cloudOcclusion = 0.5;
   const providers = { sky: skyLights };
-  const lightingCtx = createTestContext({ providers });
-  // A shared material takes one lighting hook, however often it is patched.
-  const shared = new MeshStandardNodeMaterial();
-  shared.envNode = uniform(new THREE.Vector3());
-  const gameRenderer = fixture<Renderer>({});
-  const environment = (renderer: Renderer): unknown =>
-    shared.setupEnvironment(fixture<NodeBuilder>({ renderer, camera: lightingCtx.viewCamera }))
-      ?.constructor;
-  const fill = new IndirectLighting(lightingCtx, gameRenderer);
-  fill.patch(shared);
-  /* oxlint-disable typescript/unbound-method -- comparing hook identity, never invoking it. */
-  const patched = shared.setupEnvironment;
-  fill.patch(shared);
-  assert.equal(shared.setupEnvironment, patched);
-  assert.notEqual(environment(gameRenderer), EnvironmentNode);
-  // The market preview's renderer shares view materials, not the game's lighting field.
-  assert.equal(environment(fixture<Renderer>({})), EnvironmentNode);
-  /* oxlint-enable typescript/unbound-method */
-  const render = new RenderSystem(),
-    keyProxy = render._key;
   for (const key of [moon, sun, moon]) {
-    key.position.set(key === moon ? -3 : 4, 8, 2);
+    key.direction.set(key === moon ? -3 : 4, 8, 2).normalize();
     skyLights._baseSunIntensity = key === moon ? 0 : 3;
     moon.intensity = key === moon ? 0.03 : 0;
     skyLights._applyLightIntensities();
     assert.equal(skyLights.keyLight, key);
-    assert(skyLights.keyDirection.distanceTo(key.position.clone().normalize()) < 1e-12);
-    render._syncSun(lightingCtx);
-    assert.equal(render._key, keyProxy, 'handoffs retain the shader light identity');
-    assert.equal(skyLights.shared.uKeyDir.value, skyLights.keyDirection);
-    assert.equal(keyProxy.intensity, key.intensity);
-    assert.equal(
-      skyLights.shared.uKeyIrr.value.x,
-      keyProxy.color.r * keyProxy.intensity,
-      'fog uses the same cloud-dimmed key as surfaces'
-    );
-    assert.deepEqual(keyProxy.color, key.color);
-    assert.deepEqual(keyProxy.position, key.position);
+    assert(skyLights.keyDirection.equals(key.direction));
   }
 
   // The key uses the placed light (including its near-horizon clamp), not the
@@ -148,35 +83,22 @@ test('day, night, outage and dark-sky lighting', async (): Promise<void> => {
   assert(skyLights.keyDirection.y > 0);
   moon.intensity = 0;
   skyLights._applyLightIntensities();
-  render._syncSun(lightingCtx);
-  assert.equal(render._key.intensity, 0, 'zero owned key stays dark');
-  skyLights.keyLight = moon;
+  assert.equal(skyLights.keyLight.intensity, 0, 'zero owned key stays dark');
   sun.intensity = 3;
 
-  // FX runs before render synchronization: emitted data must use this tick's
-  // authored key, not the previous draw's proxy value.
-  const litLayer = fixture<FxSystem['lit']>({
-    uniforms: fixture<FxSystem['lit']['uniforms']>({
-      uSunDir: uniform(new THREE.Vector3()),
-      uSunCol: uniform(new THREE.Vector3()),
-      uAmbTop: uniform(new THREE.Vector3()),
-      uAmbBot: uniform(new THREE.Vector3()),
-      uUpView: uniform(new THREE.Vector3()),
-    }),
-  });
   const fx = new FxSystem();
-  fx.litLayers = [litLayer];
   const fxCtx = createTestContext({ camera: ctx.camera, providers });
-  keyProxy.intensity = 4.3;
-  fx._syncLighting(fxCtx);
-  assert.equal(fx._sunFactor, 0, 'dark authored key wins over stale bright proxy');
+  fx.lights = new LightPool(fxCtx.scene, 1);
+  fx.ambience = fixture<FxSystem['ambience']>({ update(): void {} });
+  skyLights.keyLight = moon;
+  fx.update(0, fxCtx);
+  assert.equal(fx._sunFactor, 0, 'dark key');
   skyLights.keyLight = sun;
-  fx._syncLighting(fxCtx);
-  assert.equal(fx._sunFactor, sun.intensity / 4.3);
-  assert.equal(litLayer.uniforms.uSunCol.value.x, sun.color.r * sun.intensity);
+  fx.update(0, fxCtx);
+  assert(Math.abs(fx._sunFactor - sun.intensity / 4.3) < 1e-12);
 
   // Power changes affect lamps and their emissive lenses, never interior bulbs.
-  const lens = new MeshStandardNodeMaterial({ emissive: 0xffffff });
+  const lens = new THREE.MeshStandardMaterial({ emissive: 0xffffff });
   const world = new WorldSystem();
   world.root = new THREE.Group();
   world._material = (): typeof lens => lens;
@@ -212,31 +134,4 @@ test('day, night, outage and dark-sky lighting', async (): Promise<void> => {
   assert.equal(lamp.visible, true, 'power cut does not remove a shader light slot');
   setPower(1);
   assert.equal(lamp.intensity, 250 / SCENE_LUX);
-});
-
-// A wall 5 m along +X stops a street lamp's light behind it and nowhere else.
-test('a wall stops the light of a street lamp behind it', (): void => {
-  // A hard hemisphere cone isolates occlusion from the cone falloff.
-  const street = new THREE.SpotLight(0xffffff, 1, 22, Math.PI / 2, 0, 2);
-  street.position.set(0, 5, 0);
-  const narrow = street.clone();
-  narrow.angle = Math.PI / 4;
-  const shadows = new LampShadows([street, narrow], (origin, direction, far): number => {
-    const t = direction.x > 0 ? (5 - origin.x) / direction.x : far;
-    const ground = direction.y < 0 ? -origin.y / direction.y : far;
-    return Math.min(far, t, ground);
-  });
-  assert.equal(street.castShadow, true);
-  assert.ok(street.shadow.shadowNode, 'attaches a custom shadow node without a shadow map');
-  const at = (x: number, y: number, z: number): number =>
-    shadows.visibility(street, new THREE.Vector3(x, y, z));
-  assert.equal(at(-9, 4, 2), 1, 'open air is lit');
-  assert.equal(at(4.9, 3, 0), 1, 'the wall itself is lit');
-  assert.equal(at(-14, 0, 6), 1, 'a grazing street does not shadow itself');
-  assert.ok(at(5.5, 3, 0) < 0.1, 'behind the wall only a bounce remains');
-  assert.ok(at(9, 1, 4) < 0.1);
-  assert.equal(at(0, 6, 0), 0, 'nothing above a lamp is lit');
-  assert.equal(shadows.visibility(narrow, new THREE.Vector3(-1, 1, 0)), 1);
-  assert.equal(shadows.visibility(narrow, new THREE.Vector3(-9, 1, 0)), 0, 'the cone cuts off');
-  assert.equal(shadows.visibility(new THREE.PointLight(), new THREE.Vector3(9, 1, 4)), 1);
 });

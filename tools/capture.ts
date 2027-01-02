@@ -4,7 +4,6 @@
  * PORT=<n> shares a running one. Fails on a black frame or any browser error.
  * Usage: bun tools/capture.ts --shot=hero --out=/tmp/hero.png
  *        bun tools/capture.ts --map=training-grounds --shot=canopyNoon --out=/tmp/canopy.png
- *        bun tools/capture.ts --shot=roomDay --indirect=1000 --out=/tmp/incident.png # white in lux
  *        bun tools/capture.ts --weapon=mcx --clip=reloadEmpty --at=2.5 --out=/tmp/mcx-charge.png
  *        bun tools/capture.ts --weapon=pistol --muzzle=suppressor --shot=ads --out=/tmp/p320.png
  */
@@ -39,7 +38,6 @@ const { values: args } = parseArgs({
     foregrip: { type: 'string' },
     clip: { type: 'string' },
     at: { type: 'string' },
-    indirect: { type: 'string' },
     settle: { type: 'string', default: '90' },
     timeout: { type: 'string', default: '90000' },
     out: { type: 'string' },
@@ -60,7 +58,7 @@ if (CLIP !== undefined || args.at !== undefined) {
 const SHOT = args.shot ?? (CLIP ? 'weapon' : 'default');
 const OUT = resolve(args.out ?? `shots/${SHOT}.png`);
 const TIMEOUT = Number(args.timeout);
-// Let temporal effects, streaming and LOD settle before capture.
+// Let exposure and LOD settle before capture.
 const SETTLE = Number(args.settle);
 const WEAPON = args.weapon ?? 'rifle';
 if (!isWeaponId(WEAPON)) throw new Error(`Unknown weapon: ${WEAPON}`);
@@ -154,13 +152,7 @@ try {
       await page.evaluate((frames): Promise<number> => window.__PUMP__!(frames), SETTLE);
       const clip = CLIP && (await page.evaluate(advanceClipTo, { name: CLIP, at: AT }));
       await page.evaluate((): Promise<number> => window.__PRESENT__!(2));
-      if (args.indirect !== undefined) {
-        const data = await page.evaluate(
-          (white): Promise<string> => window.__CAPTURE_INDIRECT__!(white),
-          Number(args.indirect)
-        );
-        await Bun.write(OUT, Buffer.from(data, 'base64'));
-      } else await Bun.write(OUT, await captureFrame(page));
+      await Bun.write(OUT, await captureFrame(page));
       if (errors.length) throw new Error(`browser errors: ${errors.join('\n')}`);
       const info: unknown = await page.evaluate('window.__RENDER_INFO__ ?? null');
       console.log(

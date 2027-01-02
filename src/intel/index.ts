@@ -158,7 +158,6 @@ export class IntelSystem {
       this.ctx.get('ui').clearPrompt('intel');
       return;
     }
-    // HDR lens feeds the existing bloom; no extra point-light shader variants.
     const pulse = 0.5 - 0.5 * Math.cos((ctx.time.elapsed * 2 * Math.PI) / INTEL.beaconPeriod);
     const glow = INTEL.beaconDim + (INTEL.beaconBright - INTEL.beaconDim) * pulse * pulse;
     this._kit.beacon.color.setRGB(glow, glow * 0.008, glow * 0.002);
@@ -397,17 +396,5 @@ export class IntelSystem {
     this._hitFrame = -1;
     this._awaitRelease = false;
     this.budget = rollBudget(this.rng);
-  }
-
-  /** Stage a pooled prop for the boot graph warm without spawning or consuming RNG. */
-  prewarmMaterials(): () => void {
-    const { group } = this._pool[0];
-    group.visible = true;
-    this.ctx.scene.add(group);
-    this.ctx.get('render').patchMaterials(group);
-    return (): void => {
-      group.visible = false;
-      group.removeFromParent();
-    };
   }
 }

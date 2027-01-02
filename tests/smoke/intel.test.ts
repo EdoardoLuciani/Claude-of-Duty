@@ -3,7 +3,7 @@ import { spyOn, test } from 'bun:test';
 import assert from 'node:assert/strict';
 
 import * as THREE from 'three';
-import { MeshBasicNodeMaterial, MeshStandardNodeMaterial } from 'three/webgpu';
+import { MeshBasicMaterial, MeshStandardMaterial } from 'three';
 
 import { INTEL_POINTS } from '#worldgen/level/intel';
 
@@ -22,7 +22,7 @@ import { INTEL, lureInterval } from '../../src/intel/tuning.ts';
 import { MarketSystem } from '../../src/market/index.ts';
 import { PhysicsSystem } from '../../src/physics/index.ts';
 import type { PlayerSystem } from '../../src/player/index.ts';
-import { RenderSystem } from '../../src/render/index-webgpu.ts';
+import { RenderSystem } from '../../src/render/index.ts';
 import { UiSystem } from '../../src/ui/index.ts';
 import type { PauseMenu } from '../../src/ui/menu.ts';
 import { WeaponSystem } from '../../src/weapons/index.ts';
@@ -441,12 +441,12 @@ test('intel sites spawn, are claimed, pay out and clean up', async (): Promise<v
   const beacon = cache.group.lid.getObjectByName('INTEL_BEACON');
   const spareBeacon = spare.group.lid.getObjectByName('INTEL_BEACON');
   assert(isSingleMaterialMesh(beacon) && isSingleMaterialMesh(spareBeacon));
-  assert(beacon.material instanceof MeshBasicNodeMaterial);
+  assert(beacon.material instanceof MeshBasicMaterial);
   assert.notEqual(cache.group.lid, spare.group.lid, 'pooled hinges move independently');
   assert.equal(spareBeacon.geometry, beacon.geometry, 'pooled cases share geometry');
   assert.equal(spareBeacon.material, beacon.material, 'pooled cases share the pulsed material');
   const body = cache.group.getObjectByName('INTEL_BODY');
-  assert(isSingleMaterialMesh(body) && body.material instanceof MeshStandardNodeMaterial);
+  assert(isSingleMaterialMesh(body) && body.material instanceof MeshStandardMaterial);
   const lid = cache.group.lid.getObjectByName('INTEL_LID');
   assert(
     isSingleMaterialMesh(lid) && lid.material === body.material,
@@ -793,26 +793,6 @@ test('intel sites spawn, are claimed, pay out and clean up', async (): Promise<v
     assert.equal(event.credits, INTEL.credits);
     assert.equal(event.id, `cache-${i}`);
   }
-  // Boot prewarm staging is simulation-transparent and restores scene state.
-  const warm = await harness();
-  const warmRender = new RenderSystem();
-  warmRender.patchMaterials = (): void => {};
-  warm.ctx.render = warmRender;
-  const clock = { ...warm.ctx.time };
-  warm.intel.rng.u32 = (): never => {
-    throw new Error('prewarm consumed gameplay RNG');
-  };
-  const cleanup = warm.intel.prewarmMaterials();
-  // The shared graph warm keeps the same light identities and owns target /
-  // zero-draw restoration; intel only stages a visible pooled cache.
-  assert(warm.ctx.scene.children.includes(warm.intel._pool[0].group));
-  assert(warm.intel._pool[0].group.visible);
-  cleanup();
-  assert.equal(warm.ctx.scene.overrideMaterial, null);
-  assert.deepEqual(warm.ctx.time, clock);
-  assert.equal(warm.intel._used.size, 0);
-  assert.equal(warm.intel._alive.length, 0);
-  assert(!warm.intel._pool[0].group.visible && !warm.intel._pool[0].group.parent);
   // Recent-site preference still respects spacing, and never makes a drop impossible.
   assert.equal(randomMarker(candidates, new Set(), zero, [], firstRng, ['a']).id, 'b');
   assert.equal(randomMarker(candidates, new Set(), zero, [], firstRng, ['a', 'b', 'c']).id, 'a');

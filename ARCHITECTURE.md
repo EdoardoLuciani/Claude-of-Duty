@@ -10,9 +10,9 @@ rules that span subsystems; how one module works is documented beside its code.
 | id / directory            | responsibility                                              |
 | ------------------------- | ----------------------------------------------------------- |
 | `models` (core/models.ts) | Cooked world loading                                        |
-| `render`                  | WebGPU renderer, TSL frame graph, CSM, composite            |
+| `render`                  | The picture: one raw WebGPU pass, shadow maps, exposure     |
 | `materials`               | Baked surface library, prop atlas, surface materials        |
-| `sky`                     | Atmosphere, day/night, environment, volumetric fog          |
+| `sky`                     | Atmosphere, day/night, environment, sky maps                |
 | `world` + tools/worldgen  | Level meshes, metadata, props, spawns                       |
 | `physics`                 | Collision, controllers, rigid bodies, ragdolls, penetration |
 | `player`                  | Movement, camera, health, armour, healing                   |
@@ -165,8 +165,8 @@ immutable: a browser could keep a miss from the middle of a deploy.
   [`world_architecture/`](tools/blender/world_architecture/README.md). Props come from
   [`world_props/`](tools/blender/world_props/README.md) and share one baked atlas, which the
   `prop` palettes sample through mesh UVs.
-- Visual meshes are packed (byte normals and colors, no UVs on world-projected finishes) and
-  large ones split into cells for culling. Collision keeps its own full-precision geometry.
+- Visual meshes are packed: byte normals and colors, no UVs on world-projected finishes.
+  Collision keeps its own full-precision geometry.
 - Bundles ship props instanced and `src/world/prop-merge.ts` merges them at load; collision
   never sees the merge.
 - The game trusts first-party lighting bakes; the offline validator checks them.
@@ -190,73 +190,58 @@ with a small compute pass when either changes. It does not model specular or tra
 - `probeLookup` in `tools/worldgen/transfer-trace.ts` and `volumeLight` in
   `src/render/sky-transfer.ts` weigh probes alike: change them together.
 
-`tools/capture.ts --indirect=<lux>` visualizes incident light.
+In a capture, `window.__MEASURE_FIELD__({ position, normal })` reads this light in lux;
+`tests/e2e/sky-reference.ts` compares it with an independent path tracer.
 
 ## Render
 
-Public surface: `renderer`, `registerPass({ asColorNode })`,
-`warmGraph()`, `blur`, `screenSize`, `depthTexture` (positive view-space metres). There is
-one post pass; it reads the exposed image through the glare's `LensImage`, sharp or out of
-focus at any position, and adds no render target. The graph owns only the targets it creates.
-`ui` writes `blur` for open menus and nearby blasts; never put a CSS filter over the canvas.
+`RenderSystem` (`src/render/index.ts`) owns the canvas and `SceneRenderer`, which draws every
+frame with plain WebGPU and the shaders in `scene.wgsl`. Three supplies the device, the scene
+tree, animation and maths; its renderer only uploads textures, bakes the sky and resolves the
+probe light. The market preview has a Three renderer of its own.
 
-Graph order: depth/normal/velocity prepass → GTAO and world lighting → temporal resolve →
-fog/haze → first-person pass → exposure → glare → low-health lens effect → AgX → optional dithered LUT.
+A frame is one upload, one submit and one pass straight to the canvas, with no anti-aliasing, at
+display brightness: first-person opaque → world depth → world and characters → sky → marks →
+glass and particles → first-person glass and flash → scope → injury and dimming. Shadow maps come
+before it, and a small compute pass meters it afterwards. There are no other targets and no
+post-processing. Whatever darkens the whole picture belongs in the last multiply (`eyeFragment`);
+never put a CSS filter over the canvas.
 
-- First-person depth and history never merge with world depth, history or haze; foreground
-  and HUD never enter temporal history. First-person RGB is premultiplied.
-- Building a shader rebuilds every `rtt()` pass whose node it contains. Give each pass's node to
-  one reader; the others sample `texture(pass.value)` and must run after it.
-- Layer 1 holds fully opaque depth-writing meshes; it is both the prepass set
-  and the sun shadow-caster set. Opt out of shadows with `castShadow = false`. Run the
-  prepass exactly once per frame at every quality.
-- On temporal presets, World Resolution scales the world input lattice, not the drawing
-  buffer. Low has no temporal resolve.
-- The temporal resolve runs `src/render/jetsr.wgsl`, a verbatim copy from the
-  [jetsr](https://github.com/EdoardoLuciani/jetsr) repository; change the algorithm there. It sees no
-  camera matrices, so everything visible, sky included, must write its motion in the prepass.
-- World meshes stay static after load: their shadows draw through a raw WebGPU pass
-  (`src/render/static-shadows-webgpu.ts`), which `tests/e2e/world-smoke.ts` compares with
-  Three's. Materials report caster coverage via `shadowCutout()`; surfaces whose mask needs
-  their node graph stay in Three's pass.
-- World materials skip Three's per-draw refresh. Any node they reach, lighting and shadows
-  included, must keep its changing uniforms in `renderGroup` and never swap its texture.
-- Opaque world meshes also skip Three's per-object work (`src/render/world-drawing-pipeline.ts`):
-  Three prepares each draw once per pass, then the prepared draw is replayed. Their material
-  properties must not change either; emissive and transparent ones stay with Three.
-  `tests/e2e/world-smoke.ts` compares the result with Three's own drawing.
-- Surface materials (`src/materials/shader-tsl.ts`) pass authored numbers and colours as
-  uniforms so palettes share pipelines; only feature switches may change shader code.
-- A surface is two maps from [`world_surfaces/`](tools/blender/world_surfaces/README.md):
-  albedo with height, and normal, roughness and occlusion or metalness. A finish may name an
-  `under` surface that shows where world-position noise, height, wear and grime break the top coat. Detail and macro
-  noise share one array texture; Ultra has no spare texture slots for another map.
-- Three hashes light IDs and shadow state into shaders. Keep practicals and FX pools
-  visible with stable identities and dim with `intensity = 0`. Active point lights must fit
-  the light pool/cluster capacity and have positive cutoff ranges. One render-private
-  directional light carries the brighter of sun and moon.
+- All geometry shares one vertex format and one set of buffers, filled by `GeometryStore`; the
+  buffers have fixed spare room for meshes that are in no scene at the first frame.
+- There is no prewarm: the renderer is made with the first frame, and a mesh or material is uploaded
+  when it is first drawn.
+- Materials are Three's own, used as data: `surface()` copies one into a row of the material
+  table. World finishes are `SurfaceMaterial`, a standard material with the few fields Three lacks,
+  and blood goes through `stains`. Anything else that is not a standard, physical or basic material
+  is an error. Only colour, emission, opacity of basic materials and stains may change after load.
+- `toneMapped: false` marks a collimated reticle: fixed brightness, clipped to the optic's window.
+- Depth is reversed. The first-person view owns the nearest tenth of the range, so it draws first
+  and never meets a wall.
+- World meshes never move or change after load. The renderer takes them from `world.meshes`, not
+  the scene, and cuts them along one grid of squares for culling. Their sun shadows are redrawn
+  only when the sun has moved. Whatever moves casts into a small map round the camera. Opt out
+  with `castShadow = false`.
+- Lamps cast no shadows; a point lamp stops at its room's ceiling (`userData.ceiling`). The
+  flashlight is one retained spotlight owned by Weapons, and its shadow map is drawn only while
+  it is on. Lamps out of view are skipped; past `MAX.lamps` in view, the rest stay dark.
+- World diffuse comes from the baked transfer. Everything reads the same probe volume.
+  Reflections show the sky map as far as the probes see sky, and the bounced light for the rest.
+- The sky map for lighting is small; `sky.heavens` is the sharp one you see, refreshed a strip at
+  a time as the clouds move.
 - Sky is required. Borrow `sky.keyDirection` for lighting; FX read `sky.keyLight`. The
   clock (`src/sky/tuning.ts`) runs at separate day and night rates and freezes in Training,
   captures, on death and while paused.
-- Street lamps are downward spotlights with no shadow maps. `src/render/lamp-shadows.ts`
-  traces how far each lamp reaches across the lower hemisphere at load and attaches a
-  storage-backed `light.shadow.shadowNode`; interior point lights stay clustered and ignore
-  walls and floors, but stop at their room's ceiling (`src/render/room-lights.ts`).
-- World diffuse comes from the baked transfer, not PMREM diffuse. World, characters and weapon
-  read the same probe volume; the weapon reads it at the eye, as it can poke through walls.
 - Lighting is scene-linear in `SCENE_LUX` units (`src/sky/atmosphere.ts`). Practicals are
-  authored in candela. In a capture, `window.__MEASURE_LUX__({ position })` measures lux
-  after applying a shot.
-- The muzzle flash pulse is capped against camera gain for photosensitive safety.
-- Indicator LEDs and handheld displays self-dim against camera gain (`autoDimmer` in
-  `src/render/pre-gain.ts`); light sources keep their authored luminance.
-- HDR targets store radiance pre-multiplied by the previous frame's camera gain; meters
-  undo it. Exposure meters world beauty only, with at most one readback pending.
-- Weapons owns the flashlight beam (`src/weapons/flashlight.ts`), one retained spotlight.
-- Unexpected GPU loss is terminal; intentional destruction (teardown) is not a failure. Init
-  and prewarm must not publish readiness after loss.
-- Compatible instanced meshes may share shader-builder state, never object buffers.
-- Bakes use native top-left UVs and shared `QuadMesh` geometry.
+  authored in candela.
+- The meter reads 64 points of the picture on the GPU and walks the exposure there, jumping
+  only when the time of day is set. The CPU sees it a few frames late as `cameraGain`, which caps the muzzle flash for photosensitive safety.
+- Indicator LEDs and handheld displays self-dim against that exposure (`steady` in the shader);
+  light sources keep their authored luminance.
+- A surface is two maps from [`world_surfaces/`](tools/blender/world_surfaces/README.md):
+  albedo with height, and normal, roughness and occlusion or metalness.
+- Unexpected GPU loss is terminal; intentional destruction (teardown) is not a failure.
+- Sky bakes use native top-left UVs and shared `QuadMesh` geometry.
 
 ## Gameplay HUD
 
@@ -351,14 +336,6 @@ GLBs and `tools/build-assets.ts` rebuilds stale ones during dev and build.
   share one rifle's loudness and give way to a suppressed player gun and to hits on the
   player. Player firearm reports pick suppressed or unsuppressed banks from the
   effective definition.
-
-## Prewarm
-
-`src/core/prewarm.ts` awaits each subsystem's `prewarmMaterials(ctx)` before gameplay. Hooks
-only stage hidden variants and return a cleanup; prewarm runs one `warmGraph()` and cleans up
-in reverse order, also on failure. Staging never spawns gameplay entities, advances the clock
-or RNG, or draws gameplay geometry. Failure is terminal. Three compiles no pipeline in the first
-gameplay frames.
 
 ## Type contracts
 

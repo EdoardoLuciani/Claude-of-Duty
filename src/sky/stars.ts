@@ -88,7 +88,7 @@ const starLayer = (
           .mul(float(1).add(band.mul(1.4)));
 
         // Core plus a faint diffraction skirt; the skirt is what makes the bright
-        // ones read as stars rather than as dead pixels once bloom gets to them.
+        // ones read as stars rather than as dead pixels.
         const core = exp(
           d
             .mul(d)

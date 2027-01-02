@@ -1,19 +1,19 @@
 import * as THREE from 'three';
-import { attribute, smoothstep, uniform } from 'three/tsl';
-import { MeshStandardNodeMaterial } from 'three/webgpu';
 
-import { samplePackedSurface } from '../core/packed-surface.ts';
 import type { StaticWorld } from '../physics/static-world.ts';
+import type { Streamed } from '../render/geometry.ts';
 import { ATLAS_COLS } from './atlas.ts';
 
 /** World-space box-projected decals: query nearby triangles, reject steep normals, clip against
  * six planes (Sutherland-Hodgman), then fan into a preallocated vertex ring.
  * Angular rejection prevents perpendicular smears; projector depth prevents bleed-through.
- * One physical atlas material inherits world lighting/shadows; GPU lifetime fade avoids per-frame CPU work.
+ * Fading is a function of time on the GPU, so the CPU touches a decal once.
  */
 
 /** Scratch size: a triangle clipped by six planes has nine vertices, a few more after rounding. */
 const MAX_POLY = 16;
+/** Floats per vertex: position, normal, uv, then birth, 1/life, fade start and opacity. */
+const STRIDE = 12;
 // Hoisted so projecting a decal allocates nothing.
 const FAN = [0, 0, 0];
 /** Two triangles over a unit square, in half sizes. */
@@ -21,8 +21,6 @@ const QUAD = [-1, -1, 1, -1, 1, 1, -1, -1, 1, 1, -1, 1];
 interface DecalSystemOptions {
   capacity: number;
   albedo: THREE.Texture;
-  normal: THREE.Texture;
-  orm: THREE.Texture;
 }
 interface DecalOptions {
   point: THREE.Vector3Like;
@@ -41,87 +39,25 @@ interface DecalOptions {
   now: number;
 }
 
-export class DecalSystem {
+export class DecalSystem implements Streamed {
   capacity: number;
-  pos: Float32Array;
-  nrm: Float32Array;
-  uvs: Float32Array;
-  dec: Float32Array;
-  _attributes: THREE.BufferAttribute[] = [];
-  geometry: THREE.BufferGeometry;
-  uNow: ReturnType<typeof uniform<'float'>>;
-  material: MeshStandardNodeMaterial;
-  mesh: THREE.Mesh;
+  readonly array: Float32Array<ArrayBuffer>;
+  readonly dirty = { from: Infinity, to: 0 };
+  readonly albedo: THREE.Texture;
+  /** Vertices to draw; the shader drops the expired ones. */
+  count = 0;
   vertsPerDecal: number = 36;
   cursor: number = 0;
-  highWater: number = 0;
-  expireAt: number = -Infinity;
-  private readonly slotExpiry: Float64Array;
   // scratch (allocated once)
   _polyA: Float32Array = new Float32Array(MAX_POLY * 3);
   _polyB: Float32Array = new Float32Array(MAX_POLY * 3);
-  _dirtyLo: number = Infinity;
-  _dirtyHi: number = -Infinity;
 
   /** Capacity comes from config.q.decalBudget. */
   constructor(o: DecalSystemOptions) {
     this.capacity = Math.max(8, o.capacity | 0);
-    this.slotExpiry = new Float64Array(this.capacity);
 
-    const g = new THREE.BufferGeometry();
-    // Keep slot data resident between add()/flush() publications. Native WebGPU
-    // animates fading through uNow, without an unconditional dynamic upload.
-    const stream = (name: string, itemSize: number): Float32Array => {
-      const array = new Float32Array(this.capacity * this.vertsPerDecal * itemSize);
-      const attr = new THREE.BufferAttribute(array, itemSize).setUsage(THREE.StaticDrawUsage);
-      g.setAttribute(name, attr);
-      this._attributes.push(attr);
-      return array;
-    };
-    this.pos = stream('position', 3);
-    this.nrm = stream('normal', 3);
-    this.uvs = stream('uv', 2);
-    this.dec = stream('aDecal', 4);
-    g.setDrawRange(0, 0);
-    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e7);
-    this.geometry = g;
-
-    // Time-based fade driven entirely in the node graph: the CPU touches a
-    // decal exactly once, when it is created. `aDecal` is (birth, 1/life, fade,
-    // opacity); `uNow` is the current simulation time.
-    this.uNow = uniform(0);
-    const aDecal = attribute('aDecal', 'vec4');
-    const age = this.uNow.sub(aDecal.x).mul(aDecal.y);
-    const fade = aDecal.w.mul(smoothstep(aDecal.z, 1.0, age).oneMinus());
-
-    const mat = new MeshStandardNodeMaterial({
-      map: o.albedo,
-      normalMap: o.normal,
-      roughnessMap: o.orm,
-      transparent: true,
-      depthWrite: false,
-      polygonOffset: true,
-      polygonOffsetFactor: -4,
-      polygonOffsetUnits: -8,
-      side: THREE.FrontSide,
-      envMapIntensity: 0.85,
-      normalScale: new THREE.Vector2(1.35, 1.35),
-      alphaTest: 0.004,
-    });
-    samplePackedSurface(mat);
-    mat.name = 'fx-decals';
-    mat.opacityNode = fade;
-    mat.maskNode = age.greaterThanEqual(0.0).and(age.lessThanEqual(1.0));
-    this.material = mat;
-
-    this.mesh = new THREE.Mesh(g, mat);
-    this.mesh.frustumCulled = false;
-    this.mesh.matrixAutoUpdate = false;
-    this.mesh.renderOrder = 4;
-    this.mesh.name = 'fx-decals';
-    this.mesh.receiveShadow = true;
-    this.mesh.castShadow = false;
-    this.mesh.visible = false;
+    this.albedo = o.albedo;
+    this.array = new Float32Array(this.capacity * this.vertsPerDecal * STRIDE);
   }
 
   /** Clip polygon `src`/`n` against plane axis (0..2) sign (+1/-1) limit. */
@@ -286,12 +222,7 @@ export class DecalSystem {
           const wx = p.x + tx * lx + bx * ly + nx * lz + fnx * lift;
           const wy = p.y + ty * lx + by * ly + ny * lz + fny * lift;
           const wz = p.z + tz * lx + bz * ly + nzz * lz + fnz * lift;
-          this.pos[w * 3] = wx;
-          this.pos[w * 3 + 1] = wy;
-          this.pos[w * 3 + 2] = wz;
-          this.nrm[w * 3] = fnx;
-          this.nrm[w * 3 + 1] = fny;
-          this.nrm[w * 3 + 2] = fnz;
+          this._writePlace(w, wx, wy, wz, fnx, fny, fnz);
           this._writeUv(w, lx, ly, hs, o.tile, o.flip);
           w++;
           wrote++;
@@ -305,12 +236,10 @@ export class DecalSystem {
       for (let q = 0; q < 6; q++) {
         const lx = QUAD[q * 2] * hs;
         const ly = QUAD[q * 2 + 1] * hs;
-        this.pos[w * 3] = p.x + tx * lx + bx * ly + nx * lift;
-        this.pos[w * 3 + 1] = p.y + ty * lx + by * ly + ny * lift;
-        this.pos[w * 3 + 2] = p.z + tz * lx + bz * ly + nzz * lift;
-        this.nrm[w * 3] = nx;
-        this.nrm[w * 3 + 1] = ny;
-        this.nrm[w * 3 + 2] = nzz;
+        const wx = p.x + tx * lx + bx * ly + nx * lift;
+        const wy = p.y + ty * lx + by * ly + ny * lift;
+        const wz = p.z + tz * lx + bz * ly + nzz * lift;
+        this._writePlace(w, wx, wy, wz, nx, ny, nzz);
         this._writeUv(w, lx, ly, hs, o.tile, o.flip);
         w++;
         wrote++;
@@ -321,30 +250,38 @@ export class DecalSystem {
     // previous occupant's triangles behind.
     const life = Math.max(0.2, o.life);
     const birth = o.now;
-    for (let v = slot * this.vertsPerDecal; v < limit; v++) {
-      if (v >= slot * this.vertsPerDecal + wrote) {
-        this.pos[v * 3] = 0;
-        this.pos[v * 3 + 1] = 0;
-        this.pos[v * 3 + 2] = 0;
-      }
-      this.dec[v * 4] = birth;
-      this.dec[v * 4 + 1] = 1 / life;
-      this.dec[v * 4 + 2] = o.fade;
-      this.dec[v * 4 + 3] = o.opacity;
+    const start = slot * this.vertsPerDecal;
+    for (let v = start; v < limit; v++) {
+      if (v >= start + wrote) this._writePlace(v, 0, 0, 0, 0, 0, 0);
+      const at = v * STRIDE + 8;
+      this.array[at] = birth;
+      this.array[at + 1] = 1 / life;
+      this.array[at + 2] = o.fade;
+      this.array[at + 3] = o.opacity;
     }
 
-    if (slot < this._dirtyLo) this._dirtyLo = slot;
-    if (slot > this._dirtyHi) this._dirtyHi = slot;
-    if (slot + 1 > this.highWater) this.highWater = slot + 1;
-    const previous = this.slotExpiry[slot];
-    const expires = (this.slotExpiry[slot] = birth + life);
-    if (expires >= this.expireAt) this.expireAt = expires;
-    else if (previous === this.expireAt) {
-      // Evicting the longest-lived slot can make the batch finite again.
-      this.expireAt = expires;
-      for (let i = 0; i < this.highWater; i++)
-        this.expireAt = Math.max(this.expireAt, this.slotExpiry[i]);
-    }
+    this.dirty.from = Math.min(this.dirty.from, start * STRIDE);
+    this.dirty.to = Math.max(this.dirty.to, limit * STRIDE);
+    this.count = Math.max(this.count, limit);
+  }
+
+  _writePlace(
+    w: number,
+    x: number,
+    y: number,
+    z: number,
+    nx: number,
+    ny: number,
+    nz: number
+  ): void {
+    const { array } = this;
+    const at = w * STRIDE;
+    array[at] = x;
+    array[at + 1] = y;
+    array[at + 2] = z;
+    array[at + 3] = nx;
+    array[at + 4] = ny;
+    array[at + 5] = nz;
   }
 
   _writeUv(w: number, lx: number, ly: number, hs: number, tile: number, flip: boolean): void {
@@ -353,33 +290,11 @@ export class DecalSystem {
     let u = lx / (2 * hs) + 0.5;
     const v = ly / (2 * hs) + 0.5;
     if (flip) u = 1 - u;
-    this.uvs[w * 2] = (u + tx) / ATLAS_COLS;
-    this.uvs[w * 2 + 1] = (v + ty) / ATLAS_COLS;
+    this.array[w * STRIDE + 6] = (u + tx) / ATLAS_COLS;
+    this.array[w * STRIDE + 7] = (v + ty) / ATLAS_COLS;
   }
 
   clear(): void {
-    this.cursor = this.highWater = 0;
-    this._dirtyLo = Infinity;
-    this._dirtyHi = this.expireAt = -Infinity;
-    this.geometry.setDrawRange(0, 0);
-    this.mesh.visible = false;
-  }
-
-  flush(now: number): void {
-    this.uNow.value = now;
-    if (this._dirtyHi >= this._dirtyLo) {
-      const vpd = this.vertsPerDecal;
-      const start = this._dirtyLo * vpd;
-      const count = (this._dirtyHi - this._dirtyLo + 1) * vpd;
-      for (const attr of this._attributes) {
-        attr.addUpdateRange(start * attr.itemSize, count * attr.itemSize);
-        attr.needsUpdate = true;
-      }
-      this._dirtyLo = Infinity;
-      this._dirtyHi = -Infinity;
-    }
-    const verts = this.highWater * this.vertsPerDecal;
-    this.geometry.setDrawRange(0, verts);
-    this.mesh.visible = verts > 0 && now < this.expireAt;
+    this.cursor = this.count = 0;
   }
 }

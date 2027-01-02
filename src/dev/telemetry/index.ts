@@ -55,7 +55,7 @@ async function loadedRevision(): Promise<string> {
 
 /**
  * Opt-in local gameplay recorder, loaded only for `?telemetry=1` and started after
- * shader warm-up, so ordinary play pays no cost. F7 marks a moment with a note and a
+ * boot, so ordinary play pays no cost. F7 marks a moment with a note and a
  * screenshot; F8 saves every run so far and keeps recording. See format.ts for the files and
  * tools/telemetry.ts for the report. `window.__TELEMETRY__` is this system.
  */

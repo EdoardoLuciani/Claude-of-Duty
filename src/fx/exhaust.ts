@@ -5,7 +5,6 @@ import { P } from './atlas.ts';
 import type { FxSystem } from './index.ts';
 import {
   additiveIntensity,
-  PARTICLE_FLAG_BORN_VISIBLE,
   resetSpawn,
   setSpawnColorRamp,
   setSpawnPosition,
@@ -43,8 +42,7 @@ function flame(
   s.drag = 0;
   setSpawnColorRamp(s, 1, 0.8, 0.5, 1, 0.55, 0.2);
   s.i0 = s.i1 = intensity;
-  s.flags = PARTICLE_FLAG_BORN_VISIBLE;
-  s.soft = 0.2;
+  s.bornVisible = true;
   fx.emitAdd(s);
 }
 
@@ -83,7 +81,6 @@ export function motorExhaust(
     setSpawnColorRamp(s, 0.5, 0.49, 0.47, 0.55, 0.54, 0.52);
     s.alpha = rng.range(0.45, 0.65);
     s.alphaCurve = 1.4;
-    s.soft = 0.6;
     s.turb = 0.3;
     s.turbFreq = 0.8;
     fx.emitLit(s);

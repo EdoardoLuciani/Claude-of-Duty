@@ -26,7 +26,6 @@ import type { FxSystem } from '../../src/fx/index.ts';
 import { PhysicsSystem } from '../../src/physics/index.ts';
 import type { RigidBody } from '../../src/physics/rigidbody.ts';
 import { RadioSystem } from '../../src/radio/index.ts';
-import type { RenderSystem } from '../../src/render/index-webgpu.ts';
 import { BASE_ATTACHMENTS } from '../../src/weapons/attachment-rules.ts';
 import { WeaponSystem } from '../../src/weapons/index.ts';
 import type { WeaponLaser } from '../../src/weapons/laser.ts';
@@ -453,7 +452,7 @@ test('grenade and radio equip, cook, throw and send', async (): Promise<void> =>
         update: fixture<WeaponLaser['update']>((): object => ({ point, actor: soldier })),
       }),
       createTestContext({
-        providers: { render: fixture<RenderSystem>({ screenSize: new THREE.Vector2(16, 9) }) },
+        canvas: fixture<HTMLCanvasElement>({ height: 9 }),
       })
     );
     assert(

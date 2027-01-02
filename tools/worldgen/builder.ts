@@ -1,13 +1,11 @@
 import * as THREE from 'three';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
-import type { MaterialOptions } from '../../src/materials/index.ts';
 import { LIBRARY } from '../../src/materials/library.ts';
+import type { SurfaceOptions } from '../../src/materials/surface.ts';
 import type { SurfaceName } from '../../src/physics/surfaces.ts';
 import { PALETTE } from '../../src/world/palette.ts';
 import type { Finish } from '../../src/world/palette.ts';
-import { CELL_METRES } from '../../src/world/prop-merge.ts';
-import { compact } from './pack.ts';
 import type { Impact } from './pack.ts';
 import { Accum, trs } from './util.ts';
 import type { AssemblyOptions } from './util.ts';
@@ -51,8 +49,8 @@ function impact(
 
 /** Whether a finish samples mesh UVs, in metres, instead of projecting along world axes. */
 const meshMapped = (key: string): boolean => {
-  const { mat }: { mat: MaterialOptions } = LIBRARY[finish(key).name];
-  return mat.uvMode === 'mesh';
+  const surface: SurfaceOptions = LIBRARY[finish(key).name];
+  return surface.uvMode === 'mesh';
 };
 
 /** Pack a finished mesh for shipping: bytes for normals and masks, and UVs only where sampled. */
@@ -66,29 +64,6 @@ function pack(geo: THREE.BufferGeometry, key: string): void {
   bytes('normal', new Int8Array(count * 3), 127);
   if (geo.hasAttribute('color')) bytes('color', new Uint8Array(count * 3), 255);
   if (!meshMapped(key)) geo.deleteAttribute('uv');
-}
-
-/** Only split batches worth a draw per cell. */
-const SPLIT_TRIANGLES = 60_000;
-
-/** Divide a city-wide batch by map cell so that views cull what is behind them. */
-function splitCells(geo: THREE.BufferGeometry): THREE.BufferGeometry[] {
-  const index = geo.index!.array;
-  if (index.length < SPLIT_TRIANGLES * 3) return [geo];
-  const position = geo.getAttribute('position');
-  const cells = new Map<string, number[]>();
-  for (let i = 0; i < index.length; i += 3) {
-    const corners = [index[i], index[i + 1], index[i + 2]];
-    const cell = (axis: number): number =>
-      Math.floor(
-        corners.reduce((sum, v): number => sum + position.getComponent(v, axis), 0) /
-          (3 * CELL_METRES)
-      );
-    cells.getOrInsertComputed(`${cell(0)},${cell(2)}`, (): number[] => []).push(...corners);
-  }
-  return Array.from(cells.values(), (corners): THREE.BufferGeometry =>
-    compact(geo, Uint32Array.from(corners))
-  );
 }
 
 /**
@@ -262,13 +237,11 @@ export class Assembler {
       }
       geo.deleteAttribute('_solid');
       this.stats.staticTris += indices.length / 3;
-      for (const cell of splitCells(geo)) {
-        const mesh = new THREE.Mesh(cell, material);
-        mesh.name = name;
-        mesh.userData.palette = key;
-        root.add(mesh);
-        this.stats.drawCalls++;
-      }
+      const mesh = new THREE.Mesh(geo, material);
+      mesh.name = name;
+      mesh.userData.palette = key;
+      root.add(mesh);
+      this.stats.drawCalls++;
     }
     this.batches.clear(); // frees the merged geometry before the nav and light bakes
 

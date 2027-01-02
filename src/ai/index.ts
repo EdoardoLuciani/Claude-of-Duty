@@ -188,22 +188,6 @@ export class AiSystem {
     return out.setY(position.y + up);
   }
 
-  /** Show the warm-up every mesh it will draw. */
-  prewarmMaterials(): () => void {
-    const stage = new THREE.Group(),
-      { root, bones } = new Puppet(this.motion);
-    stage.add(root);
-    for (const model of this.models.values())
-      for (const geometry of model.levels) {
-        const mesh = dress(model, bones);
-        mesh.geometry = geometry;
-        stage.add(mesh);
-      }
-    this.ctx.scene.add(stage);
-    this.ctx.get('render').patchMaterials(stage);
-    return (): void => void stage.removeFromParent();
-  }
-
   spawn(variant: VariantName, at: THREE.Vector3, yaw: number): Soldier {
     const soldier = new Soldier(
       this.squad,

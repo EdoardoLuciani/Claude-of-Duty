@@ -10,7 +10,6 @@ import { DEFAULT_PLAYABLE_MAP, PLAYABLE_MAPS, SESSION_MODE_POLICY } from './core
 import type { PlayableMap } from './core/playable-maps.ts';
 import { loadPreferences, rememberSuggestedQuality } from './core/preferences.ts';
 import type { Preferences } from './core/preferences.ts';
-import { prewarm } from './core/prewarm.ts';
 import { FxSystem } from './fx/index.ts';
 import { GameSystem } from './game/index.ts';
 import { IntelSystem } from './intel/index.ts';
@@ -21,7 +20,7 @@ import { PhysicsSystem } from './physics/index.ts';
 import { PlayerSystem } from './player/index.ts';
 import { RadioSystem } from './radio/index.ts';
 import { RangeSystem } from './range/index.ts';
-import { RenderSystem } from './render/index-webgpu.ts';
+import { RenderSystem } from './render/index.ts';
 import { suggestQuality, webGpuUnsupported } from './render/webgpu-device.ts';
 import { SkySystem } from './sky/index.ts';
 import { prefetchSoldiers, SoldierSystem } from './soldiers/model.ts';
@@ -32,7 +31,6 @@ import { prefetchWorldTextures, WorldSystem } from './world/index.ts';
 
 declare global {
   interface Window {
-    __PREWARM__?: Awaited<ReturnType<typeof prewarm>>;
     __READY__?: boolean;
     __ENGINE__?: Engine;
   }
@@ -123,7 +121,6 @@ async function bootSession(map: PlayableMap): Promise<void> {
   const engine = new Engine({ canvas, config });
   currentEngine = engine;
   window.__READY__ = false;
-  delete window.__PREWARM__;
   // The HTML shell blocks DOM input during boot; gate native/gamepad consumers too.
   engine.input.enabled = false;
   engine.setGameplaySuspended(!capture);
@@ -176,24 +173,19 @@ async function bootSession(map: PlayableMap): Promise<void> {
 
   const pump = capture ? (await import('./dev/shots.ts')).installShotApi(engine) : null;
 
-  // Warm native variants before starting gameplay; see src/core/prewarm.ts.
+  // What kept loading while later systems started.
   window.__STARTUP__.stage('Preparing graphics…', 0.95);
-  const warmup = await prewarm(engine);
-  // Publish the same report on failure too; readiness remains strictly gated below.
-  window.__PREWARM__ = warmup;
-  if (!warmup.ok && !engine.error)
-    engine.fail('boot', 'prewarm', new Error(`Graphics warmup failed: ${warmup.reason}`));
+  await Promise.all([engine.ctx.get('weapons')._restTask, engine.ctx.get('player').injury.loaded]);
   if (engine.error) throw new Error(engine.error.message);
   // Every model has loaded by now, including the weapons' deferred ones.
   await disposeGLTFLoader(engine.ctx.get('render').renderer);
-  console.info('[boot] prewarm', warmup);
   engine.ctx.peek('telemetry')?.start();
 
   if (!capture) engine.ctx.get('ui').installStartGate(map);
   engine.start();
 
   // The capture handshake is a frame COUNT: lockstep pumps exactly three
-  // frames, independent of how long boot/warmup took in wall-clock time.
+  // frames, independent of how long boot took in wall-clock time.
   const BOOT_FRAMES = 3;
   if (pump) {
     await pump(BOOT_FRAMES);
@@ -212,7 +204,6 @@ async function bootSession(map: PlayableMap): Promise<void> {
 async function disposeSession(engine: Engine): Promise<void> {
   currentEngine = null;
   delete window.__ENGINE__;
-  delete window.__PREWARM__;
   window.__READY__ = false;
   cancelAnimationFrame(readyFrame);
   engine.input.enabled = false;

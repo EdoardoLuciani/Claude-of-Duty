@@ -88,9 +88,7 @@ function spark(
   setSpawnColorRamp(s, C.r, C.g, C.b, C2.r, C2.g, C2.b);
   s.i0 = (o.intensity ?? 1) * rng.range(6, 13);
   s.i1 = 0.2;
-  s.flags = 1;
   s.alphaCurve = 0.45;
-  s.soft = 0.05;
   fx.emitAdd(s);
 
   const bounces = o.bounces ?? 0;
@@ -208,7 +206,6 @@ function concrete(fx: FxSystem, p: Vec3Like, n: Vec3Like, inc: Vec3Like, e: numb
   s.i0 = 10 * e;
   s.i1 = 0;
   s.alphaCurve = 0.7;
-  s.soft = 0.25;
   fx.emitAdd(s);
 
   // Three staggered sub-puffs read as an aerosol. Use the struck surface's albedo
@@ -251,7 +248,6 @@ function concrete(fx: FxSystem, p: Vec3Like, n: Vec3Like, inc: Vec3Like, e: numb
     s.i1 = 1;
     s.alpha = rng.range(0.4, 0.72) * (band === 2 ? 0.7 : 1);
     s.alphaCurve = 1.5;
-    s.soft = 0.09;
     s.turb = 0.05;
     s.turbFreq = 2.4;
     fx.emitLit(s);
@@ -279,7 +275,6 @@ function concrete(fx: FxSystem, p: Vec3Like, n: Vec3Like, inc: Vec3Like, e: numb
     setSpawnColorRamp(s, 0.58, 0.475, 0.34, 0.47, 0.38, 0.27);
     s.alpha = rng.range(0.35, 0.6);
     s.alphaCurve = 1.2;
-    s.soft = 0.08;
     fx.emitLit(s);
   }
 
@@ -302,7 +297,6 @@ function concrete(fx: FxSystem, p: Vec3Like, n: Vec3Like, inc: Vec3Like, e: numb
     setSpawnColorRamp(s, 0.5, 0.48, 0.45, 0.42, 0.4, 0.38);
     s.i1 = 1;
     s.alphaCurve = 0.25;
-    s.soft = 0.06;
     fx.emitLit(s);
   }
 
@@ -354,7 +348,6 @@ function concrete(fx: FxSystem, p: Vec3Like, n: Vec3Like, inc: Vec3Like, e: numb
     setSpawnColorRamp(s, 0.55, 0.49, 0.4, 0.46, 0.41, 0.34);
     s.alpha = rng.range(0.28, 0.46);
     s.alphaCurve = 1.35;
-    s.soft = 0.14;
     s.turb = 0.14;
     s.turbFreq = 1.1;
     fx.emitLit(s);
@@ -410,7 +403,6 @@ function plaster(fx: FxSystem, p: Vec3Like, n: Vec3Like, inc: Vec3Like, e: numbe
     setSpawnColorRamp(s, 0.74 * lit, 0.63 * lit, 0.465 * lit, 0.63 * lit, 0.53 * lit, 0.385 * lit);
     s.alpha = rng.range(0.42, 0.72) * (band === 2 ? 0.7 : 1);
     s.alphaCurve = 1.6;
-    s.soft = 0.09;
     s.turb = 0.06;
     s.turbFreq = 2;
     fx.emitLit(s);
@@ -432,7 +424,6 @@ function plaster(fx: FxSystem, p: Vec3Like, n: Vec3Like, inc: Vec3Like, e: numbe
     s.spin = rng.signed() * 18;
     setSpawnColorRamp(s, 0.72, 0.65, 0.52, 0.64, 0.575, 0.46);
     s.alphaCurve = 0.25;
-    s.soft = 0.06;
     fx.emitLit(s);
   }
   // 0.3 s directional ejecta along the reflected ray
@@ -454,7 +445,6 @@ function plaster(fx: FxSystem, p: Vec3Like, n: Vec3Like, inc: Vec3Like, e: numbe
     setSpawnColorRamp(s, 0.77, 0.66, 0.485, 0.65, 0.55, 0.4);
     s.alpha = rng.range(0.35, 0.6);
     s.alphaCurve = 1.2;
-    s.soft = 0.08;
     fx.emitLit(s);
   }
   bulletHole(fx, p, n, { tile: D.HOLE_PLASTER, min: 0.045, max: 0.07, e, soot: 0.15 });
@@ -481,8 +471,8 @@ function metal(fx: FxSystem, p: Vec3Like, n: Vec3Like, inc: Vec3Like, e: number)
   s.z = p.z + n.z * 0.012 + rz * rlen;
   s.tile = P.FLASH_LOBE;
   // 0.30 m, not 0.58: at half a metre across and this radiance the tongue and the
-  // core fused into one clipped white ball through the bloom and the spark shower
-  // behind it — the actual subject of a steel hit — stopped reading at all.
+  // core fused into one clipped white ball and the spark shower behind it — the
+  // actual subject of a steel hit — stopped reading at all.
   s.size0 = 0.08 * e;
   s.size1 = 0.3 * e;
   s.sizeCurve = 0.38;
@@ -493,7 +483,6 @@ function metal(fx: FxSystem, p: Vec3Like, n: Vec3Like, inc: Vec3Like, e: number)
   s.i0 = 9 * e;
   s.i1 = 0;
   s.alphaCurve = 0.6;
-  s.soft = 0.2;
   fx.emitAdd(s);
   s = resetSpawn(rng.float());
   setSpawnPosition(s, p.x + n.x * 0.012, p.y + n.y * 0.012, p.z + n.z * 0.012);
@@ -504,13 +493,11 @@ function metal(fx: FxSystem, p: Vec3Like, n: Vec3Like, inc: Vec3Like, e: number)
   s.life = 0.075;
   s.drag = 8;
   // 24, not 40: a ricochet is a spark burst, not a light bulb. Above ~30 the
-  // bloom turns the whole hit into a white ball and the spark shower behind it
-  // stops reading.
+  // whole hit turns into a white ball and the spark shower behind it stops reading.
   setSpawnColorRamp(s, 1, 0.97, 0.92, 1, 0.55, 0.2);
   s.i0 = 24 * e;
   s.i1 = 0;
   s.alphaCurve = 0.5;
-  s.soft = 0.2;
   fx.emitAdd(s);
 
   // spark shower — velocity-aligned streaks, flickering, tight around the
@@ -565,8 +552,6 @@ function metal(fx: FxSystem, p: Vec3Like, n: Vec3Like, inc: Vec3Like, e: number)
     s.i0 = rng.range(5, 10);
     s.i1 = 0.1;
     s.alphaCurve = 0.7;
-    s.flags = 1;
-    s.soft = 0.05;
     fx.emitAdd(s);
   }
 
@@ -589,13 +574,10 @@ function metal(fx: FxSystem, p: Vec3Like, n: Vec3Like, inc: Vec3Like, e: number)
     setSpawnColorRamp(s, 0.2, 0.19, 0.18, 0.26, 0.25, 0.24);
     s.alpha = rng.range(0.3, 0.5);
     s.alphaCurve = 1.7;
-    s.soft = 0.1;
     s.turb = 0.09;
     s.turbFreq = 1.8;
     fx.emitLit(s);
   }
-
-  fx.haze(p.x + n.x * 0.06, p.y + n.y * 0.06, p.z + n.z * 0.06, 0.15, 2.6, 0.13, 0.45);
 
   if (grazing > 0.6) {
     fx.addDecal(p, n, {
@@ -644,7 +626,6 @@ function wood(fx: FxSystem, p: Vec3Like, n: Vec3Like, inc: Vec3Like, e: number):
     s.spin = rng.signed() * 26;
     setSpawnColorRamp(s, 0.44, 0.3, 0.16, 0.36, 0.24, 0.13);
     s.alphaCurve = 0.25;
-    s.soft = 0.06;
     fx.emitLit(s);
   }
   const nDust = Math.round(5 * q) + 2;
@@ -667,7 +648,6 @@ function wood(fx: FxSystem, p: Vec3Like, n: Vec3Like, inc: Vec3Like, e: number):
     setSpawnColorRamp(s, 0.46, 0.34, 0.2, 0.38, 0.28, 0.17);
     s.alpha = rng.range(0.5, 0.8);
     s.alphaCurve = 1.5;
-    s.soft = 0.09;
     s.turb = 0.05;
     s.turbFreq = 2.2;
     fx.emitLit(s);
@@ -704,7 +684,6 @@ function ground(fx: FxSystem, p: Vec3Like, n: Vec3Like, e: number, sand: boolean
     setSpawnColorRamp(s, cr, cg, cb, cr * 0.85, cg * 0.85, cb * 0.85);
     s.alpha = rng.range(0.6, 0.95);
     s.alphaCurve = 1.4;
-    s.soft = 0.14;
     s.turb = 0.08;
     s.turbFreq = 1.6;
     fx.emitLit(s);
@@ -726,7 +705,6 @@ function ground(fx: FxSystem, p: Vec3Like, n: Vec3Like, e: number, sand: boolean
     s.spin = rng.signed() * 20;
     setSpawnColorRamp(s, cr * 0.8, cg * 0.8, cb * 0.8, cr * 0.7, cg * 0.7, cb * 0.7);
     s.alphaCurve = 0.3;
-    s.soft = 0.06;
     fx.emitLit(s);
   }
   // The crater a rifle round digs in soil is 8-15 cm, not a third of a metre;
@@ -776,7 +754,6 @@ function glass(fx: FxSystem, p: Vec3Like, n: Vec3Like, inc: Vec3Like): void {
     setSpawnColorRamp(s, 0.72, 0.8, 0.84, 0.6, 0.68, 0.72);
     s.alpha = 0.85;
     s.alphaCurve = 0.3;
-    s.soft = 0.06;
     fx.emitLit(s);
     // the glint that sells glass: a bright specular twinkle riding the shard
     if (rng.float() < 0.55) {
@@ -788,7 +765,6 @@ function glass(fx: FxSystem, p: Vec3Like, n: Vec3Like, inc: Vec3Like): void {
       s.i1 = 0.2;
       s.alpha = 1;
       s.alphaCurve = 1;
-      s.flags = 1;
       fx.emitAdd(s);
     }
   }
@@ -809,7 +785,6 @@ function glass(fx: FxSystem, p: Vec3Like, n: Vec3Like, inc: Vec3Like): void {
     setSpawnColorRamp(s, 0.8, 0.86, 0.9, 0.7, 0.76, 0.8);
     s.alpha = 0.5;
     s.alphaCurve = 1.6;
-    s.soft = 0.1;
     fx.emitLit(s);
   }
   fx.addDecal(p, n, {
@@ -850,7 +825,6 @@ function flesh(fx: FxSystem, p: Vec3Like, n: Vec3Like, inc: Vec3Like, e: number)
     setSpawnColorRamp(s, 0.34, 0.035, 0.03, 0.16, 0.016, 0.014);
     s.alpha = rng.range(0.6, 0.95);
     s.alphaCurve = 1.5;
-    s.soft = 0.08;
     s.turb = 0.04;
     s.turbFreq = 3;
     fx.emitLit(s);
@@ -872,7 +846,6 @@ function flesh(fx: FxSystem, p: Vec3Like, n: Vec3Like, inc: Vec3Like, e: number)
     setSpawnColorRamp(s, 0.3, 0.03, 0.025, 0.22, 0.022, 0.018);
     s.alpha = 0.95;
     s.alphaCurve = 0.35;
-    s.soft = 0.05;
     fx.emitLit(s);
   }
   fx.bloodSpatterBehind(p, inc);
@@ -908,7 +881,6 @@ function soft(fx: FxSystem, p: Vec3Like, n: Vec3Like, inc: Vec3Like, rubber: boo
     }
     s.alpha = rng.range(0.45, 0.7);
     s.alphaCurve = 1.5;
-    s.soft = 0.09;
     fx.emitLit(s);
   }
   for (let i = 0; i < Math.round(5 * q) + 2; i++) {
@@ -938,7 +910,6 @@ function soft(fx: FxSystem, p: Vec3Like, n: Vec3Like, inc: Vec3Like, rubber: boo
     s.g1 = s.g0 * 0.9;
     s.b1 = s.b0 * 0.9;
     s.alphaCurve = 0.35;
-    s.soft = 0.06;
     fx.emitLit(s);
   }
   fx.addDecal(p, n, {
@@ -1007,7 +978,6 @@ export function spawnExit(
     s.g0 = s.g1 = wood ? 0.29 : 0.58;
     s.b0 = s.b1 = wood ? 0.14 : 0.48;
     s.alpha = chip ? 1 : 0.45;
-    s.soft = 0.04;
     s.rot = rng.float() * TAU;
     s.spin = rng.signed() * 8;
     fx.emitLit(s);
