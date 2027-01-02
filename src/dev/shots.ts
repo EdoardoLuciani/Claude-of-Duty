@@ -5,6 +5,7 @@ import type { Engine } from '../core/engine.ts';
 import type { WeaponSystem } from '../weapons/index.ts';
 import type { Viewmodel } from '../weapons/viewmodel.ts';
 import { stageFirefight } from './ai-stage.ts';
+import { type FieldProbe, measureField } from './field-meter.ts';
 import { stageFxBurst, stopFxBurst } from './fx-stage.ts';
 
 type ShotOptions = NonNullable<Parameters<WeaponSystem['debugPose']>[1]>;
@@ -278,6 +279,7 @@ declare global {
     __SHOTS__?: typeof SHOTS;
     __APPLY_SHOT__?: (name: string, options?: ShotOptions) => ShotResult;
     __RENDER_INFO__?: Record<string, number> | null;
+    __MEASURE_FIELD__?: (probe: FieldProbe) => Promise<number[]>;
     __PUMP__?: (frames?: number) => Promise<number>;
     __PRESENT__?: (frames?: number) => Promise<number>;
   }
@@ -352,6 +354,7 @@ export function installShotApi(engine: Engine): (frames?: number) => Promise<num
       return orig.call(this, fake);
     })(engine.step.bind(engine));
 
+  window.__MEASURE_FIELD__ = (probe): Promise<number[]> => measureField(engine, probe);
   window.__RENDER_INFO__ = null;
   const snapInfo = (): void => {
     window.__RENDER_INFO__ = shotRenderInfo(engine);

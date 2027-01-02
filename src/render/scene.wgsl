@@ -221,7 +221,8 @@ fn shade(in: Varyings, front: bool) -> vec4f {
   var open = 1.0;
   var alpha = m.opacity;
   if (m.kind == WORLD) { // normal xy, roughness, occlusion
-    rough *= s.z; open = s.w;
+    rough *= s.z;
+    if (metal < 0) { metal = s.w; } else { open = s.w; }
   } else if (m.kind == ARMS) { // occlusion, roughness, fabric
     rough *= s.y; open = s.x; metal = 0;
   } else if (m.kind != PLAIN) {

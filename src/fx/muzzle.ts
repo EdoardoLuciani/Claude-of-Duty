@@ -74,8 +74,8 @@ const MUZZLE_PROFILES = {
 
 // The measured rifle pulse in Pemčák et al. (2024), Fig. 6, is nearly gone by 6 ms.
 // https://doi.org/10.3849/aimt.01843
-export const FLASH_TIME = 0.005;
-export const FLASH_DECAY = 2 / FLASH_TIME;
+const FLASH_TIME = 0.005;
+const FLASH_DECAY = 2 / FLASH_TIME;
 
 // Judged, not measured: the share of the whole flame (spill and sprites alike) a flash hider
 // leaves. Real ones hide more, but a shot must still read.
@@ -144,7 +144,6 @@ function flame(
   s.life = FLASH_TIME;
   s.flags = PARTICLE_FLAG_BORN_VISIBLE;
   s.alphaCurve = 1.5; // any frame sampling the end of the pulse sees only a faint tail
-  s.soft = 0.15;
   return s;
 }
 
@@ -296,7 +295,6 @@ export function muzzleFlash(fx: FxSystem, shot: EngineEventMap['weapon:fire']): 
     setSpawnColorRamp(s, 0.62, 0.57, 0.52, 0.44, 0.44, 0.44);
     s.alpha = rng.range(0.26, 0.44) * (0.7 + prof.smoke * 0.4);
     s.alphaCurve = 1.35;
-    s.soft = 0.22;
     s.turb = 0.05;
     s.turbFreq = 2.4;
     emitLit(s);
@@ -325,7 +323,6 @@ export function muzzleFlash(fx: FxSystem, shot: EngineEventMap['weapon:fire']): 
     setSpawnColorRamp(s, 0.5, 0.49, 0.47, 0.42, 0.41, 0.4);
     s.alpha = rng.range(0.1, 0.2) * (0.6 + prof.smoke * 0.5);
     s.alphaCurve = 1.8;
-    s.soft = 0.25;
     s.turb = 0.06;
     s.turbFreq = 1.6;
     emitLit(s);

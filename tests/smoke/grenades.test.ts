@@ -26,7 +26,7 @@ import type { FxSystem } from '../../src/fx/index.ts';
 import { PhysicsSystem } from '../../src/physics/index.ts';
 import type { RigidBody } from '../../src/physics/rigidbody.ts';
 import { RadioSystem } from '../../src/radio/index.ts';
-import type { RenderSystem } from '../../src/render/index-webgpu.ts';
+import type { RenderSystem } from '../../src/render/index.ts';
 import { BASE_ATTACHMENTS } from '../../src/weapons/attachment-rules.ts';
 import { WeaponSystem } from '../../src/weapons/index.ts';
 import type { WeaponLaser } from '../../src/weapons/laser.ts';

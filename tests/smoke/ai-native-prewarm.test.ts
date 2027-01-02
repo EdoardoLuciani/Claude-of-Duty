@@ -7,7 +7,7 @@ import * as THREE from 'three/webgpu';
 import { AiSystem } from '../../src/ai/index.ts';
 import { RIG } from '../../src/ai/rig.ts';
 import { soldierLevel, SoldierSystem, VARIANT_NAMES } from '../../src/ai/soldier.ts';
-import type { RenderSystem } from '../../src/render/index-webgpu.ts';
+import type { RenderSystem } from '../../src/render/index.ts';
 import { createTestContext } from '../lib/context.ts';
 import { fixture } from '../lib/fixture.ts';
 
@@ -47,7 +47,6 @@ test('soldier loading, prewarm staging, ownership and level selection', async ()
   const soldiers = new SoldierSystem();
   const render = fixture<RenderSystem>({
     renderer: fixture<RenderSystem['renderer']>({ hasFeature: (): boolean => false }),
-    patchMaterials(): void {},
   });
   const ctx = createTestContext({ scene, providers: { render, soldiers } });
   vi.stubGlobal('fetch', async (): Promise<Response> => new Response(new Uint8Array(1)));
@@ -68,7 +67,7 @@ test('soldier loading, prewarm staging, ownership and level selection', async ()
     ai._variants.set(name, model);
     assert.deepEqual(model.weapon.foregrip, [1, 1, 0], 'sockets come from the authored empties');
     const { material } = model;
-    assert(material instanceof THREE.MeshStandardNodeMaterial);
+    assert(material instanceof THREE.MeshStandardMaterial);
     for (const owned of [...model.levels, material, material.map])
       owned?.addEventListener('dispose', (): number => disposed++);
   }
@@ -85,7 +84,6 @@ test('soldier loading, prewarm staging, ownership and level selection', async ()
       [RIG.names.indexOf('Hips'), RIG.names.indexOf('HandR')],
       'exported joints are renumbered to the runtime rig'
     );
-    assert(mesh.castShadow && mesh.receiveShadow, 'compile actual receiving/casting variants');
   }
   cleanup();
   assert.deepEqual(scene.children, [existing]);

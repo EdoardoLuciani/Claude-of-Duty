@@ -26,7 +26,7 @@ const O_LF = 8; // birth, 1/life, drag, gravity
 const O_RT = 12; // rot0, spin, stretch, sizeCurve
 const O_C0 = 16; // colour A rgb, intensity A
 const O_C1 = 20; // colour B rgb, intensity B
-const O_MS = 24; // tile, softness, alpha, alphaCurve
+const O_MS = 24; // tile, unused, alpha, alphaCurve
 const O_EX = 28; // turbAmp, turbFreq, seed, flags
 
 /** Reusable spawn descriptor — spawning must never allocate. */
@@ -58,7 +58,6 @@ export const SP = {
   b1: 1,
   i1: 0,
   tile: 0,
-  soft: 0.4,
   alpha: 1,
   alphaCurve: 1,
   turb: 0,
@@ -87,7 +86,6 @@ export function resetSpawn(seed: number): typeof SP {
   s.r1 = s.g1 = s.b1 = 1;
   s.i1 = 0;
   s.tile = 0;
-  s.soft = 0.4;
   s.alpha = 1;
   s.alphaCurve = 1;
   s.turb = 0;
@@ -190,7 +188,6 @@ export class ParticleLayer {
     a[b + O_C1 + 3] = s.i1;
 
     a[b + O_MS] = s.tile;
-    a[b + O_MS + 1] = s.soft;
     a[b + O_MS + 2] = s.alpha;
     a[b + O_MS + 3] = s.alphaCurve;
 

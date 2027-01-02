@@ -21,7 +21,7 @@ export class RenderSystem {
   declare private canvas: GPUCanvasContext;
   declare private format: GPUTextureFormat;
   private world: readonly WorldMesh[] = [];
-  private transfer: SkyTransfer | null = null;
+  transfer: SkyTransfer | null = null;
   private worldScale = 1;
   scene: SceneRenderer | null = null;
 

@@ -222,3 +222,36 @@ test('a navigation download failure propagates', async (): Promise<void> => {
     'nav download failure propagates'
   );
 });
+
+// Teardown must silence events first, then report both sync and async failures after all owners.
+test('teardown silences events first and reports every failure', async (): Promise<void> => {
+  const order: string[] = [];
+  spyOn(console, 'error').mockImplementation((): void => {});
+  const { engine, registry } = createCoreFixture();
+  engine.input.detach = async (): Promise<void> => {};
+  engine.events.clear = (): void => {
+    order.push('events');
+  };
+  addLifecycle(registry, 'last', {
+    dispose(): void {
+      order.push('last');
+    },
+  });
+  addLifecycle(registry, 'sync', {
+    dispose(): void {
+      order.push('sync');
+      throw Error('sync');
+    },
+  });
+  addLifecycle(registry, 'async', {
+    async dispose(): Promise<void> {
+      order.push('async');
+      throw Error('async');
+    },
+  });
+  await assert.rejects(
+    engine.dispose(),
+    (e: unknown): boolean => e instanceof AggregateError && e.errors.length === 2
+  );
+  assert.deepEqual(order, ['events', 'async', 'sync', 'last']);
+});

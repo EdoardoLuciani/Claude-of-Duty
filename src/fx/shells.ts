@@ -253,7 +253,6 @@ export class ShellSystem {
     setSpawnColorRamp(s, 0.55, 0.53, 0.5, 0.5, 0.48, 0.46);
     s.alpha = 0.3 * gain;
     s.alphaCurve = 1.6;
-    s.soft = 0.1;
     fx.emitLit(s);
   };
 

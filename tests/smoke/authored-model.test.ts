@@ -9,7 +9,7 @@ import { PhysicsSystem } from '../../src/physics/index.ts';
 import { LAYER } from '../../src/physics/surfaces.ts';
 import { CameraRig } from '../../src/player/camera.ts';
 import { PlayerSystem } from '../../src/player/index.ts';
-import type { RenderSystem } from '../../src/render/index-webgpu.ts';
+import type { RenderSystem } from '../../src/render/index.ts';
 import { SCENE_LUX } from '../../src/sky/atmosphere.ts';
 import {
   type AttachmentConfig,
@@ -677,10 +677,9 @@ test('attachments mount and unmount without leaking or drifting', (): void => {
   for (const optic of ['acog', 'scope'] as const) {
     configureWeaponAttachments(entry, { ...BASE_ATTACHMENTS, optic }, optics);
     viewmodel.sights.updateScope(entry, 1);
-    assert(viewmodel.sights.scopeOverlay.visible, 'mounted scope shows the overlay on a carbine');
+    assert(viewmodel.sights.scope.visible, 'mounted scope shows the overlay on a carbine');
     assert.equal(weaponScene.visible, false, 'mounted scope hides the gun at full ADS');
-    assert.equal(viewmodel.sights.maskUniforms.uSniper.value, optic === 'scope' ? 1 : 0);
-    assert.equal(viewmodel.sights.reticleUniforms.uChevron.value, optic === 'acog' ? 1 : 0);
+    assert.equal(viewmodel.sights.scope.reticle, optic === 'scope' ? 'p4fl' : 'chevron');
     // Scope recoil turns the view once per live frame; paused frames hold that view.
     const { camera } = viewmodel.ctx;
     const aim = camera.quaternion.clone();
@@ -689,21 +688,18 @@ test('attachments mount and unmount without leaking or drifting', (): void => {
     viewmodel.sights.applyScopeRecoil(1 / 60);
     assert(Math.abs(camera.quaternion.angleTo(aim) - 0.02) < 1e-6, 'the view follows the recoil');
     const held = camera.quaternion.clone();
-    const offset = viewmodel.sights.maskUniforms.uOffset.value.clone();
+    const offset = viewmodel.sights.scope.offset.clone();
     viewmodel.sights.updateScope(entry, 1);
     viewmodel.sights.applyScopeRecoil(0);
     assert(camera.quaternion.equals(held), 'a paused view never accumulates recoil');
-    assert(
-      viewmodel.sights.maskUniforms.uOffset.value.equals(offset),
-      'a paused reticle stays put'
-    );
+    assert(viewmodel.sights.scope.offset.equals(offset), 'a paused reticle stays put');
     viewmodel.recoil.reset();
     viewmodel.active = null;
     camera.quaternion.copy(aim);
     camera.updateMatrixWorld();
     configureWeaponAttachments(entry, BASE_ATTACHMENTS, optics);
     viewmodel.sights.updateScope(entry, 1);
-    assert.equal(viewmodel.sights.scopeOverlay.visible, false);
+    assert.equal(viewmodel.sights.scope.visible, false);
     assert(weaponScene.visible, 'removing the scope restores visible irons even while aiming');
   }
   // The EXPS3 ring is drawn only while it fits inside the lens.
@@ -943,7 +939,7 @@ test('the flashlight beam never passes a wall', (): void => {
   flashlight.update(emitter);
   assert(light.position.distanceTo(new THREE.Vector3(3.4, 1.8, 0.5)) < 1e-8);
   assert(light.target.position.distanceTo(new THREE.Vector3(2.4, 1.8, 0.5)) < 1e-8);
-  assert(light.intensity > 0 && light.shadow.needsUpdate);
+  assert(light.intensity > 0);
   // A scope hides the gun, so the lens keeps its true position instead of the FOV remap.
   const gun = new THREE.Group();
   gun.visible = false;
@@ -964,15 +960,12 @@ test('the flashlight beam never passes a wall', (): void => {
   const raycastAny = physics.raycastAny.bind(physics);
   physics.raycastAny = (): boolean => true;
   flashlight.update(emitter);
-  assert(
-    light.intensity === 0 && !light.shadow.needsUpdate,
-    'a clipped lens does not light past the wall'
-  );
+  assert(light.intensity === 0, 'a clipped lens does not light past the wall');
   physics.raycastAny = raycastAny;
   flashlight.update(emitter);
   assert(light.intensity > 0);
   flashlight.suppress();
-  assert(light.intensity === 0 && !light.shadow.needsUpdate);
+  assert(light.intensity === 0);
 });
 
 // Every rail slot places an attachment the weapon actually fits; a stray or misspelled

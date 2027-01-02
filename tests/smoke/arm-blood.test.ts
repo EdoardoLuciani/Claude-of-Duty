@@ -2,19 +2,14 @@ import { test } from 'bun:test';
 import assert from 'node:assert/strict';
 
 import * as THREE from 'three';
-import { MeshStandardNodeMaterial } from 'three/webgpu';
 
-import { EventBus } from '../../src/core/registry.ts';
-import { Health } from '../../src/player/health.ts';
 import { addArmBloodCoordinates, createArmBlood } from '../../src/weapons/arm-blood.ts';
-import { createTestContext } from '../lib/context.ts';
 
-test('arm blood is deterministic, localized and proportional to health', (): void => {
+test('arm blood is deterministic and localized', (): void => {
   const blood = createArmBlood();
   const again = createArmBlood();
-  assert.equal(blood.amount.value, 0, 'full-health arms start clean');
-  assert.deepEqual(blood.texture.image.data, again.texture.image.data, 'mask is deterministic');
-  const { data, width, height } = blood.texture.image;
+  assert.deepEqual(blood.image.data, again.image.data, 'mask is deterministic');
+  const { data, width, height } = blood.image;
   assert(data);
   let stained = 0,
     clean = 0,
@@ -42,47 +37,6 @@ test('arm blood is deterministic, localized and proportional to health', (): voi
   assert(clean > width * height * 0.35, 'substantial clean cloth remains');
   assert(wet > 0 && wet < stained * 0.75, 'wet highlights are sparse, not a glossy sleeve coating');
   assert(mottled > stained * 0.2, 'dense stains retain varied clot/soak colour');
-  let snapshots = 0;
-  const events = new EventBus();
-  events.on('player:health', (payload): void => {
-    snapshots++;
-    blood.setHealthFraction(payload.fraction);
-  });
-  const hp = new Health(createTestContext({ events }), null);
-  hp.armour = 50;
-  hp.damage(20, null);
-  assert.equal(blood.amount.value, 0, 'armour-only hits leave the arms clean');
-  hp.armour = 0;
-  hp.damage(70, null);
-  assert.equal(blood.amount.value, 0.7, 'health events drive the mask');
-  assert.equal(hp.heal(50), 50);
-  assert(Math.abs(blood.amount.value - 0.2) < 1e-8);
-  const beforeReset = snapshots;
-  hp.reset();
-  assert.equal(
-    snapshots,
-    beforeReset + 1,
-    'reset publishes restored health even without a death-camera event'
-  );
-  assert.equal(blood.amount.value, 0, 'full reset cleans immediately');
-  const version = blood.texture.version;
-  blood.setHealthFraction(0.3);
-  assert.equal(blood.amount.value, 0.7);
-  blood.setHealthFraction(0.8);
-  assert(
-    Math.abs(blood.amount.value - 0.2) < 1e-8,
-    '50 restored HP removes 50% of the full-scale stain'
-  );
-  assert.equal(blood.texture.version, version, 'changing health never reuploads the mask');
-  blood.setHealthFraction(1);
-  assert.equal(blood.amount.value, 0);
-
-  const material = new MeshStandardNodeMaterial();
-  blood.decorate(material);
-  const key = material.customProgramCacheKey();
-  blood.setHealthFraction(0.1);
-  assert.equal(material.customProgramCacheKey(), key, 'no shader permutations on damage/healing');
-
   const source = new THREE.SkinnedMesh(new THREE.BufferGeometry());
   source.geometry.setAttribute(
     'position',
@@ -93,22 +47,10 @@ test('arm blood is deterministic, localized and proportional to health', (): voi
     right = source.geometry.clone();
   addArmBloodCoordinates(left, source, -1);
   addArmBloodCoordinates(right, source, 1);
-  const coords = left.getAttribute('armBloodPosition');
-  assert.notEqual(
-    coords,
-    source.geometry.getAttribute('position'),
-    'mask coordinates are independently owned'
-  );
-  assert.deepEqual([...coords.array], [...source.geometry.getAttribute('position').array]);
-  assert.notDeepEqual(
-    [...coords.array],
-    [...right.getAttribute('armBloodPosition').array],
-    'arms get distinct stains'
-  );
-  left.applyMatrix4(new THREE.Matrix4().makeScale(0.97, 0.97, 0.97));
-  assert.deepEqual(
-    [...coords.array],
-    [...source.geometry.getAttribute('position').array],
-    'bind coordinates are unaffected by arm scale'
-  );
+  const coords = [...left.getAttribute('color').array];
+  assert.notDeepEqual(coords, [...right.getAttribute('color').array], 'arms get distinct stains');
+  const [x, y, z] = coords,
+    angle = Math.atan2(0.01, 0.03);
+  assert(Math.abs(Math.atan2(y - 0.5, x - 0.5) - angle) < 1e-6, 'the angle round the sleeve');
+  assert(Math.abs(z * 0.64 - 0.1) < 1e-6, 'metres from the wrist');
 });

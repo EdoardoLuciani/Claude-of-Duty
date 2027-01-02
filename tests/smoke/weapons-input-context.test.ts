@@ -322,7 +322,7 @@ test('the laser switch belongs to its gun', (): void => {
   frame();
   assert(wp.state.flashlightEnabled, 'holding F does not retoggle');
   frame({ up: ['KeyF'] });
-  assert(lit() && light.shadow.needsUpdate && hudOf(wp).flashlight === true);
+  assert(lit() && hudOf(wp).flashlight === true);
   assert(wp.physics);
   const raycastAny = wp.physics.raycastAny.bind(wp.physics);
   wp.physics.raycastAny = (): boolean => true;

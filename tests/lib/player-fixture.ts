@@ -5,7 +5,6 @@ import type { EngineContext, EngineSystems, SystemId } from '../../src/core/cont
 import { PhysicsSystem } from '../../src/physics/index.ts';
 import { PlayerSystem } from '../../src/player/index.ts';
 import { RadioSystem } from '../../src/radio/index.ts';
-import type { RenderSystem } from '../../src/render/index-webgpu.ts';
 import type { UiSystem } from '../../src/ui/index.ts';
 import type { ArmAsset } from '../../src/weapons/arm-asset.ts';
 import type { ProjectileSim } from '../../src/weapons/ballistics.ts';
@@ -24,7 +23,7 @@ export function presentationViewmodel(ctx: EngineContext, calls: string[] = []):
   const vm = new Viewmodel(ctx);
   // Arms load asynchronously in init; presentation tests only touch the blood overlay.
   vm.armAsset = fixture<ArmAsset>({
-    blood: fixture<ArmAsset['blood']>({ setHealthFraction(): void {} }),
+    blood: { kind: 'sleeve', amount: 0 },
   });
   vm.play = (name: string): number => {
     vm.clip = { name, duration: 1, events: [] };
@@ -137,9 +136,8 @@ export function initializePlayer(ctx: EngineContext): PlayerSystem {
   const physics = new PhysicsSystem();
   addTriangles(physics.staticWorld, FLOOR, 'concrete');
   physics.rebuildStatic();
-  const render = fixture<RenderSystem>({ registerPass(): void {} });
   const player = new PlayerSystem();
-  player.lowHealthPass.load = (): void => {};
-  withDefaults(ctx, { physics, world: flatWorld(), render }, (): void => player.init(ctx));
+  player.injury.load = (): void => {};
+  withDefaults(ctx, { physics, world: flatWorld() }, (): void => player.init(ctx));
   return player;
 }

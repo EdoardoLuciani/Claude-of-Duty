@@ -285,7 +285,6 @@ export class FxSystem {
       setSpawnColorRamp(s, 0.3, 0.03, 0.026, 0.15, 0.015, 0.013);
       s.alpha = rng.range(0.4, 0.75);
       s.alphaCurve = 1.5;
-      s.soft = 0.2;
       this.emitLit(s);
     }
     const gy = this.physics.groundHeight(e.point.x, e.point.z, e.point.y + 1);
@@ -332,7 +331,6 @@ export class FxSystem {
       setSpawnColorRamp(s, 0.48, 0.44, 0.39, 0.4, 0.37, 0.33);
       s.alpha = rng.range(0.25, 0.5) * strength;
       s.alphaCurve = 1.6;
-      s.soft = 0.3;
       s.turb = 0.05;
       s.turbFreq = 2;
       this.emitLit(s);
@@ -362,7 +360,6 @@ export class FxSystem {
     setSpawnColorRamp(s, 0.46, 0.42, 0.37, 0.4, 0.36, 0.32);
     s.alpha = rng.range(0.1, 0.22);
     s.alphaCurve = 1.7;
-    s.soft = 0.25;
     this.emitLit(s);
   }
 

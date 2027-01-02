@@ -1,112 +1,35 @@
 import { test } from 'bun:test';
 import assert from 'node:assert/strict';
 
-import * as THREE from 'three/webgpu';
+import * as THREE from 'three';
 
 import { Rng } from '../../src/core/rng.ts';
-import type { RenderSystem } from '../../src/render/index-webgpu.ts';
 import { WeaponSystem } from '../../src/weapons/index.ts';
-import { WeaponLaser } from '../../src/weapons/laser.ts';
-import type { WeaponEntry } from '../../src/weapons/runtime-types.ts';
 import { ammoPickupFixture } from '../lib/ammo-pickup-fixture.ts';
 import { createTestContext } from '../lib/context.ts';
 import { fixture } from '../lib/fixture.ts';
 
-test('weapon prewarm restores its staging after a failure', async (): Promise<void> => {
+test('weapon prewarm stages what no scene holds yet, and takes it back', async (): Promise<void> => {
   const geometry = new THREE.BoxGeometry(),
-    material = new THREE.MeshPhysicalNodeMaterial();
-  const group = new THREE.Group();
-  const irons = new THREE.Group();
-  irons.name = 'IRON_sights';
-  const ironsRemoved = new THREE.Group();
-  ironsRemoved.name = 'IRON_sights_removed';
-  ironsRemoved.visible = false;
-  const muzzleDevice = new THREE.Group();
-  muzzleDevice.name = 'MUZZLE_device';
-  const muzzleAdapter = new THREE.Group();
-  muzzleAdapter.name = 'MUZZLE_device_removed';
-  muzzleAdapter.visible = false;
-  group.add(new THREE.Mesh(geometry, material), irons, ironsRemoved, muzzleDevice, muzzleAdapter);
-  group.visible = false;
-  const radio = new THREE.Group();
-  radio.visible = false;
-  const scopeOverlay = new THREE.Group();
-  scopeOverlay.visible = false;
-  const reticle = new THREE.Group();
-  reticle.visible = false;
-  const reticleRing = new THREE.Mesh(new THREE.RingGeometry(0.84, 1), material);
-  reticleRing.visible = false;
-  reticle.add(reticleRing);
-  const grenade = new THREE.Group();
-  const heldGrenade = new THREE.Mesh(geometry, material);
-  grenade.add(heldGrenade);
-  grenade.visible = false;
-  const bandage = new THREE.Mesh(geometry, material);
-  bandage.visible = false;
+    material = new THREE.MeshStandardMaterial();
+  const mesh = (): THREE.Mesh => new THREE.Mesh(geometry, material);
   const scene = new THREE.Scene(),
-    viewScene = new THREE.Scene();
-  viewScene.add(group, radio, scopeOverlay, reticle, grenade, bandage);
-  const weapon = fixture<WeaponEntry>({
-    group,
-    model: fixture<WeaponEntry['model']>({ id: 'rifle', scene: group }),
-  });
+    rig = new THREE.Group(),
+    grenade = new THREE.Group().add(mesh()),
+    optic = new THREE.Group().add(mesh());
   const system = new WeaponSystem();
-  system.createGrenade = (): THREE.Mesh =>
-    new THREE.Mesh(heldGrenade.geometry, heldGrenade.material);
-  system.createMissile = (): THREE.Mesh => new THREE.Mesh(geometry, material);
-  const anchor = new THREE.Object3D();
-  anchor.visible = false; // Unarmed at the start of Survival.
+  system.createGrenade = system.createMissile = mesh;
   system.viewmodel = fixture<WeaponSystem['viewmodel']>({
-    weapons: new Map([['rifle', weapon]]),
-    heldRadio: fixture<WeaponSystem['viewmodel']['heldRadio']>({ group: radio }),
-    anchor,
-    heldBandage: fixture<WeaponSystem['viewmodel']['heldBandage']>({ parts: [bandage] }),
-    sights: fixture<WeaponSystem['viewmodel']['sights']>({ scopeOverlay, reticle, reticleRing }),
+    rig,
     heldGrenade: fixture<WeaponSystem['viewmodel']['heldGrenade']>({ group: grenade }),
   });
+  system['_attachments'] = {
+    acog: fixture<WeaponSystem['_attachments']['acog'] & object>({ scene: optic }),
+  };
   system.rng = new Rng(1);
   system.rng.signed = (): never => assert.fail('warmup consumed gameplay RNG');
-  const assertStaged = (): void => {
-    assert(anchor.visible, 'warm the guns of an unarmed player');
-    assert(irons.visible && ironsRemoved.visible, 'warm both independent iron-sight variants');
-    assert(muzzleDevice.visible && muzzleAdapter.visible, 'warm both muzzle states');
-    assert.equal(scene.children.length, 3);
-    const worldGrenade = scene.children.at(-2);
-    assert(worldGrenade instanceof THREE.Mesh && worldGrenade !== heldGrenade);
-    assert.equal(system.grenade.live.length, 0, 'warmup must not spawn live grenades');
-    assert.equal(system.pickups.items.length, 0);
-    assert.equal(system.pickups._nextId, 1);
-    assert(scene.children.every((o): boolean => o.visible));
-    assert(bandage.visible, 'warm the dressing before the first heal');
-    assert(
-      scopeOverlay.visible && reticle.visible && reticleRing.visible && grenade.visible,
-      'hidden optics/grenade ancestors must be warmed'
-    );
-  };
-  const assertRestored = (): void => {
-    assert.equal(anchor.visible, false);
-    assert.equal(radio.visible, false);
-    assert.equal(group.visible, false);
-    assert(irons.visible);
-    assert.equal(ironsRemoved.visible, false);
-    assert(muzzleDevice.visible);
-    assert.equal(muzzleAdapter.visible, false, 'restore the base muzzle after warmup');
-    assert.equal(scopeOverlay.visible || reticle.visible, false);
-    assert.equal(grenade.visible, false);
-    assert.equal(bandage.visible, false);
-    assert.equal(reticleRing.visible, false);
-    assert.equal(scene.children.length, 0, 'temporary world visuals were removed');
-    assert.equal(system.pickups.items.length, 0);
-    assert.equal(system.pickups._nextId, 1);
-  };
-  const render = fixture<RenderSystem>({ patchMaterials(): void {} });
-  system.ctx = createTestContext({
-    scene,
-    providers: { render },
-  });
+  system.ctx = createTestContext({ scene });
   system.pickups = ammoPickupFixture(system);
-  system._laser = new WeaponLaser(system.ctx);
-  scene.remove(system._laser.mesh); // Counted separately from the staged world objects.
   const { promise, resolve: loaded } = Promise.withResolvers<void>();
   system._restTask = promise;
   const pending = system.prewarmMaterials();
@@ -114,9 +37,12 @@ test('weapon prewarm restores its staging after a failure', async (): Promise<vo
   assert.equal(scene.children.length, 0, 'boot awaits deferred assets before staging');
   loaded();
   const cleanup = await pending;
-  assertStaged();
+  assert.equal(scene.children.length, 3, 'a pickup, a thrown grenade and a missile');
+  assert.deepEqual(rig.children, [optic], 'an optic nobody has fitted yet');
+  assert.equal(system.grenade.live.length, 0, 'warmup must not spawn live grenades');
+  assert.equal(system.pickups.items.length, 0);
+  assert.equal(system.pickups._nextId, 1);
   cleanup();
-  assertRestored();
-  geometry.dispose();
-  material.dispose();
+  assert.equal(scene.children.length, 0, 'temporary world visuals were removed');
+  assert.equal(rig.children.length, 0);
 });

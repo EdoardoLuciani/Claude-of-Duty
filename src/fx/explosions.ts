@@ -62,7 +62,6 @@ export function explode(fx: FxSystem, o: EngineEventMap['explosion']): void {
   s.i0 = 85 * fire;
   s.i1 = 0;
   s.alphaCurve = 0.5;
-  s.soft = 0.5;
   fx.emitAdd(s);
 
   // ---- fireball -----------------------------------------------------------
@@ -94,7 +93,6 @@ export function explode(fx: FxSystem, o: EngineEventMap['explosion']): void {
     s.i1 = 0.3;
     // Fade out before the cooling flame turns pink on a bright sky.
     s.alphaCurve = fire > 1 ? 1.6 : 0.55;
-    s.soft = 0.6;
     s.turb = R * 0.05;
     s.turbFreq = 2.4;
     fx.emitAdd(s);
@@ -116,7 +114,6 @@ export function explode(fx: FxSystem, o: EngineEventMap['explosion']): void {
   s.i0 = 3.2;
   s.i1 = 0;
   s.alphaCurve = 1.1;
-  s.soft = 1.2;
   fx.emitAdd(s);
 
   // ---- ground dust ring ---------------------------------------------------
@@ -141,7 +138,6 @@ export function explode(fx: FxSystem, o: EngineEventMap['explosion']): void {
     setSpawnColorRamp(s, 0.42, 0.36, 0.29, 0.34, 0.3, 0.25);
     s.alpha = rng.range(0.4, 0.7);
     s.alphaCurve = 1.5;
-    s.soft = 0.5;
     s.turb = 0.1;
     s.turbFreq = 1.4;
     fx.emitLit(s);
@@ -165,7 +161,6 @@ export function explode(fx: FxSystem, o: EngineEventMap['explosion']): void {
     s.spin = rng.signed() * 26;
     setSpawnColorRamp(s, 0.24, 0.21, 0.18, 0.2, 0.18, 0.16);
     s.alphaCurve = 0.3;
-    s.soft = 0.06;
     fx.emitLit(s);
   }
   // embers riding the debris
@@ -187,7 +182,6 @@ export function explode(fx: FxSystem, o: EngineEventMap['explosion']): void {
     s.i1 = 0.2;
     s.flags = 1;
     s.alphaCurve = 0.6;
-    s.soft = 0.06;
     fx.emitAdd(s);
   }
 
@@ -221,7 +215,6 @@ function darkSmoke(fx: FxSystem, p: Vector3Like, R: number): void {
     setSpawnColorRamp(s, 0.1, 0.095, 0.09, 0.19, 0.185, 0.18);
     s.alpha = rng.range(0.55, 0.85);
     s.alphaCurve = 1.5;
-    s.soft = 0.7;
     s.turb = R * 0.06;
     s.turbFreq = 1.1;
     fx.emitLit(s);

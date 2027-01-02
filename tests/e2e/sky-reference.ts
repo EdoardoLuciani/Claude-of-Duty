@@ -22,7 +22,6 @@ import { waitForGame } from '../../tools/lib/native-render.ts';
 import { hashFiles, sourceClosure } from '../../tools/lib/source-hash.ts';
 import { physicsFor } from '../../tools/lib/world-collision.ts';
 import { type IncidentLight, reference, type SurfaceProbe } from '../lib/diffuse-reference.ts';
-import { interiorLighting, viewStrafeLighting } from '../lib/interior-lighting.ts';
 
 type CapturedLight = Omit<IncidentLight, 'pixels'> & { pixels: string; values: number[] };
 type Ray = [string, number, number, number, number, number, number];
@@ -191,81 +190,6 @@ try {
     }, probes[0]);
     assert.equal(nightLeak, 0, 'no unit-beam bounce outside the baked day');
     console.log(map, 'max knot jump', jump);
-    const scans = await page.evaluate(
-      async (map): Promise<{ min: number; max: number; step: number }[]> => {
-        const hero = map === 'courtyard';
-        window.__APPLY_SHOT__!(hero ? 'hero' : 'rangeReveal');
-        await window.__PUMP__!(3);
-        const image = new Image();
-        image.src =
-          'data:image/png;base64,' + (await window.__CAPTURE_INDIRECT__!(hero ? 40000 : 75000));
-        await image.decode();
-        const canvas = document.createElement('canvas');
-        canvas.width = image.width;
-        canvas.height = image.height;
-        const ctx = canvas.getContext('2d')!;
-        ctx.drawImage(image, 0, 0);
-        const lines = hero
-          ? [[64, 570, 51, 1]]
-          : [
-              [845, 245, 1, 160],
-              [908, 427, 1, 70],
-              [713, 380, 1, 36],
-            ];
-        return lines.map(([x, y, w, h]): { min: number; max: number; step: number } => {
-          const data = ctx.getImageData(
-            Math.round((x * image.width) / 1280),
-            Math.round((y * image.height) / 720),
-            Math.max(1, Math.round((w * image.width) / 1280)),
-            Math.max(1, Math.round((h * image.height) / 720))
-          ).data;
-          let min = 255,
-            max = 0,
-            step = 0;
-          for (let i = 0; i < data.length; i += 4) {
-            min = Math.min(min, data[i]);
-            max = Math.max(max, data[i]);
-            if (i) step = Math.max(step, Math.abs(data[i] - data[i - 4]));
-          }
-          return { min, max, step };
-        });
-      },
-      map
-    );
-    console.log(map, 'indirect scans', scans);
-    for (const { min, max, step } of scans)
-      assert(
-        min > 0 && max < 255 && (map === 'courtyard' ? step <= 4 : max - min < 8),
-        'indirect face scan: ' + JSON.stringify(scans)
-      );
-    if (map === 'courtyard') {
-      const samples = await page.evaluate(interiorLighting, SCENE_LUX);
-      console.log('W5: air (lux), beauty (cd/m²), moving plaster RMS and depth (m)', samples);
-      const { inside, outside, plaster, joist, floor, rms, wallDepth } = samples;
-      assert(
-        inside > 1 && outside > 10000 && inside < 0.03 * outside,
-        'air must not interpolate through the wall'
-      );
-      assert(
-        floor > 1000 && plaster > 0 && joist > 0 && Math.max(plaster, joist) < 0.04 * floor,
-        'only the window should admit direct sun'
-      );
-      assert(rms < 1, `shimmer on shaded plaster: ${rms} display levels RMS`);
-      assert(wallDepth < 6, `pier must stay opaque at sill height: saw depth ${wallDepth} m`);
-    }
-    if (map === 'courtyard') {
-      const { strafe, sprint } = await page.evaluate(viewStrafeLighting, SCENE_LUX);
-      console.log('Foreground continuous strafe/sprint (nits & stops)', { strafe, sprint });
-      assert(
-        strafe.settled > 1 && strafe.maxStep < 0.05,
-        `W2 strafe is evenly lit: ${JSON.stringify(strafe)}`
-      );
-      assert(
-        sprint.start > 8 * sprint.settled && sprint.settled > 5,
-        `W5 doorway sprint must transition from street to interior: ${JSON.stringify(sprint)}`
-      );
-      assert(sprint.maxStep < 0.35, `W5 doorway sprint popped: ${JSON.stringify(sprint)}`);
-    }
     // Memoize expensive reference paths, never the renderer under test. Changes to
     // the transport, collision, albedos, probe, sky pixels or beam spend new paths.
     const digest = createHash('sha256')

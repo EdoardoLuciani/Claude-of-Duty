@@ -23,7 +23,6 @@ import {
   hasAttachmentAssets,
   loadAttachments,
   releaseInstance,
-  slotVisuals,
 } from './attachments.ts';
 import type { AuthoredWeapon } from './authored-weapon.ts';
 import { ProjectileSim } from './ballistics.ts';

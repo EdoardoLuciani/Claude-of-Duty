@@ -10,15 +10,14 @@ import { LightPool } from '../../src/fx/lights.ts';
 import { muzzleFlash } from '../../src/fx/muzzle.ts';
 import { ParticleLayer, resetSpawn } from '../../src/fx/particles.ts';
 import { StaticWorld } from '../../src/physics/static-world.ts';
-import type { RenderSystem } from '../../src/render/index-webgpu.ts';
+import type { RenderSystem } from '../../src/render/index.ts';
 import { createTestContext } from '../lib/context.ts';
 import { fixture } from '../lib/fixture.ts';
 
 test('decals, muzzle flashes, particle slot reuse and expiry', (): void => {
   // Evicting one permanent mark must keep the batch visible until the last one goes.
   const atlas = new THREE.Texture();
-  const marks = new DecalSystem({ capacity: 8, albedo: atlas, normal: atlas, orm: atlas });
-  assert(marks.mesh.receiveShadow, 'marks in a dark room must not catch light through its walls');
+  const marks = new DecalSystem({ capacity: 8, albedo: atlas });
   const mark = {
     point: new THREE.Vector3(),
     normal: new THREE.Vector3(0, 1, 0),
@@ -40,10 +39,10 @@ test('decals, muzzle flashes, particle slot reuse and expiry', (): void => {
   mark.life = 1;
   for (let i = 0; i < marks.capacity - 1; i++) marks.add(mark);
   marks.flush(2);
-  assert(marks.mesh.visible);
+  assert(marks.visible);
   marks.add(mark);
   marks.flush(2);
-  assert(!marks.mesh.visible);
+  assert(!marks.visible);
 
   // For the same sub-frame shot, doubling the shutter interval halves both the
   // emitted luminance and the spill. In particular, the bright heart is no exception.
@@ -73,9 +72,8 @@ test('decals, muzzle flashes, particle slot reuse and expiry', (): void => {
       lights,
       render: fixture<RenderSystem>({ cameraGain }),
       ...(own
-        ? { emitViewAdd: emitFlame, emitViewLit: (): number => 0, viewFlash: (): void => {} }
+        ? { emitViewAdd: emitFlame, emitViewLit: (): number => 0 }
         : { emitAdd: emitFlame, emitLit: (): number => 0 }),
-      haze: (): void => {},
     });
     const shot = { actor, weapon, origin: new THREE.Vector3(), dir: new THREE.Vector3(0, 0, -1) };
     let spill = 0;
@@ -122,28 +120,22 @@ test('decals, muzzle flashes, particle slot reuse and expiry', (): void => {
   assert(night.spill < bareNight.spill * 0.25, 'a flash hider still hides under the night cap');
 
   // A real particle layer verifies bounded slot reuse and the upload/expiry lifecycle.
-  const texture = new THREE.Texture();
-  const layer = new ParticleLayer({
-    capacity: 16,
-    mode: 'additive',
-    atlas: texture,
-    renderOrder: 0,
-  });
+  const layer = new ParticleLayer(16);
   const defaults = { ...resetSpawn(0) };
   const spawn = { ...defaults, life: 0.016, delay: 0.25 };
   for (let i = 0; i < 18; i++) assert.equal(layer.emit(spawn, 2), i % 16);
   layer.flush(2.25);
-  assert.equal(layer.geometry.instanceCount, 16);
-  assert.equal(layer.mesh.visible, true);
+  assert.equal(layer.count, 16);
+  assert.equal(layer.visible, true);
   const version = layer.ibuf.version;
   layer.flush(3);
-  assert.equal(layer.mesh.visible, false);
+  assert.equal(layer.visible, false);
   assert.equal(layer.ibuf.version, version, 'time-only frames do not republish slot data');
   // A sub-frame flame must draw at emission and expire before the next 120 Hz frame.
   const flash = { ...defaults, life: 0.005, delay: -0.0003 };
   layer.emit(flash, 3);
   layer.flush(3);
-  assert.equal(layer.mesh.visible, true);
+  assert.equal(layer.visible, true);
   layer.flush(3 + 1 / 120);
-  assert.equal(layer.mesh.visible, false);
+  assert.equal(layer.visible, false);
 });

@@ -170,7 +170,7 @@ const REPLACED: Partial<
 type SlotVisuals = { bare: THREE.Object3D; fitted: THREE.Object3D | undefined };
 
 /** Authored hardware whose visibility follows the slot, excluding permanent parts. */
-export function slotVisuals(model: AuthoredWeapon, slot: Slot): SlotVisuals | undefined {
+function slotVisuals(model: AuthoredWeapon, slot: Slot): SlotVisuals | undefined {
   const replaced = REPLACED[slot];
   if (!replaced) return;
   const [flag, name] = replaced;

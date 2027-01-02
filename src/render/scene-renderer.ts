@@ -316,7 +316,9 @@ export class SceneRenderer {
 
     const { VERTEX, FRAGMENT, COMPUTE } = GPUShaderStage;
     const visibility = VERTEX | FRAGMENT | COMPUTE;
-    const layout = (...entries: Array<Omit<GPUBindGroupLayoutEntry, 'binding' | 'visibility'>>) =>
+    const layout = (
+      ...entries: Array<Omit<GPUBindGroupLayoutEntry, 'binding' | 'visibility'>>
+    ): GPUBindGroupLayoutEntry[] =>
       entries.map((entry, binding): GPUBindGroupLayoutEntry => ({ binding, visibility, ...entry }));
     const linear: GPUSamplerDescriptor = {
       magFilter: 'linear',
@@ -581,7 +583,8 @@ export class SceneRenderer {
       row[3] = params.uvMode === 'planar' ? -scale : scale;
       row[7] = layered ? KIND.world : KIND.atlas;
       wear.toArray(row, 8);
-      row[11] = layered ? params.metalness : 1;
+      // Negative: a map holds the metalness, where occlusion would be.
+      row[11] = params.maskMetal ? -1 : layered ? params.metalness : 1;
       dust.toArray(row, 12);
       row[18] = params.vertexMasks ? 1 : 0;
       row[19] = params.normalStrength;

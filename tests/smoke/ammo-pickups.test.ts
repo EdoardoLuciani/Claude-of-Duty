@@ -15,7 +15,6 @@ import { WeaponSystem } from '../../src/weapons/index.ts';
 import { ammoPickupFixture } from '../lib/ammo-pickup-fixture.ts';
 import { createTestContext, createTestInput } from '../lib/context.ts';
 import type { TestProviders } from '../lib/context.ts';
-import { fixture } from '../lib/fixture.ts';
 import { initializePlayer } from '../lib/player-fixture.ts';
 
 type PromptData = Parameters<UiSystem['setPrompt']>[0];
@@ -85,14 +84,6 @@ function matricesMatch(pickups: AmmoPickups): void {
       actual.elements.forEach((n, j): void =>
         assert(Math.abs(n - item.group.matrix.elements[j]) < 1e-6)
       );
-      assert(mesh.geometry.boundingSphere);
-      const sphere = mesh.geometry.boundingSphere.clone().applyMatrix4(actual);
-      assert(mesh.boundingSphere);
-      assert(
-        mesh.boundingSphere.center.distanceTo(sphere.center) + sphere.radius <=
-          mesh.boundingSphere.radius + 1e-5,
-        'updated population bounds enclose each transformed item'
-      );
     }
     for (let slot = 0; slot < mesh.count; slot++) {
       if (pickups._slots[slot]) continue;
@@ -121,8 +112,6 @@ test('boot warms the batches gameplay reuses', (): void => {
     assert.equal(mesh.instanceMatrix.usage, THREE.DynamicDrawUsage);
     assert.equal(mesh.instanceMatrix.count, 32);
     assert.equal(mesh.castShadow, !ring);
-    assert.equal(mesh.receiveShadow, !ring);
-    assert.equal(mesh.geometry.hasAttribute('ammoHistoryValid'), !ring);
   }
 });
 
@@ -265,41 +254,14 @@ test('the prompt distinguishes a replacement from a spare', (): void => {
   assert.equal(pickups.items.length, 0);
 });
 
-// History becomes valid only after the actual world prepass has rendered the
-// opaque case batch. Removal cannot move survivors; reused/restarted identities start fresh.
-test('motion history is valid only after the world prepass', (): void => {
-  const { pickups, ctx } = harness();
+// Removal never moves survivors, and a frame without pickups uploads nothing.
+test('a survivor keeps its slot and an empty batch stays clean', (): void => {
+  const { pickups } = harness();
   const a = pickups.spawn({ x: 2, y: 0, z: 0 });
   const b = pickups.spawn({ x: 3, y: 0, z: 0 });
-  const renderer = fixture<THREE.WebGLRenderer>({});
-  const material = new THREE.MeshBasicMaterial();
-  const [caseMesh] = pickups._batches;
-  const group = new THREE.Group();
-  const markRendered = (): void => {
-    ctx.camera.layers.set(1);
-    caseMesh.onAfterRender(renderer, ctx.scene, ctx.camera, caseMesh.geometry, material, group);
-    pickups._syncVisuals();
-  };
-  const flag = (slot: number): number =>
-    caseMesh.geometry.getAttribute('ammoHistoryValid').getX(slot);
-  assert.equal(flag(a.slot), 0);
-  const shadow = new THREE.PerspectiveCamera();
-  shadow.layers.set(1);
-  caseMesh.onAfterRender(renderer, ctx.scene, shadow, caseMesh.geometry, material, group);
-  pickups._syncVisuals();
-  assert.equal(flag(a.slot), 0, 'shadow callbacks cannot validate velocity history');
-  markRendered();
-  assert.equal(flag(a.slot), 1);
-  b.group.position.x += 0.2;
   pickups._remove(a);
   assert.equal(b.slot, 1);
-  assert.equal(flag(b.slot), 1, 'moving survivor keeps its legitimate native history');
-  const replacement = pickups.spawn({ x: -2, y: 0, z: 0 });
-  assert.equal(replacement.slot, a.slot);
-  assert.equal(flag(replacement.slot), 0);
-  assert.equal(flag(b.slot), 1);
-  markRendered();
-  assert.equal(flag(replacement.slot), 1);
+  assert.equal(pickups.spawn({ x: -2, y: 0, z: 0 }).slot, a.slot);
   pickups.clear();
   const versions = pickups._batches.map((m): number => m.instanceMatrix.version);
   pickups.update(0);
@@ -309,9 +271,7 @@ test('motion history is valid only after the world prepass', (): void => {
     versions,
     'empty frames do not dirty matrices'
   );
-  const restarted = pickups.spawn({ x: 10, y: 0, z: 0 });
-  assert.equal(restarted.slot, 0);
-  assert.equal(flag(restarted.slot), 0);
+  assert.equal(pickups.spawn({ x: 10, y: 0, z: 0 }).slot, 0);
   matricesMatch(pickups);
 });
 
