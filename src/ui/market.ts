@@ -300,8 +300,6 @@ export class MarketOverlay {
     this.shown = 0;
     this.wave = wave;
     this._hoverId = this._focusId = null;
-    this.inspection.active = true;
-    this.inspection.controls.enabled = false;
     setStyle(this.root, 'display', ''); // Initial focus needs a rendered dialog.
     this.root.showModal();
     this._select(this.ctx.get('weapons').activeId); // Open on the gun in hand.

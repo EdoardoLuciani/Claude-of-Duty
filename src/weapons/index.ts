@@ -22,7 +22,6 @@ import {
   configureWeaponAttachments,
   hasAttachmentAssets,
   loadAttachments,
-  releaseInstance,
 } from './attachments.ts';
 import type { AuthoredWeapon } from './authored-weapon.ts';
 import { ProjectileSim } from './ballistics.ts';
@@ -261,17 +260,14 @@ export class WeaponSystem {
   }
 
   /** Read-only market inspection; never mounts or animates the equipped model. */
-  createInspectionModel(
-    id: WeaponId,
-    config: AttachmentConfig
-  ): ReturnType<typeof createWeaponInspection> {
+  createInspectionModel(id: WeaponId, config: AttachmentConfig): THREE.Group {
     const entry = this.viewmodel.weapons.get(id);
     if (!entry) throw new Error(`[weapons] inspection unavailable: ${id}`);
     return createWeaponInspection(entry, config, this._attachments);
   }
 
   /** Like `createInspectionModel`, for a supply; the models are ready since boot. */
-  createSupplyInspection(id: SupplyModelId): ReturnType<typeof createWeaponInspection> {
+  createSupplyInspection(id: SupplyModelId): THREE.Group {
     const scene = new THREE.Group();
     if (id === 'grenade') {
       // A new mesh: cooking moves the held pin to the left hand.
@@ -288,7 +284,7 @@ export class WeaponSystem {
       // A new mesh: bandaging leaves the held roll shrunk and turned.
       scene.add(new THREE.Mesh(roll.body.geometry, roll.body.material));
     }
-    return { scene, dispose: (): void => releaseInstance(scene) };
+    return scene;
   }
 
   getAttachments(id: WeaponId): AttachmentConfig {

@@ -207,7 +207,6 @@ test('attachments mount and unmount without leaking or drifting', (): void => {
     const oldMount = entry.slotGroups.optic;
     configureWeaponAttachments(entry, BASE_ATTACHMENTS, optics);
     assert.equal(oldMount.parent, null);
-    assert.equal(oldMount.children.length, 0);
     assert.equal(entry.slotGroups.optic.children.length, 0);
     assert.equal(entry.mountedOptic, null);
     assert(irons.visible);

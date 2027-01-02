@@ -23,7 +23,6 @@ export interface AuthoredWeaponSpec {
   shell: { caseLen: number; rimR: number };
   /** Rebase a +X-forward source onto this runtime origin. */
   origin?: readonly number[];
-  finish?: (scene: THREE.Group) => void;
   createAnimation: (model: AuthoredWeapon) => WeaponAnimation;
 }
 
@@ -57,7 +56,6 @@ export function makeAuthoredWeapon(
     Object.keys(spec.clips),
     spec.clips
   );
-  spec.finish?.(gltf.scene);
   const { aliases = MAGAZINE_ALIASES } = spec;
   return {
     id,

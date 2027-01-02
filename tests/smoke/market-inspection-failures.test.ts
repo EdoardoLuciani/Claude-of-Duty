@@ -5,96 +5,44 @@ import * as THREE from 'three';
 
 import { RenderSystem } from '../../src/render/index.ts';
 import { MarketInspection } from '../../src/ui/market-inspection.ts';
-import { type AttachmentConfig, BASE_ATTACHMENTS } from '../../src/weapons/attachment-rules.ts';
+import { BASE_ATTACHMENTS } from '../../src/weapons/attachment-rules.ts';
 import { WeaponSystem } from '../../src/weapons/index.ts';
 import { installUiDocument } from '../lib/ui-fixture.ts';
 
-test('model failures stay local and builds refresh the preview', (): void => {
+test('a failed model stays local and a new build keeps the angle', (): void => {
   installUiDocument();
-  type InspectionModel = ReturnType<WeaponSystem['createInspectionModel']>;
-  interface TrackedModel extends InspectionModel {
-    disposed: number;
-  }
-
-  // Real controllers; before the first frame there is no renderer to draw with.
-  function fixture(createInspectionModel: WeaponSystem['createInspectionModel']): MarketInspection {
-    const weapons = new WeaponSystem();
-    weapons.getAttachments = (): AttachmentConfig => BASE_ATTACHMENTS;
-    weapons.createInspectionModel = createInspectionModel;
-    const preview = new MarketInspection(
-      document.createElement('div'),
-      weapons,
-      new RenderSystem()
-    );
-    preview.active = true;
-    preview.reset = (): void => {};
-    return preview;
-  }
-  function model(): TrackedModel {
-    const scene = new THREE.Group();
-    return {
-      scene,
-      disposed: 0,
-      dispose(): void {
-        this.disposed++;
-        scene.removeFromParent();
-      },
-    };
-  }
-
   const warn = spyOn(console, 'warn').mockImplementation((): void => {});
   const missing = new Error('missing rifle');
-  const pistol = model();
-  const preview = fixture((id): TrackedModel => {
+  const weapons = new WeaponSystem();
+  weapons.createInspectionModel = (id): THREE.Group => {
     if (id === 'rifle') throw missing;
-    return pistol;
-  });
-  preview.select('rifle', 'Rifle');
+    return new THREE.Group().add(new THREE.Mesh(new THREE.BoxGeometry()));
+  };
+  // A real controller; before the first frame there is no renderer to draw with.
+  const preview = new MarketInspection(document.createElement('div'), weapons, new RenderSystem());
+
+  preview.select('rifle', 'Rifle', BASE_ATTACHMENTS);
   assert.equal(preview.model, null);
   assert.equal(preview.controls.enabled, false);
   assert.equal(preview.threeControls.hidden, true);
   assert.match(preview.status.textContent ?? '', /Select another item/);
   assert.equal(warn.mock.calls.at(-1)?.[1], missing, 'preserve the original diagnostic');
-  preview.select('pistol', 'Pistol');
-  assert.equal(preview.model, pistol, 'another weapon still renders');
+
+  preview.select('pistol', 'Pistol', BASE_ATTACHMENTS);
+  const base = preview.model;
+  assert(base, 'another weapon still renders');
   assert.equal(preview.canvas.hidden, false);
   assert.equal(preview.controls.enabled, true);
-  preview.hide();
-  assert.equal(pistol.disposed, 1);
 
-  // Reconfiguring the same weapon must reload its clone, not hit the id-only cache.
-  const requests: Array<AttachmentConfig | undefined> = [];
-  const base = model();
-  const redDot = model();
-  const configured = fixture((_id, config): TrackedModel => {
-    requests.push(config);
-    return config?.optic === 'railway' ? redDot : base;
-  });
-  configured.reset = MarketInspection.prototype.reset.bind(configured);
-  const config = { ...BASE_ATTACHMENTS, optic: 'railway' } as const;
-  configured.select('rifle', 'Rifle', BASE_ATTACHMENTS);
-  configured.camera.position.set(2, 1, 1);
-  const orbit = configured.camera.position.clone();
-  configured.select('rifle', 'Rifle', config);
-  assert.deepEqual(requests, [BASE_ATTACHMENTS, config], 'preview receives the exact draft');
-  assert.equal(base.disposed, 1, 'old configured clone is released');
-  assert.equal(configured.model, redDot);
-  assert(
-    configured.camera.position.distanceTo(orbit) < 1e-10,
-    'attachment changes preserve inspection angle'
-  );
-  configured.select('rifle', 'Rifle', config);
-  assert.equal(requests.length, 2, 'unchanged draft does not rebuild');
-  configured.select('rifle', 'Rifle', { ...config });
-  assert.equal(requests.length, 2, 'equivalent draft does not rebuild');
-  assert.equal(redDot.disposed, 0, 'equivalent draft preserves the current clone');
-  configured.weapons.getAttachments = (): AttachmentConfig => ({ ...config });
-  configured.select('rifle', 'Rifle');
-  assert.equal(requests.length, 2, 'stored and explicit builds share value-based deduplication');
-  configured.weapons.getAttachments = (): AttachmentConfig => BASE_ATTACHMENTS;
-  configured.select('rifle', 'Rifle');
-  assert.equal(requests.length, 3, 'omitted config resolves the latest stored build');
-  assert.equal(redDot.disposed, 1);
-  configured.hide();
-  assert.equal(configured.model, null);
+  const { camera } = preview;
+  preview.zoom(0.9);
+  const orbit = camera.position.clone();
+  preview.select('pistol', 'Pistol', { ...BASE_ATTACHMENTS, optic: 'railway' });
+  assert.notEqual(preview.model, base, 'a new build replaces the model');
+  assert(camera.position.distanceTo(orbit) < 1e-10, 'attachment changes preserve the angle');
+  preview.reset();
+  assert(camera.position.distanceTo(orbit) > 0.01);
+
+  preview.hide();
+  assert.equal(preview.model, null);
 });

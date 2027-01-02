@@ -3,7 +3,6 @@ import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { Renderer } from 'three/webgpu';
 
 import { loadGLTF } from '../core/gltf-loader.ts';
-import { isGroup } from '../core/three-guards.ts';
 import {
   type AttachmentConfig,
   fittedMuzzleModel,
@@ -133,24 +132,13 @@ interface AttachmentMounts {
   slotGroups: Record<Slot, THREE.Group>;
 }
 
-/** Release renderer-side records of an instance, not its borrowed geometry, materials or maps. */
-export function releaseInstance(group: THREE.Group): void {
-  group.removeFromParent();
-  group.traverse((node): void => node.dispose());
-  group.clear();
-}
-
-/** Release instance transforms only; geometry/finishes stay with the assets. */
 export function releaseAttachmentMounts(mounts: AttachmentMounts): void {
-  for (const slot of SLOTS) releaseInstance(mounts.slotGroups[slot]);
+  for (const slot of SLOTS) mounts.slotGroups[slot].removeFromParent();
 }
 
-/** Release the mounts copied along with a configured weapon scene clone. */
+/** Remove the mounts copied along with a configured weapon scene clone. */
 export function releaseClonedMounts(root: THREE.Object3D): void {
-  for (const slot of SLOTS) {
-    const group = root.getObjectByName(`${slot}_attachment`);
-    if (isGroup(group)) releaseInstance(group);
-  }
+  for (const slot of SLOTS) root.getObjectByName(`${slot}_attachment`)?.removeFromParent();
 }
 
 /** Slots whose fit can swap authored hardware, with the def flag that enables it. */
