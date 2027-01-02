@@ -57,7 +57,8 @@ function cacheReady(out: string, sourceHash: string): boolean {
 }
 
 /** Materials name the finishes, so they stay apart (`-km`), and have no maps, so texture coordinates
- * must be kept (`-kv`). 16 bits hold positions within 2 mm in town. */
+ * must be kept (`-kv`). 16 bits round positions to 2 mm in town and 4 mm on
+ * the range, so what lies on a surface must stand off it by more. */
 const VISUAL_FLAGS = '-km -ke -kv -mi -vpf -vp 16 -vtf -vt 16 -cc'.split(' ');
 
 /** JSON would turn NaN or Infinity into null. */
