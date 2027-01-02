@@ -9,11 +9,12 @@ Three WebGPU renderer.
   WebGL, no extra device, no render ticker.
 - Gameplay snapshots and events are authoritative; HUD models own only derived animation
   and pools. Unchanged content does not redraw.
-- Bitmap text comes from two resident glyph atlases, so changing labels never uploads a
-  text texture.
+- All HUD text is `hudText()`, drawn from two resident glyph atlases, so changing or revealing
+  a label never uploads a texture.
 - The minimap is the map's baked PNG with labels and live markers drawn over it.
 - HUD init failure goes to the native reload dialog with the original error; the game
   never runs without a HUD. Teardown never destroys Three's device.
 
 Checks: `pixi-ui.test.ts` and `hud-redraw.test.ts` in `bun run test`;
-`bun tests/e2e/world-smoke.ts` checks that text changes don't upload textures.
+`bun tests/e2e/world-smoke.ts` checks that changing or revealing text doesn't upload
+textures.

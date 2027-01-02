@@ -1,4 +1,4 @@
-import { BitmapFontManager, BitmapText, Text } from 'pixi.js';
+import { BitmapFontManager, BitmapText } from 'pixi.js';
 import type { BitmapFont, Container, WebGPURenderer } from 'pixi.js';
 
 /** Accent shared with the DOM menus (`--ui-accent` in index.html). */
@@ -18,10 +18,11 @@ const HUD_FONTS = [
 /** Rasterize and upload the HUD glyph atlases once; the caller destroys `fonts`, even on failure. */
 export function prepareHudGlyphs(renderer: WebGPURenderer, fonts: BitmapFont[]): void {
   for (const { size, stroke } of HUD_FONTS) {
-    // Cover the game's English copy plus its display punctuation before gameplay.
+    // Cover the game's English copy plus its display punctuation before gameplay. A character
+    // missing here, even the newline, uploads the whole atlas again when text first uses it.
     const font = BitmapFontManager.install({
       name: `ow-hud-${size}`,
-      chars: [...BitmapFontManager.ASCII, '·—…×'],
+      chars: [...BitmapFontManager.ASCII, '·—…×↑↓\n'],
       resolution: 2,
       dynamicFill: true,
       skipKerning: true,
@@ -55,15 +56,6 @@ export function hudText(
   });
   node.position.set(x, y);
   return node;
-}
-
-/** Match canvas-rasterized static labels to the layout scale. */
-export function setHudTextResolution(node: Container, resolution: number): void {
-  if (node instanceof Text) {
-    if (node.resolution !== resolution) node.resolution = resolution;
-    return;
-  }
-  for (const child of node.children) setHudTextResolution(child, resolution);
 }
 
 export function fitHudText(node: BitmapText, width: number): void {

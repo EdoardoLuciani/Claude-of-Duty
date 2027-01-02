@@ -20,7 +20,6 @@ import {
   HUD_TYPE,
   hudText as text,
   prepareHudGlyphs,
-  setHudTextResolution,
   writeHudText,
 } from './pixi-type.ts';
 import { setStyle } from './util.ts';
@@ -107,9 +106,6 @@ export class PixiHud {
     this.viewportHeight = h;
     this.renderer.resize(Math.max(1, w), Math.max(1, h), Math.min(devicePixelRatio || 1, 2));
     this.stage.scale.set(k);
-    const textResolution = this.renderer.resolution * Math.max(1, k);
-    setHudTextResolution(this.stage, textResolution);
-    this.minimap.textResolution = textResolution;
     this.feedback.resize(w, h, k);
     this.ammo.stage.position.set(w / k - 26 - AMMO_WIDTH, h / k - 26 - AMMO_HEIGHT);
     this.vitals.position.set(26, h / k - 26 - 112);
