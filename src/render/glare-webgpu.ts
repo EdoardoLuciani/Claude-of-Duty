@@ -117,16 +117,15 @@ export function createGlare(
     level.name = `glareGaussian${i}`;
     levels.push(level);
   }
-  // Building a shader that contains an RTT node marks that pass for a rebuild, which in turn marks
-  // the passes it contains. Each pass is therefore a node of the next one only, and every other
-  // reader samples its plain texture.
-  const source = texture(hdr.value),
-    images = levels.map((level, i): TextureNode =>
-      i < OCTAVES - 1 ? texture(level.value) : level
+  // Building a shader rebuilds every RTT pass whose node it contains, and theirs in turn. So only
+  // the next pass holds a pass's node (the wing, for the last level); others read its texture.
+  const hdrTexture = texture(hdr.value, screenUV),
+    levelTextures = levels.map((level, i): TextureNode =>
+      i === OCTAVES - 1 ? level : texture(level.value, screenUV)
     );
   const wing = Fn((): Node<'vec4'> => {
     const sum = vec3(0).toVar();
-    for (const [i, level] of images.entries()) {
+    for (const [i, level] of levelTextures.entries()) {
       const weight = weights[i];
       If(weight.greaterThan(0), (): void => {
         // The prefilter already has the wing target's resolution.
@@ -141,25 +140,25 @@ export function createGlare(
     const result = image.toVar();
     // Skips the samples in normal play; a closing menu only decays towards zero.
     If(blur.greaterThan(0.001), (): void => {
-      result.assign(mix(result, reconstruct(images[BLURRED], uv), blur));
+      result.assign(mix(result, reconstruct(levelTextures[BLURRED], uv), blur));
     });
     return result;
   });
   return {
     lens: {
-      sharp: (): Node<'vec3'> => blurred(source.rgb, screenUV).mul(core).add(glow.rgb),
+      sharp: (): Node<'vec3'> => blurred(hdrTexture.rgb, screenUV).mul(core).add(glow.rgb),
       bent: (uv, fringe, defocus): Node<'vec3'> => {
         const split = vec3(
-          source.sample(uv.sub(fringe)).r,
-          source.sample(uv).g,
-          source.sample(uv.add(fringe)).b
+          hdrTexture.sample(uv.sub(fringe)).r,
+          hdrTexture.sample(uv).g,
+          hdrTexture.sample(uv.add(fringe)).b
         );
         // The glow is too wide to show the split or the blur.
-        return blurred(mix(split, reconstruct(images[SOFT], uv), defocus), uv)
+        return blurred(mix(split, reconstruct(levelTextures[SOFT], uv), defocus), uv)
           .mul(core)
           .add(glow.sample(uv).rgb);
       },
-      ambient: (): Node<'vec3'> => reconstruct(images[AMBIENT], screenUV),
+      ambient: (): Node<'vec3'> => reconstruct(levelTextures[AMBIENT], screenUV),
     },
     setSize(width, height, projectionY): void {
       hdr.setSize(width, height);
