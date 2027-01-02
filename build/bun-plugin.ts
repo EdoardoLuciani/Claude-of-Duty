@@ -52,6 +52,11 @@ const plugin: BunPlugin = {
         loader: 'file',
       })
     );
+    // A dev-server rebuild drops the import's `type: 'text'` and would serve the file's URL.
+    build.onLoad({ filter: /\.wgsl$/ }, async ({ path }): Promise<OnLoadResult> => ({
+      contents: await Bun.file(path).text(),
+      loader: 'text',
+    }));
     build.onLoad({ filter: /[\\/]src[\\/].*\.ts$/ }, async ({ path }): Promise<OnLoadResult> => {
       const source = await Bun.file(path).text();
       const imports: string[] = [];

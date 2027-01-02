@@ -61,7 +61,10 @@ for (const effects of [false, true])
 // Exercise the pinned compute API on fog compute nodes.
 test('fog compute nodes keep their dispatch size', (): void => {
   const fogDepth = new Texture();
-  const fog = createFogCompute((): Node<'vec3'> => vec3(0), texture(fogDepth), texture(fogDepth));
+  const fog = createFogCompute((): Node<'vec3'> => vec3(0), texture(fogDepth), {
+    output: texture(fogDepth),
+    metres: (alpha): Node<'float'> => alpha,
+  });
   for (const node of fog.computeNodes) {
     assert.deepEqual(node.workgroupSize, [8, 8, 1]);
     assert.deepEqual(node.dispatchSize, [1, 1, 1]);

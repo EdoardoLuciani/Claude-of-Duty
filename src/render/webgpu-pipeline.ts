@@ -200,8 +200,9 @@ export function createWorldViewPipeline(
     );
     // Resolve only the world. The weapon's ADS motion has no valid world velocity.
     const motion = prePass.getTextureNode('velocity');
-    const temporal = new TemporalResolve(camera, world, linearDepth, motion);
-    const fogPass = createFogCompute(fog, linearDepth, temporal.output);
+    const temporal = new TemporalResolve(camera, world, prePass.getTextureNode('depth'), motion);
+    scene.add(temporal.createSkyMotion());
+    const fogPass = createFogCompute(fog, linearDepth, temporal);
     full = { aoPass, aoBlur, temporal, fogPass };
     fogged = fogPass.textureNode;
   } else {
@@ -238,7 +239,8 @@ export function createWorldViewPipeline(
     // Both the foreground key and the optional fog march read world CSM depth.
     worldPass.getTextureNode().sample(screenUV).toVar();
     if (full) {
-      for (const node of full.temporal.computeNodes) node.toStack();
+      const { temporal } = full;
+      OnBeforeFrameUpdate((): void => temporal.dispatch(renderer));
       for (const node of full.fogPass.computeNodes) node.toStack();
     }
     return final;
@@ -288,6 +290,7 @@ export function createWorldViewPipeline(
       }
     },
     dispose(): void {
+      full?.temporal.dispose();
       // Three r188 keeps the last AO material on its module's fullscreen quad. Disposing
       // the renderer frees GPU state, not the node graph that captures our session.
       const inputs: unknown[] = full ? Object.values(full.aoPass) : [];
