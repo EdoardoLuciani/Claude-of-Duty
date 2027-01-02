@@ -238,8 +238,10 @@ class World {
       squads = [new Squad(field, foes[0]), new Squad(field, foes[1])],
       player = new Soldier(squads[1], playerNet(), rng, motion, home, rng.range(-3, 3));
     const full = (player.health = rng.range(100, 250));
-    player.skill = rng.range(0.7, 1.6);
-    player.power = rng.range(1.5, 4.5);
+    // People hit someone standing still two or three times as often as someone moving.
+    player.skill = rng.range(0.3, 0.8);
+    player.trail = rng.range(0.15, 0.3);
+    player.power = rng.range(1, 3);
     player.grenades = rng.int(0, 2);
     foes[0].push(player);
     // Some start close, so that fighting is learned before searching.

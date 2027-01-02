@@ -20,8 +20,6 @@ export const STEPS = { run: 24, walk: 11 } as const;
 const CONE = 0.5;
 /** Seconds from seeing someone to shooting, and more for each metre. */
 export const REACTION = { least: 0.3, perMetre: 0.0075 } as const;
-/** Seconds their aim trails whoever they follow. */
-const TRAIL = 0.1;
 /** Metres a sound from the edge of earshot is misplaced by; closer ones by less. */
 const MISHEARD = 8;
 export const RIFLE = {
@@ -34,7 +32,7 @@ export const RIFLE = {
   spread: 0.004,
   /** What a shot adds, and each metre a second of moving; it fades over `settle` seconds. */
   kick: 0.006,
-  sway: 0.0145,
+  sway: 0.009,
   settle: 0.4,
 } as const;
 const DRAG = buildDef('rifle', BASE_ATTACHMENTS).dragK;
@@ -192,6 +190,8 @@ export class Soldier implements Foe {
    * one without any power passes through the player. */
   skill = 1;
   power = 1;
+  /** Seconds the aim trails whoever it follows. */
+  trail = 0.1;
   /** Decides in place of the network, for posed shots. */
   script: ((soldier: Soldier) => void) | null = null;
   private yawGoal: number;
@@ -283,7 +283,7 @@ export class Soldier implements Foe {
         nearest = at.distanceTo(this.eye(_a));
         this.seeing = foe;
         this.squad.learn(at);
-        if (before === foe) this.aim.lerp(at, 1 - Math.exp(-dt / TRAIL));
+        if (before === foe) this.aim.lerp(at, 1 - Math.exp(-dt / this.trail));
         else this.aim.copy(at);
         break;
       }
