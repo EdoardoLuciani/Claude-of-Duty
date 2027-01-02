@@ -16,6 +16,7 @@ import {
 import type {
   BufferGeometry,
   Color,
+  InstancedMesh,
   Material,
   Mesh,
   Object3D,
@@ -102,7 +103,6 @@ const FRAME_FLOATS = AT.lamps + MAX.lamps * LAMP_FLOATS;
 const align = (bytes: number): number => Math.ceil(bytes / 256) * 256;
 const MATERIALS_AT = align(FRAME_FLOATS * 4);
 const OBJECTS_AT = MATERIALS_AT + align(MAX.materials * MATERIAL_FLOATS * 4);
-const FRAME_BYTES = OBJECTS_AT + align(MAX.objects * OBJECT_FLOATS * 4);
 
 /** The maps and the extra effects a surface has. */
 const KIND = {
@@ -144,7 +144,7 @@ interface Surface {
   cutout: boolean;
   blended: boolean;
 }
-/** One mesh's triangles in one square. */
+/** What one mesh has in one square: indices of a merged mesh, or copies of a prop. */
 interface Chunk {
   cell: number;
   first: number;
@@ -152,10 +152,12 @@ interface Chunk {
 }
 interface StaticMesh {
   object: number;
+  /** Of a prop, in consecutive objects; 0 for a merged mesh, which is cut by its indices. */
+  copies: number;
   shape: Shape;
   surface: Surface;
   chunks: Chunk[];
-  /** Index ranges in view of the camera and of the flashlight: start and length pairs. */
+  /** Joined chunks in view of the camera and of the flashlight: start and length pairs. */
   seen: number[];
   torchlit: number[];
   casts: boolean;
@@ -228,6 +230,7 @@ const _v = new Vector3();
 const _w = new Vector3();
 const _eye = new Vector3();
 const _sphere = new Sphere();
+const _box = new Box3();
 const ORIGIN = new Vector3();
 const UP = new Vector3(0, 1, 0);
 
@@ -253,19 +256,12 @@ export class SceneRenderer {
   private readonly flat: GPUTextureView;
   private readonly geometry: GeometryStore;
 
-  private readonly data = new ArrayBuffer(FRAME_BYTES);
-  private readonly frame = new Float32Array(this.data, 0, FRAME_FLOATS);
-  private readonly table = new Float32Array(
-    this.data,
-    MATERIALS_AT,
-    MAX.materials * MATERIAL_FLOATS
-  );
-  private readonly objects = new Float32Array(this.data, OBJECTS_AT, MAX.objects * OBJECT_FLOATS);
-  private readonly objectWords = new Uint32Array(
-    this.data,
-    OBJECTS_AT,
-    MAX.objects * OBJECT_FLOATS
-  );
+  private readonly data: ArrayBuffer;
+  private readonly frame: Float32Array;
+  private readonly table: Float32Array;
+  /** What moves, written every frame, then from `MAX.objects` on the world, written once. */
+  private readonly objects: Float32Array;
+  private readonly objectWords: Uint32Array;
   private readonly boneData = new Float32Array(MAX.bones * 16);
   private readonly uniforms: GPUBuffer;
   private readonly bones: GPUBuffer;
@@ -277,7 +273,6 @@ export class SceneRenderer {
   private readonly pipelines = new Map<string, GPURenderPipeline>();
   private readonly surfaces = new Map<Material, Surface>();
   private readonly statics: StaticMesh[] = [];
-  private readonly staticObjects: number;
   private readonly draws: Draw[] = [];
   private drawEnd = 0;
   private readonly frustum = new Frustum();
@@ -343,9 +338,20 @@ export class SceneRenderer {
     ctx.viewScene.traverse(makeRoom);
     this.geometry = new GeometryStore(device, vertices, indices);
 
+    const fixed = world.reduce(
+      (n, mesh): number => n + (isInstancedMesh(mesh) ? mesh.count : 1),
+      0
+    );
+    const objectFloats = (MAX.objects + fixed) * OBJECT_FLOATS;
+    this.data = new ArrayBuffer(OBJECTS_AT + objectFloats * 4);
+    this.frame = new Float32Array(this.data, 0, FRAME_FLOATS);
+    this.table = new Float32Array(this.data, MATERIALS_AT, MAX.materials * MATERIAL_FLOATS);
+    this.objects = new Float32Array(this.data, OBJECTS_AT);
+    this.objectWords = new Uint32Array(this.data, OBJECTS_AT);
+
     const buffer = (size: number, usage: number): GPUBuffer => device.createBuffer({ size, usage });
     const { COPY_DST, COPY_SRC, MAP_READ, STORAGE, UNIFORM } = GPUBufferUsage;
-    this.uniforms = buffer(FRAME_BYTES, UNIFORM | STORAGE | COPY_DST);
+    this.uniforms = buffer(this.data.byteLength, UNIFORM | STORAGE | COPY_DST);
     this.bones = buffer(this.boneData.byteLength, STORAGE | COPY_DST);
     this.meter = buffer(4, STORAGE | COPY_SRC);
     this.meterRead = buffer(4, MAP_READ | COPY_DST);
@@ -477,8 +483,12 @@ export class SceneRenderer {
       torch: this.shadowPipeline('torch'),
     };
 
-    for (const mesh of world) this.addStatic(mesh);
-    this.staticObjects = this.objectEnd;
+    this.objectEnd = MAX.objects;
+    for (const mesh of world) {
+      if (isInstancedMesh(mesh)) this.addProps(mesh);
+      else this.addMerged(mesh);
+    }
+    device.queue.writeBuffer(this.uniforms, 0, this.data);
 
     const fx = ctx.get('fx');
     this.decals = {
@@ -708,42 +718,58 @@ export class SceneRenderer {
   }
 
   /** Cut a merged world mesh into squares, keeping each square's triangles together. */
-  private addStatic(mesh: Mesh<BufferGeometry, Material>): void {
-    const source = mesh.geometry.index!.array;
-    const position = mesh.geometry.getAttribute('position');
-    const square = (x: number): number =>
-      Math.min(GRID - 1, Math.max(0, Math.floor(x / CELL) + GRID / 2));
-    const cells = Array.from({ length: GRID * GRID }, (): number[] => []);
+  private addMerged(mesh: Mesh<BufferGeometry, Material>): void {
+    const { geometry, matrixWorld } = mesh;
+    const source = geometry.index!.array;
+    const position = geometry.getAttribute('position');
+    const cells = this.cells.map((): number[] => []);
     for (let t = 0; t < source.length; t += 3) {
       let cell = -1; // of the first corner
       for (let k = t; k < t + 3; k++) {
-        _v.fromBufferAttribute(position, source[k]).applyMatrix4(mesh.matrixWorld);
-        if (cell < 0) cell = square(_v.x) + square(_v.z) * GRID;
+        _v.fromBufferAttribute(position, source[k]).applyMatrix4(matrixWorld);
+        if (cell < 0) cell = square(_v.x, _v.z);
         this.cells[cell].expandByPoint(_v);
         cells[cell].push(source[k]);
       }
     }
-    const order = new Uint32Array(source.length);
-    const chunks: Chunk[] = [];
-    let at = 0;
-    for (const [cell, corners] of cells.entries()) {
-      if (!corners.length) continue;
-      order.set(corners, at);
-      chunks.push({ cell, first: at, count: corners.length });
-      at += corners.length;
-    }
-    const shape = this.geometry.shape(mesh.geometry, order);
-    for (const chunk of chunks) chunk.first += shape.first;
+    const shape = this.geometry.shape(geometry, Uint32Array.from(cells.flat()));
     const surface = this.surface(mesh.material);
-    this.statics.push({
-      object: this.object(mesh.matrixWorld, surface, false),
+    const object = this.object(matrixWorld, surface, false);
+    this.addStatic(mesh, { object, copies: 0, shape, surface, chunks: chunks(cells, shape.first) });
+  }
+
+  /** Put a prop's copies in the order of their squares. */
+  private addProps(mesh: InstancedMesh<BufferGeometry, Material>): void {
+    const { geometry, matrixWorld } = mesh;
+    geometry.computeBoundingBox();
+    const cells = this.cells.map((): Matrix4[] => []);
+    for (let i = 0; i < mesh.count; i++) {
+      const copy = new Matrix4();
+      mesh.getMatrixAt(i, copy);
+      copy.premultiply(matrixWorld);
+      const cell = square(copy.elements[12], copy.elements[14]);
+      cells[cell].push(copy);
+      this.cells[cell].union(_box.copy(geometry.boundingBox!).applyMatrix4(copy));
+    }
+    const shape = this.geometry.shape(geometry);
+    const surface = this.surface(mesh.material);
+    const object = this.objectEnd;
+    for (const copy of cells.flat()) this.object(copy, surface, false);
+    this.addStatic(mesh, {
+      object,
+      copies: mesh.count,
       shape,
       surface,
-      chunks,
-      seen: [],
-      torchlit: [],
-      casts: mesh.castShadow && !surface.blended,
+      chunks: chunks(cells, object),
     });
+  }
+
+  private addStatic(
+    { castShadow }: Mesh,
+    mesh: Omit<StaticMesh, 'seen' | 'torchlit' | 'casts'>
+  ): void {
+    const casts = castShadow && !mesh.surface.blended;
+    this.statics.push({ ...mesh, seen: [], torchlit: [], casts });
   }
 
   /** Everything that can move: soldiers, weapons, shells, lamps. */
@@ -877,7 +903,7 @@ export class SceneRenderer {
     this.cull(_a, 'torchlit');
   }
 
-  /** Find the squares a camera sees, joining neighbours into one index range. */
+  /** Find the squares a camera sees, joining neighbours into one range. */
   private cull(clip: Matrix4, into: 'seen' | 'torchlit'): void {
     this.frustum.setFromProjectionMatrix(clip, WebGPUCoordinateSystem);
     for (let i = 0; i < this.cells.length; i++) {
@@ -911,14 +937,19 @@ export class SceneRenderer {
 
   private drawStatic(
     pass: GPURenderPassEncoder,
-    { shape, object }: StaticMesh,
+    { shape, object, copies }: StaticMesh,
     ranges: number[]
   ): void {
-    for (let i = 0; i < ranges.length; i += 2)
-      this.draw(pass, ranges[i + 1], 1, ranges[i], shape.base, object);
+    for (let i = 0; i < ranges.length; i += 2) {
+      const first = ranges[i];
+      const count = ranges[i + 1];
+      if (copies) this.draw(pass, shape.count, count, shape.first, shape.base, first);
+      else this.draw(pass, count, 1, first, shape.base, object);
+    }
   }
 
   private drawSurface(pass: GPURenderPassEncoder, mesh: StaticMesh): void {
+    if (!mesh.seen.length) return;
     pass.setPipeline(mesh.surface.pipeline);
     pass.setBindGroup(1, mesh.surface.group);
     this.drawStatic(pass, mesh, mesh.seen);
@@ -941,8 +972,7 @@ export class SceneRenderer {
     const sun = sky.keyDirection;
     this.stats.draws = this.stats.triangles = 0;
 
-    this.objectEnd = this.staticObjects;
-    this.boneEnd = this.drawEnd = this.lamps = 0;
+    this.objectEnd = this.boneEnd = this.drawEnd = this.lamps = 0;
     this.torch = null;
     scene.updateMatrixWorld();
     viewScene.updateMatrixWorld();
@@ -1093,11 +1123,11 @@ export class SceneRenderer {
 
   private encodeSun(encoder: GPUCommandEncoder): void {
     const pass = this.shadowPass(encoder, 'sun');
-    for (const { surface, casts, shape, object } of this.statics) {
+    for (const { surface, casts, shape, object, copies } of this.statics) {
       if (!casts) continue;
       pass.setPipeline(this.shadowPipelines[surface.cutout ? 'cutoutSun' : 'sun']);
       pass.setBindGroup(1, surface.group);
-      this.draw(pass, shape.count, 1, shape.first, shape.base, object);
+      this.draw(pass, shape.count, copies || 1, shape.first, shape.base, object);
     }
     pass.end();
   }
@@ -1149,7 +1179,7 @@ export class SceneRenderer {
     // Lay down world depth first, so each pixel is shaded about once.
     for (const mesh of this.statics) {
       const { blended, cutout, depthPipeline } = mesh.surface;
-      if (blended || cutout) continue;
+      if (blended || cutout || !mesh.seen.length) continue;
       pass.setPipeline(depthPipeline);
       this.drawStatic(pass, mesh, mesh.seen);
     }
@@ -1194,6 +1224,23 @@ export class SceneRenderer {
       pass.draw(4, layer.count);
     }
   }
+}
+
+/** The square a point of the world is in. */
+function square(x: number, z: number): number {
+  const along = (at: number): number =>
+    Math.min(GRID - 1, Math.max(0, Math.floor(at / CELL) + GRID / 2));
+  return along(x) + along(z) * GRID;
+}
+
+/** Where each square's items are, once they are stored square after square from `first`. */
+function chunks(cells: readonly unknown[][], first: number): Chunk[] {
+  const out: Chunk[] = [];
+  for (const [cell, { length: count }] of cells.entries()) {
+    if (count) out.push({ cell, first, count });
+    first += count;
+  }
+  return out;
 }
 
 function scaled({ r, g, b }: Color, by: number, out: Float32Array, at: number): void {
