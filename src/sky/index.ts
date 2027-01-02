@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { cos, equirectDirection, sin, uniform, uv, vec3 } from 'three/tsl';
+import { equirectDirection, mix, uniform, uv, vec2 } from 'three/tsl';
 import type { Renderer } from 'three/webgpu';
 
 import type { EngineContext, SystemId } from '../core/context.ts';
@@ -23,7 +23,8 @@ import { createNightSkyNodes } from './stars.ts';
 import { CLOCK, SKY_HORIZON, SKY_REBAKE_COS, SKY_STRIPS } from './tuning.ts';
 
 interface SkyLight {
-  position: THREE.Vector3;
+  /** Towards the light. */
+  direction: THREE.Vector3;
   color: THREE.Color;
   intensity: number;
 }
@@ -84,12 +85,12 @@ export class SkySystem {
   // ---- lights -----------------------------------------------------------
   // Celestial sources are data; the renderer draws whichever is `keyLight`.
   sunLight: SkyLight = {
-    position: new THREE.Vector3(),
+    direction: new THREE.Vector3(),
     color: new THREE.Color(0xffffff),
     intensity: 4,
   };
   moonLight: SkyLight = {
-    position: new THREE.Vector3(),
+    direction: new THREE.Vector3(),
     color: new THREE.Color(0x9fc0ff),
     intensity: 0,
   };
@@ -111,18 +112,16 @@ export class SkySystem {
   envRevision = 0;
   _sunT: [number, number, number] = [0, 0, 0];
   _moonT: [number, number, number] = [0, 0, 0];
-  _envSunDir: THREE.Vector3 = new THREE.Vector3(0, -1, 0);
-  _envMoonDir: THREE.Vector3 = new THREE.Vector3(0, -1, 0);
-  _skySunDir: THREE.Vector3 = new THREE.Vector3(0, -1, 0);
-  _skyMoonDir: THREE.Vector3 = new THREE.Vector3(0, -1, 0);
+  /** Where the sun and moon were when the maps were last baked. */
+  _bakedSun: THREE.Vector3 = new THREE.Vector3(0, -1, 0);
+  _bakedMoon: THREE.Vector3 = new THREE.Vector3(0, -1, 0);
   _cloudOcclusion: number = 1;
   _baseSunIntensity: number = 0;
-  _envAge: number = 0;
   private strip = 0;
   private stripAge = 0;
 
   static readonly id = 'sky';
-  static readonly deps: SystemId[] = ['render', 'materials'];
+  static readonly deps: SystemId[] = ['render'];
 
   async init(ctx: EngineContext): Promise<void> {
     this.ctx = ctx;
@@ -166,17 +165,9 @@ export class SkySystem {
 
     // QuadMesh writes native texture UVs.
     this.envPass = new BakePass('sky-env', skyEnv(equirectDirection(uv())));
-    const azimuth = uv()
-      .x.sub(0.5)
-      .mul(2 * Math.PI);
-    const elevation = uv()
-      .y.mul(Math.PI / 2 - SKY_HORIZON)
-      .add(SKY_HORIZON);
-    const level = cos(elevation);
-    this.heavensPass = new BakePass(
-      'sky-heavens',
-      skyScreen(vec3(cos(azimuth).mul(level), sin(elevation), sin(azimuth).mul(level)))
-    );
+    const lowest = SKY_HORIZON / Math.PI + 0.5;
+    const upper = vec2(uv().x, mix(lowest, 1, uv().y));
+    this.heavensPass = new BakePass('sky-heavens', skyScreen(equirectDirection(upper)));
     this.heavens.scissorTest = true;
 
     this.setTimeOfDay(this.hour);
@@ -190,18 +181,11 @@ export class SkySystem {
   get sunAltitude(): number {
     return this.celestial.sunAlt;
   }
-  /** Whether the sun or moon has left the directions of the last bake. */
-  _moved(sun: THREE.Vector3, moon: THREE.Vector3): boolean {
-    const c = this.celestial;
-    return sun.dot(c.sun) < SKY_REBAKE_COS || moon.dot(c.moon) < SKY_REBAKE_COS;
-  }
-
   /** Hour of day, 0..24 local solar time. Rebakes every map. */
   setTimeOfDay(hours: number): this {
     this.hour = ((hours % 24) + 24) % 24;
     this._updateCelestial();
-    this._bakeSky();
-    this._bakeEnv();
+    this._bake();
     this.heavens.scissor.set(0, 0, this.heavens.width, this.heavens.height);
     this.heavensPass.render(this.renderer, this.heavens);
     if (this.ctx.config.deterministic) {
@@ -242,10 +226,9 @@ export class SkySystem {
     this._cloudOcclusion += (target - this._cloudOcclusion) * k;
     this._applyLightIntensities();
 
-    if (this._moved(this._skySunDir, this._skyMoonDir)) this._bakeSky();
-
-    this._envAge += dt;
-    if (this._envAge > 0.25 && this._moved(this._envSunDir, this._envMoonDir)) this._bakeEnv();
+    const { sun, moon } = this.celestial;
+    if (sun.dot(this._bakedSun) < SKY_REBAKE_COS || moon.dot(this._bakedMoon) < SKY_REBAKE_COS)
+      this._bake();
     this.refreshHeavens(dt);
   }
 
@@ -328,12 +311,10 @@ export class SkySystem {
   }
 
   _placeLight(light: SkyLight, dir: THREE.Vector3, minY: number): void {
-    const position = light.position.copy(dir);
-    if (position.y < minY) {
-      position.y = minY;
-      position.normalize();
-    }
-    position.multiplyScalar(600);
+    const { direction } = light;
+    direction.copy(dir);
+    direction.y = Math.max(direction.y, minY);
+    direction.normalize();
   }
 
   _applyLightIntensities(): void {
@@ -347,21 +328,15 @@ export class SkySystem {
     const moonKey = moonI > sunI;
     this.keyLight = moonKey ? this.moonLight : this.sunLight;
 
-    this.keyDirection.copy(this.keyLight.position).normalize();
+    this.keyDirection.copy(this.keyLight.direction);
   }
 
-  _bakeSky(): void {
+  /** Light from the sky, for the sun and moon as they stand now. */
+  _bake(): void {
     this.luts.bakeSkyView(this.renderer);
-    this._skySunDir.copy(this.celestial.sun);
-    this._skyMoonDir.copy(this.celestial.moon);
-  }
-
-  _bakeEnv(): void {
     this.envPass.render(this.renderer, this.envEquirect);
     this.envRevision++;
-
-    this._envSunDir.copy(this.celestial.sun);
-    this._envMoonDir.copy(this.celestial.moon);
-    this._envAge = 0;
+    this._bakedSun.copy(this.celestial.sun);
+    this._bakedMoon.copy(this.celestial.moon);
   }
 }

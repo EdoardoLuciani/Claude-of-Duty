@@ -23,10 +23,6 @@ function armTextureArray(maps: THREE.Texture[], srgb: boolean): THREE.Compressed
     maps[0].type
   );
   array.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-  array.wrapS = array.wrapT = THREE.RepeatWrapping;
-  array.magFilter = THREE.LinearFilter;
-  array.minFilter = THREE.LinearMipmapLinearFilter;
-  array.anisotropy = 8;
   array.needsUpdate = true;
   return array;
 }

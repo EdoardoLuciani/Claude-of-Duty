@@ -42,7 +42,7 @@ export class PlayerSystem {
   declare physics: PhysicsSystem;
 
   static readonly id = 'player';
-  static readonly deps: SystemId[] = ['physics', 'world', 'render'];
+  static readonly deps: SystemId[] = ['physics', 'world'];
 
   /** Lets `ai` / `physics` recognise the local player from an owner pointer. */
   isPlayer: boolean = true;

@@ -127,10 +127,11 @@ test('decals, muzzle flashes, particle slot reuse and expiry', (): void => {
   layer.flush(2.25);
   assert.equal(layer.count, 16);
   assert.equal(layer.visible, true);
-  const version = layer.ibuf.version;
+  assert.deepEqual(layer.dirty, { from: 0, to: layer.array.length });
+  layer.dirty.to = 0;
   layer.flush(3);
   assert.equal(layer.visible, false);
-  assert.equal(layer.ibuf.version, version, 'time-only frames do not republish slot data');
+  assert.equal(layer.dirty.to, 0, 'time-only frames do not republish slot data');
   // A sub-frame flame must draw at emission and expire before the next 120 Hz frame.
   const flash = { ...defaults, life: 0.005, delay: -0.0003 };
   layer.emit(flash, 3);

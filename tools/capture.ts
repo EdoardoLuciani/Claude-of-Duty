@@ -58,7 +58,7 @@ if (CLIP !== undefined || args.at !== undefined) {
 const SHOT = args.shot ?? (CLIP ? 'weapon' : 'default');
 const OUT = resolve(args.out ?? `shots/${SHOT}.png`);
 const TIMEOUT = Number(args.timeout);
-// Let temporal effects, streaming and LOD settle before capture.
+// Let exposure and LOD settle before capture.
 const SETTLE = Number(args.settle);
 const WEAPON = args.weapon ?? 'rifle';
 if (!isWeaponId(WEAPON)) throw new Error(`Unknown weapon: ${WEAPON}`);

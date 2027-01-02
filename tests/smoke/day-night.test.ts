@@ -47,7 +47,7 @@ test('day, night, outage and dark-sky lighting', async (): Promise<void> => {
   let sunAltitude = 1;
   Object.defineProperty(sky, 'sunAltitude', { get: (): number => sunAltitude });
   sky.clockRunning = true;
-  sky._bakeSky = sky._bakeEnv = sky['refreshHeavens'] = (): void => {};
+  sky._bake = sky['refreshHeavens'] = (): void => {};
   sky.cloudShadowAt = (): number => 1;
   sky._applyLightIntensities = sky._updateCelestial = (): void => {};
   sky.update(0, ctx);
@@ -72,12 +72,12 @@ test('day, night, outage and dark-sky lighting', async (): Promise<void> => {
   skyLights._cloudOcclusion = 0.5;
   const providers = { sky: skyLights };
   for (const key of [moon, sun, moon]) {
-    key.position.set(key === moon ? -3 : 4, 8, 2);
+    key.direction.set(key === moon ? -3 : 4, 8, 2).normalize();
     skyLights._baseSunIntensity = key === moon ? 0 : 3;
     moon.intensity = key === moon ? 0.03 : 0;
     skyLights._applyLightIntensities();
     assert.equal(skyLights.keyLight, key);
-    assert(skyLights.keyDirection.distanceTo(key.position.clone().normalize()) < 1e-12);
+    assert(skyLights.keyDirection.equals(key.direction));
   }
 
   // At 01:30 an elevated, off-screen soldier can cast a visible moon shadow.
@@ -119,10 +119,10 @@ test('day, night, outage and dark-sky lighting', async (): Promise<void> => {
     const originalSun = celestial.sun.clone();
     skyLights.keyDirection.copy(originalSun); // negative control: former astronomical direction
     ai._updateRelevance(ai.ctx);
-    assert.equal(mesh.castShadow, false, 'sun-only culling loses this moonlit caster');
+    assert.equal(mesh.visible, false, 'sun-only culling loses this moonlit caster');
     skyLights.keyDirection.copy(key);
     ai._updateRelevance(ai.ctx);
-    assert.equal(mesh.castShadow, true, 'moon-projected receiver is in the frustum');
+    assert.equal(mesh.visible, true, 'moon-projected receiver is in the frustum');
     assert.equal(a.lodIrrelevant, false);
     assert.equal(
       ai.canRollback(a, new THREE.Vector3(100, 20, 100)),

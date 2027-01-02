@@ -100,7 +100,7 @@ export function createSkySample(
         const mu = sqrt(max(0, float(1).sub(r.mul(r))));
         const limb = vec3(mu).pow(vec3(0.32, 0.44, 0.58));
         // Enlarging the disc for readability must not add energy, so divide by the
-        // area factor; bloom then behaves the same as it would at true angular size.
+        // area factor.
         result.assign(
           uSunDiscRadiance
             .mul(limb)

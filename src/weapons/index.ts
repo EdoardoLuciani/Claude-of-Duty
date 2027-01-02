@@ -118,7 +118,7 @@ export class WeaponSystem {
   declare radioSys: EngineSystems['radio'];
 
   static readonly id = 'weapons';
-  static readonly deps: SystemId[] = ['materials', 'physics', 'models', 'player'];
+  static readonly deps: SystemId[] = ['physics', 'models', 'player'];
 
   states: Map<WeaponId, WeaponState> = new Map(
     WEAPON_IDS.map((id): [WeaponId, WeaponState] => [id, this._makeState(id)])

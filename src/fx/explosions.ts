@@ -180,7 +180,6 @@ export function explode(fx: FxSystem, o: EngineEventMap['explosion']): void {
     setSpawnColorRamp(s, 1, 0.6, 0.22, 1, 0.18, 0.03);
     s.i0 = rng.range(8, 20) * fire;
     s.i1 = 0.2;
-    s.flags = 1;
     s.alphaCurve = 0.6;
     fx.emitAdd(s);
   }

@@ -1,5 +1,4 @@
-import { InterleavedBuffer } from 'three';
-
+import type { Streamed } from '../render/geometry.ts';
 import { SCENE_LUX } from '../sky/atmosphere.ts';
 
 /** Particles fly along a closed-form path, dv/dt = -kv + g, which the renderer evaluates on the
@@ -14,10 +13,6 @@ export const ADDITIVE_LUMINANCE_UNIT = 2.5;
  * so a dark-adapted view does not white out. */
 export const additiveIntensity = (luminance: number, limit: number, cameraGain: number): number =>
   Math.min(luminance, (limit * SCENE_LUX) / cameraGain) / ADDITIVE_LUMINANCE_UNIT;
-/** This flag starts a sprite just past its fade-in, so a single-frame flame shows on its
- * birth frame. Applied in the shader: a birth-time offset is lost to float32 rounding
- * once the clock runs long. */
-export const PARTICLE_FLAG_BORN_VISIBLE = 4;
 
 // interleaved slot offsets
 const O_PS = 0; // pos.xyz, size0
@@ -27,7 +22,7 @@ const O_RT = 12; // rot0, spin, stretch, sizeCurve
 const O_C0 = 16; // colour A rgb, intensity A
 const O_C1 = 20; // colour B rgb, intensity B
 const O_MS = 24; // tile, unused, alpha, alphaCurve
-const O_EX = 28; // turbAmp, turbFreq, seed, flags
+const O_EX = 28; // turbAmp, turbFreq, seed, bornVisible
 
 /** Reusable spawn descriptor — spawning must never allocate. */
 export const SP = {
@@ -63,7 +58,10 @@ export const SP = {
   turb: 0,
   turbFreq: 1,
   seed: 0,
-  flags: 0,
+  /** Starts a sprite just past its fade-in, so a single-frame flame shows on its birth frame.
+   * Applied in the shader: a birth-time offset is lost to float32 rounding once the clock
+   * runs long. */
+  bornVisible: false,
 };
 
 /** Shared scratch at its defaults. `seed`, in [0, 1), varies the particle's noise. */
@@ -91,7 +89,7 @@ export function resetSpawn(seed: number): typeof SP {
   s.turb = 0;
   s.turbFreq = 1;
   s.seed = seed;
-  s.flags = 0;
+  s.bornVisible = false;
   return s;
 }
 
@@ -125,23 +123,20 @@ export function setSpawnColorRamp(
 }
 
 /** A fixed-capacity ring of particles, allocated once. */
-export class ParticleLayer {
+export class ParticleLayer implements Streamed {
   readonly capacity: number;
-  readonly array: Float32Array;
-  readonly ibuf: InterleavedBuffer;
+  readonly array: Float32Array<ArrayBuffer>;
+  readonly dirty = { from: Infinity, to: 0 };
   /** Slots ever used: what the renderer draws while any particle is alive. */
   count = 0;
   visible = false;
   cursor: number = 0;
   expireAt: number = -1;
-  _dirtyLo: number = Infinity;
-  _dirtyHi: number = -Infinity;
 
   /** Capacity is a hard cap from config.q.particleBudget. */
   constructor(capacity: number) {
     this.capacity = Math.max(16, capacity | 0);
     this.array = new Float32Array(this.capacity * STRIDE);
-    this.ibuf = new InterleavedBuffer(this.array, STRIDE);
   }
 
   /**
@@ -194,25 +189,17 @@ export class ParticleLayer {
     a[b + O_EX] = s.turb;
     a[b + O_EX + 1] = s.turbFreq;
     a[b + O_EX + 2] = s.seed;
-    a[b + O_EX + 3] = s.flags;
+    a[b + O_EX + 3] = Number(s.bornVisible);
 
-    if (i < this._dirtyLo) this._dirtyLo = i;
-    if (i > this._dirtyHi) this._dirtyHi = i;
+    this.dirty.from = Math.min(this.dirty.from, b);
+    this.dirty.to = Math.max(this.dirty.to, b + STRIDE);
     const end = birth + s.life;
     if (end > this.expireAt) this.expireAt = end;
     return i;
   }
 
-  /** Publish the dirty span. Call once per frame. */
+  /** Call once per frame. */
   flush(now: number): void {
-    if (this._dirtyHi >= this._dirtyLo) {
-      const start = this._dirtyLo * STRIDE;
-      const count = (this._dirtyHi - this._dirtyLo + 1) * STRIDE;
-      this.ibuf.addUpdateRange(start, count);
-      this.ibuf.needsUpdate = true;
-      this._dirtyLo = Infinity;
-      this._dirtyHi = -Infinity;
-    }
     this.visible = now < this.expireAt;
   }
 }

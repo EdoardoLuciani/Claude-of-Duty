@@ -94,8 +94,6 @@ export function createArmBlood(): THREE.DataTexture {
   }
   const texture = new THREE.DataTexture(data, WIDTH, HEIGHT);
   texture.name = 'arm-blood-mask';
-  texture.wrapS = THREE.RepeatWrapping;
-  texture.minFilter = texture.magFilter = THREE.LinearFilter;
   texture.needsUpdate = true;
   return texture;
 }

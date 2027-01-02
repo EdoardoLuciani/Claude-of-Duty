@@ -1,9 +1,4 @@
-import type {
-  BufferAttribute,
-  BufferGeometry,
-  InterleavedBuffer,
-  InterleavedBufferAttribute,
-} from 'three';
+import type { BufferAttribute, BufferGeometry, InterleavedBufferAttribute } from 'three';
 
 /** Bytes per vertex besides its position: normal, uv, masks, joints, weights. */
 const DETAIL = 24;
@@ -30,13 +25,6 @@ export interface Shape {
   version: number;
 }
 
-const LIMITS = new Map<unknown, number>([
-  [Int8Array, 127],
-  [Uint8Array, 255],
-  [Int16Array, 32767],
-  [Uint16Array, 65535],
-]);
-
 /** Visit an attribute's numbers, whatever layout it was loaded in. */
 function unpack(
   geometry: BufferGeometry,
@@ -45,14 +33,8 @@ function unpack(
 ): void {
   if (!geometry.hasAttribute(name)) return;
   const attribute: BufferAttribute | InterleavedBufferAttribute = geometry.getAttribute(name);
-  const interleaved = 'data' in attribute;
-  const array = interleaved ? attribute.data.array : attribute.array;
-  const stride = interleaved ? attribute.data.stride : attribute.itemSize;
-  const offset = interleaved ? attribute.offset : 0;
-  const scale = attribute.normalized ? 1 / (LIMITS.get(array.constructor) ?? 1) : 1;
   for (let v = 0; v < attribute.count; v++)
-    for (let c = 0; c < attribute.itemSize; c++)
-      write(v, c, array[v * stride + offset + c] * scale);
+    for (let c = 0; c < attribute.itemSize; c++) write(v, c, attribute.getComponent(v, c));
 }
 
 /** Every mesh of the game in one set of buffers, so drawing another needs no rebinding. */
@@ -96,7 +78,7 @@ export class GeometryStore {
     const indices =
       order ??
       (geometry.index
-        ? Uint32Array.from(geometry.index.array)
+        ? new Uint32Array(geometry.index.array)
         : Uint32Array.from({ length: position.count }, (_, i): number => i));
     if (
       this.vertexEnd + position.count > this.vertexLimit ||
@@ -143,16 +125,19 @@ export class GeometryStore {
   }
 }
 
-/** Mirrors an array that game code keeps writing, uploading only what it marked as changed. */
+/** Vertices that game code keeps writing. */
+export interface Streamed {
+  readonly array: Float32Array<ArrayBuffer>;
+  /** The floats written since the last upload; none while `to` is 0. */
+  readonly dirty: { from: number; to: number };
+}
+
+/** The GPU's copy of a streamed array. */
 export class Stream {
   readonly buffer: GPUBuffer;
-  private version = -1;
   constructor(
     private readonly device: GPUDevice,
-    private readonly source: Pick<
-      InterleavedBuffer,
-      'array' | 'version' | 'updateRanges' | 'clearUpdateRanges'
-    >
+    private readonly source: Streamed
   ) {
     this.buffer = device.createBuffer({
       size: source.array.byteLength,
@@ -160,16 +145,16 @@ export class Stream {
     });
   }
   flush(): void {
-    const { source } = this;
-    if (this.version === source.version) return;
-    const { array } = source;
-    if (!(array instanceof Float32Array)) throw new Error('[render] streams hold floats');
-    if (this.version < 0 || !source.updateRanges.length)
-      this.device.queue.writeBuffer(this.buffer, 0, array);
-    else
-      for (const { start, count } of source.updateRanges)
-        this.device.queue.writeBuffer(this.buffer, start * 4, array, start, count);
-    source.clearUpdateRanges();
-    this.version = source.version;
+    const { array, dirty } = this.source;
+    if (!dirty.to) return;
+    this.device.queue.writeBuffer(
+      this.buffer,
+      dirty.from * 4,
+      array,
+      dirty.from,
+      dirty.to - dirty.from
+    );
+    dirty.from = Infinity;
+    dirty.to = 0;
   }
 }

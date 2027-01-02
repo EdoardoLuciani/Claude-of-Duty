@@ -1,3 +1,5 @@
+import { Vector3 } from 'three';
+
 import type { Engine } from '../core/engine.ts';
 import { VOLUME_LIGHT } from '../render/sky-transfer.ts';
 import { SCENE_LUX } from '../sky/atmosphere.ts';
@@ -16,7 +18,7 @@ struct Probe { at: vec3f, toward: vec3f }
 @group(0) @binding(3) var reach: texture_3d<u32>;
 @group(0) @binding(4) var<storage, read_write> out: vec4f;
 @compute @workgroup_size(1) fn main() {
-  out = volumeLight(light, linear, reach, probe.at, normalize(probe.toward), vec3f(-1));
+  out = volumeLight(light, linear, reach, probe.at, probe.toward, vec3f(-1));
 }`;
 
 /** Irradiance of the probe volume in lux, before materials, lamps and exposure. Negative outside
@@ -39,16 +41,9 @@ export async function measureField(
   const probe = buffer(32, UNIFORM | COPY_DST),
     out = buffer(16, STORAGE | COPY_SRC),
     read = buffer(16, MAP_READ | COPY_DST);
-  const e = transfer.inverse.elements,
-    [x, y, z] = position,
-    [nx, ny, nz] = normal;
-  const row = (i: number): number => e[i] * x + e[i + 4] * y + e[i + 8] * z + e[i + 12];
-  const turn = (i: number): number => e[i] * nx + e[i + 4] * ny + e[i + 8] * nz;
-  device.queue.writeBuffer(
-    probe,
-    0,
-    new Float32Array([row(0), row(1), row(2), 0, turn(0), turn(1), turn(2), 0])
-  );
+  const at = new Vector3(...position).applyMatrix4(transfer.inverse),
+    toward = new Vector3(...normal).transformDirection(transfer.inverse);
+  device.queue.writeBuffer(probe, 0, new Float32Array([...at, 0, ...toward, 0]));
   const encoder = device.createCommandEncoder(),
     pass = encoder.beginComputePass();
   pass.setPipeline(pipeline);

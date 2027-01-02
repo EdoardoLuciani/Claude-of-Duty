@@ -120,12 +120,12 @@ try {
           for (let i = 0; i < pixels.length; i++)
             pixels[i] =
               0.2126 * halves[4 * i] + 0.7152 * halves[4 * i + 1] + 0.0722 * halves[4 * i + 2];
-          const { position, color: c, intensity } = sky.sunLight;
+          const { direction, color: c, intensity } = sky.sunLight;
           return {
             width: rt.width,
             height: rt.height,
             pixels: new Uint8Array(pixels.buffer).toBase64(),
-            sun: position.clone().normalize().toArray(),
+            sun: direction.toArray(),
             beam: intensity * (0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b),
             values,
           };

@@ -88,7 +88,6 @@ export class GroundShadows {
     const m = new THREE.InstancedMesh(geo, mat, count);
     m.name = name;
     m.count = 0;
-    m.visible = false;
     return m;
   }
 
@@ -112,14 +111,6 @@ export class GroundShadows {
     this._scale.set(rx * 2, rz * 2, 1);
     this._m.compose(this._pos, this._q, this._scale);
     mesh.setMatrixAt(i, this._m);
-  }
-
-  /** Upload whatever was added this frame. */
-  end(): void {
-    for (const mesh of [this.body, this.feet]) {
-      mesh.visible = mesh.count > 0;
-      if (mesh.visible) mesh.instanceMatrix.needsUpdate = true;
-    }
   }
 
   /**

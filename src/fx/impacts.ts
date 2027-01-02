@@ -88,7 +88,6 @@ function spark(
   setSpawnColorRamp(s, C.r, C.g, C.b, C2.r, C2.g, C2.b);
   s.i0 = (o.intensity ?? 1) * rng.range(6, 13);
   s.i1 = 0.2;
-  s.flags = 1;
   s.alphaCurve = 0.45;
   fx.emitAdd(s);
 
@@ -472,8 +471,8 @@ function metal(fx: FxSystem, p: Vec3Like, n: Vec3Like, inc: Vec3Like, e: number)
   s.z = p.z + n.z * 0.012 + rz * rlen;
   s.tile = P.FLASH_LOBE;
   // 0.30 m, not 0.58: at half a metre across and this radiance the tongue and the
-  // core fused into one clipped white ball through the bloom and the spark shower
-  // behind it — the actual subject of a steel hit — stopped reading at all.
+  // core fused into one clipped white ball and the spark shower behind it — the
+  // actual subject of a steel hit — stopped reading at all.
   s.size0 = 0.08 * e;
   s.size1 = 0.3 * e;
   s.sizeCurve = 0.38;
@@ -494,8 +493,7 @@ function metal(fx: FxSystem, p: Vec3Like, n: Vec3Like, inc: Vec3Like, e: number)
   s.life = 0.075;
   s.drag = 8;
   // 24, not 40: a ricochet is a spark burst, not a light bulb. Above ~30 the
-  // bloom turns the whole hit into a white ball and the spark shower behind it
-  // stops reading.
+  // whole hit turns into a white ball and the spark shower behind it stops reading.
   setSpawnColorRamp(s, 1, 0.97, 0.92, 1, 0.55, 0.2);
   s.i0 = 24 * e;
   s.i1 = 0;
@@ -554,7 +552,6 @@ function metal(fx: FxSystem, p: Vec3Like, n: Vec3Like, inc: Vec3Like, e: number)
     s.i0 = rng.range(5, 10);
     s.i1 = 0.1;
     s.alphaCurve = 0.7;
-    s.flags = 1;
     fx.emitAdd(s);
   }
 
@@ -768,7 +765,6 @@ function glass(fx: FxSystem, p: Vec3Like, n: Vec3Like, inc: Vec3Like): void {
       s.i1 = 0.2;
       s.alpha = 1;
       s.alphaCurve = 1;
-      s.flags = 1;
       fx.emitAdd(s);
     }
   }

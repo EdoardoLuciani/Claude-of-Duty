@@ -320,7 +320,7 @@ try {
       failures.push(`canopy roof / sky integral ${i}: ${canopy[i].roofSkyRatio}`);
   }
   // Keep an exact budget so unrelated placement/batching changes still fail.
-  if (result.stats.drawCalls !== 146 || result.stats.instances !== 3983)
+  if (result.stats.drawCalls !== 135 || result.stats.instances !== 3983)
     failures.push('world draw/instance budget changed');
   if (result.physicsTris < 290000 || result.physicsTris > 315000) {
     failures.push(`physics triangle budget changed: ${result.physicsTris}`);

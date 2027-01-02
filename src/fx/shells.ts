@@ -164,8 +164,6 @@ export class ShellSystem {
     this._m.makeScale(0, 0, 0);
     this.mesh.setMatrixAt(index, this._m);
     this.hullMesh.setMatrixAt(index, this._m);
-    this.mesh.instanceMatrix.needsUpdate = true;
-    this.hullMesh.instanceMatrix.needsUpdate = true;
 
     const weaponClass = typeof opts.weapon === 'string' ? opts.weapon : opts.weapon?.class;
     slot.shotgun = weaponClass === 'shotgun';
@@ -296,7 +294,5 @@ export class ShellSystem {
         mesh.setMatrixAt(i, this._m);
       }
     }
-    this.mesh.instanceMatrix.needsUpdate = true;
-    this.hullMesh.instanceMatrix.needsUpdate = true;
   }
 }

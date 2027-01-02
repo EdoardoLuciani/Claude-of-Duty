@@ -849,7 +849,6 @@ export class AiSystem {
       // Dead men keep their contact: a ragdoll on the floor needs it most.
       g.addActor(a);
     }
-    g.end();
   }
 
   /** Ration completed solves; deferrals preserve the actor's route and completion for retry. */
@@ -1057,7 +1056,7 @@ export class AiSystem {
   /** An actor is pixel-irrelevant only if both its inflated sphere (+4 m slack) and its
    * potential directional-shadow volume miss the camera frustum. Sweep the latter along
    * -keyDirection until below the level to cover ground/wall receivers and filter/camera slack.
-   * Only animation/shadows are reduced (one-third rate, castShadow=false); simulation,
+   * Only animation is reduced, to a third, and the mesh is not drawn; simulation,
    * hearing and damage remain active. The mesh follows the actor's height on screen, scope
    * zoom included, and serves the shadow passes too.
    */
@@ -1074,14 +1073,14 @@ export class AiSystem {
       const bs = geo.boundingSphere;
       if (!bs) {
         a.lodIrrelevant = false;
-        a.mesh.castShadow = true;
+        a.mesh.visible = true;
         continue;
       }
       const s = this._sphere.copy(bs).applyMatrix4(a.mesh.matrixWorld);
       s.radius += 4;
       const visible = sphereReachesView(this._frustum, s, this._sweep, sun);
       a.lodIrrelevant = !visible;
-      a.mesh.castShadow = visible;
+      a.mesh.visible = visible;
       const { levels } = a.def;
       // A body's ragdoll leaves the spot where the actor died, so its culling sphere follows too.
       const at = a.alive ? a.position : this._v3.setFromMatrixPosition(a.bones[0].matrixWorld);

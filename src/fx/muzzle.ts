@@ -7,7 +7,6 @@ import { P } from './atlas.ts';
 import type { FxSystem } from './index.ts';
 import {
   ADDITIVE_LUMINANCE_UNIT,
-  PARTICLE_FLAG_BORN_VISIBLE,
   resetSpawn,
   setSpawnColorRamp,
   setSpawnPosition,
@@ -142,7 +141,7 @@ function flame(
   s.i0 = intensity;
   setSpawnColorRamp(s, r, g, b, r, g, b);
   s.life = FLASH_TIME;
-  s.flags = PARTICLE_FLAG_BORN_VISIBLE;
+  s.bornVisible = true;
   s.alphaCurve = 1.5; // any frame sampling the end of the pulse sees only a faint tail
   return s;
 }

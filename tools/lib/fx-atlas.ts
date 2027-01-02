@@ -377,9 +377,6 @@ const DECAL_PAINTERS: Painter[] = [
     mixAdd(crack * 0.8, 0.045, 0.042, 0.038);
     mixAdd(ao, 0, 0, 0);
     mixInto(out, smoothstep(1.0, 0.74, r));
-    out[4] = 0.5 - bore * 0.5 + rim * 0.1 - crack * 0.22 - ao * 0.1;
-    out[5] = clamp01(0.99 - rim * 0.05);
-    out[6] = 0;
   },
   // 1 — deeper concrete hit: the bore sits in a blown-out spall crater
   (n, x, y, r, out): void => {
@@ -404,9 +401,6 @@ const DECAL_PAINTERS: Painter[] = [
     mixAdd(crack * 0.78, 0.042, 0.039, 0.035);
     mixAdd(clamp01(floorAo + ao), 0, 0, 0);
     mixInto(out, smoothstep(1.0, 0.76, r));
-    out[4] = 0.5 - bore * 0.5 - crater * 0.24 + chips * 0.12 - crack * 0.2;
-    out[5] = 0.99;
-    out[6] = 0;
   },
   // 2 — bullet hole in steel: torn petals of bare bright metal
   (n, x, y, r, out): void => {
@@ -436,9 +430,6 @@ const DECAL_PAINTERS: Painter[] = [
     out[1] = l * 0.985;
     out[2] = l * 0.96;
     out[3] = a;
-    out[4] = 0.5 - hole * 0.5 + lip * 0.26;
-    out[5] = clamp01(0.62 - bare * 0.42);
-    out[6] = clamp01(bare * 0.85);
   },
   // 3 — bullet hole in wood: bore, torn fibre lip, contact AO
   (n, x, y, r, out): void => {
@@ -463,9 +454,6 @@ const DECAL_PAINTERS: Painter[] = [
     mixAdd(crack * 0.7, 0.03, 0.022, 0.014);
     mixAdd(ao, 0, 0, 0);
     mixInto(out, smoothstep(1.0, 0.72, r));
-    out[4] = 0.5 - bore * 0.5 + splinter * 0.22 - crack * 0.18 - ao * 0.08;
-    out[5] = clamp01(0.9 - splinter * 0.1);
-    out[6] = 0;
   },
   // 4 — plaster / drywall: crumbly bore, powdered rim, contact AO
   (n, x, y, r, out): void => {
@@ -491,9 +479,6 @@ const DECAL_PAINTERS: Painter[] = [
     mixAdd(crack * 0.8, 0.04, 0.036, 0.03);
     mixAdd(ao, 0, 0, 0);
     mixInto(out, smoothstep(1.0, 0.75, r));
-    out[4] = 0.5 - bore * 0.5 + rim * 0.12 - crack * 0.2 - ao * 0.1;
-    out[5] = 1.0;
-    out[6] = 0;
   },
   // 5 — glass: radial + concentric crack web, almost no fill
   (n, x, y, r, out): void => {
@@ -520,9 +505,6 @@ const DECAL_PAINTERS: Painter[] = [
     out[1] = l * 0.98;
     out[2] = l;
     out[3] = a;
-    out[4] = 0.5 - hole * 0.4 + web * 0.2;
-    out[5] = clamp01(0.42 - web * 0.3);
-    out[6] = 0;
   },
   // 6 — blood splat with satellite droplets
   (n, x, y, r, out): void => {
@@ -539,9 +521,6 @@ const DECAL_PAINTERS: Painter[] = [
     out[1] = clamp01(0.009 + 0.017 * thick);
     out[2] = clamp01(0.008 + 0.014 * thick);
     out[3] = a;
-    out[4] = 0.5 + thick * 0.12;
-    out[5] = clamp01(0.5 - thick * 0.26 + rim * 0.24);
-    out[6] = 0;
   },
   // 7 — heavier blood with runs (roll-aligned to gravity by the decal system)
   (n, x, y, _r, out): void => {
@@ -570,9 +549,6 @@ const DECAL_PAINTERS: Painter[] = [
     out[1] = clamp01(0.008 + 0.016 * thick);
     out[2] = clamp01(0.007 + 0.013 * thick);
     out[3] = a;
-    out[4] = 0.5 + thick * 0.1;
-    out[5] = clamp01(0.46 - thick * 0.24);
-    out[6] = 0;
   },
   // 8 — scorch: soot with radial streaks
   (n, x, y, r, out): void => {
@@ -586,9 +562,6 @@ const DECAL_PAINTERS: Painter[] = [
     out[1] = l * 0.96;
     out[2] = l * 0.92;
     out[3] = a * 0.92;
-    out[4] = 0.5 - body * 0.04;
-    out[5] = 1.0;
-    out[6] = 0;
   },
   // 9 — dirt impact: dark damp crater with an ejecta collar
   (n, x, y, r, out): void => {
@@ -603,9 +576,6 @@ const DECAL_PAINTERS: Painter[] = [
     out[1] = l * 0.82;
     out[2] = l * 0.62;
     out[3] = a;
-    out[4] = 0.5 - crater * 0.4 + collar * clods * 0.2;
-    out[5] = 0.96;
-    out[6] = 0;
   },
   // 10 — sand impact: pale cone crater, fine ripples
   (n, x, y, r, out): void => {
@@ -630,9 +600,6 @@ const DECAL_PAINTERS: Painter[] = [
     out[1] = l * 0.9;
     out[2] = l * 0.72;
     out[3] = a;
-    out[4] = 0.5 - crater * 0.3 + collar * 0.12;
-    out[5] = 1.0;
-    out[6] = 0;
   },
   // 11 — ricochet scrape: long gouge with bright abraded metal
   (n, x, y, _r, out): void => {
@@ -655,22 +622,14 @@ const DECAL_PAINTERS: Painter[] = [
     out[1] = l * 0.98;
     out[2] = l * 0.95;
     out[3] = a;
-    out[4] = 0.5 - gouge * 0.22 + striae * 0.1;
-    out[5] = clamp01(0.55 - striae * 0.35);
-    out[6] = clamp01(gouge * 0.85);
   },
-  // 12 — water ripple: normal-dominated concentric rings
-  (n, x, y, r, out): void => {
-    const wob = 1 + 0.06 * (n.fbm(x * 3 + 6, y * 3 - 2, 3) - 0.5);
-    const rings = Math.sin(r * wob * 22) * Math.exp(-r * r * 2.6);
+  // 12 — water ripple: concentric rings
+  (_n, _x, _y, r, out): void => {
     const a = clamp01(Math.exp(-r * r * 2.2) * 0.6) * smoothstep(1.0, 0.85, r);
     out[0] = 0.42;
     out[1] = 0.46;
     out[2] = 0.5;
     out[3] = a;
-    out[4] = 0.5 + rings * 0.28;
-    out[5] = 0.06;
-    out[6] = 0;
   },
   // 13 — small glass punch-through
   (n, x, y, r, out): void => {
@@ -688,9 +647,6 @@ const DECAL_PAINTERS: Painter[] = [
     out[1] = l * 0.99;
     out[2] = l;
     out[3] = a;
-    out[4] = 0.5 - hole * 0.4 + (web + frost) * 0.18;
-    out[5] = clamp01(0.36 - frost * 0.24);
-    out[6] = 0;
   },
   // 14 — generic dust smudge (explosion soiling, sandbag hits, scuffs)
   (n, x, y, r, out): void => {
@@ -701,9 +657,6 @@ const DECAL_PAINTERS: Painter[] = [
     out[1] = l * 0.96;
     out[2] = l * 0.9;
     out[3] = a;
-    out[4] = 0.5;
-    out[5] = 1.0;
-    out[6] = 0;
   },
   // 15 — torn fabric / foliage puncture
   (n, x, y, r, out): void => {
@@ -727,9 +680,6 @@ const DECAL_PAINTERS: Painter[] = [
     out[1] = l * 0.94;
     out[2] = l * 0.88;
     out[3] = a;
-    out[4] = 0.5 - hole * 0.45 + fray * 0.12;
-    out[5] = 0.98;
-    out[6] = 0;
   },
 ];
 
@@ -737,18 +687,8 @@ const DECAL_PAINTERS: Painter[] = [
 /*  bakers                                                                   */
 /* ========================================================================= */
 
-/** Relief strength per decal tile — how hard the derived normal map pushes. */
-const DECAL_RELIEF = [
-  2.6, 3.0, 2.2, 2.4, 2.3, 1.4, 0.8, 0.7, 0.35, 2.4, 1.9, 1.6, 1.1, 1.5, 0.2, 1.7,
-];
-
-/** Paint a 4x4 atlas to sRGB albedo + alpha; `texel` receives each point's raw `out`. */
-function paintTiles(
-  painters: Painter[],
-  rng: Rng,
-  size: number,
-  texel?: (index: number, out: readonly number[]) => void
-): Uint8Array {
+/** Paint a 4x4 atlas to sRGB colour + alpha. */
+function paintTiles(painters: Painter[], rng: Rng, size: number): Uint8Array {
   const n = new Noise(rng);
   const tile = size / ATLAS_COLS;
   const data = new Uint8Array(size * size * 4);
@@ -760,19 +700,15 @@ function paintTiles(
       const y = ((py + 0.5) / tile) * 2 - 1;
       for (let px = 0; px < tile; px++) {
         const x = ((px + 0.5) / tile) * 2 - 1;
-        out[0] = out[1] = out[2] = out[3] = out[6] = 0;
-        out[4] = 0.5;
-        out[5] = 1;
+        out[0] = out[1] = out[2] = out[3] = 0;
         paint(n, x, y, Math.hypot(x, y), out);
         // A 1px transparent gutter stops bilinear/mip bleed between tiles.
         const gutter = px < 1 || py < 1 || px > tile - 2 || py > tile - 2 ? 0 : 1;
-        const index = (oy + py) * size + ox + px;
-        const i = index * 4;
+        const i = ((oy + py) * size + ox + px) * 4;
         data[i] = encodeSrgb(out[0]) * 255;
         data[i + 1] = encodeSrgb(out[1]) * 255;
         data[i + 2] = encodeSrgb(out[2]) * 255;
         data[i + 3] = clamp01(out[3]) * 255 * gutter;
-        texel?.(index, out);
       }
     }
   }
@@ -783,50 +719,6 @@ function paintTiles(
 export const buildParticleAtlas = (rng: Rng, size: number): Uint8Array =>
   paintTiles(PARTICLE_PAINTERS, rng, size);
 
-/**
- * Bake the decal atlas: albedo+alpha, a normal map derived from the painted
- * height field, and packed ORM.
- */
-export function buildDecalAtlas(
-  rng: Rng,
-  size: number
-): { albedo: Uint8Array; normal: Uint8Array; orm: Uint8Array } {
-  const tile = size / ATLAS_COLS;
-  const normal = new Uint8Array(size * size * 4);
-  const orm = new Uint8Array(size * size * 4);
-  const height = new Float32Array(size * size);
-  const albedo = paintTiles(DECAL_PAINTERS, rng, size, (index, out): void => {
-    const i = index * 4;
-    // ORM: r = baked AO (crevice darkening), g = roughness, b = metalness
-    const ao = clamp01(0.35 + 0.65 * smoothstep(0.05, 0.55, out[4]));
-    orm[i] = ao * 255;
-    orm[i + 1] = clamp01(out[5]) * 255;
-    orm[i + 2] = clamp01(out[6]) * 255;
-    orm[i + 3] = 255;
-    height[index] = out[4];
-  });
-
-  // Height -> tangent-space normal, sampled inside the tile only.
-  for (let t = 0; t < 16; t++) {
-    const ox = (t % ATLAS_COLS) * tile;
-    const oy = Math.floor(t / ATLAS_COLS) * tile;
-    const relief = DECAL_RELIEF[t] * (tile / 256);
-    for (let py = 0; py < tile; py++) {
-      for (let px = 0; px < tile; px++) {
-        const cx = Math.min(tile - 2, Math.max(1, px));
-        const cy = Math.min(tile - 2, Math.max(1, py));
-        const at = (dx: number, dy: number): number => height[(oy + cy + dy) * size + ox + cx + dx];
-        const gx = (at(1, 0) - at(-1, 0)) * relief * 8;
-        const gy = (at(0, 1) - at(0, -1)) * relief * 8;
-        const l = Math.hypot(gx, gy, 1);
-        const i = ((oy + py) * size + ox + px) * 4;
-        normal[i] = ((-gx / l) * 0.5 + 0.5) * 255;
-        normal[i + 1] = ((-gy / l) * 0.5 + 0.5) * 255;
-        normal[i + 2] = ((1 / l) * 0.5 + 0.5) * 255;
-        normal[i + 3] = 255;
-      }
-    }
-  }
-
-  return { albedo, normal, orm };
-}
+/** RGBA bytes of the decal atlas. */
+export const buildDecalAtlas = (rng: Rng, size: number): Uint8Array =>
+  paintTiles(DECAL_PAINTERS, rng, size);

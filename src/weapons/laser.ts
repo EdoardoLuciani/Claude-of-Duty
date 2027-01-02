@@ -19,7 +19,6 @@ function fade(): THREE.DataTexture {
     data[i * 4 + 3] = 255 * (1 - THREE.MathUtils.smoothstep(2 * Math.hypot(x, y), 0.1, 1));
   }
   const texture = new THREE.DataTexture(data, size, size);
-  texture.minFilter = texture.magFilter = THREE.LinearFilter;
   texture.needsUpdate = true;
   return texture;
 }

@@ -1,12 +1,11 @@
 // The whole picture: one light model, one vertex format, one material table.
+// Names in capitals that are not declared here come from `scene-renderer.ts`.
 struct Lamp { at: vec3f, range: f32, color: vec3f, cone: f32, aim: vec3f, ceiling: f32, beam: vec2f, torch: f32, soft: f32 }
 struct Frame {
   views: array<mat4x4f, 2>, // world camera, first-person camera
-  sunView: mat4x4f, // the whole map
-  nearSunView: mat4x4f, // moving casters round the camera
+  shadowViews: array<mat4x4f, 3>, // the sun on the whole map, the sun round the camera, the flashlight
   unproject: mat4x4f,
   probes: mat4x4f,
-  torchView: mat4x4f,
   eye: vec3f, exposure: f32, // the exposure is written by the meter
   sun: vec3f, lamps: f32,
   sunColor: vec3f, time: f32,
@@ -18,7 +17,7 @@ struct Frame {
   reticleAlpha: f32, chevron: f32, milScale: f32, dim: f32,
   injury: vec3f, mirror: f32, // wounds, heartbeat, hit flash
   hits: vec4f, // screen directions of two recent hits
-  lampList: array<Lamp, 24>,
+  lampList: array<Lamp, LAMPS>,
 }
 struct Material {
   tint: vec3f, scale: f32,
@@ -26,15 +25,8 @@ struct Material {
   wear: vec3f, metalness: f32,
   dust: vec3f, roughness: f32,
   cutoff: f32, opacity: f32, masks: f32, normal: f32,
-  specular: f32, transmit: f32, blood: f32, steady: f32,
+  specular: f32, transmit: f32, blood: f32,
 }
-const PLAIN = 0.0;
-const WORLD = 1.0;
-const ATLAS = 2.0; // occlusion, roughness, metalness
-const MODEL = 3.0; // the same, with glTF normals
-const ARMS = 4.0; // glove and sleeve in two layers
-const COTTON = 5.0;
-const WOUND = 6.0;
 struct Object { model: mat4x4f, bind: mat4x4f, material: u32, bone: u32, skinned: u32, view: u32 }
 
 @group(0) @binding(0) var<uniform> frame: Frame;
@@ -94,45 +86,46 @@ fn place(v: Vertex) -> mat4x4f {
 }
 @fragment fn depthFragment() {}
 struct ShadowVaryings { @builtin(position) clip: vec4f, @location(0) uv: vec2f, @location(1) @interpolate(flat) material: u32 }
-@vertex fn sunVertex(v: Vertex) -> ShadowVaryings {
-  return ShadowVaryings(frame.sunView * (place(v) * vec4f(v.position, 1)), v.uv, objects[v.object].material);
+override shadow: u32 = 0;
+@vertex fn shadowVertex(v: Vertex) -> ShadowVaryings {
+  return ShadowVaryings(frame.shadowViews[shadow] * (place(v) * vec4f(v.position, 1)), v.uv, objects[v.object].material);
 }
-@vertex fn torchVertex(v: Vertex) -> ShadowVaryings {
-  return ShadowVaryings(frame.torchView * (place(v) * vec4f(v.position, 1)), v.uv, objects[v.object].material);
-}
-@vertex fn nearSunVertex(v: Vertex) -> @builtin(position) vec4f {
-  return frame.nearSunView * (place(v) * vec4f(v.position, 1));
-}
-@fragment fn sunCutout(in: ShadowVaryings) {
+@fragment fn shadowCutout(in: ShadowVaryings) {
   let m = materials[in.material];
   if (textureSample(colorMap, tiled, in.uv * m.scale, 0).a <= m.cutoff) { discard; }
 }
 
-fn shadowTap(map: texture_depth_2d, at: vec3f) -> f32 {
+fn shadowTap(map: texture_depth_2d, clip: vec3f) -> f32 {
+  let at = clip.xy * vec2f(0.5, -0.5) + 0.5;
   let texel = 1 / vec2f(textureDimensions(map));
   var sum = 0.0;
   for (var i = 0; i < 4; i++) {
     let o = vec2f(f32(i & 1), f32(i >> 1)) * 1.5 - 0.75;
-    sum += textureSampleCompareLevel(map, compare, at.xy + o * texel, at.z);
+    sum += textureSampleCompareLevel(map, compare, at + o * texel, clip.z);
   }
   return sum / 4;
 }
 fn sunlight(world: vec3f, n: vec3f) -> f32 {
   let p = vec4f(world + n * 0.05, 1);
-  let far = frame.sunView * p;
-  let near = frame.nearSunView * p;
+  let far = frame.shadowViews[0] * p;
+  let near = frame.shadowViews[1] * p;
   var lit = 1.0;
-  if (all(abs(far.xy) < vec2f(1))) { lit = shadowTap(sunMap, vec3f(far.xy * vec2f(0.5, -0.5) + 0.5, far.z)); }
-  if (lit > 0 && all(abs(near.xy) < vec2f(1))) {
-    lit *= shadowTap(nearSunMap, vec3f(near.xy * vec2f(0.5, -0.5) + 0.5, near.z));
-  }
+  if (all(abs(far.xy) < vec2f(1))) { lit = shadowTap(sunMap, far.xyz); }
+  if (lit > 0 && all(abs(near.xy) < vec2f(1))) { lit *= shadowTap(nearSunMap, near.xyz); }
   return lit;
 }
 
 const PI = 3.14159265;
+fn peak(c: vec3f) -> f32 { return max(c.r, max(c.g, c.b)); }
+// How far round, from 0 to 1, and the elevation.
+fn compass(dir: vec3f) -> vec2f { return vec2f(atan2(dir.z, dir.x) / (2 * PI) + 0.5, asin(clamp(dir.y, -1, 1))); }
 fn skyAt(dir: vec3f, level: f32) -> vec3f {
-  let uv = vec2f(atan2(dir.z, dir.x) / (2 * PI) + 0.5, asin(clamp(dir.y, -1, 1)) / PI + 0.5);
-  return textureSampleLevel(sky, smoothed, uv, level).rgb;
+  return textureSampleLevel(sky, smoothed, compass(dir) * vec2f(1, 1 / PI) + vec2f(0, 0.5), level).rgb;
+}
+// Sky and bounced light on a surface; how open the place is in w.
+fn bounced(p: vec3f, n: vec3f) -> vec4f {
+  return volumeLight(probeLight, smoothed, probeReach, (frame.probes * vec4f(p, 1)).xyz,
+    (frame.probes * vec4f(n, 0)).xyz, skyAt(vec3f(0, 1, 0), 6) * PI * 0.6);
 }
 // Lambert plus GGX, times the light's irradiance.
 fn shine(n: vec3f, v: vec3f, l: vec3f, albedo: vec3f, f0: vec3f, rough: f32) -> vec3f {
@@ -162,8 +155,8 @@ fn lampLight(p: vec3f, n: vec3f, v: vec3f, albedo: vec3f, f0: vec3f, rough: f32)
       let x = clamp((c - lamp.cone) / (1 - lamp.cone), 0, 1);
       cone = pow(x, lamp.beam.x) * (1 - lamp.beam.y) + x * x * lamp.beam.y;
       if (cone > 0.001) {
-        let at = frame.torchView * vec4f(p + n * 0.02, 1);
-        cone *= shadowTap(torchMap, vec3f(at.xy / at.w * vec2f(0.5, -0.5) + 0.5, at.z / at.w - 0.00005));
+        let at = frame.shadowViews[2] * vec4f(p + n * 0.02, 1);
+        cone *= shadowTap(torchMap, at.xyz / at.w - vec3f(0, 0, 0.00005));
       }
     }
     sum += fall * cone * lamp.color * shine(n, v, l, albedo, f0, rough);
@@ -173,22 +166,21 @@ fn lampLight(p: vec3f, n: vec3f, v: vec3f, albedo: vec3f, f0: vec3f, rough: f32)
 fn haze(color: vec3f, p: vec3f) -> vec3f {
   let d = p - frame.eye;
   let far = length(d);
-  let along = d / max(far, 0.001);
-  // None nearby: a sky-lit veil would fill dark rooms.
-  return mix(skyAt(normalize(vec3f(along.x, max(along.y, 0.03), along.z)), 4), color, exp(-max(far - 25, 0) * 0.0014));
+  if (far <= 25) { return color; } // a sky-lit veil would fill dark rooms
+  let along = d / far;
+  return mix(skyAt(normalize(vec3f(along.x, max(along.y, 0.03), along.z)), 4), color, exp((25 - far) * 0.0014));
 }
 fn film(x: vec3f) -> vec3f { return clamp(x * (2.51 * x + 0.03) / (x * (2.43 * x + 0.59) + 0.14), vec3f(0), vec3f(1)); }
 fn display(scene: vec3f) -> vec3f { // filmic curve, then sRGB
   let x = scene * frame.exposure;
-  let peak = max(x.r, max(x.g, x.b));
   // On its own, the curve turns bright orange yellow; half of it keeps the hue.
-  let c = mix(film(x), x / max(peak, 1e-6) * film(vec3f(peak)), 0.5);
+  let c = mix(film(x), x / max(peak(x), 1e-6) * film(vec3f(peak(x))), 0.5);
   return select(1.055 * pow(c, vec3f(1 / 2.4)) - 0.055, c * 12.92, c < vec3f(0.0031308));
 }
 
 // Lit displays and lamps dim themselves for a dark-adapted eye.
 fn steady(light: vec3f) -> vec3f {
-  return light * min(1, 4 / max(max(light.r, max(light.g, light.b)) * frame.exposure, 1e-6));
+  return light * min(1, 4 / max(peak(light) * frame.exposure, 1e-6));
 }
 
 fn bump(n: vec3f, p: vec3f, uv: vec2f, xy: vec2f) -> vec3f {
@@ -237,7 +229,7 @@ fn shade(in: Varyings, front: bool) -> vec4f {
   } else if (m.masks == 2) {
     albedo *= in.masks;
   }
-  if (m.kind == ARMS && m.blood > 0 && in.layer == u32(m.steady)) {
+  if (m.kind == ARMS && m.blood > 0 && in.layer == 1) { // the sleeve
     let p = in.masks - vec3f(0.5, 0.5, 0);
     let stain = textureSampleLevel(extraMap, tiled, vec2f(atan2(p.y, p.x) / (2 * PI) + 0.5, p.z), 0, 0);
     let soaked = smoothstep(max(0.02, 0.82 - m.blood), max(0.08, 1.08 - m.blood), stain.r) * smoothstep(0, 0.2, m.blood);
@@ -260,8 +252,7 @@ fn shade(in: Varyings, front: bool) -> vec4f {
   let v = normalize(frame.eye - in.world);
   let f0 = mix(vec3f(0.04 * m.specular), albedo, metal);
   let diffuse = albedo * (1 - metal);
-  let probe = volumeLight(probeLight, smoothed, probeReach, (frame.probes * vec4f(in.world, 1)).xyz,
-    (frame.probes * vec4f(n, 0)).xyz, skyAt(vec3f(0, 1, 0), 6) * PI * 0.6);
+  let probe = bounced(in.world, n);
   var light = vec3f(0);
   let ndl = dot(n0, frame.sun);
   if (ndl > 0) { light += sunlight(in.world, n0) * frame.sunColor * shine(n, v, frame.sun, diffuse, f0, rough); }
@@ -275,7 +266,7 @@ fn shade(in: Varyings, front: bool) -> vec4f {
   if (m.kind != ARMS) { light += steady(m.emissive) * textureSampleLevel(extraMap, tiled, uv, 0, 0).rgb; }
   var seen = display(haze(light, in.world));
   if (m.kind == WORLD && alpha < 1) { // glass is as solid as what it reflects
-    alpha = max(alpha, max(seen.r, max(seen.g, seen.b)));
+    alpha = max(alpha, peak(seen));
     seen /= alpha;
   }
   return vec4f(seen, alpha);
@@ -285,19 +276,18 @@ fn shade(in: Varyings, front: bool) -> vec4f {
 // Unlit marks: LEDs, lasers, blob shadows and the red dot.
 fn mark(in: Varyings) -> vec4f {
   let m = materials[in.material];
-  let c = textureSample(colorMap, tiled, in.uv, 0);
-  var color = c.rgb * m.tint * select(vec3f(1), in.masks, m.masks == 2);
-  var alpha = c.a * m.opacity;
-  if (m.steady > 0) { // a collimated dot shows at one brightness, and only through its window
-    let d = in.world - frame.lens;
-    let q = abs(vec2f(dot(d, frame.lensRight), dot(d, frame.lensUp))) - vec2f(frame.lensWidth, frame.lensHeight) + frame.lensCorner;
-    let edge = length(max(q, vec2f(0))) + min(max(q.x, q.y), 0) - frame.lensCorner;
-    return vec4f(color, alpha * smoothstep(0, -0.0003, edge));
-  }
-  return vec4f(display(steady(color)), alpha);
+  return textureSample(colorMap, tiled, in.uv, 0) * vec4f(m.tint * select(vec3f(1), in.masks, m.masks == 2), m.opacity);
 }
-@fragment fn markFragment(in: Varyings) -> @location(0) vec4f { return mark(in); }
-@fragment fn glowMark(in: Varyings) -> @location(0) vec4f { let c = mark(in); return vec4f(c.rgb * c.a, 0); }
+@fragment fn markFragment(in: Varyings) -> @location(0) vec4f { let c = mark(in); return vec4f(display(steady(c.rgb)), c.a); }
+@fragment fn glowMark(in: Varyings) -> @location(0) vec4f { let c = mark(in); return vec4f(display(steady(c.rgb)) * c.a, 0); }
+// A collimated dot shows at one brightness, and only through its window.
+@fragment fn redDot(in: Varyings) -> @location(0) vec4f {
+  let c = mark(in);
+  let d = in.world - frame.lens;
+  let q = abs(vec2f(dot(d, frame.lensRight), dot(d, frame.lensUp))) - vec2f(frame.lensWidth, frame.lensHeight) + frame.lensCorner;
+  let edge = length(max(q, vec2f(0))) + min(max(q.x, q.y), 0) - frame.lensCorner;
+  return vec4f(c.rgb * c.a * smoothstep(0, -0.0003, edge), 0);
+}
 
 struct Ray { @builtin(position) clip: vec4f, @location(0) world: vec4f }
 @vertex fn skyVertex(@builtin(vertex_index) i: u32) -> Ray {
@@ -307,8 +297,8 @@ struct Ray { @builtin(position) clip: vec4f, @location(0) world: vec4f }
 @fragment fn skyFragment(in: Ray) -> @location(0) vec4f {
   let dir = normalize(in.world.xyz / in.world.w - frame.eye);
   // The sharp map holds the upper sky; below the horizon the small one is enough.
-  let up = asin(clamp(dir.y, -1, 1));
-  let uv = vec2f(atan2(dir.z, dir.x) / (2 * PI) + 0.5, (up - frame.horizon) / (PI / 2 - frame.horizon));
+  let at = compass(dir);
+  let uv = vec2f(at.x, (at.y - frame.horizon) / (PI / 2 - frame.horizon));
   let high = textureSampleLevel(heavens, smoothed, uv, 0).rgb;
   return vec4f(display(select(skyAt(dir, 0), high, uv.y > 0)), 1);
 }
@@ -326,8 +316,7 @@ struct Decal { @builtin(position) clip: vec4f, @location(0) world: vec3f, @locat
   let alpha = c.a * in.alpha;
   if (alpha < 0.004) { discard; }
   let n = normalize(in.normal);
-  let probe = volumeLight(probeLight, smoothed, probeReach, (frame.probes * vec4f(in.world, 1)).xyz, (frame.probes * vec4f(n, 0)).xyz, vec3f(0.5));
-  let light = sunlight(in.world, n) * frame.sunColor * max(dot(n, frame.sun), 0) + probe.rgb;
+  let light = sunlight(in.world, n) * frame.sunColor * max(dot(n, frame.sun), 0) + bounced(in.world, n).rgb;
   return vec4f(display(c.rgb * light / PI), alpha);
 }
 
@@ -336,11 +325,12 @@ struct Sprite {
   @location(0) start: vec4f, @location(1) velocity: vec4f, @location(2) life: vec4f, @location(3) turn: vec4f,
   @location(4) first: vec4f, @location(5) last: vec4f, @location(6) look: vec4f, @location(7) noise: vec4f,
 }
-struct SpriteVaryings { @builtin(position) clip: vec4f, @location(0) uv: vec2f, @location(1) color: vec4f, @location(2) world: vec3f }
+struct SpriteVaryings { @builtin(position) clip: vec4f, @location(0) uv: vec2f, @location(1) color: vec4f }
+override glows: bool = false; // or is lit
 fn sprite(i: u32, s: Sprite, view: mat4x4f) -> SpriteVaryings {
   let t = frame.time - s.life.x;
-  let n = t * s.life.y + select(0.0, 0.06, s.noise.w >= 3.5);
-  if (t < 0 || n >= 1) { return SpriteVaryings(vec4f(0, 0, -1, 1), vec2f(0), vec4f(0), vec3f(0)); }
+  let n = t * s.life.y + s.noise.w * 0.06; // some are born visible
+  if (t < 0 || n >= 1) { return SpriteVaryings(vec4f(0, 0, -1, 1), vec2f(0), vec4f(0)); }
   let k = max(s.life.z, 0.02);
   let e = exp(-t * k);
   let fall = vec3f(0, s.life.w, 0) / k;
@@ -360,23 +350,23 @@ fn sprite(i: u32, s: Sprite, view: mat4x4f) -> SpriteVaryings {
     let along = normalize(velocity - forward * dot(velocity, forward) + up * 1e-5);
     off = along * c.y * size * (1 + s.turn.z * length(velocity)) + cross(forward, along) * c.x * size;
   }
-  let tile = vec2f(s.look.x % 4, floor(s.look.x / 4));
-  let glow = mix(s.first.w, s.last.w, n * n);
+  let tile = vec2f(s.look.x % ATLAS_COLS, floor(s.look.x / ATLAS_COLS));
+  var light = vec3f(GLOW);
+  if (!glows) { light = (sunlight(p, vec3f(0)) * frame.sunColor * 0.5 + skyAt(vec3f(0, 1, 0), 6) * 2) / PI; }
+  light *= mix(s.first.w, s.last.w, n * n);
   let alpha = s.look.z * pow(1 - n, max(s.look.w, 0.02)) * smoothstep(0, 0.045, n)
     * clamp((distance(p, frame.eye) - 0.05) / 0.2, 0, 1); // never smear across the lens
-  return SpriteVaryings(view * vec4f(p + off, 1), (c + 0.5 + tile) / 4, vec4f(mix(s.first.rgb, s.last.rgb, n) * glow, alpha), p);
+  return SpriteVaryings(view * vec4f(p + off, 1), (c + 0.5 + tile) / ATLAS_COLS, vec4f(mix(s.first.rgb, s.last.rgb, n) * light, alpha));
 }
 @vertex fn spriteVertex(@builtin(vertex_index) i: u32, s: Sprite) -> SpriteVaryings { return sprite(i, s, frame.views[0]); }
 @vertex fn viewSpriteVertex(@builtin(vertex_index) i: u32, s: Sprite) -> SpriteVaryings { return sprite(i, s, frame.views[1]); }
 @fragment fn smoke(in: SpriteVaryings) -> @location(0) vec4f {
-  let c = textureSample(colorMap, tiled, in.uv, 0);
-  let lit = (sunlight(in.world, vec3f(0)) * frame.sunColor * 0.5 + skyAt(vec3f(0, 1, 0), 6) * 2) / PI;
-  return vec4f(display(c.rgb * in.color.rgb * lit), c.a * in.color.a);
+  let c = textureSample(colorMap, tiled, in.uv, 0) * in.color;
+  return vec4f(display(c.rgb), c.a);
 }
-override glowUnit: f32 = 1;
 @fragment fn glow(in: SpriteVaryings) -> @location(0) vec4f {
-  let c = textureSample(colorMap, tiled, in.uv, 0);
-  return vec4f(display(c.rgb * in.color.rgb * glowUnit) * c.a * in.color.a, 0);
+  let c = textureSample(colorMap, tiled, in.uv, 0) * in.color;
+  return vec4f(display(c.rgb) * c.a, 0);
 }
 
 // Drawn over the finished picture: the scope's tube and its reticle.
@@ -451,27 +441,24 @@ fn milReticle(p: vec2f, pixel: f32) -> f32 {
 }
 
 // Meter 64 points of the picture and walk the exposure there, as an eye adapts.
-struct Meter { exposure: f32, ready: f32 }
-@group(1) @binding(4) var<storage, read_write> meter: Meter;
+@group(1) @binding(4) var<storage, read_write> exposure: f32;
 @group(1) @binding(5) var depthMap: texture_depth_multisampled_2d;
 @compute @workgroup_size(1) fn measure() {
   var sum = 0.0;
   var weight = 0.0;
-  let up = skyAt(vec3f(0, 1, 0), 6) * PI * 0.6;
   for (var i = 0u; i < 64; i++) {
     let uv = (vec2f(vec2u(i % 8, i / 8)) + 0.5) / 8;
     let depth = textureLoad(depthMap, vec2u(uv * frame.size), 0);
-    if (depth >= 0.9) { continue; } // the weapon
+    if (depth >= FAR_DEPTH) { continue; } // the weapon
     let ndc = uv * vec2f(2, -2) + vec2f(-1, 1);
-    let h = frame.unproject * vec4f(ndc, max(depth / 0.9, 1e-5), 1);
+    let h = frame.unproject * vec4f(ndc, max(depth / FAR_DEPTH, 1e-5), 1);
     let p = h.xyz / h.w;
     let back = normalize(frame.eye - p);
     var light = skyAt(-back, 3);
     if (depth > 0) {
       let n = normalize(back + vec3f(0, 0.5, 0));
-      let probe = volumeLight(probeLight, smoothed, probeReach, (frame.probes * vec4f(p, 1)).xyz, (frame.probes * vec4f(n, 0)).xyz, up);
       let q = p + back * 0.1;
-      light = 0.3 * (probe.rgb + sunlight(q, n) * frame.sunColor * max(dot(n, frame.sun), 0)) / PI
+      light = 0.3 * (bounced(p, n).rgb + sunlight(q, n) * frame.sunColor * max(dot(n, frame.sun), 0)) / PI
         + lampLight(q, n, back, vec3f(0.3), vec3f(0), 1);
     }
     let w = 1.2 - length(ndc) * 0.6;
@@ -482,9 +469,9 @@ struct Meter { exposure: f32, ready: f32 }
   // Dim places should still look dim: let the target fall with the light.
   let low = clamp(-log2(seen * SCENE_LUX / 250) / 12, 0, 1);
   let goal = clamp(0.145 * exp2(-3.5 * low) / seen, 0.003, 100000);
-  let stops = log2(goal / meter.exposure);
+  let stops = log2(goal / exposure);
   // A new session or a jump in time starts adapted.
-  if (meter.ready == 0 || abs(stops) > 6) { meter = Meter(goal, 1); return; }
+  if (exposure == 0 || abs(stops) > 6) { exposure = goal; return; }
   let pace = select(4.0, 2.0, stops > 0) * frame.dt;
-  meter.exposure *= exp2(clamp(stops * (1 - exp(-2 * frame.dt)), -pace, pace));
+  exposure *= exp2(clamp(stops * (1 - exp(-2 * frame.dt)), -pace, pace));
 }

@@ -50,7 +50,7 @@ const _ext: RGB = [0, 0, 0];
 /**
  * Per-channel transmittance from the viewer to space along a direction whose
  * cosine with the local zenith is `mu` > 0. Same integral as the GPU LUT bake, so
- * the sun's DirectionalLight colour and the sky it hangs in cannot disagree.
+ * the sun's light colour and the sky it hangs in cannot disagree.
  * Runs ~48 steps; called only when the sun actually moves.
  */
 export function transmittanceToSpace(mu: number, mieScale: number, out: RGB): RGB {

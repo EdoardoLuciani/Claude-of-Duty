@@ -40,12 +40,9 @@ export async function loadArmAsset(renderer: Parameters<typeof loadGLTF>[0]): Pr
     pieces.push(geometry);
   }
   const material = createArmSurfaceMaterial(sources);
-  const blood: Stain = {
-    kind: 'sleeve',
-    amount: 0,
-    map: createArmBlood(),
-    layer: sources.findIndex((source): boolean => source.name === 'Sleeve'),
-  };
+  // The shader stains the second layer.
+  if (sources[1]?.name !== 'Sleeve') throw new Error('Player arms: expected glove, then sleeve');
+  const blood: Stain = { kind: 'arms', amount: 0, map: createArmBlood() };
   stains.set(material, blood);
   // three returns null for incompatible attribute sets; its types omit that.
   const geometry = mergeGeometries(pieces, false) as THREE.BufferGeometry | null;

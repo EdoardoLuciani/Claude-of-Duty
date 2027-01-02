@@ -162,8 +162,8 @@ immutable: a browser could keep a miss from the middle of a deploy.
   [`world_architecture/`](tools/blender/world_architecture/README.md). Props come from
   [`world_props/`](tools/blender/world_props/README.md) and share one baked atlas, which the
   `prop` palettes sample through mesh UVs.
-- Visual meshes are packed (byte normals and colors, no UVs on world-projected finishes) and
-  large ones split into cells for culling. Collision keeps its own full-precision geometry.
+- Visual meshes are packed: byte normals and colors, no UVs on world-projected finishes.
+  Collision keeps its own full-precision geometry.
 - Bundles ship props instanced and `src/world/prop-merge.ts` merges them at load; collision and
   navigation never see the merge.
 - The game trusts first-party navigation and lighting bakes; the offline validator checks
@@ -218,8 +218,8 @@ never put a CSS filter over the canvas.
   buffers have fixed spare room for meshes that first appear during play.
 - Materials are Three's own, used as data: `surface()` copies one into a row of the material
   table. World finishes are `SurfaceMaterial`, a standard material with the few fields Three lacks,
-  and blood goes through `stains`. Everything else that is not a standard, physical or basic material is an
-  error. Only colour, emission, opacity of basic materials and stains may change after load.
+  and blood goes through `stains`. Anything else that is not a standard, physical or basic material
+  is an error. Only colour, emission, opacity of basic materials and stains may change after load.
 - `toneMapped: false` marks a collimated reticle: fixed brightness, clipped to the optic's window.
 - Depth is reversed. The first-person view owns the nearest tenth of the range, so it draws first
   and never meets a wall.
@@ -228,7 +228,7 @@ never put a CSS filter over the canvas.
   into a small map round the camera. Opt out with `castShadow = false`.
 - Lamps cast no shadows; a point lamp stops at its room's ceiling (`userData.ceiling`). The
   flashlight is one retained spotlight owned by Weapons, and its shadow map is drawn only while
-  it is on.
+  it is on. Lamps out of view are skipped; past `MAX.lamps` in view, the rest stay dark.
 - World diffuse comes from the baked transfer. Everything reads the same probe volume.
   Reflections show the sky map as far as the probes see sky, and the bounced light for the rest.
 - The sky map for lighting is small; `sky.heavens` is the sharp one you see, refreshed a strip at

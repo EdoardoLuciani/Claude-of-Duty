@@ -63,7 +63,7 @@ export class FxSystem {
   _sunFactor: number = 0;
   _suppressDecals: boolean = false;
   static readonly id = 'fx';
-  static readonly deps: SystemId[] = ['render', 'materials', 'physics'];
+  static readonly deps: SystemId[] = ['render', 'physics'];
 
   async init(ctx: EngineContext): Promise<void> {
     this.ctx = ctx;

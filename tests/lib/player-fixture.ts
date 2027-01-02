@@ -23,7 +23,7 @@ export function presentationViewmodel(ctx: EngineContext, calls: string[] = []):
   const vm = new Viewmodel(ctx);
   // Arms load asynchronously in init; presentation tests only touch the blood overlay.
   vm.armAsset = fixture<ArmAsset>({
-    blood: { kind: 'sleeve', amount: 0 },
+    blood: { kind: 'arms', amount: 0 },
   });
   vm.play = (name: string): number => {
     vm.clip = { name, duration: 1, events: [] };

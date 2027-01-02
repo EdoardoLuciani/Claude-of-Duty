@@ -5,7 +5,6 @@ import { P } from './atlas.ts';
 import type { FxSystem } from './index.ts';
 import {
   additiveIntensity,
-  PARTICLE_FLAG_BORN_VISIBLE,
   resetSpawn,
   setSpawnColorRamp,
   setSpawnPosition,
@@ -43,7 +42,7 @@ function flame(
   s.drag = 0;
   setSpawnColorRamp(s, 1, 0.8, 0.5, 1, 0.55, 0.2);
   s.i0 = s.i1 = intensity;
-  s.flags = PARTICLE_FLAG_BORN_VISIBLE;
+  s.bornVisible = true;
   fx.emitAdd(s);
 }
 
