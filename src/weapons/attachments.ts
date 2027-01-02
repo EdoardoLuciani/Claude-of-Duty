@@ -3,8 +3,6 @@ import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { Renderer } from 'three/webgpu';
 
 import { loadGLTF } from '../core/gltf-loader.ts';
-import { isGroup } from '../core/three-guards.ts';
-import { convertWeaponScene } from './asset-material.ts';
 import {
   type AttachmentConfig,
   fittedMuzzleModel,
@@ -40,10 +38,6 @@ function makeOpticModel(gltf: GLTF): {
   scene.updateMatrixWorld(true);
   const mount = requiredNode(scene, 'MOUNT_base').getWorldPosition(new THREE.Vector3());
   const sight = requiredNode(scene, 'SOCKET_sight').getWorldPosition(new THREE.Vector3());
-  convertWeaponScene(scene, (material): void => {
-    // Three, in the market preview, would otherwise draw two-sided glass twice.
-    material.forceSinglePass = material.transparent;
-  });
   return { scene, mount, sight };
 }
 type OpticModel = ReturnType<typeof makeOpticModel>;
@@ -61,7 +55,6 @@ function makeRigidAttachment(
   scene.updateMatrixWorld(true);
   const mount = requiredNode(scene, 'SOCKET_mount').getWorldPosition(new THREE.Vector3());
   if (output !== null) requiredNode(scene, output);
-  convertWeaponScene(scene);
   return { scene, mount, output };
 }
 type RigidAttachmentModel = ReturnType<typeof makeRigidAttachment>;
@@ -139,24 +132,13 @@ interface AttachmentMounts {
   slotGroups: Record<Slot, THREE.Group>;
 }
 
-/** Release renderer-side records of an instance, not its borrowed geometry, materials or maps. */
-export function releaseInstance(group: THREE.Group): void {
-  group.removeFromParent();
-  group.traverse((node): void => node.dispose());
-  group.clear();
-}
-
-/** Release instance transforms only; geometry/finishes stay with the assets. */
 export function releaseAttachmentMounts(mounts: AttachmentMounts): void {
-  for (const slot of SLOTS) releaseInstance(mounts.slotGroups[slot]);
+  for (const slot of SLOTS) mounts.slotGroups[slot].removeFromParent();
 }
 
-/** Release the mounts copied along with a configured weapon scene clone. */
+/** Remove the mounts copied along with a configured weapon scene clone. */
 export function releaseClonedMounts(root: THREE.Object3D): void {
-  for (const slot of SLOTS) {
-    const group = root.getObjectByName(`${slot}_attachment`);
-    if (isGroup(group)) releaseInstance(group);
-  }
+  for (const slot of SLOTS) root.getObjectByName(`${slot}_attachment`)?.removeFromParent();
 }
 
 /** Slots whose fit can swap authored hardware, with the def flag that enables it. */

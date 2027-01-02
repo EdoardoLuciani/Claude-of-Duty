@@ -143,7 +143,7 @@ export class MarketOverlay {
 
     this.body = el('div', 'ow-market-body', panel);
     const catalog = el('div', 'ow-market-catalog', this.body);
-    this.inspection = new MarketInspection(this.body, ctx.get('weapons'));
+    this.inspection = new MarketInspection(this.body, ctx.get('weapons'), ctx.get('render'));
     this.parts = el('div', 'ow-market-parts', this.inspection.root);
     const buildPanel = el('section', 'ow-market-build', this.body);
     buildPanel.setAttribute('aria-label', 'Details and price');
@@ -300,8 +300,6 @@ export class MarketOverlay {
     this.shown = 0;
     this.wave = wave;
     this._hoverId = this._focusId = null;
-    this.inspection.active = true;
-    this.inspection.controls.enabled = false;
     setStyle(this.root, 'display', ''); // Initial focus needs a rendered dialog.
     this.root.showModal();
     this._select(this.ctx.get('weapons').activeId); // Open on the gun in hand.
@@ -339,7 +337,7 @@ export class MarketOverlay {
     for (const row of this.cards) setClass(row.card, 'inspecting', row.card.dataset.item === id);
     const config = state.build?.id === item.id ? state.build.config : undefined;
     setText(this.inspection.blurb, item.blurb);
-    void this.inspection.select(item.id, item.label, config);
+    this.inspection.select(item.id, item.label, config);
   }
 
   _updateBuild(state = this.market.getHudState()): void {

@@ -4,7 +4,6 @@ import { bindingLabel } from '../core/bindings.ts';
 import { loadGLTF } from '../core/gltf-loader.ts';
 import { isSingleMaterialMesh } from '../core/three-guards.ts';
 import { SCENE_LUX } from '../sky/atmosphere.ts';
-import { convertWeaponScene } from './asset-material.ts';
 
 /** Handheld radio. Origin at the grip; +Y up the body, screen on +Z. */
 
@@ -81,7 +80,6 @@ export async function loadRadio(renderer: Parameters<typeof loadGLTF>[0]): Promi
   setScreen(count: number, cursor: number, marking: boolean): void;
 }> {
   const { scene } = await loadGLTF(renderer, RADIO_URL);
-  convertWeaponScene(scene);
   const grip = scene.getObjectByName('GRIP_radio');
   const housing = scene.getObjectByName('Radio_housing');
   const screen = scene.getObjectByName('SCREEN_radio');

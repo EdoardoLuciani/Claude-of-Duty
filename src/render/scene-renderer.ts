@@ -5,6 +5,7 @@ import {
   Frustum,
   Matrix4,
   MeshBasicMaterial,
+  MeshPhysicalMaterial,
   MeshStandardMaterial,
   NormalBlending,
   PointLight,
@@ -125,6 +126,17 @@ const CONSTANTS = {
   LAMPS: MAX.lamps,
   GLOW: ADDITIVE_LUMINANCE_UNIT / SCENE_LUX,
   ...KIND,
+};
+
+/** How much guns, soldiers and kit reflect, against bare plastic. At full strength, black paint
+ * reads grey in the sun. */
+const COATING = 0.5;
+/** Lights the shop's preview: one lamp, in a room that brightens from the floor to the ceiling. */
+const STUDIO = {
+  lamp: [0.5, 0.6, 0.62],
+  color: [3, 2.9, 2.7],
+  room: [20, 60, 130, 255],
+  exposure: 2.5,
 };
 
 /** Shadow maps, in the order of `Frame.shadowViews`. */
@@ -250,6 +262,9 @@ export class SceneRenderer {
   private readonly layout: GPUPipelineLayout;
   private readonly shadowLayout: GPUPipelineLayout;
   private readonly frameGroup: GPUBindGroup;
+  /** The `Frame` of the preview. */
+  private readonly studio = new Float32Array(FRAME_FLOATS);
+  private readonly studioGroup: GPUBindGroup;
   private readonly shadowGroup: GPUBindGroup;
   private readonly white: GPUTextureView;
   private readonly flat: GPUTextureView;
@@ -365,17 +380,18 @@ export class SceneRenderer {
       nearSun: shadowMap('nearSun', NEAR_SUN.size),
       torch: shadowMap('torch', TORCH.size),
     };
-    const pixel = (...rgba: number[]): GPUTextureView => {
+    const column = (...rgba: number[]): GPUTexture => {
+      const size = [1, rgba.length / 4];
       const texture = device.createTexture({
-        size: [1, 1],
+        size,
         format: 'rgba8unorm',
         usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
       });
-      device.queue.writeTexture({ texture }, new Uint8Array(rgba), {}, [1, 1]);
-      return texture.createView({ dimension: '2d-array' });
+      device.queue.writeTexture({ texture }, new Uint8Array(rgba), { bytesPerRow: 4 }, size);
+      return texture;
     };
-    this.white = pixel(255, 255, 255, 255);
-    this.flat = pixel(128, 128, 255, 255);
+    this.white = column(255, 255, 255, 255).createView({ dimension: '2d-array' });
+    this.flat = column(128, 128, 255, 255).createView({ dimension: '2d-array' });
 
     const { VERTEX, FRAGMENT, COMPUTE } = GPUShaderStage;
     const visibility = VERTEX | FRAGMENT | COMPUTE;
@@ -444,6 +460,17 @@ export class SceneRenderer {
       ),
     });
     this.frameGroup = device.createBindGroup({ layout: frameLayout, entries });
+    const { studio } = this;
+    studio.set(STUDIO.lamp, AT.sun);
+    studio.set(STUDIO.color, AT.sunColor);
+    studio[AT.exposure] = STUDIO.exposure;
+    studio[AT.probes + 12] = -9; // off the probe grid, where the sky is the only light
+    studio[AT.shadowViews + 14] = studio[AT.shadowViews + 30] = 1; // and off both sun maps
+    const room = column(...STUDIO.room.flatMap((grey): number[] => [grey, grey, grey, 255]));
+    this.studioGroup = device.createBindGroup({
+      layout: frameLayout,
+      entries: entries.with(9, { binding: 9, resource: room.createView() }),
+    });
     this.shadowGroup = device.createBindGroup({
       layout: shadowFrameLayout,
       entries: entries.slice(0, scene.length),
@@ -637,7 +664,9 @@ export class SceneRenderer {
         row[ROW.masks] = material.vertexColors ? 2 : 0;
         row[ROW.normal] = material.normalScale.x;
         row[ROW.normal + 1] = -material.normalScale.x; // glTF normals point up the page
-        if ('specularIntensity' in material) row[ROW.specular] = Number(material.specularIntensity);
+        if (material instanceof MeshPhysicalMaterial)
+          row[ROW.specular] = material.specularIntensity;
+        else if (!blended) row[ROW.specular] = COATING; // glass is all reflection
         group = this.maps(
           material.map,
           material.normalMap,
@@ -855,10 +884,10 @@ export class SceneRenderer {
   }
 
   /** A camera's world-to-clip matrix, also returned in `_a`. */
-  private camera(camera: PerspectiveCamera, at: number): Matrix4 {
+  private camera(camera: PerspectiveCamera, out: Float32Array, at: number): Matrix4 {
     const e = _a.copy(camera.projectionMatrix).elements;
     for (let i = 2; i < 16; i += 4) e[i] = e[i + 1] - e[i]; // reversed depth
-    _a.multiply(camera.matrixWorldInverse).toArray(this.frame, at);
+    _a.multiply(camera.matrixWorldInverse).toArray(out, at);
     return _a;
   }
 
@@ -961,8 +990,8 @@ export class SceneRenderer {
     viewScene.updateMatrixWorld();
     camera.updateMatrixWorld();
     viewCamera.updateMatrixWorld();
-    this.camera(viewCamera, AT.views + 16);
-    this.cull(this.camera(camera, AT.views), 'seen');
+    this.camera(viewCamera, frame, AT.views + 16);
+    this.cull(this.camera(camera, frame, AT.views), 'seen');
     _a.invert().toArray(frame, AT.unproject);
     this.gather(scene, false);
     this.gather(viewScene, true);
@@ -991,15 +1020,7 @@ export class SceneRenderer {
     const scoped = this.sights();
     const hurt = this.injury(dim);
 
-    const { queue } = device;
-    queue.writeBuffer(
-      this.uniforms,
-      0,
-      this.data,
-      0,
-      OBJECTS_AT + this.objectEnd * OBJECT_FLOATS * 4
-    );
-    if (this.boneEnd) queue.writeBuffer(this.bones, 0, this.boneData, 0, this.boneEnd * 16);
+    this.upload();
     for (const { stream } of this.sprites) stream.flush();
     this.decals.stream.flush();
 
@@ -1017,8 +1038,43 @@ export class SceneRenderer {
     measure.end();
     const read = this.frames++ % GAIN_INTERVAL === 0 && !this.reading;
     if (read) encoder.copyBufferToBuffer(this.meter, 0, this.meterRead, 0, 4);
-    queue.submit([encoder.finish()]);
+    device.queue.submit([encoder.finish()]);
     if (read) this.readGain();
+  }
+
+  private upload(): void {
+    const { queue } = this.device;
+    const size = OBJECTS_AT + this.objectEnd * OBJECT_FLOATS * 4;
+    queue.writeBuffer(this.uniforms, 0, this.data, 0, size);
+    if (this.boneEnd) queue.writeBuffer(this.bones, 0, this.boneData, 0, this.boneEnd * 16);
+  }
+
+  /** Draw a model by itself on another canvas, between frames. */
+  preview(canvas: GPUCanvasContext, model: Object3D, camera: PerspectiveCamera): void {
+    const { device, studio } = this;
+    this.objectEnd = this.boneEnd = this.drawEnd = 0;
+    model.updateMatrixWorld();
+    camera.updateMatrixWorld();
+    this.gather(model, true);
+    this.syncMaterials();
+    this.camera(camera, studio, AT.views + 16);
+    _v.setFromMatrixPosition(camera.matrixWorld).toArray(studio, AT.eye);
+    this.upload();
+    device.queue.writeBuffer(this.uniforms, 0, studio); // the next frame writes its own again
+
+    const target = canvas.getCurrentTexture();
+    const depth = device.createTexture({
+      size: [target.width, target.height],
+      format: DEPTH,
+      usage: GPUTextureUsage.RENDER_ATTACHMENT,
+    });
+    const encoder = device.createCommandEncoder({ label: 'preview' });
+    const pass = this.picturePass(encoder, target, depth.createView(), this.studioGroup);
+    this.drawMoving(pass, true, false);
+    this.drawMoving(pass, true, true);
+    pass.end();
+    device.queue.submit([encoder.finish()]);
+    depth.destroy();
   }
 
   private readGain(): void {
@@ -1129,6 +1185,27 @@ export class SceneRenderer {
     pass.end();
   }
 
+  private picturePass(
+    encoder: GPUCommandEncoder,
+    target: GPUTexture,
+    depth: GPUTextureView,
+    frame: GPUBindGroup
+  ): GPURenderPassEncoder {
+    const pass = encoder.beginRenderPass({
+      label: 'picture',
+      colorAttachments: [{ view: target.createView(), loadOp: 'clear', storeOp: 'store' }],
+      depthStencilAttachment: {
+        view: depth,
+        depthLoadOp: 'clear',
+        depthStoreOp: 'store', // for the meter
+        depthClearValue: 0,
+      },
+    });
+    this.geometry.bind(pass);
+    pass.setBindGroup(0, frame);
+    return pass;
+  }
+
   private encodePicture(
     encoder: GPUCommandEncoder,
     target: GPUTexture,
@@ -1136,24 +1213,7 @@ export class SceneRenderer {
     hurt: boolean
   ): void {
     const { width, height } = target;
-    const pass = encoder.beginRenderPass({
-      label: 'picture',
-      colorAttachments: [
-        {
-          view: target.createView(),
-          loadOp: 'clear',
-          storeOp: 'store',
-        },
-      ],
-      depthStencilAttachment: {
-        view: this.depthView!,
-        depthLoadOp: 'clear',
-        depthStoreOp: 'store', // for the meter
-        depthClearValue: 0,
-      },
-    });
-    this.geometry.bind(pass);
-    pass.setBindGroup(0, this.frameGroup);
+    const pass = this.picturePass(encoder, target, this.depthView!, this.frameGroup);
     pass.setBindGroup(1, this.eyeGroup);
     // The weapon owns the nearest slice of depth, so it can go first and hide what it covers.
     pass.setViewport(0, 0, width, height, FAR_DEPTH, 1);

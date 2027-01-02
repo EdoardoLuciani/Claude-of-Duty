@@ -1,8 +1,6 @@
 import type * as THREE from 'three';
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
-import { isTexture } from '../core/three-guards.ts';
-import { convertWeaponScene } from './asset-material.ts';
 import { MAGAZINE_ALIASES } from './authored-actions.ts';
 import { authoredModel, rebaseNativeWeapon } from './authored-model.ts';
 import { buildManifestClips, type Clip } from './clips.ts';
@@ -25,7 +23,6 @@ export interface AuthoredWeaponSpec {
   shell: { caseLen: number; rimR: number };
   /** Rebase a +X-forward source onto this runtime origin. */
   origin?: readonly number[];
-  finishes?: (material: THREE.MeshStandardMaterial) => void;
   createAnimation: (model: AuthoredWeapon) => WeaponAnimation;
 }
 
@@ -59,10 +56,6 @@ export function makeAuthoredWeapon(
     Object.keys(spec.clips),
     spec.clips
   );
-  convertWeaponScene(gltf.scene, (material): void => {
-    spec.finishes?.(material);
-    for (const value of Object.values(material)) if (isTexture(value)) value.anisotropy = 8;
-  });
   const { aliases = MAGAZINE_ALIASES } = spec;
   return {
     id,

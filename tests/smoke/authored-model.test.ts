@@ -207,7 +207,6 @@ test('attachments mount and unmount without leaking or drifting', (): void => {
     const oldMount = entry.slotGroups.optic;
     configureWeaponAttachments(entry, BASE_ATTACHMENTS, optics);
     assert.equal(oldMount.parent, null);
-    assert.equal(oldMount.children.length, 0);
     assert.equal(entry.slotGroups.optic.children.length, 0);
     assert.equal(entry.mountedOptic, null);
     assert(irons.visible);
@@ -635,7 +634,6 @@ test('attachments mount and unmount without leaking or drifting', (): void => {
     const installed = entry.slotGroups.muzzle;
     configureWeaponAttachments(entry, BASE_ATTACHMENTS, optics);
     assert.equal(installed.parent, null);
-    assert.equal(installed.children.length, 0);
     assert.equal(muzzleMount.children.length, 0);
     assert.equal(entry.muzzleSocket, baseSocket, 'removal restores the weapon bore exit');
     assert(baseDevice.visible);

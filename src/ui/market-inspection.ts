@@ -1,19 +1,17 @@
+import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import * as THREE from 'three/webgpu';
 
 import { hasOwn } from '../core/guards.ts';
 import { isMesh } from '../core/three-guards.ts';
 import type { MarketItemId } from '../market/index.ts';
-import { type AttachmentConfig, SLOTS } from '../weapons/attachment-rules.ts';
+import type { RenderSystem } from '../render/index.ts';
+import type { AttachmentConfig } from '../weapons/attachment-rules.ts';
 import { isWeaponId } from '../weapons/defs.ts';
 import type { WeaponSystem } from '../weapons/index.ts';
 import { MARKET_ART } from './market-art.ts';
 import { el, setText } from './util.ts';
 
-type InspectionModel = ReturnType<WeaponSystem['createInspectionModel']>;
-
-/** Local supply artwork and one lazy 3D studio, independent of sim time. */
+/** Supply artwork, and a 3D view that the game's renderer draws when it changes. */
 export class MarketInspection {
   root: HTMLElement;
   canvas: HTMLCanvasElement;
@@ -22,27 +20,18 @@ export class MarketInspection {
   status: HTMLElement;
   threeControls: HTMLElement;
   image: HTMLImageElement | null = null;
-  scene = new THREE.Scene();
   camera = new THREE.PerspectiveCamera(35, 1, 0.01, 100);
   controls: OrbitControls;
-  renderer: THREE.Renderer | null = null;
-  model: InspectionModel | null = null;
-  ready: Promise<void> | null = null;
+  context: GPUCanvasContext | null = null;
+  model: THREE.Group | null = null;
   activeId: MarketItemId | null = null;
-  activeConfig: AttachmentConfig | undefined = undefined;
-  active = false;
-  disposed = false;
-  failed = false;
   dirty = true;
-  revision = 0;
-  distance = 1;
   framing = new THREE.Box3();
-  width = 0;
-  height = 0;
 
   constructor(
     parent: HTMLElement,
-    readonly weapons: WeaponSystem
+    readonly weapons: WeaponSystem,
+    readonly render: RenderSystem
   ) {
     this.root = el('section', 'ow-market-inspection', parent);
     this.root.setAttribute('aria-label', 'Item inspection');
@@ -79,6 +68,7 @@ export class MarketInspection {
       'Drag / arrows rotate · Scroll / + / − zoom · Home resets'
     );
 
+    this.camera.coordinateSystem = THREE.WebGPUCoordinateSystem;
     this.controls = new OrbitControls(this.camera, this.canvas);
     this.controls.enablePan = false;
     this.controls.enableDamping = false;
@@ -88,82 +78,17 @@ export class MarketInspection {
     });
     this.canvas.addEventListener('keydown', (event): void => this.key(event));
     this.canvas.addEventListener('pointerdown', (): void => this.canvas.focus());
-    this.scene.add(new THREE.HemisphereLight(0xb9d3ff, 0x3b3025, 1.3));
-    const key = new THREE.DirectionalLight(0xffe5c8, 4);
-    key.position.set(2, 3, 4);
-    const rim = new THREE.DirectionalLight(0x91b9ff, 3);
-    rim.position.set(-3, 1, -2);
-    this.scene.add(key, rim);
   }
 
-  private async initRenderer(): Promise<void> {
-    // Strict WebGPU, like the game: do not install Three's automatic WebGL fallback.
-    const parameters = { canvas: this.canvas, antialias: true };
-    const renderer = new THREE.Renderer(new THREE.WebGPUBackend(parameters), parameters);
-    renderer.library = new THREE.StandardNodeLibrary();
-    try {
-      await renderer.init();
-      if (this.disposed) {
-        await renderer.dispose();
-        return;
-      }
-      renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-      renderer.toneMapping = THREE.AgXToneMapping;
-      const onDeviceLost = renderer.onDeviceLost;
-      renderer.onDeviceLost = (info): void => {
-        onDeviceLost.call(renderer, info);
-        this.fail();
-      };
-      this.renderer = renderer;
-      const room = new RoomEnvironment();
-      const pmrem = new THREE.PMREMGenerator(renderer);
-      try {
-        this.scene.environment = pmrem.fromScene(room).texture;
-      } finally {
-        room.dispose();
-        pmrem.dispose();
-      }
-      this.dirty = true;
-    } catch (error) {
-      // Three's cleanup awaits init too, so it can reject with the same failure.
-      await renderer.dispose().catch((): void => {});
-      this.renderer = null;
-      throw error;
-    }
-  }
-
-  private fail(): void {
-    this.clearModel();
-    this.failed = true;
-    this.controls.enabled = false;
-    // A late device-loss notification must not replace a working supply illustration.
-    if (this.activeId && hasOwn(MARKET_ART, this.activeId)) return;
-    ++this.revision;
-    this.canvas.hidden = true;
-    this.threeControls.hidden = true;
-    setText(this.status, '3D preview unavailable. Purchases and resupply still work.');
-  }
-
-  // The renderer await may race hide(), a newer selection or a failure; re-read state after it.
-  async select(id: MarketItemId, label: string, config?: AttachmentConfig): Promise<void> {
-    if (!this.active) return;
-    if (isWeaponId(id)) config ??= this.weapons.getAttachments(id);
-    if (
-      id === this.activeId &&
-      SLOTS.every((slot): boolean => config?.[slot] === this.activeConfig?.[slot])
-    )
-      return;
+  /** Show an item; a weapon comes with its build. */
+  select(id: MarketItemId, label: string, config?: AttachmentConfig): void {
     const sameWeapon = id === this.activeId && this.model !== null;
     this.activeId = id;
-    this.activeConfig = config;
-    const revision = ++this.revision;
     this.clearModel();
     this.clearImage();
     setText(this.title, label);
-    this.canvas.hidden = true;
     const illustrated = hasOwn(MARKET_ART, id);
-    this.threeControls.hidden = illustrated;
-    this.controls.enabled = !illustrated && !this.failed;
+    this.show3d(!illustrated);
     if (illustrated) {
       const art = MARKET_ART[id];
       const image = el('img', 'ow-market-inspect-art');
@@ -173,12 +98,10 @@ export class MarketInspection {
       image.height = 640;
       image.hidden = true;
       image.onload = (): void => {
-        if (revision !== this.revision) return;
         image.hidden = false;
         setText(this.status, '');
       };
       image.onerror = (): void => {
-        if (revision !== this.revision) return;
         image.hidden = true;
         setText(this.status, 'Artwork unavailable. Purchases and resupply still work.');
       };
@@ -187,24 +110,7 @@ export class MarketInspection {
       image.src = art.src;
       return;
     }
-    if (this.failed) {
-      this.fail();
-      return;
-    }
-    setText(this.status, 'Loading preview…');
     try {
-      this.ready ??= this.initRenderer();
-      await this.ready;
-    } catch (error) {
-      if (!this.disposed && !this.failed) {
-        console.warn('[market] inspection renderer initialization failed', error);
-        this.fail();
-      }
-      return;
-    }
-    if (revision !== this.revision || this.failed) return;
-    try {
-      // Resolved to the stored build above for every weapon.
       const model = isWeaponId(id)
         ? this.weapons.createInspectionModel(id, config!)
         : this.weapons.createSupplyInspection(id);
@@ -212,8 +118,8 @@ export class MarketInspection {
       // Bound visible meshes only: authored spare magazines/cases must not spoil framing.
       const bounds = new THREE.Box3();
       const box = new THREE.Box3();
-      model.scene.updateMatrixWorld(true);
-      model.scene.traverseVisible((node): void => {
+      model.updateMatrixWorld(true);
+      model.traverseVisible((node): void => {
         if (!isMesh(node)) return;
         const mesh = node;
         mesh.geometry.computeBoundingBox();
@@ -221,27 +127,16 @@ export class MarketInspection {
           bounds.union(box.copy(mesh.geometry.boundingBox).applyMatrix4(mesh.matrixWorld));
       });
       const center = bounds.getCenter(new THREE.Vector3());
-      model.scene.position.sub(center);
-      this.scene.add(model.scene);
+      model.position.sub(center);
       const radius = Math.max(bounds.getSize(new THREE.Vector3()).length() / 2, 0.05);
       this.framing.copy(bounds).translate(center.negate());
       this.controls.minDistance = radius * 0.65;
-      this.camera.near = radius * 0.01;
-      this.canvas.hidden = false;
       if (!sameWeapon) this.reset();
-      else {
-        this.camera.updateProjectionMatrix();
-        this.controls.update();
-        this.dirty = true;
-      }
-      this.update();
-      if (!this.failed) setText(this.status, '');
+      setText(this.status, '');
     } catch (error) {
       console.warn(`[market] inspection unavailable for ${id}`, error);
       this.clearModel();
-      this.controls.enabled = false;
-      this.canvas.hidden = true;
-      this.threeControls.hidden = true;
+      this.show3d(false);
       setText(this.status, 'Preview unavailable. Select another item to inspect.');
     }
   }
@@ -253,24 +148,17 @@ export class MarketInspection {
     const supply = this.activeId !== null && !isWeaponId(this.activeId);
     this.camera.position.set(1, supply ? 0.55 : 0.3, supply ? 0.8 : 0.35).normalize();
     this.camera.lookAt(0, 0, 0);
-    this.camera.aspect =
-      Math.max(1, this.canvas.clientWidth) / Math.max(1, this.canvas.clientHeight);
-    if (!this.framing.isEmpty()) {
-      const rotation = new THREE.Matrix4().makeRotationFromQuaternion(
-        this.camera.quaternion.clone().invert()
-      );
-      const box = this.framing.clone().applyMatrix4(rotation);
-      const tan = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
-      this.distance =
-        (Math.max(box.max.x / (tan * this.camera.aspect), box.max.y / tan) + box.max.z) *
-        (supply ? 1.75 : 1.3);
-      this.controls.maxDistance = this.distance * 2.5;
-      this.camera.far = this.distance * 10;
-    }
-    this.camera.position.multiplyScalar(this.distance);
-    this.camera.updateProjectionMatrix();
+    const aspect = Math.max(1, this.canvas.clientWidth) / Math.max(1, this.canvas.clientHeight);
+    const rotation = new THREE.Matrix4().makeRotationFromQuaternion(
+      this.camera.quaternion.clone().invert()
+    );
+    const box = this.framing.clone().applyMatrix4(rotation);
+    const tan = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
+    const distance =
+      (Math.max(box.max.x / (tan * aspect), box.max.y / tan) + box.max.z) * (supply ? 1.75 : 1.3);
+    this.controls.maxDistance = distance * 2.5;
+    this.camera.position.multiplyScalar(distance);
     this.controls.update();
-    this.dirty = true;
   }
 
   zoom(factor: number): void {
@@ -307,38 +195,35 @@ export class MarketInspection {
   }
 
   update(): void {
-    // Artwork, hiding, failure and disposal all clear the model.
-    if (!this.renderer || !this.model) return;
-    const width = Math.max(1, Math.round(this.canvas.clientWidth));
-    const height = Math.max(1, Math.round(this.canvas.clientHeight));
-    if (width !== this.width || height !== this.height) {
-      this.width = width;
-      this.height = height;
-      this.renderer.setSize(width, height, false);
-      this.camera.aspect = width / height;
-      this.camera.updateProjectionMatrix();
+    const { canvas, model, camera } = this;
+    const { scene } = this.render;
+    if (!model || !scene) return;
+    // Twice the size it is shown at, as the picture has no other anti-aliasing.
+    const width = Math.max(1, Math.round(canvas.clientWidth * 2));
+    const height = Math.max(1, Math.round(canvas.clientHeight * 2));
+    if (width !== canvas.width || height !== canvas.height) {
+      canvas.width = width;
+      canvas.height = height;
+      camera.aspect = width / height;
+      camera.updateProjectionMatrix();
       this.dirty = true;
     }
     if (!this.dirty) return;
     this.dirty = false;
-    try {
-      this.renderer.render(this.scene, this.camera);
-    } catch (error) {
-      console.warn('[market] inspection render failed', error);
-      this.fail();
-    }
+    this.context ??= this.render.open(canvas, 'premultiplied');
+    scene.preview(this.context, model, camera);
+  }
+
+  private show3d(on: boolean): void {
+    this.canvas.hidden = this.threeControls.hidden = !on;
+    this.controls.enabled = on;
   }
 
   hide(): void {
-    this.active = false;
-    this.controls.enabled = false;
     this.activeId = null;
-    this.activeConfig = undefined;
-    ++this.revision;
     this.clearModel();
     this.clearImage();
-    this.canvas.hidden = true;
-    this.threeControls.hidden = true;
+    this.show3d(false);
     setText(this.status, '');
   }
 
@@ -352,18 +237,12 @@ export class MarketInspection {
   }
 
   private clearModel(): void {
-    this.model?.dispose();
     this.model = null;
     this.dirty = true;
   }
 
   dispose(): void {
     this.hide();
-    this.disposed = true;
     this.controls.dispose();
-    if (this.renderer) {
-      this.renderer.onDeviceLost = (): void => {};
-      void this.renderer.dispose();
-    }
   }
 }

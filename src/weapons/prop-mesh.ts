@@ -3,7 +3,6 @@ import type { Renderer } from 'three/webgpu';
 
 import { loadGLTF } from '../core/gltf-loader.ts';
 import { isMesh } from '../core/three-guards.ts';
-import { convertWeaponScene } from './asset-material.ts';
 
 /** `MESH_grenade`, and `MESH_pin`: the safety pin and pull ring, seated in the same space. */
 export const GRENADE_URL = 'models/weapons/m67.runtime.glb';
@@ -25,7 +24,6 @@ export async function loadProp(
   ...names: string[]
 ): Promise<PropAsset> {
   const { scene } = await loadGLTF(renderer, url);
-  convertWeaponScene(scene);
   const meshes = names.map((name): unknown => scene.getObjectByName(name)).filter(isMesh);
   if (scene.children.length !== names.length || meshes.length !== names.length)
     throw new Error(`[weapons] ${url}: expected only ${names.join(' and ')}`);
