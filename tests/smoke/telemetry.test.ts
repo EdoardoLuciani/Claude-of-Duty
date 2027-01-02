@@ -162,7 +162,7 @@ test('an export holds one file per run and the marks, and recording goes on', as
   ctx.time.elapsed = 40;
   const soldier = makeAgent();
   const { events } = ctx;
-  events.emit('wave:start', { wave: 4, enemies: 1, squads: 1, perSquad: 1 });
+  events.emit('wave:start', { wave: 4, enemies: 1 });
   const cause = { source: { isPlayer: true }, weapon: 'grenade', shot: 7 } as const;
   events.emit('damage:dealt', { target: soldier, amount: 80, killed: true, ...cause });
   events.emit('shot:fired', {
@@ -183,7 +183,7 @@ test('an export holds one file per run and the marks, and recording goes on', as
   ctx.time.elapsed = 50; // The game-over screen is not part of the run.
   events.emit('game:restart', { source: 'test' });
   ctx.time.elapsed = 55;
-  events.emit('wave:start', { wave: 1, enemies: 1, squads: 1, perSquad: 1 });
+  events.emit('wave:start', { wave: 1, enemies: 1 });
   await recorder.download();
   ctx.time.elapsed = 56;
   events.emit('wave:complete', { wave: 1, nextWave: 2, delay: 1 });

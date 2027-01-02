@@ -53,7 +53,7 @@ try {
     lamps: number;
     spawns: { ground: number; delta: number }[];
     roundTripError: number;
-    enemySpawns: { pickFail: number; pickUnder: number };
+    enemySpawns: { missing: number; under: number };
     doorTraversal: TraversalResult[];
     aiOpenings: { name: string; walkable: boolean }[];
   }
@@ -76,15 +76,15 @@ try {
     const level = world.worldToLevel(12.5, 3.25, -8.75);
     const roundTrip = world.levelToWorld(level.x, level.y, level.z);
 
-    // Wave jitter used to land inside the gate/stalls and fall through the street.
+    // Waves used to land inside the gate/stalls and fall through the street.
     const ai = engine.ctx.get('ai');
-    let pickFail = 0,
-      pickUnder = 0;
-    for (const spawn of world.spawnPoints) {
-      for (let i = 0; i < 24; i++) {
-        const p = ai._pickSpawnNear(spawn);
-        if (!p) pickFail++;
-        else if (p.y < -0.5) pickUnder++;
+    let missing = 0,
+      under = 0;
+    for (let i = 0; i < 20; i++) {
+      missing += 6 - ai.populate(6);
+      for (const a of ai.agents.splice(0)) {
+        if (a.position.y < -0.5) under++;
+        a.dispose();
       }
     }
 
@@ -156,7 +156,7 @@ try {
       lamps: world.practicals.filter((p): boolean => p.street).length,
       spawns,
       roundTripError: Math.hypot(roundTrip.x - 12.5, roundTrip.y - 3.25, roundTrip.z + 8.75),
-      enemySpawns: { pickFail, pickUnder },
+      enemySpawns: { missing, under },
       doorTraversal,
       aiOpenings,
     };
@@ -687,8 +687,8 @@ try {
     }
   }
   const es = result.enemySpawns;
-  if (es.pickFail > 8) failures.push(`enemy spawn picker failed ${es.pickFail} times`);
-  if (es.pickUnder) failures.push(`enemy spawn picker returned ${es.pickUnder} underground points`);
+  if (es.missing) failures.push(`no place found for ${es.missing} of 120 enemies`);
+  if (es.under) failures.push(`${es.under} enemies spawned underground`);
   for (const door of result.doorTraversal) {
     if (!door.passed) failures.push(`${door.name} blocked at ${door.progress.toFixed(2)} m`);
   }

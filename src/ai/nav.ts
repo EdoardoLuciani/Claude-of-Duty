@@ -8,20 +8,11 @@ import {
 } from '@recast-navigation/core';
 import * as THREE from 'three';
 
-import { AttachmentQueries, NAV_CANCELLED, NAV_PENDING } from './attachment-queries.ts';
+import type { AttachmentQueries } from './attachment-queries.ts';
 import { INFANTRY, vaultPoint } from './capabilities.ts';
-import type { FailedPosition } from './firing-positions.ts';
 import type { LadderDescriptor, LadderDirection } from './ladder.ts';
-import {
-  type BakedCoverPoint,
-  mergeLadderComponents,
-  NAV_LADDER_FLAG,
-  NAV_PROFILE,
-  unpackNav,
-} from './nav-format.ts';
+import { mergeLadderComponents, NAV_LADDER_FLAG, NAV_PROFILE, unpackNav } from './nav-format.ts';
 import type { PathSolveOutcome } from './path-result.ts';
-import { TACTICS } from './tuning.ts';
-export { NAV_PENDING, NAV_CANCELLED } from './attachment-queries.ts';
 const EXTENTS = Object.freeze({ x: 1.2, y: INFANTRY.stepHeight, z: 1.2 });
 // Cross-map upper-floor routes exhaust 12k nodes; retain a finite cap and
 // the shared two-solves/frame scheduler rather than accepting partial paths.
@@ -41,23 +32,6 @@ export interface NavCache {
   ref: number;
   radius: number;
   height: number;
-}
-interface NavCoordinate {
-  x: number;
-  y: number;
-  z: number;
-}
-interface CoverPickOptions {
-  minRange?: number;
-  maxRange?: number;
-  id: number;
-  squad: readonly { id: number; alive: boolean; position: THREE.Vector3 }[];
-  maxTravel: number;
-  elevated?: boolean;
-  failed: readonly FailedPosition[];
-  now: number;
-  avoid?: { x: number; z: number; r: number } | null;
-  eyeHeight: number;
 }
 export interface NavActor {
   navStart?: NavCache | null;
@@ -116,22 +90,19 @@ export class SurfaceNav {
     await this.ready();
     const { navMesh } = importNavMesh(bake.nav);
     try {
-      const nav = new SurfaceNav(
+      return new SurfaceNav(
         physics,
         navMesh,
         bake.componentRecords,
         bake.walkingComponents,
         bake.meta
       );
-      nav.coverPoints = bake.points;
-      return nav;
     } catch (error) {
       navMesh.destroy();
       throw error;
     }
   }
 
-  coverPoints: BakedCoverPoint[] = [];
   lastOutcome: PathSolveOutcome = 'invalid';
   lastReason: string | null = null;
   _a: THREE.Vector3 = new THREE.Vector3();
@@ -303,7 +274,7 @@ export class SurfaceNav {
       return cache.ref;
     }
     let ref = 0,
-      point: NavCoordinate | null = null;
+      point: THREE.Vector3Like | null = null;
     if (cache?.nav === this && cache.ref) {
       const n = this.query.closestPointOnPoly(cache.ref, p);
       if (n.success && n.isPointOverPoly && Math.abs(n.closestPoint.y - p.y) <= EXTENTS.y) {
@@ -386,7 +357,7 @@ export class SurfaceNav {
               corridorStart = 0;
             const radius = actor.navStart?.radius ?? NAV_PROFILE.radius,
               height = actor.navStart?.height ?? NAV_PROFILE.height;
-            const append = (p: NavCoordinate): number => {
+            const append = (p: THREE.Vector3Like): number => {
               (staged.points[n] ??= new THREE.Vector3()).copy(p);
               return n++;
             };
@@ -506,7 +477,7 @@ export class SurfaceNav {
     return n;
   }
 
-  /** Check a straight cover peek or vault continuation, not a second path solve. */
+  /** Check a straight vault continuation, not a second path solve. */
   lineOfWalk(from: THREE.Vector3, to: THREE.Vector3): boolean {
     const a = this.project(from, this._a),
       b = this.project(to, this._b, null, true);
@@ -530,230 +501,5 @@ export class SurfaceNav {
     Raw.destroy(this.routeFilter.raw);
     this.query.destroy();
     this.mesh.destroy();
-  }
-}
-
-/** Live scoring/claims are retained; every baked point owns a surface/component. */
-export class CoverMap {
-  grid: SurfaceNav;
-  physics: PhysicsSystem;
-  points: BakedCoverPoint[];
-  _candidates: (BakedCoverPoint | null)[] = new Array<BakedCoverPoint | null>(
-    TACTICS.coverCandidates
-  ).fill(null);
-  byComponent: Map<number, BakedCoverPoint[]> = new Map();
-  _v: THREE.Vector3 = new THREE.Vector3();
-  _v2: THREE.Vector3 = new THREE.Vector3();
-  _v3: THREE.Vector3 = new THREE.Vector3();
-  _scores: Float64Array = new Float64Array(TACTICS.coverCandidates);
-  lastReject: string | null = null;
-
-  constructor(nav: SurfaceNav, physics: PhysicsSystem) {
-    this.grid = nav;
-    this.physics = physics;
-    this.points = nav.coverPoints;
-    for (const p of this.points) {
-      const component = nav.walkingComponents.get(p.surface)!;
-      let list = this.byComponent.get(component);
-      if (!list) this.byComponent.set(component, (list = []));
-      list.push(p);
-    }
-  }
-  pick(
-    pos: THREE.Vector3,
-    threat: THREE.Vector3,
-    opts: CoverPickOptions
-  ): BakedCoverPoint | null | typeof NAV_PENDING | typeof NAV_CANCELLED {
-    const { worker } = this.grid;
-    const result = worker
-      ? worker.run(
-          opts.id,
-          opts.elevated ? 'elevation' : 'cover',
-          (): BakedCoverPoint | null => this._pick(pos, threat, opts),
-          pos
-        )
-      : this._pick(pos, threat, opts);
-    if (result === NAV_PENDING) this.lastReject = 'pending';
-    if (result === NAV_CANCELLED) this.lastReject = 'superseded';
-    return result;
-  }
-  _pick(pos: THREE.Vector3, threat: THREE.Vector3, opts: CoverPickOptions): BakedCoverPoint | null {
-    const { grid } = this;
-    const wantMin = opts.minRange ?? 6,
-      wantMax = opts.maxRange ?? 26;
-    const { id: claimId, maxTravel } = opts;
-    const yRef = opts.elevated ? null : pos.y,
-      yTol = 1.6;
-    const ref = grid.project(pos, this._v3),
-      component = grid.walkingComponents.get(ref);
-    if (component === undefined) return null;
-    const points = this.byComponent.get(component);
-    if (!points) return null;
-    this._candidates.fill(null);
-    this._scores.fill(-Infinity);
-    this.lastReject = 'no-candidate';
-    for (const p of points) {
-      if (p.claimed >= 0 && p.claimed !== claimId) continue;
-      if (opts.elevated && p.y < TACTICS.elevatedMinHeight) continue;
-      let failed = false;
-      for (const f of opts.failed) {
-        if (
-          f.until > opts.now &&
-          Math.abs(f.y - p.y) < 0.5 &&
-          Math.hypot(f.x - p.x, f.z - p.z) < TACTICS.failedCoverRadius &&
-          f.threat.distanceToSquared(threat) < TACTICS.failedThreatMove ** 2
-        ) {
-          failed = true;
-          break;
-        }
-      }
-      if (failed) continue;
-      const toThreatX = threat.x - p.x,
-        toThreatZ = threat.z - p.z,
-        dT = Math.hypot(toThreatX, toThreatZ);
-      if (dT < 2.5 || dT > 40) continue;
-      const travel = Math.hypot(p.x - pos.x, p.z - pos.z);
-      if (travel > maxTravel || (yRef !== null && Math.abs(p.y - yRef) > yTol)) continue;
-      const prot = (toThreatX / dT) * p.dx + (toThreatZ / dT) * p.dz;
-      if (prot < 0.25) continue;
-      // Standing exposure costs less time than rounding a high wall. Both
-      // still have to pass protection and the same executable-peek checks.
-      let score = prot * 5 + (p.high ? 1 : 2.2);
-      if (dT < wantMin) score -= (wantMin - dT) * 0.55;
-      else if (dT > wantMax) score -= (dT - wantMax) * 0.28;
-      score -= travel * 0.16;
-      if (opts.avoid) {
-        const ad = Math.hypot(p.x - opts.avoid.x, p.z - opts.avoid.z),
-          ar = opts.avoid.r;
-        if (ad < ar) score -= (ar - ad) * 2.4 + 6;
-      }
-      for (const other of opts.squad) {
-        if (other.id === claimId || !other.alive || Math.abs(other.position.y - p.y) > 1.6)
-          continue;
-        const distance = Math.hypot(other.position.x - p.x, other.position.z - p.z);
-        if (distance < 3.2) score -= (3.2 - distance) * 1.4;
-      }
-      // Keep a spatially diverse, fixed-size shortlist. Expensive physical
-      // exposure checks must not run for thousands of points in one decision.
-      let slot = 0;
-      for (let i = 0; i < this._candidates.length; i++) {
-        const c = this._candidates[i];
-        if (
-          c &&
-          Math.abs(c.y - p.y) < 0.5 &&
-          Math.hypot(c.x - p.x, c.z - p.z) < TACTICS.coverSpacing
-        ) {
-          slot = i;
-          break;
-        }
-        if (this._scores[i] < this._scores[slot]) slot = i;
-      }
-      if (score > this._scores[slot]) {
-        this._candidates[slot] = p;
-        this._scores[slot] = score;
-      }
-    }
-    for (let tries = 0; tries < this._candidates.length; tries++) {
-      let slot = 0;
-      for (let i = 1; i < this._candidates.length; i++)
-        if (this._scores[i] > this._scores[slot]) slot = i;
-      const p = this._candidates[slot];
-      if (!p || this._scores[slot] === -Infinity) break;
-      this._scores[slot] = -Infinity;
-      if (
-        !this.protects(
-          p,
-          threat,
-          p.high ? NAV_PROFILE.height : INFANTRY.crouchHeight * INFANTRY.maxScale
-        )
-      ) {
-        this.lastReject = 'exposed';
-        continue;
-      }
-      this._v.set(p.x, p.y, p.z);
-      const goal = grid.project(this._v, this._v3, null, true);
-      if (!goal || grid.walkingComponents.get(goal) !== component) {
-        this.lastReject = 'attachment';
-        continue;
-      }
-      if (this.peekOffset(p, threat, opts.eyeHeight, this._v3) === null) {
-        this.lastReject = 'no-firing-peek';
-        continue;
-      }
-      if (grid.worker?.pending) return null;
-      this.release(claimId);
-      p.claimed = claimId;
-      this.lastReject = null;
-      return p;
-    }
-    return null;
-  }
-  // Baked normals are only a shortlist. Check actual torso/head protection from
-  // the known threat's firing height, including elevated shooters.
-  protects(pos: NavCoordinate, threat: THREE.Vector3, height: number): boolean {
-    this._v2.copy(threat);
-    this._v2.y += 0.65;
-    for (let i = 0; i < 2; i++) {
-      this._v.set(pos.x, pos.y + height * (i ? 0.9 : 0.6), pos.z);
-      if (this.physics.lineOfSight(this._v2, this._v, this.physics.MASK.SIGHT)) return false;
-    }
-    return true;
-  }
-  release(id: number): void {
-    for (const p of this.points) if (p.claimed === id) p.claimed = -1;
-  }
-  releaseAll(): void {
-    for (const p of this.points) p.claimed = -1;
-  }
-  peekOffset(
-    cover: BakedCoverPoint,
-    threat: THREE.Vector3,
-    eyeH: number,
-    out: THREE.Vector3,
-    actor?: number
-  ): number | null | typeof NAV_PENDING | typeof NAV_CANCELLED {
-    const { grid } = this;
-    if (actor !== undefined && grid.worker)
-      return grid.worker.run(
-        actor,
-        'peek',
-        (): number | typeof NAV_PENDING | typeof NAV_CANCELLED | null =>
-          this.peekOffset(cover, threat, eyeH, out)
-      );
-    // Low cover may expose by standing; high cover must be physically rounded.
-    // Zero is a valid standing peek, null means there is no executable shot.
-    for (let i = cover.high ? 1 : 0; i <= 4; i++) {
-      const side = i === 0 ? 0 : i % 2 ? 1 : -1;
-      const distance = i <= 2 ? 0.95 : 1.9;
-      this._v2.set(
-        cover.x - cover.dz * distance * side,
-        cover.y,
-        cover.z + cover.dx * distance * side
-      );
-      // Test the approach edge of the arrival tolerance and a shouldered rifle,
-      // not just a perfect eye ray at the mathematical destination. Do cheap
-      // rays before costly physical attachments (most wall samples are blind).
-      this._v.set(
-        this._v2.x + cover.dz * TACTICS.peekMargin * side,
-        this._v2.y + eyeH,
-        this._v2.z - cover.dx * TACTICS.peekMargin * side
-      );
-      if (!this.physics.lineOfSight(this._v, threat, this.physics.MASK.SIGHT)) continue;
-      const dx = threat.x - this._v.x,
-        dz = threat.z - this._v.z,
-        length = Math.hypot(dx, dz) || 1;
-      this._v.x += (dx * TACTICS.muzzleForward - dz * TACTICS.muzzleSide) / length;
-      this._v.z += (dz * TACTICS.muzzleForward + dx * TACTICS.muzzleSide) / length;
-      this._v.y -= TACTICS.muzzleDrop;
-      if (!this.physics.lineOfSight(this._v, threat, this.physics.MASK.SIGHT)) continue;
-      if (!grid.project(this._v2, out, null, true)) continue;
-      if (side) {
-        this._v.set(cover.x, cover.y, cover.z);
-        if (!grid.lineOfWalk(this._v, out)) continue;
-      }
-      return side;
-    }
-    out.set(cover.x, cover.y, cover.z);
-    return null;
   }
 }

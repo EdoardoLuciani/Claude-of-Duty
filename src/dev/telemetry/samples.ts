@@ -1,3 +1,4 @@
+import type { Agent } from '../../ai/agent.ts';
 import type { ActionId } from '../../core/bindings.ts';
 import { DEFAULT_BINDINGS } from '../../core/bindings.ts';
 import type { EngineContext } from '../../core/context.ts';
@@ -54,6 +55,17 @@ export function samplePlayer(ctx: EngineContext, stamp: TelemetryStamp): PlayerS
   };
 }
 
+/** What keeps a soldier from firing, if anything. */
+function fireBlock({ climb, animator, rifle, wantFire, aimTarget }: Agent): string | null {
+  if (climb.live) return 'ladder';
+  if (animator.reloading) return 'reload';
+  if (rifle.friendlyBlock) return 'friendly';
+  if (rifle.muzzleBlocked) return 'muzzle';
+  if (!wantFire) return 'acquiring';
+  if (!rifle.muzzleAligned(aimTarget)) return 'turning';
+  return rifle.burstLeft <= 0 && rifle.burstCooldown > 0 ? 'burst' : null;
+}
+
 /** Samples every living soldier, repeating its AI internals only when they change. */
 export class SoldierSampler {
   private readonly details = new Map<number, string>();
@@ -70,16 +82,10 @@ export class SoldierSampler {
       if (!a.alive) continue;
       const { travel, recovery } = a;
       const internals = {
-        role: a.role,
         combatAction: a.combatAction,
         contactKind: a.lastKnownKind,
-        peeking: a.peek.active || null,
-        coverFailure: a.combat.coverFailure,
-        elevation: a.squad?.elevated === a ? a.squad.elevationStatus : null,
-        search: a.search.outcome,
         vault: a.vault.outcome,
         pathOutcome: travel.pathOutcome,
-        pathObjective: travel.pathObjective,
         pathReason: travel.completion.reason,
         recovery: recovery.outcome,
         recoveryAttempts: recovery.attempts || null,
@@ -92,7 +98,6 @@ export class SoldierSampler {
       enemies.push({
         id: a.id,
         variant: a.variantName,
-        squad: a.squad?.id ?? null,
         position: vec(a.position),
         velocity: vec(a.velocity),
         yaw: n3(a.yaw),
@@ -102,13 +107,11 @@ export class SoldierSampler {
         suppression: n3(a.suppression),
         rounds: a.rifle.ammo,
         reloading: a.animator.reloading,
-        state: a.state,
         hasTarget: a.hasTarget,
         targetVisible: a.targetVisible,
         lastKnown: vec(a.lastKnown),
         lastKnownAge: n3(a.lastKnownAge),
-        fireBlock: a.rifle.fireBlock,
-        cover: a.cover ? vec(a.coverPos) : null,
+        fireBlock: fireBlock(a),
         moveTarget: travel.hasMoveTarget ? vec(travel.moveTarget) : null,
         onMinimap: shown.has(a),
         ...(changed && {
@@ -118,19 +121,6 @@ export class SoldierSampler {
         }),
       });
     }
-    return {
-      ...stamp,
-      enemies,
-      squads: ai.squads.map((s): EnemySample['squads'][number] => ({
-        id: s.id,
-        alive: s.alive,
-        intent: s.intent,
-        why: s.why,
-        contactAge: n3(s.contactAge),
-        planted: s.planted,
-        wrapper: s.wrapper?.id ?? null,
-        flanker: s.flanker?.id ?? null,
-      })),
-    };
+    return { ...stamp, enemies };
   }
 }

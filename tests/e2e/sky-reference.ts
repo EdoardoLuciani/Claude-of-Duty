@@ -20,9 +20,9 @@ import {
 import { readWorldManifest } from '../../tools/lib/model-metadata-parse.ts';
 import { waitForGame } from '../../tools/lib/native-render.ts';
 import { hashFiles, sourceClosure } from '../../tools/lib/source-hash.ts';
+import { physicsFor } from '../../tools/lib/world-collision.ts';
 import { type IncidentLight, reference, type SurfaceProbe } from '../lib/diffuse-reference.ts';
 import { interiorLighting, viewStrafeLighting } from '../lib/interior-lighting.ts';
-import { physicsFor } from '../lib/nav240/fixtures.ts';
 
 type CapturedLight = Omit<IncidentLight, 'pixels'> & { pixels: string; values: number[] };
 type Ray = [string, number, number, number, number, number, number];

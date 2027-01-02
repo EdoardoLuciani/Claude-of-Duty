@@ -13,9 +13,9 @@ import { MOVE } from '../../src/player/tuning.ts';
 import type { WorldSystem } from '../../src/world/index.ts';
 import { WorldQueries } from '../../src/world/queries.ts';
 import { readWorldManifest } from '../../tools/lib/model-metadata-parse.ts';
+import { physicsFor } from '../../tools/lib/world-collision.ts';
 import { createTestContext } from '../lib/context.ts';
 import { fixture as partialFixture } from '../lib/fixture.ts';
-import { physicsFor } from '../lib/nav240/fixtures.ts';
 import { boxMesh } from '../lib/static-world.ts';
 
 const manifest = readWorldManifest(

@@ -5,14 +5,14 @@ import * as THREE from 'three';
 
 import { Agent } from '../../src/ai/agent.ts';
 import { THROW_RELEASE } from '../../src/ai/poses.ts';
-import { TACTICS } from '../../src/ai/tuning.ts';
+import { COMBAT } from '../../src/ai/tuning.ts';
 import type { EngineEventMap } from '../../src/core/events.ts';
 import { makeAgent, makeAi } from '../lib/agent-fixture.ts';
 import { brainPhysics, BrainPlayer } from '../lib/ai-brain-fixture.ts';
 import { createTestContext } from '../lib/context.ts';
 
-test('visual acquisition, reloads and throws bark once, with voices spread over the squad', (): void => {
-  const a = makeAgent({ yaw: 0, state: 'combat' });
+test('visual acquisition, reloads and throws bark once, with voices spread over the soldiers', (): void => {
+  const a = makeAgent({ yaw: 0 });
   const heard: EngineEventMap['ai:bark'][] = [];
   a.ctx.events.on('ai:bark', (p): number => heard.push({ ...p }));
   a.ai.playerPosition = (out): THREE.Vector3 => out.set(0, 1.2, 8);
@@ -27,11 +27,11 @@ test('visual acquisition, reloads and throws bark once, with voices spread over 
   for (let i = 0; i < 30; i++) a.sense(0.1);
   assert.equal(heard.length, 1, 'ongoing LOS never repeats contact each tick');
   a.phys.lineOfSight = (): boolean => false;
-  a.sense(TACTICS.visualMemory + 0.1);
+  a.sense(COMBAT.visualMemory + 0.1);
   assert.equal(a.hasTarget, false);
   assert.equal(heard.length, 1);
   a.hear(new THREE.Vector3(0, 0, 8), 40);
-  assert.equal(heard.length, 1, 'hearing/report evidence is not a visual contact announcement');
+  assert.equal(heard.length, 1, 'hearing is not a visual contact announcement');
   a.phys.lineOfSight = (): boolean => true;
   a.sense(1);
   assert.equal(heard.length, 2, 'fresh visual reacquisition can request a new contact');
@@ -73,7 +73,6 @@ test('visual acquisition, reloads and throws bark once, with voices spread over 
   assert.equal(lastBark().kind, 'grenade');
   assert.equal(lastBark().voice, a.id, 'throw preserves the same speaker');
   assert.equal(a.grenade.held, false);
-  assert(a.grenade.cooldown >= 16);
 
   // Voices follow the id, so consecutive ids spread a squad over the cast.
   const ai = makeAi();

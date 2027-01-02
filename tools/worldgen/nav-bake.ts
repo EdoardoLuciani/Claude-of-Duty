@@ -1,15 +1,10 @@
-import {
-  Detour,
-  exportNavMesh,
-  type NavMesh,
-  type OffMeshConnectionParams,
-} from '@recast-navigation/core';
+import { exportNavMesh, type NavMesh, type OffMeshConnectionParams } from '@recast-navigation/core';
 import { generateTiledNavMesh } from '@recast-navigation/generators';
 import * as THREE from 'three';
 
 import { INFANTRY } from '../../src/ai/capabilities.ts';
 import { LADDER, LadderMotor } from '../../src/ai/ladder.ts';
-import { type BakedCoverPoint, NAV_LADDER_FLAG, NAV_PROFILE } from '../../src/ai/nav-format.ts';
+import { NAV_LADDER_FLAG, NAV_PROFILE } from '../../src/ai/nav-format.ts';
 import { SurfaceNav } from '../../src/ai/nav.ts';
 import type { WorldLadder } from '../../src/core/model-metadata.ts';
 import { CharacterController } from '../../src/physics/character.ts';
@@ -30,100 +25,7 @@ const WORKER_TRIANGLES = 10_000;
 interface NavBakeResult {
   buffer: Uint8Array;
   polygons: number;
-  coverCount: number;
   components: number;
-}
-
-// Sample walkable boundaries on EVERY floor. No top-down single-height grid.
-// Runtime scoring/claims remain in CoverMap; these are static physical probes.
-function bakeCover(nav: SurfaceNav, phys: PhysicsSystem): BakedCoverPoint[] {
-  const points: BakedCoverPoint[] = [],
-    seen = new Set<string>(),
-    p = new THREE.Vector3(),
-    out = new THREE.Vector3();
-  const directions = [
-    [1, 0],
-    [-1, 0],
-    [0, 1],
-    [0, -1],
-    [1, 1],
-    [1, -1],
-    [-1, 1],
-    [-1, -1],
-  ];
-  for (let i = 0; i < nav.mesh.getMaxTiles(); i++) {
-    const tile = nav.mesh.getTile(i),
-      h = tile.header();
-    if (!h) continue;
-    for (let j = 0; j < h.polyCount(); j++) {
-      const poly = tile.polys(j);
-      if (poly.getType() !== 0) continue;
-      const connected = new Set<number>();
-      for (let k = poly.firstLink(); k !== Detour.DT_NULL_LINK; k = tile.links(k).next())
-        if (tile.links(k).ref()) connected.add(tile.links(k).edge());
-      for (let edge = 0; edge < poly.vertCount(); edge++) {
-        if (connected.has(edge)) continue;
-        const a = poly.verts(edge) * 3,
-          b = poly.verts((edge + 1) % poly.vertCount()) * 3;
-        const ax = tile.verts(a),
-          ay = tile.verts(a + 1),
-          az = tile.verts(a + 2);
-        const bx = tile.verts(b),
-          by = tile.verts(b + 1),
-          bz = tile.verts(b + 2);
-        const samples = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 0.8));
-        for (let s = 0; s < samples; s++) {
-          const t = (s + 0.5) / samples;
-          p.set(ax + (bx - ax) * t, ay + (by - ay) * t, az + (bz - az) * t);
-          const ref = nav.sampleGround(p.x, p.z, p.y, out);
-          if (!ref) continue;
-          const key = `${Math.round(out.x / 0.8)},${Math.round(out.y / 0.4)},${Math.round(out.z / 0.8)},${nav.walkingComponents.get(ref)}`;
-          if (seen.has(key)) continue;
-          seen.add(key);
-          for (const [x, z] of directions) {
-            const len = Math.hypot(x, z),
-              dx = x / len,
-              dz = z / len;
-            const low = phys.raycastCoords(
-              out.x,
-              out.y + 0.55,
-              out.z,
-              dx,
-              0,
-              dz,
-              1.3,
-              phys.MASK.WORLD
-            );
-            if (!low.hit) continue;
-            const distance = low.distance;
-            const high = phys.raycastAnyCoords(
-              out.x,
-              out.y + 1.32,
-              out.z,
-              dx,
-              0,
-              dz,
-              1.3,
-              phys.MASK.WORLD
-            );
-            points.push({
-              x: out.x,
-              y: out.y,
-              z: out.z,
-              dx,
-              dz,
-              dist: distance,
-              high,
-              surface: ref,
-              claimed: -1,
-            });
-            break;
-          }
-        }
-      }
-    }
-  }
-  return points;
 }
 
 function buildSerialNavMesh(
@@ -195,18 +97,16 @@ export async function bakePhysicsNav(
           throw new Error(`[nav bake] ladder ${d.id} final attachment ${i}`);
       }
     }
-    const points = bakeCover(nav, phys);
     const metadata = {
       ...provenance,
       ladders,
       bounds: { min: bounds.min.toArray(), max: bounds.max.toArray() },
       config: NAV_CONFIG,
     };
-    const buffer = packNav(metadata, exportNavMesh(navMesh), componentRecords, points);
+    const buffer = packNav(metadata, exportNavMesh(navMesh), componentRecords);
     return {
       buffer,
       polygons: nav.components.size,
-      coverCount: points.length,
       components: new Set(nav.components.values()).size,
     };
   } finally {

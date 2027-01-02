@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import type { MeshStandardNodeMaterial } from 'three/webgpu';
 
 import type { EngineContext, SystemId } from '../core/context.ts';
-import { loadGLTF, prefetchGLTFs } from '../core/gltf-loader.ts';
+import { loadGLTF, prefetchAssets } from '../core/gltf-loader.ts';
 import { hasOwn } from '../core/guards.ts';
 import { adoptSurface } from '../core/packed-surface.ts';
 import { isSkinnedMesh, isTexture } from '../core/three-guards.ts';
@@ -22,7 +22,7 @@ export const VARIANT_NAMES = Object.keys(VARIANTS).filter((name): name is Varian
 const soldierUrl = (name: VariantName): string => `models/soldiers/${name}.glb`;
 /** Boot-only: start the downloads the soldier system claims in init. */
 export function prefetchSoldiers(): void {
-  prefetchGLTFs(VARIANT_NAMES.map(soldierUrl));
+  prefetchAssets(VARIANT_NAMES.map(soldierUrl));
 }
 
 type Vec3 = [number, number, number];

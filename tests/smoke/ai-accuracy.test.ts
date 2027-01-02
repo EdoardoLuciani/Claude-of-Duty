@@ -4,7 +4,6 @@ import assert from 'node:assert/strict';
 
 import * as THREE from 'three';
 
-import { STATE } from '../../src/ai/agent-state.ts';
 import type { Agent } from '../../src/ai/agent.ts';
 import { Animator } from '../../src/ai/animator.ts';
 import { AiSystem } from '../../src/ai/index.ts';
@@ -18,26 +17,16 @@ import { type AgentPatch, makeAgent } from '../lib/agent-fixture.ts';
 import { brainAi, brainAnimator, BrainPlayer, eventPhysics } from '../lib/ai-brain-fixture.ts';
 import { addTriangles } from '../lib/static-world.ts';
 
-/**
- * Unsuppressed, exposed, head-on, clear-LOS windows (hits/shots).
- * 50 m open combat relocates above LONG_RANGE — dispersion + acquire only.
- */
+/** Seconds to recognise a player in plain view, and share of settled aimed shots that hit. */
 const BASELINE = {
-  acquire: { 10: [0.2, 0.32], 25: [0.3, 0.42], 50: [0.48, 0.64] },
-  ttfs: { 10: [0.22, 0.36], 25: [0.32, 0.48] },
-  /** Ready-weapon TTFS above; this includes constructor firstBurstMin/Max. */
-  ttfsSpawn: { 10: [0.5, 1.7] },
-  spread: {
-    stand: { 10: [0.56, 0.78], 25: [0.16, 0.32], 50: [0.04, 0.14] },
-    crouch: { 10: [0.48, 0.7] },
-    prone: { 10: [0.34, 0.56] },
-  },
-  aimed: {
-    standStill: { 10: [0.52, 0.78], 25: [0.1, 0.3] },
-    crouchStill: { 10: [0.38, 0.66] },
-    proneStill: { 10: [0.28, 0.56] },
-    standMove: { 10: [0.08, 0.28] },
-  },
+  acquire: { 10: [0.35, 0.47], 25: [0.45, 0.57], 50: [0.63, 0.79] },
+  settled: [
+    ['stand', 10, [0.97, 1]],
+    ['stand', 25, [0.93, 1]],
+    ['stand', 50, [0.75, 0.92]],
+    ['crouch', 10, [0.97, 1]],
+    ['prone', 10, [0.9, 1]],
+  ],
 } as const;
 
 const DT = 1 / 60;
@@ -47,10 +36,6 @@ const events = new EventBus();
 
 function inRange(name: string, value: number, [lo, hi]: readonly [number, number]): void {
   assert.ok(value >= lo && value <= hi, `${name}=${value.toFixed(3)} outside [${lo}, ${hi}]`);
-}
-
-function mean(xs: number[]): number {
-  return xs.reduce((s, x): number => s + x, 0) / xs.length;
 }
 
 function makeAi(player: BrainPlayer, world: PhysicsSystem): AiSystem {
@@ -78,10 +63,6 @@ function makeShooter(ai: AiSystem, dist: number, rng: Rng, ...over: AgentPatch[]
         muzzleDir: new THREE.Vector3(0, 0, -1),
       }),
       rifle: { ammo: 200, burstCooldown: 0 },
-      grenade: { held: false, cooldown: 99 },
-      combat: { wrapDone: true },
-      travel: { repathTimer: 5 },
-      peek: { timer: 9 },
     },
     ...over
   );
@@ -124,21 +105,6 @@ function dumpShots(a: Agent, n: number): void {
   }
 }
 
-function tickSenseThink(a: Agent, dt: number): void {
-  a.ctx.time.elapsed += dt;
-  a.ctx.time.frame++;
-  if (a.lastKnownAge < 1e6) a.lastKnownAge += dt;
-  a.sense(dt);
-  a.think(dt);
-  a.locomotion.update(dt);
-}
-
-/** One aim lerp per frame, then the barrel follows — same order as update/drive. */
-function tickFire(a: Agent, dt: number): void {
-  a.rifle.update(dt);
-  alignMuzzle(a);
-}
-
 function hitRate(shots: boolean[]): number {
   return shots.length ? shots.filter(Boolean).length / shots.length : 0;
 }
@@ -161,156 +127,92 @@ test('automatic-fire hearing does not reset visual acquisition', (): void => {
   assert.equal(a.hasTarget, true, 'interleaved sight and automatic fire still acquire');
 });
 
-test('acquisition, spread and hit rates stay inside the tuned windows', (): void => {
-  let acquire10 = 0;
+test('the player is recognised after a moment that grows with distance', (): void => {
   for (const dist of [10, 25, 50] as const) {
     const phys = eventPhysics(events);
-    const player = new BrainPlayer(phys);
-    const ai = makeAi(player, phys);
-    const a = makeShooter(ai, dist, new Rng(1), { alertness: 1 });
+    const a = makeShooter(makeAi(new BrainPlayer(phys), phys), dist, new Rng(1), { alertness: 1 });
     let t = 0;
-    while (t < 2.5 && !a.hasTarget) {
-      tickSenseThink(a, DT);
-      t += DT;
-    }
-    assert.ok(a.hasTarget, `acquire ${dist}m never locked`);
-    assert.ok(
-      Math.abs(t - acquireSeconds(dist, 1)) <= 4 * DT,
-      `acquire ${dist}m t=${t.toFixed(3)}`
-    );
+    for (; t < 2.5 && !a.hasTarget; t += DT) a.sense(DT);
+    assert.ok(Math.abs(t - acquireSeconds(dist, 1)) <= 4 * DT, `acquire ${dist}m t=${t}`);
     inRange(`acquire ${dist}m`, t, BASELINE.acquire[dist]);
-    if (dist === 10) acquire10 = t;
   }
+});
 
-  /* dispersion */
-  function spreadRate(
-    dist: number,
-    stance: PlayerStance,
-    seed: number,
-    { n = 220, ...over }: AgentPatch & { n?: number } = {}
-  ): number {
-    const phys = eventPhysics(events);
-    const player = new BrainPlayer(phys, stance);
-    const ai = makeAi(player, phys);
-    const a = makeShooter(
-      ai,
-      dist,
-      new Rng(seed),
-      {
-        state: STATE.COMBAT,
-        hasTarget: true,
-        wantFire: true,
-        rifle: { burstLeft: n + 2, ammo: n + 10 },
-      },
-      over
-    );
-    const shots = recordShots(ai);
-    dumpShots(a, n);
-    assert.equal(shots.length, n, `spread ${dist}m ${stance} fired ${shots.length}/${n}`);
+/** A soldier firing at a player in the open. */
+function range(
+  dist: number,
+  stance: PlayerStance = 'stand'
+): { a: Agent; shots: boolean[]; rateAt: (speed: number, sustained?: boolean) => number } {
+  const phys = eventPhysics(events);
+  const ai = makeAi(new BrainPlayer(phys, stance), phys);
+  const a = makeShooter(ai, dist, new Rng(SEEDS[0]), {
+    hasTarget: true,
+    wantFire: true,
+    rifle: { burstLeft: 2000, ammo: 2000 },
+  });
+  ai.playerPosition(a.lastKnown);
+  const shots = recordShots(ai);
+  /** Hit rate while moving at `speed`, letting the recoil of a long spray build up or not. */
+  const rateAt = (speed: number, sustained = false): number => {
+    a.speed = speed;
+    shots.length = 0;
+    for (let i = 0; i < 220; i++) {
+      if (!sustained) a.rifle.kick = 0;
+      dumpShots(a, 1);
+      a.rifle.kick = Math.min(a.rifle.kick, 6);
+    }
     return hitRate(shots);
-  }
+  };
+  return { a, shots, rateAt };
+}
 
-  const stand10 = mean(SEEDS.map((s): number => spreadRate(10, 'stand', s)));
-  inRange('spread stand 10m', stand10, BASELINE.spread.stand[10]);
-  inRange(
-    'spread stand 25m',
-    mean(SEEDS.map((s): number => spreadRate(25, 'stand', s))),
-    BASELINE.spread.stand[25]
-  );
-  inRange(
-    'spread stand 50m',
-    mean(SEEDS.map((s): number => spreadRate(50, 'stand', s))),
-    BASELINE.spread.stand[50]
-  );
-  const crouch10 = mean(SEEDS.map((s): number => spreadRate(10, 'crouch', s)));
-  const prone10 = mean(SEEDS.map((s): number => spreadRate(10, 'prone', s)));
-  inRange('spread crouch 10m', crouch10, BASELINE.spread.crouch[10]);
-  inRange('spread prone 10m', prone10, BASELINE.spread.prone[10]);
-  assert.ok(prone10 < stand10, `prone ${prone10.toFixed(3)} !< stand ${stand10.toFixed(3)}`);
+test('a settled soldier hits what shows of the player', (): void => {
+  for (const [stance, dist, window] of BASELINE.settled)
+    inRange(`settled ${stance} ${dist}m`, range(dist, stance).rateAt(0), window);
+});
+
+test('moving, a long spray and being hit spoil the aim', (): void => {
+  const { a, rateAt } = range(10);
+  const running = rateAt(3);
+  a.suppression = 1;
+  const pinned = rateAt(3);
+  a.suppression = 0;
+  a.rifle.fireCooldown = 1;
+  a.speed = 0;
+  a.rifle.update(COMBAT.settleTime);
+  const settled = rateAt(0);
+  assert.ok(running < settled * 0.8, `running ${running.toFixed(3)} vs ${settled.toFixed(3)}`);
   assert.ok(
-    spreadRate(10, 'stand', SEEDS[0], { suppression: 1 }) < stand10 - 0.04,
-    'suppression must widen dispersion'
+    pinned < running && pinned > running * 0.45,
+    `suppression adds to movement, not multiplies: ${pinned.toFixed(3)} vs ${running.toFixed(3)}`
   );
+  const far = range(50);
+  const aimed = far.rateAt(0),
+    spraying = far.rateAt(0, true);
+  assert.ok(spraying < aimed * 0.8, `spray ${spraying.toFixed(3)} vs ${aimed.toFixed(3)}`);
 
-  /* aimed fire (lerp + wobble + spread) */
-  function runEncounter(
-    dist: number,
-    stance: PlayerStance,
-    move: boolean,
-    seed: number,
-    over: AgentPatch = {}
-  ): { ttfs: number | null; shots: number; rate: number } {
-    const phys = eventPhysics(events);
-    const player = new BrainPlayer(phys, stance);
-    const ai = makeAi(player, phys);
-    const rng = new Rng(seed);
-    const a = makeShooter(ai, dist, rng, over);
-    const shots = recordShots(ai);
-    alignMuzzle(a);
-    let t = 0,
-      first = null;
-    const vx = move ? 4.57 : 0;
-    while (t < 2.4) {
-      if (vx) {
-        player.position.x += vx * DT;
-        player._syncHitbox();
-      }
-      tickSenseThink(a, DT);
-      tickFire(a, DT);
-      t += DT;
-      if (first == null && shots.length) first = t;
-    }
-    return { ttfs: first, shots: shots.length, rate: hitRate(shots) };
-  }
+  // The first sight of the player spoils the aim less than moving does, and passes sooner.
+  a.wantFire = false;
+  a.unseen = COMBAT.resight + 0.1;
+  a.sense(0);
+  assert.ok(a.rifle.unsteady > 0 && a.rifle.unsteady < 1, `first sight ${a.rifle.unsteady}`);
+  a.rifle.update(COMBAT.settleTime * COMBAT.firstSight);
+  assert.equal(a.rifle.unsteady, 0, 'a soldier standing still settles within a moment');
+});
 
-  let aimedStand10 = 0;
-  let ttfs10 = 0;
-  for (const dist of [10, 25] as const) {
-    const runs = SEEDS.map((s): { ttfs: number | null; shots: number; rate: number } =>
-      runEncounter(dist, 'stand', false, s)
-    );
-    for (const r of runs) {
-      assert.ok(r.ttfs != null, `no shot at ${dist}m`);
-      assert.ok(r.shots >= 8, `${dist}m only ${r.shots} shots`);
-    }
-    const ttfs = mean(
-      runs.map((r): number => {
-        assert.ok(r.ttfs != null);
-        return r.ttfs;
-      })
-    );
-    const rate = mean(runs.map((r): number => r.rate));
-    inRange(`ttfs ${dist}m`, ttfs, BASELINE.ttfs[dist]);
-    inRange(`aimed stand still ${dist}m`, rate, BASELINE.aimed.standStill[dist]);
-    if (dist === 10) {
-      aimedStand10 = rate;
-      ttfs10 = ttfs;
-    }
-  }
-  inRange(
-    'aimed crouch 10m',
-    mean(SEEDS.map((s): number => runEncounter(10, 'crouch', false, s).rate)),
-    BASELINE.aimed.crouchStill[10]
-  );
-  inRange(
-    'aimed prone 10m',
-    mean(SEEDS.map((s): number => runEncounter(10, 'prone', false, s).rate)),
-    BASELINE.aimed.proneStill[10]
-  );
-  const moving = mean(SEEDS.map((s): number => runEncounter(10, 'stand', true, s).rate));
-  inRange('aimed stand move 10m', moving, BASELINE.aimed.standMove[10]);
-  assert.ok(moving < aimedStand10 - 0.08, 'relocation must cut the hit rate');
-  assert.ok(ttfs10 - acquire10 <= 0.12, 'ready-weapon decision-to-fire is a beat, not a stall');
+test('the gun follows the player at once, but fires only when it points at them', (): void => {
+  const { a, shots } = range(10);
+  a.animator.muzzleDir.set(0.2, 0, -1).normalize();
+  a.rifle.update(DT);
+  assert.equal(shots.length, 0, 'the gun is still swinging round');
+  assert.ok(a.aimTarget.distanceTo(a.lastKnown) < 0.1, 'aims where the player is now');
 
-  const spawnTtfs = mean(
-    SEEDS.map((s): number => {
-      const gap = new Rng(s).range(COMBAT.firstBurstMin, COMBAT.firstBurstMax);
-      const r = runEncounter(10, 'stand', false, s, { rifle: { burstCooldown: gap } });
-      assert.ok(r.ttfs != null, 'spawn burst never fired');
-      return r.ttfs;
-    })
-  );
-  inRange('ttfs 10m with firstBurst', spawnTtfs, BASELINE.ttfsSpawn[10]);
+  // The eyes see the chest over a wall that blocks the lower gun: it aims at the head instead.
+  a.targetVisible = true;
+  const chest = a.lastKnown.y;
+  a.rifle.muzzleClear = (target): boolean => target.y > chest + 0.2;
+  a.rifle.update(DT);
+  assert.ok(a.aimTarget.y > chest + 0.2, `aims at ${a.aimTarget.y}, chest ${chest}`);
 });
 
 test('aim IK leaves only a small bore residual', (): void => {
@@ -347,12 +249,11 @@ test('walls block acquisition and rounds', (): void => {
   const a = makeShooter(ai, 10, new Rng(3));
   let t = 0;
   while (t < 1.2 && !a.hasTarget) {
-    tickSenseThink(a, DT);
+    a.sense(DT);
     t += DT;
   }
   assert.equal(a.hasTarget, false, 'must not acquire through a wall');
   a.hasTarget = true;
-  a.state = STATE.COMBAT;
   a.wantFire = true;
   a.rifle.burstLeft = 40;
   const shots = recordShots(ai);

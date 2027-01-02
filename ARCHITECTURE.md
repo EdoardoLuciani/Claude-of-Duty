@@ -19,7 +19,7 @@ rules that span subsystems; how one module works is documented beside its code.
 | `soldiers` (ai/soldier.ts) | Enemy meshes, materials, levels of detail                   |
 | `weapons`                  | Definitions, GLB adapters, viewmodel, handling, ballistics  |
 | `fx`                       | Particles, impacts, decals, blood, shells                   |
-| `ai`                       | Soldiers, squads, navigation, perception, waves             |
+| `ai`                       | Soldiers, navigation, perception, waves                     |
 | `game`                     | Survival state, score/rewards, HUD threat cues              |
 | `market`                   | Loadout catalog, between-wave shop/economy                  |
 | `intel`                    | Cache spawning, interaction and credits                     |
@@ -74,6 +74,15 @@ screenshot; F8 downloads every run so far without stopping, and so does leaving 
 `format.ts` is the contract: event rows derive their types from `src/core/events.ts`, and readers go
 through `readTelemetry()`, which rejects other format versions. `tools/telemetry.ts` reports on an
 archive or compares several.
+
+A trained network (`src/ai/squad-brain.ts`) gives soldiers every order from the moment they appear:
+each picks where to go and how to shoot. They share what they have seen and heard, never the
+player's real position, and search the whole map until there is a sign of the player. The network is trained offline in
+[tools/squad-lab](tools/squad-lab/README.md), where soldiers think with the same modules
+(`src/ai/squad-belief.ts`, `squad-options.ts`, `squad-policy.ts`, `squad-map.ts`) and the numbers in
+`src/ai/tuning.ts`; retrain after changing what they describe to the network. The asset build writes
+the network and the map's sightlines and routes to `public/models/squads/`; Survival does not start
+without them.
 
 The Start handoff and the market overlay keep gameplay suspended until the browser answers the
 pointer-lock request (`src/ui/mouse-capture.ts`). A denied lock never blocks play.
@@ -315,8 +324,8 @@ GLBs and `tools/build-assets.ts` rebuilds stale ones during dev and build.
 - AI soldiers hear a shot two ways. The muzzle blast carries to the build's `reportRange` and
   gives away roughly where the shooter is; only muzzle devices change it. A supersonic round's
   crack carries `crackRange` from the flown `bullet:segment` path and points at the path,
-  never the shooter. It is the weakest evidence: any fresh contact outranks it, and a blast,
-  hit or squad report replaces it.
+  never the shooter. It is the weakest evidence: any fresh contact outranks it, and a blast or
+  hit replaces it.
 - Read `RAIL_MODULES` and `suppresses()`, never attachment IDs. Stock, suppressor and
   brake are mutually exclusive. A failed asset disables only its own key.
 - The bore exit is the fitted device's socket, else the weapon's; keep the base socket as

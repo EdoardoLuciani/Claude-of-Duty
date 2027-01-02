@@ -12,7 +12,7 @@ import { PhysicsSystem } from '../../src/physics/index.ts';
 import { PlayerSystem } from '../../src/player/index.ts';
 import type { PlayerStance } from '../../src/player/tuning.ts';
 import { HEALING, HEALTH, STANCE } from '../../src/player/tuning.ts';
-import { emptyCover, emptyNav } from '../lib/agent-fixture.ts';
+import { emptyNav, giveBrain } from '../lib/agent-fixture.ts';
 import { createTestContext, type TestProviders } from '../lib/context.ts';
 import { flatWorld, initializePlayer } from '../lib/player-fixture.ts';
 
@@ -59,11 +59,11 @@ function fixture(dead: boolean, stance: PlayerStance): RespawnFixture {
   const placementOrigins: THREE.Vector3[] = [];
   ai.playerPosition = function (out, sample): THREE.Vector3 {
     const result = AiSystem.prototype.playerPosition.call(this, out, sample);
-    if (!sample) placementOrigins.push(result.clone());
+    placementOrigins.push(result.clone());
     return result;
   };
   // Exercise populate's actual origin selection, without constructing/rendering soldiers.
-  const populate = (): number => ai.populate({ squads: 1, perSquad: 0 });
+  const populate = (): number => ai.populate(0);
   events.on('game:restart', populate);
   return { player, events, ai, placementOrigins, populate };
 }
@@ -103,7 +103,7 @@ for (const dead of [true, false])
       assertReset(player);
       assert.equal(respawns, dead ? 1 : 0, 'living respawn retains its no-death-event behavior');
       assert.equal(placementOrigins.length, dead ? 2 : 1);
-      const expectedY = 2.03 + STANCE.stand.height * 0.62;
+      const expectedY = 2.03 + STANCE.stand.height - 0.12;
       for (const origin of placementOrigins) {
         assert.deepEqual(
           origin.toArray(),
@@ -124,7 +124,8 @@ test('a restart rearms the opening wave', (): void => {
   const ctx = createTestContext();
   ai.ctx = ctx;
   ai.grid = emptyNav();
-  ai.cover = emptyCover(new PhysicsSystem());
+  ai.rng = new Rng(1);
+  giveBrain(ai);
   ai.populate = (): number => 6;
   ctx.config.deterministic = false;
   ai.startWave(2);

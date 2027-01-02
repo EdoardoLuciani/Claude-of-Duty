@@ -1,11 +1,9 @@
 import * as THREE from 'three';
 
-import { clamp } from '../core/math.ts';
-import { EVIDENCE, STATE } from './agent-state.ts';
 import type { Agent } from './agent.ts';
 import { INFANTRY } from './capabilities.ts';
 import type { NavLadderStep } from './nav.ts';
-import { TACTICS } from './tuning.ts';
+import { SNEAK_PACE } from './tuning.ts';
 
 const _v = new THREE.Vector3();
 const _stop = new THREE.Vector3();
@@ -52,8 +50,8 @@ export class Locomotion {
     if (this.steer.lengthSq() > 1e-6) this.steer.normalize();
     this.face(dt);
 
-    const pace = this.want * (agent.crouch ? 0.42 : 1) * (1 - agent.suppression * 0.25);
-    const speed = Math.min(pace, this.brake) * this.setOff();
+    const pace = this.want * (agent.crouch ? SNEAK_PACE : 1) * (1 - agent.suppression * 0.25);
+    const speed = Math.min(pace, this.brake);
     const { velocity } = agent;
     if (!this.canCoast()) {
       // Only what already takes him the new way is safe to keep.
@@ -114,7 +112,7 @@ export class Locomotion {
       const final = agent.travel.pathIndex === agent.travel.pathLen - 1;
       // Descending soldiers must reach the floor, not stop on the last tread.
       const radius = final
-        ? agent.cover || agent.recovery.active || agent.travel.pathObjective === 'local'
+        ? agent.recovery.active
           ? INFANTRY.precisionRadius
           : INFANTRY.arrivalRadius
         : Math.min(
@@ -126,8 +124,7 @@ export class Locomotion {
       if (arrived) agent.travel.pathIndex++;
       if (arrived && final) {
         agent.travel.hasMoveTarget = false;
-        if (!agent.recovery.active && agent.travel.pathObjective !== 'local')
-          agent.recovery.clearFailures();
+        if (!agent.recovery.active) agent.recovery.count = 0;
       } else if (d > 1e-6) {
         to.multiplyScalar(1 / d);
         this.steer.copy(to);
@@ -147,7 +144,7 @@ export class Locomotion {
     return distance;
   }
 
-  /** Push off squadmates and steer around them. */
+  /** Push off other soldiers and steer around them. */
   private avoidTeammates(): void {
     const { agent } = this;
     const others = agent.ai.agents;
@@ -176,39 +173,13 @@ export class Locomotion {
     }
   }
 
-  /** In a fight he faces the threat; otherwise, where he is going. */
-  private get engaged(): boolean {
-    const { agent } = this;
-    return (
-      agent.state === STATE.COMBAT ||
-      agent.state === STATE.SUPPRESSED ||
-      agent.hasTarget ||
-      (agent.state === STATE.ALERT &&
-        agent.lastKnownKind === EVIDENCE.GUNFIRE &&
-        agent.lastKnownAge < TACTICS.gunfireLock)
-    );
-  }
-
-  /** Share of his pace he can use: with nothing to face, he turns before he sets off. */
-  private setOff(): number {
-    if (this.engaged || this.want === 0) return 1;
-    const { yaw } = this.agent;
-    return clamp(this.steer.x * Math.sin(yaw) + this.steer.z * Math.cos(yaw) + 0.3, 0.15, 1);
-  }
-
-  /** Look where we are going, or at the threat when engaged. */
+  /** Look at the player, or where the brain expects them. */
   private face(dt: number): void {
     const { agent } = this;
-    const { engaged } = this;
-    const sq = agent.squad;
-    const reported =
-      sq?.elevated === agent && (!agent.hasTarget || agent.lastKnownKind !== EVIDENCE.VISUAL);
-    const look = reported ? sq.contact : agent.lastKnown;
-    if (engaged && (reported ? sq.contactAge : agent.lastKnownAge) < 8) {
-      agent.targetYaw = Math.atan2(look.x - agent.position.x, look.z - agent.position.z);
-    } else if (this.want > 0.2) {
-      agent.targetYaw = Math.atan2(this.steer.x, this.steer.z);
-    }
+    if (agent.targetVisible) {
+      const { x, z } = agent.lastKnown;
+      agent.targetYaw = Math.atan2(x - agent.position.x, z - agent.position.z);
+    } else agent.targetYaw = agent.ai.brain.gaze(agent);
     agent.turnBody(agent.speed > 0.3 ? 6.5 : 3.4, dt);
   }
 

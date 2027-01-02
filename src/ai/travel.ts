@@ -1,17 +1,8 @@
 import * as THREE from 'three';
 
-import { STATE } from './agent-state.ts';
-import type { AiState } from './agent-state.ts';
 import type { Agent } from './agent.ts';
 import type { NavRoute } from './nav.ts';
 import { createPathCompletion } from './path-result.ts';
-
-const PATH_OBJECTIVE: Partial<Record<AiState, string>> = {
-  [STATE.ALERT]: 'search',
-  [STATE.PATROL]: 'patrol',
-  [STATE.FLANK]: 'flank',
-  [STATE.RETREAT]: 'retreat',
-};
 
 /** The route a soldier is following, and requests for new ones. */
 export class Travel {
@@ -21,16 +12,12 @@ export class Travel {
   path: THREE.Vector3[] = [];
   pathLen: number = 0;
   pathIndex: number = 0;
-  repathTimer: number = 0;
   readonly moveTarget: THREE.Vector3;
-  /** Longest route worth taking to the cover just picked. */
-  coverPathMax: number = Infinity;
   /** Destination of a path request deferred by the frame budget. */
   pendingDest: THREE.Vector3 = new THREE.Vector3();
   /** The last resolved request; deferrals leave it alone. */
   readonly completion = createPathCompletion();
   pathOutcome: string | null = null;
-  pathObjective: string | null = null;
   /** The pending request waits on background proofs from the actor's current foot position. */
   waitingNav = false;
 
@@ -39,16 +26,20 @@ export class Travel {
     this.moveTarget = agent.position.clone();
   }
 
+  /** Stand still because that is the order: a route that failed before no longer matters. */
+  hold(): void {
+    this.completion.reason = null;
+    this.stop();
+  }
+
   /** Drop the route and any request still waiting for one. */
   stop(): void {
     this.hasMoveTarget = this.pathPending = false;
     this.pathLen = 0;
   }
 
-  /** Local 1-metre step — does not spend the A* budget. */
-  stepTo(dest: THREE.Vector3, objective: string | null = 'local'): void {
-    const { agent } = this;
-    if (agent.climb.live) return;
+  /** Local 1-metre step that does not spend the A* budget. */
+  stepTo(dest: THREE.Vector3): void {
     this.route.ladderSteps.length = 0;
     if (!this.path[0]) this.path[0] = new THREE.Vector3();
     this.path[0].copy(dest);
@@ -57,7 +48,6 @@ export class Travel {
     this.hasMoveTarget = true;
     this.pathPending = false;
     this.moveTarget.copy(dest);
-    this.pathObjective = objective;
   }
 
   goTo(dest: THREE.Vector3): boolean {
@@ -68,16 +58,6 @@ export class Travel {
       return false;
     }
     if (!this.pathPending) this.waitingNav = false;
-    this.pathObjective =
-      PATH_OBJECTIVE[agent.state] ??
-      (agent.cover ? 'cover' : agent.role === 'wrap' ? 'wrap' : 'move');
-    if (
-      !agent.cover ||
-      agent.coverPos.distanceToSquared(dest) > 0.01 ||
-      agent.squad?.elevated === agent
-    ) {
-      this.coverPathMax = Infinity;
-    }
     this.pendingDest.copy(dest);
     // Validate actual feet and goal; do not hide a bad start by snapping it.
     const result = agent.ai.requestPath(agent, dest, this.completion);
@@ -90,50 +70,23 @@ export class Travel {
     }
     const n = result.count;
     this.pathPending = false;
-    const coverPathMax = this.coverPathMax;
     this.waitingNav = false;
-    this.coverPathMax = Infinity;
-    if (n > 0 && Number.isFinite(coverPathMax)) {
-      if (this.routeLength(n) > coverPathMax) {
-        agent.combat.rejectCover('cover-route-cost');
-        return false;
-      }
-    }
     if (n === 0) {
-      this.fail();
+      this.stop();
       return false;
     }
-    if (agent.reposition.active && !agent.reposition.admitted) agent.reposition.admit();
     this.pathLen = n;
     this.pathIndex = 0;
     this.moveTarget.copy(this.path[n - 1]);
     this.hasMoveTarget = true;
-    // Query success cannot erase execution failures without physical progress.
-    if (!agent.recovery.count) agent.patrol.failStreak = 0;
-    agent.patrol.wait = 0;
-    agent.search.noteRoute();
     return true;
-  }
-
-  /** Metres from the soldier through the first `count` points of the route. */
-  routeLength(count = this.pathLen): number {
-    const { path } = this;
-    let length = this.agent.position.distanceTo(path[0]);
-    for (let i = 1; i < count; i++) length += path[i - 1].distanceTo(path[i]);
-    return length;
   }
 
   /** The route exists but the soldier cannot physically walk it. */
   failExecution(): void {
     this.pathOutcome = 'invalid';
     this.completion.reason = 'execution-blocked';
-    if (this.pathObjective === 'local') this.pathObjective = 'move';
-    this.fail();
-  }
-
-  private fail(): void {
     this.stop();
-    this.agent.patrol.noteRouteFailure();
   }
 
   cancelProof(): void {

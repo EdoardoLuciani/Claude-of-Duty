@@ -3,11 +3,12 @@
  * Build every generated runtime asset, skipping steps whose inputs are unchanged.
  * Blender and gltfpack are needed only when a Blender step is stale.
  * OW_SKIP_ASSETS=1 (`bun run build:ci`) skips Blender/model assets, but builds the world, which
- * runs Blender only for a changed prop recipe.
+ * runs Blender only for a changed prop recipe, and what soldiers know of it.
  *
  * One bounded pool runs player arms, then the independent standalone builds (attachments, props,
  * soldiers, surfaces, FX textures), then the weapons, which load player-arms.blend and so wait
- * for the arms. World generation runs alongside and keeps its own cache.
+ * for the arms. World generation runs alongside and keeps its own cache. The soldiers' view of
+ * the map comes last, from the finished world.
  *
  * Input hashes live in .cache/assets/, outside node_modules so `bun ci` keeps them.
  * Usage: bun tools/build-assets.ts [--force]   Env: BLENDER, GLTFPACK tool paths.
@@ -39,6 +40,7 @@ import {
 import { blenderInputFiles, hashAssetInputs } from './lib/asset-inputs.ts';
 import { BLENDER, BLENDER_VERSION } from './lib/blender.ts';
 import { sourceClosure } from './lib/source-hash.ts';
+import { worldSourceHash } from './worldgen/source-hash.ts';
 
 interface AssetStep {
   id: string;
@@ -99,6 +101,23 @@ const PROC: AssetStep = {
   inputs: sourceClosure(ROOT, ['tools/export-proc-textures.ts']),
   outputs: ['public/models/proc'],
   commands: [bun('tools/export-proc-textures.ts')],
+};
+
+/** The soldiers' trained network. */
+const BRAIN: AssetStep = {
+  id: 'squad-brain',
+  inputs: [...sourceClosure(ROOT, ['tools/export-squad-brain.ts']), 'tools/squad-lab/brains.bin'],
+  outputs: ['public/models/squads/brain.bin'],
+  commands: [bun('tools/export-squad-brain.ts')],
+};
+
+/** What soldiers know of the map: the finished world's sightlines and routes. */
+const SQUADS: AssetStep = {
+  id: 'squads',
+  inputs: sourceClosure(ROOT, ['tools/export-squad-arena.ts']),
+  salt: [worldSourceHash(ROOT)],
+  outputs: ['public/models/squads/squads.bin.gz'],
+  commands: [bun('tools/export-squad-arena.ts')],
 };
 
 /** A Blender build: `tools` starts with the build script or its directory, plus
@@ -266,9 +285,9 @@ async function pool(steps: AssetStep[]): Promise<void> {
 }
 
 // The Bun world build is independent of Blender assets; run it alongside.
+mkdirSync(CACHE, { recursive: true });
 const world = run(bun('tools/export-world.ts', ...(FORCE ? ['--force'] : [])), 'inherit');
 if (!process.env.OW_SKIP_ASSETS) {
-  mkdirSync(CACHE, { recursive: true });
   // Weapons load the arms blend, so they wait for it and hash its inputs.
   const armsHash = inputHash(ARMS);
   const cooks = Object.keys(MODEL_COOKS)
@@ -283,4 +302,5 @@ if (!process.env.OW_SKIP_ASSETS) {
   await pool([ARMS, ...standalone, PROC, ...weapons]);
 }
 const worldCode = await world;
+if (!failed && worldCode === 0) await pool([BRAIN, SQUADS]);
 process.exit(failed ? 1 : worldCode);

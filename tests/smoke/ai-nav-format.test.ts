@@ -26,7 +26,7 @@ test('nav data round-trips byte for byte and is bound to its mesh', async (): Pr
   const ladders = checkedLadderDescriptors(level.volumes ?? []);
   await init();
   const baked = validateNav(original, { sha256: level.navigation.sha256, ladders });
-  const packed = packNav(baked.meta, baked.nav, baked.componentRecords, baked.points);
+  const packed = packNav(baked.meta, baked.nav, baked.componentRecords);
   assert.deepEqual(
     packed,
     original,

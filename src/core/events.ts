@@ -139,7 +139,7 @@ export interface EngineEventMap {
     plateBreak: boolean;
   };
   'actor:death': { actor: unknown; point: Vector3; impulse: Vector3 };
-  'wave:start': { wave: number; enemies: number; squads: number; perSquad: number };
+  'wave:start': { wave: number; enemies: number };
   'wave:complete': { wave: number; nextWave: number; delay: number };
   'score:change': { delta: number };
   'market:open': { wave: number };

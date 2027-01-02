@@ -137,7 +137,6 @@ async function compileWorld(
       sha256: createHash('sha256').update(nav.buffer).digest('hex'),
       polygons: nav.polygons,
       components: nav.components,
-      coverPoints: nav.coverCount,
     },
     stats,
   } satisfies BakedManifest;
@@ -170,9 +169,7 @@ async function compileWorld(
       `${stats.drawCalls} draws / ${stats.instances} instances, ` +
       `${stats.collideTris} collision tris, ${(visualGzip.length / 1048576).toFixed(1)} + ` +
       `${(collisionGzip.length / 1048576).toFixed(1)} MiB` +
-      (nav
-        ? `, nav ${nav.polygons} polygons / ${nav.components} components / ${nav.coverCount} cover`
-        : '') +
+      (nav ? `, nav ${nav.polygons} polygons / ${nav.components} components` : '') +
       ` in ${(performance.now() - started).toFixed(0)}ms`
   );
 }

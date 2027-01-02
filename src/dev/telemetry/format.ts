@@ -102,7 +102,6 @@ export interface PlayerSample extends TelemetryStamp {
 interface SoldierSample {
   id: number;
   variant: string;
-  squad: number | null;
   position: RecordedVector;
   velocity: RecordedVector;
   yaw: number | null;
@@ -112,35 +111,21 @@ interface SoldierSample {
   suppression: number | null;
   rounds: number;
   reloading: boolean;
-  state: string;
   hasTarget: boolean;
   targetVisible: boolean;
   lastKnown: RecordedVector;
   lastKnownAge: number | null;
   /** Why it is not firing, or null. */
   fireBlock: string | null;
-  cover: RecordedVector | null;
   moveTarget: RecordedVector | null;
   /** Shown to the player on the minimap. */
   onMinimap: boolean;
-  /** Internals of the scripted AI, without nulls and only in the sample where they changed. */
+  /** Internals of the AI, without nulls and only in the sample where they changed. */
   detail?: Record<string, unknown>;
-}
-
-interface SquadSample {
-  id: number;
-  alive: number;
-  intent: string;
-  why: string;
-  contactAge: number | null;
-  planted: boolean;
-  wrapper: number | null;
-  flanker: number | null;
 }
 
 export interface EnemySample extends TelemetryStamp {
   enemies: SoldierSample[];
-  squads: SquadSample[];
 }
 
 /** An F7 mark, with the map around it; see map-probe.ts. */

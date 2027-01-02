@@ -9,6 +9,7 @@ import { LADDER, LadderMotor } from '../../src/ai/ladder.ts';
 import type { WorldLadder } from '../../src/core/model-metadata.ts';
 import { CharacterController } from '../../src/physics/character.ts';
 import { checkedLadderDescriptors } from '../../tools/lib/nav-format.ts';
+import { physicsFor } from '../../tools/lib/world-collision.ts';
 import {
   assertLadderRestored as restored,
   directedPoints,
@@ -17,7 +18,7 @@ import {
   reverseCursor,
   segmentSpan,
 } from '../lib/ladder-fixture.ts';
-import { loadMap, physicsFor } from '../lib/nav240/fixtures.ts';
+import { loadMap } from '../lib/nav240/fixtures.ts';
 import { boxMesh } from '../lib/static-world.ts';
 
 const f = await loadMap();

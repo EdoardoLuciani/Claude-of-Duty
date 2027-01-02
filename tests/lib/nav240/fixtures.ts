@@ -1,17 +1,17 @@
 // Physical navigation regression fixtures. Nothing in src/ imports this directory.
-import { readFileSync } from 'node:fs';
-import { gunzipSync } from 'node:zlib';
-
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 import type { BakedManifest } from '#worldgen/metadata';
 
 import type { LadderDescriptor } from '../../../src/ai/ladder.ts';
-import { PhysicsSystem } from '../../../src/physics/index.ts';
-import { parseSurfaceName } from '../../../src/physics/surfaces.ts';
-import { readWorldManifest } from '../../../tools/lib/model-metadata-parse.ts';
+import type { PhysicsSystem } from '../../../src/physics/index.ts';
 import { checkedLadderDescriptors } from '../../../tools/lib/nav-format.ts';
+import {
+  loadCollision,
+  physicsFor,
+  readLevel,
+  readLevelFile,
+} from '../../../tools/lib/world-collision.ts';
 import { boxMesh } from '../static-world.ts';
 
 export interface NavigationCase {
@@ -27,28 +27,11 @@ export interface MapFixture {
   ladders: readonly LadderDescriptor[];
 }
 export const vec = (p: readonly number[]): THREE.Vector3 => new THREE.Vector3(...p);
-export function physicsFor(scene: THREE.Object3D): PhysicsSystem {
-  const physics = new PhysicsSystem();
-  scene.updateMatrixWorld(true);
-  scene.traverse((o): void => {
-    if (!(o instanceof THREE.Mesh)) return;
-    const surface: unknown = o.userData.surface ?? 'concrete';
-    physics.addStatic(o, parseSurfaceName(surface));
-  });
-  physics.rebuildStatic();
-  return physics;
-}
 export async function loadMap(): Promise<MapFixture> {
-  const dir = new URL('../../../public/models/world/', import.meta.url);
-  const meta = readWorldManifest(new URL('level.json', dir));
-  const bytes = gunzipSync(readFileSync(new URL(meta.assets.collision, dir)));
-  const gltf = await new GLTFLoader().parseAsync(
-    bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
-    ''
-  );
-  const physics = physicsFor(gltf.scene);
+  const meta = readLevel();
+  const physics = physicsFor(await loadCollision(meta));
   if (!meta.assets.nav) throw new Error('missing navigation asset for AI fixture');
-  const surfaceRaw = gunzipSync(readFileSync(new URL(meta.assets.nav, dir)));
+  const surfaceRaw = readLevelFile(meta.assets.nav);
   const ladders = checkedLadderDescriptors(meta.volumes ?? []);
   return { physics, meta, surfaceRaw, ladders };
 }
