@@ -57,7 +57,7 @@ export class GeometryStore {
   private readonly indices: GPUBuffer;
   private vertexEnd = 0;
   private indexEnd = 0;
-  private readonly shapes = new Map<BufferGeometry, Shape>();
+  private readonly shapes = new WeakMap<BufferGeometry, Shape>();
 
   constructor(
     private readonly device: GPUDevice,
