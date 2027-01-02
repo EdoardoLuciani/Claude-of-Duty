@@ -127,14 +127,18 @@ export class ParticleLayer implements Streamed {
   readonly capacity: number;
   readonly array: Float32Array<ArrayBuffer>;
   readonly dirty = { from: Infinity, to: 0 };
-  /** Slots ever used: what the renderer draws while any particle is alive. */
+  /** Slots ever used: what the renderer draws until `expireAt`. */
   count = 0;
-  visible = false;
   cursor: number = 0;
   expireAt: number = -1;
 
-  /** Capacity is a hard cap from config.q.particleBudget. */
-  constructor(capacity: number) {
+  /** Capacity is a hard cap from config.q.particleBudget. A layer glows or is lit, in the world or in
+   * first-person space. */
+  constructor(
+    capacity: number,
+    readonly glows: boolean,
+    readonly view: boolean
+  ) {
     this.capacity = Math.max(16, capacity | 0);
     this.array = new Float32Array(this.capacity * STRIDE);
   }
@@ -196,10 +200,5 @@ export class ParticleLayer implements Streamed {
     const end = birth + s.life;
     if (end > this.expireAt) this.expireAt = end;
     return i;
-  }
-
-  /** Call once per frame. */
-  flush(now: number): void {
-    this.visible = now < this.expireAt;
   }
 }

@@ -15,7 +15,7 @@ import { createTestContext } from '../lib/context.ts';
 import { fixture } from '../lib/fixture.ts';
 
 test('decals, muzzle flashes, particle slot reuse and expiry', (): void => {
-  // Evicting one permanent mark must keep the batch visible until the last one goes.
+  // Marks past the capacity replace the oldest ones instead of adding vertices.
   const atlas = new THREE.Texture();
   const marks = new DecalSystem({ capacity: 8, albedo: atlas });
   const mark = {
@@ -24,7 +24,7 @@ test('decals, muzzle flashes, particle slot reuse and expiry', (): void => {
     size: 0.18,
     tile: 0,
     now: 0,
-    life: Infinity,
+    life: 1,
     roll: 0,
     fade: 0.72,
     opacity: 1,
@@ -34,15 +34,10 @@ test('decals, muzzle flashes, particle slot reuse and expiry', (): void => {
     mask: 0xffff,
     world: new StaticWorld(),
   };
-  marks.add(mark);
-  marks.add(mark);
-  mark.life = 1;
-  for (let i = 0; i < marks.capacity - 1; i++) marks.add(mark);
-  marks.flush(2);
-  assert(marks.visible);
-  marks.add(mark);
-  marks.flush(2);
-  assert(!marks.visible);
+  for (let i = 1; i <= marks.capacity + 2; i++) {
+    marks.add(mark);
+    assert.equal(marks.count, Math.min(i, marks.capacity) * marks.vertsPerDecal);
+  }
 
   // For the same sub-frame shot, doubling the shutter interval halves both the
   // emitted luminance and the spill. In particular, the bright heart is no exception.
@@ -120,23 +115,15 @@ test('decals, muzzle flashes, particle slot reuse and expiry', (): void => {
   assert(night.spill < bareNight.spill * 0.25, 'a flash hider still hides under the night cap');
 
   // A real particle layer verifies bounded slot reuse and the upload/expiry lifecycle.
-  const layer = new ParticleLayer(16);
+  const layer = new ParticleLayer(16, true, false);
   const defaults = { ...resetSpawn(0) };
   const spawn = { ...defaults, life: 0.016, delay: 0.25 };
   for (let i = 0; i < 18; i++) assert.equal(layer.emit(spawn, 2), i % 16);
-  layer.flush(2.25);
   assert.equal(layer.count, 16);
-  assert.equal(layer.visible, true);
+  assert.equal(layer.expireAt, 2.266);
   assert.deepEqual(layer.dirty, { from: 0, to: layer.array.length });
-  layer.dirty.to = 0;
-  layer.flush(3);
-  assert.equal(layer.visible, false);
-  assert.equal(layer.dirty.to, 0, 'time-only frames do not republish slot data');
   // A sub-frame flame must draw at emission and expire before the next 120 Hz frame.
   const flash = { ...defaults, life: 0.005, delay: -0.0003 };
   layer.emit(flash, 3);
-  layer.flush(3);
-  assert.equal(layer.visible, true);
-  layer.flush(3 + 1 / 120);
-  assert.equal(layer.visible, false);
+  assert(layer.expireAt > 3 && layer.expireAt < 3 + 1 / 120);
 });

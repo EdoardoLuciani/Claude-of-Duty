@@ -96,8 +96,7 @@ export class WeaponLaser {
     this.up.copy(camera.position).sub(this.origin);
     // Size the beam and spot in part by their projected coverage.
     const pixelScale =
-      (Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * 2 * beam.width) /
-      ctx.get('render').screenSize.y;
+      (Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * 2 * beam.width) / ctx.canvas.height;
     this.side.crossVectors(this.direction, this.up).normalize();
     const startWidth = Math.max(0.0012, this.origin.distanceTo(camera.position) * pixelScale * 0.4);
     const distance = this.end.distanceTo(camera.position);

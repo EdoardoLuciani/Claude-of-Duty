@@ -6,7 +6,7 @@ import { MASK } from '../physics/surfaces.ts';
 import { SCENE_LUX } from '../sky/atmosphere.ts';
 import { sampleMountedEmitter } from './viewmodel.ts';
 
-export const FLASHLIGHT = Object.freeze({
+const FLASHLIGHT = Object.freeze({
   color: 0xfff7ec,
   peakCd: 4250,
   lumens: 500,
@@ -14,7 +14,7 @@ export const FLASHLIGHT = Object.freeze({
   angle: 40 * DEG,
   spill: 0.06,
   /** Nothing closer than this to the emitter blocks or catches the beam. */
-  near: 0.025,
+  near: 0.05,
 });
 
 // Armytek Partner A2 photometry (Partner manual, specifications): 500 OTF lm,
@@ -47,6 +47,8 @@ export class WeaponFlashlight {
     light.color.multiplyScalar(1 / luminance(r, g, b));
     light.name = 'weapon-flashlight';
     light.castShadow = true;
+    light.shadow.camera.near = FLASHLIGHT.near;
+    light.shadow.camera.coordinateSystem = THREE.WebGPUCoordinateSystem;
     ctx.scene.add(light, light.target);
   }
 

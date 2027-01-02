@@ -1,4 +1,4 @@
-import { Renderer, StandardNodeLibrary, WebGPUBackend } from 'three/webgpu';
+import { Renderer, WebGPUBackend } from 'three/webgpu';
 
 import type { RuntimeConfig } from '../core/config.ts';
 import { errorMessage } from '../core/guards.ts';
@@ -26,7 +26,7 @@ export async function createWebGpuRenderer(
       powerPreference: 'high-performance',
     })
   );
-  renderer.library = new StandardNodeLibrary();
+  renderer.autoClear = false; // bakes redraw strips
   let lost = null;
   const defaultDeviceLost = renderer.onDeviceLost;
   renderer.onDeviceLost = (info): void => {

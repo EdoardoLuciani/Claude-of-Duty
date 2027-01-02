@@ -25,24 +25,29 @@ import type {
 import type { Renderer } from 'three/webgpu';
 
 import type { EngineContext } from '../core/context.ts';
-import { isInstancedMesh, isMesh, isSkinnedMesh } from '../core/three-guards.ts';
+import {
+  isInstancedMesh,
+  isMesh,
+  isSingleMaterialMesh,
+  isSkinnedMesh,
+} from '../core/three-guards.ts';
 import { ATLAS_COLS } from '../fx/atlas.ts';
 import type { ParticleLayer } from '../fx/particles.ts';
 import { ADDITIVE_LUMINANCE_UNIT } from '../fx/particles.ts';
 import { SurfaceMaterial } from '../materials/surface.ts';
 import { SCENE_LUX } from '../sky/atmosphere.ts';
 import { SKY_HORIZON } from '../sky/tuning.ts';
-import { FLASHLIGHT, FLASHLIGHT_BEAM } from '../weapons/flashlight.ts';
+import { FLASHLIGHT_BEAM } from '../weapons/flashlight.ts';
 import { GeometryStore, type Shape, Stream, VERTEX_BUFFERS } from './geometry.ts';
 import SHADER from './scene.wgsl';
 import { type SkyTransfer, VOLUME_LIGHT } from './sky-transfer.ts';
-import { stains } from './stains.ts';
+import { DRY, stains } from './stains.ts';
 
 const DEPTH: GPUTextureFormat = 'depth32float';
 /** The static sun map covers the town once; the near one follows the camera for what moves. */
 const SUN = { size: 4096, half: 90, depth: 250 };
 const NEAR_SUN = { size: 1024, half: 24, depth: 60 };
-const TORCH = { size: 1024, near: 0.05 };
+const TORCH = { size: 1024 };
 /** Merged world meshes are cut along one grid of squares, so unseen ones can be skipped. */
 const CELL = 16;
 /** Squares per side; the scenery outside the town falls into the outermost ones. */
@@ -87,10 +92,10 @@ const ROW = {
   cutoff: 16,
   opacity: 17,
   masks: 18,
-  normal: 19,
-  specular: 20,
-  transmit: 21,
-  blood: 22,
+  blood: 19,
+  normal: 20,
+  specular: 22,
+  transmit: 23,
 };
 const FRAME_FLOATS = AT.lamps + MAX.lamps * LAMP_FLOATS;
 
@@ -101,17 +106,14 @@ const FRAME_BYTES = OBJECTS_AT + align(MAX.objects * OBJECT_FLOATS * 4);
 
 /** The maps and the extra effects a surface has. */
 const KIND = {
-  plain: 0,
-  /** Normal, roughness, then occlusion or metalness. */
-  world: 1,
-  /** Occlusion, roughness, metalness. */
-  atlas: 2,
-  /** The same, with glTF normals. */
-  model: 3,
+  /** One map: normal, roughness, then occlusion or metalness. */
+  world: 0,
+  /** A normal map, and one of occlusion, roughness and metalness; like all below. */
+  packed: 1,
   /** Glove and sleeve in two layers. */
-  arms: 4,
-  cotton: 5,
-  wound: 6,
+  arms: 2,
+  cotton: 3,
+  wound: 4,
 };
 /** The weapon's depths are above this and the world's below, so neither cuts into the other. */
 const FAR_DEPTH = 0.9;
@@ -119,6 +121,8 @@ const CONSTANTS = {
   SCENE_LUX,
   ATLAS_COLS,
   FAR_DEPTH,
+  SKY_HORIZON,
+  DRY,
   LAMPS: MAX.lamps,
   GLOW: ADDITIVE_LUMINANCE_UNIT / SCENE_LUX,
   ...KIND,
@@ -179,7 +183,10 @@ const multiply: GPUBlendState = {
   alpha: { srcFactor: 'zero', dstFactor: 'one' },
 };
 
-const DECAL_BUFFERS: GPUVertexBufferLayout[] = [
+/** Streams go in the slot after the meshes' buffers, which so stay bound. */
+const STREAM_SLOT = VERTEX_BUFFERS.length;
+const DECAL_BUFFERS: Array<GPUVertexBufferLayout | null> = [
+  ...VERTEX_BUFFERS.map((): null => null),
   {
     arrayStride: 48,
     attributes: [
@@ -190,7 +197,8 @@ const DECAL_BUFFERS: GPUVertexBufferLayout[] = [
     ],
   },
 ];
-const SPRITE_BUFFERS: GPUVertexBufferLayout[] = [
+const SPRITE_BUFFERS: Array<GPUVertexBufferLayout | null> = [
+  ...VERTEX_BUFFERS.map((): null => null),
   {
     arrayStride: 128,
     stepMode: 'instance',
@@ -203,14 +211,14 @@ const SPRITE_BUFFERS: GPUVertexBufferLayout[] = [
 ];
 
 interface PipelineOptions {
-  buffers?: GPUVertexBufferLayout[];
+  buffers?: Array<GPUVertexBufferLayout | null>;
   /** What blends does not write depth. */
   blend?: GPUBlendState;
   strip?: boolean;
   cullMode?: GPUCullMode;
   constants?: Record<string, number>;
-  /** Drawn over the finished picture. */
-  overlay?: boolean;
+  depth?: Partial<GPUDepthStencilState>;
+  writeMask?: GPUColorWriteFlags;
 }
 
 const _a = new Matrix4();
@@ -268,7 +276,6 @@ export class SceneRenderer {
   private readonly pipelines = new Map<string, GPURenderPipeline>();
   private readonly surfaces = new Map<Material, Surface>();
   private readonly statics: StaticMesh[] = [];
-  private readonly staticMeshes = new Set<Object3D>();
   private readonly staticObjects: number;
   private readonly draws: Draw[] = [];
   private drawEnd = 0;
@@ -296,10 +303,9 @@ export class SceneRenderer {
   private readonly sprites: Array<{
     layer: ParticleLayer;
     stream: Stream;
-    group: GPUBindGroup;
     pipeline: GPURenderPipeline;
-    view: boolean;
   }>;
+  private readonly spriteGroup: GPUBindGroup;
   private depth: GPUTexture | null = null;
   private depthView: GPUTextureView | null = null;
 
@@ -308,7 +314,6 @@ export class SceneRenderer {
     private readonly canvas: GPUCanvasContext,
     private readonly format: GPUTextureFormat,
     private readonly ctx: EngineContext,
-    world: ReadonlyArray<Mesh<BufferGeometry, Material>>,
     transfer: SkyTransfer
   ) {
     const device = (this.device = three.backend.device);
@@ -323,15 +328,18 @@ export class SceneRenderer {
     let vertices = SPARE_VERTICES;
     let indices = SPARE_VERTICES * 3;
     const counted = new Set<BufferGeometry>();
-    for (const scene of [ctx.scene, ctx.viewScene])
-      scene.traverse((object): void => {
-        if (!isMesh(object) || counted.has(object.geometry)) return;
-        const { geometry } = object;
-        counted.add(geometry);
-        const { count } = geometry.getAttribute('position');
-        vertices += count;
-        indices += geometry.index?.count ?? count;
-      });
+    const makeRoom = (object: Object3D): void => {
+      if (!isMesh(object) || counted.has(object.geometry)) return;
+      const { geometry } = object;
+      counted.add(geometry);
+      const { count } = geometry.getAttribute('position');
+      vertices += count;
+      indices += geometry.index?.count ?? count;
+    };
+    const world = ctx.get('world').meshes;
+    world.forEach(makeRoom);
+    ctx.scene.traverse(makeRoom);
+    ctx.viewScene.traverse(makeRoom);
     this.geometry = new GeometryStore(device, vertices, indices);
 
     const buffer = (size: number, usage: number): GPUBuffer => device.createBuffer({ size, usage });
@@ -460,15 +468,10 @@ export class SceneRenderer {
     this.skyPipeline = this.pipeline('skyVertex', 'skyFragment');
     this.depthPipeline = this.pipeline('depthVertex', 'depthFragment', {
       buffers: VERTEX_BUFFERS.slice(0, 1),
+      writeMask: 0,
     });
-    this.scopePipeline = this.pipeline('screenVertex', 'scopeFragment', {
-      blend: over,
-      overlay: true,
-    });
-    this.eyePipeline = this.pipeline('screenVertex', 'eyeFragment', {
-      blend: multiply,
-      overlay: true,
-    });
+    this.scopePipeline = this.pipeline('screenVertex', 'scopeFragment', { blend: over });
+    this.eyePipeline = this.pipeline('screenVertex', 'eyeFragment', { blend: multiply });
     this.eyeGroup = this.maps(ctx.get('player').injury.map);
     this.shadowPipelines = {
       sun: this.shadowPipeline('sun'),
@@ -489,34 +492,17 @@ export class SceneRenderer {
         blend: over,
       }),
     };
-    const atlas = this.maps(fx.atlas);
-    const sprite = (
-      layer: ParticleLayer,
-      glows: boolean,
-      view: boolean
-    ): SceneRenderer['sprites'][number] => ({
+    this.spriteGroup = this.maps(fx.atlas);
+    this.sprites = fx.layers.map((layer): SceneRenderer['sprites'][number] => ({
       layer,
       stream: new Stream(device, layer),
-      group: atlas,
-      pipeline: this.pipeline(
-        view ? 'viewSpriteVertex' : 'spriteVertex',
-        glows ? 'glow' : 'smoke',
-        {
-          buffers: SPRITE_BUFFERS,
-          blend: glows ? add : over,
-          strip: true,
-          constants: { glows: Number(glows) },
-        }
-      ),
-      view,
-    });
-    this.sprites = [
-      sprite(fx.motes, true, false),
-      sprite(fx.lit, false, false),
-      sprite(fx.add, true, false),
-      sprite(fx.viewLit, false, true),
-      sprite(fx.viewAdd, true, true),
-    ];
+      pipeline: this.pipeline('spriteVertex', 'spriteFragment', {
+        buffers: SPRITE_BUFFERS,
+        blend: layer.glows ? add : over,
+        strip: true,
+        constants: { glows: Number(layer.glows), view: Number(layer.view) },
+      }),
+    }));
   }
 
   private view(texture: Texture, dimension?: '2d-array'): GPUTextureView {
@@ -529,7 +515,8 @@ export class SceneRenderer {
     color?: Texture | null,
     normal?: Texture | null,
     surface?: Texture | null,
-    extra?: Texture | null
+    extra?: Texture | null,
+    bare = this.white
   ): GPUBindGroup {
     const view = (
       texture: Texture | null | undefined,
@@ -540,7 +527,7 @@ export class SceneRenderer {
       entries: [
         { binding: 0, resource: view(color, this.white) },
         { binding: 1, resource: view(normal, this.flat) },
-        { binding: 2, resource: view(surface, this.white) },
+        { binding: 2, resource: view(surface, bare) },
         { binding: 3, resource: view(extra, this.white) },
       ],
     });
@@ -549,7 +536,15 @@ export class SceneRenderer {
   private pipeline(
     vertex: string,
     fragment: string,
-    { buffers = [], blend, strip, cullMode = 'none', constants = {}, overlay }: PipelineOptions = {}
+    {
+      buffers = [],
+      blend,
+      strip,
+      cullMode = 'none',
+      constants = {},
+      depth,
+      writeMask = GPUColorWrite.ALL,
+    }: PipelineOptions = {}
   ): GPURenderPipeline {
     return this.device.createRenderPipeline({
       label: fragment,
@@ -563,7 +558,7 @@ export class SceneRenderer {
           {
             format: this.format,
             ...(blend && { blend }),
-            writeMask: fragment === 'depthFragment' ? 0 : GPUColorWrite.ALL,
+            writeMask,
           },
         ],
       },
@@ -572,9 +567,8 @@ export class SceneRenderer {
       depthStencil: {
         format: DEPTH,
         depthWriteEnabled: !blend,
-        depthCompare: overlay ? 'always' : 'greater-equal',
-        // Lift what lies on a surface off it.
-        ...(blend && buffers === VERTEX_BUFFERS && { depthBias: 16, depthBiasSlopeScale: 2 }),
+        depthCompare: 'greater-equal',
+        ...depth,
       },
     });
   }
@@ -611,7 +605,7 @@ export class SceneRenderer {
     row.fill(1, ROW.tint, ROW.scale + 1);
     row[ROW.cutoff] = material.alphaTest;
     row[ROW.opacity] = material.opacity;
-    row[ROW.normal] = row[ROW.specular] = 1;
+    row[ROW.specular] = 1;
     const blended = material.transparent;
     const cutout = !blended && material.alphaTest > 0;
     let group: GPUBindGroup;
@@ -625,23 +619,23 @@ export class SceneRenderer {
         const { maps } = material;
         const layered = 'relief' in maps;
         row[ROW.scale] = material.planar ? -material.repeat : material.repeat;
-        row[ROW.kind] = layered ? KIND.world : KIND.atlas;
+        row[ROW.kind] = layered ? KIND.world : KIND.packed;
         material.wear.toArray(row, ROW.wear);
         // Negative: a map holds the metalness, where occlusion would be.
         if (material.maskMetal) row[ROW.metalness] = -1;
         material.dust.toArray(row, ROW.dust);
         row[ROW.masks] = material.vertexMasks ? 1 : 0;
-        row[ROW.normal] = material.normalStrength;
+        row.fill(material.normalStrength, ROW.normal, ROW.normal + 2);
         row[ROW.transmit] = material.transmittance;
         group = layered
-          ? this.maps(maps.albedo, maps.relief, maps.relief)
+          ? this.maps(maps.albedo, null, maps.relief, null, this.flat)
           : this.maps(maps.albedo, maps.normal, maps.orm);
       } else {
         const stain = stains.get(material);
-        const mapped = material.map ?? material.roughnessMap;
-        row[ROW.kind] = KIND[stain?.kind ?? (mapped ? 'model' : 'plain')];
+        row[ROW.kind] = KIND[stain?.kind ?? 'packed'];
         row[ROW.masks] = material.vertexColors ? 2 : 0;
         row[ROW.normal] = material.normalScale.x;
+        row[ROW.normal + 1] = -material.normalScale.x; // glTF normals point up the page
         if ('specularIntensity' in material) row[ROW.specular] = Number(material.specularIntensity);
         group = this.maps(
           material.map,
@@ -668,7 +662,8 @@ export class SceneRenderer {
           buffers: VERTEX_BUFFERS,
           cullMode,
           ...(cutout && { constants: { cutout: 1 } }),
-          ...(blended && { blend }),
+          // Lift what lies on a surface off it.
+          ...(blended && { blend, depth: { depthBias: 16, depthBiasSlopeScale: 2 } }),
         })
     );
     const surface = { index, material, group, pipeline, cutout, blended };
@@ -707,29 +702,28 @@ export class SceneRenderer {
 
   /** Cut a merged world mesh into squares, keeping each square's triangles together. */
   private addStatic(mesh: Mesh<BufferGeometry, Material>): void {
-    this.staticMeshes.add(mesh);
     const source = mesh.geometry.index!.array;
     const position = mesh.geometry.getAttribute('position');
     const square = (x: number): number =>
       Math.min(GRID - 1, Math.max(0, Math.floor(x / CELL) + GRID / 2));
     const cells = Array.from({ length: GRID * GRID }, (): number[] => []);
     for (let t = 0; t < source.length; t += 3) {
-      _v.fromBufferAttribute(position, source[t]).applyMatrix4(mesh.matrixWorld);
-      cells[square(_v.x) + square(_v.z) * GRID].push(t);
+      let cell = -1; // of the first corner
+      for (let k = t; k < t + 3; k++) {
+        _v.fromBufferAttribute(position, source[k]).applyMatrix4(mesh.matrixWorld);
+        if (cell < 0) cell = square(_v.x) + square(_v.z) * GRID;
+        this.cells[cell].expandByPoint(_v);
+        cells[cell].push(source[k]);
+      }
     }
     const order = new Uint32Array(source.length);
     const chunks: Chunk[] = [];
     let at = 0;
-    for (const [cell, triangles] of cells.entries()) {
-      if (!triangles.length) continue;
-      chunks.push({ cell, first: at, count: triangles.length * 3 });
-      for (const t of triangles)
-        for (let k = 0; k < 3; k++) {
-          const index = source[t + k];
-          _v.fromBufferAttribute(position, index).applyMatrix4(mesh.matrixWorld);
-          this.cells[cell].expandByPoint(_v);
-          order[at++] = index;
-        }
+    for (const [cell, corners] of cells.entries()) {
+      if (!corners.length) continue;
+      order.set(corners, at);
+      chunks.push({ cell, first: at, count: corners.length });
+      at += corners.length;
     }
     const shape = this.geometry.shape(mesh.geometry, order);
     for (const chunk of chunks) chunk.first += shape.first;
@@ -748,17 +742,14 @@ export class SceneRenderer {
   /** Everything that can move: soldiers, weapons, shells, lamps. */
   private gather(object: Object3D, view: boolean): void {
     if (!object.visible) return;
-    if (isMesh(object)) {
-      if (!this.staticMeshes.has(object)) this.gatherMesh(object, view);
-    } else if (!view && (object instanceof PointLight || object instanceof SpotLight)) {
+    if (isSingleMaterialMesh(object)) this.gatherMesh(object, view);
+    else if (!view && (object instanceof PointLight || object instanceof SpotLight))
       this.gatherLamp(object);
-    }
     for (const child of object.children) this.gather(child, view);
   }
 
-  private gatherMesh(mesh: Mesh, view: boolean): void {
-    const { geometry } = mesh;
-    const material = single(mesh.material);
+  private gatherMesh(mesh: Mesh<BufferGeometry, Material>, view: boolean): void {
+    const { geometry, material } = mesh;
     if (!material.visible) return;
     const shape = this.geometry.shape(geometry);
     const { start } = geometry.drawRange;
@@ -790,9 +781,7 @@ export class SceneRenderer {
       mesh.bindMatrix.toArray(this.objects, at + 16);
       this.objectWords[at + 33] = this.boneEnd;
       this.objectWords[at + 34] = 1;
-      const matrices = skeleton.boneMatrices!;
-      for (let i = 0, to = this.boneEnd * 16; i < length * 16; i++)
-        this.boneData[to + i] = matrices[i];
+      this.boneData.set(skeleton.boneMatrices!, this.boneEnd * 16);
       this.boneEnd += length;
     } else object = this.object(mesh.matrixWorld, surface, view);
 
@@ -873,19 +862,10 @@ export class SceneRenderer {
   }
 
   private torchCamera(light: SpotLight): void {
-    _v.setFromMatrixPosition(light.matrixWorld);
-    _w.setFromMatrixPosition(light.target.matrixWorld);
-    _b.identity().lookAt(_v, _w, UP).setPosition(_v).invert();
-    const edge = TORCH.near * Math.tan(FLASHLIGHT.angle);
-    _a.makePerspective(
-      -edge,
-      edge,
-      edge,
-      -edge,
-      TORCH.near,
-      light.distance,
-      WebGPUCoordinateSystem
-    ).multiply(_b);
+    const { shadow } = light;
+    shadow.updateMatrices(light);
+    const { projectionMatrix, matrixWorldInverse } = shadow.camera;
+    _a.multiplyMatrices(projectionMatrix, matrixWorldInverse);
     _a.toArray(this.frame, AT.shadowViews + SHADOWS.torch.view * 16);
     this.cull(_a, 'torchlit');
   }
@@ -986,7 +966,6 @@ export class SceneRenderer {
     frame[AT.size] = target.width;
     frame[AT.size + 1] = target.height;
     frame[AT.size + 2] = ctx.time.dt;
-    frame[AT.size + 3] = SKY_HORIZON;
     const scoped = this.sights();
     const hurt = this.injury(dim);
 
@@ -1054,15 +1033,14 @@ export class SceneRenderer {
     frame[AT.scope + 2] = scope.alpha;
     frame[AT.scope + 3] = scope.reticle === 'p4fl' ? 1 : 0;
     frame[AT.reticle] = scope.reticleAlpha;
-    frame[AT.reticle + 1] = scope.reticle === 'chevron' ? 1 : 0;
-    frame[AT.reticle + 2] = scope.milScale;
+    frame[AT.reticle + 1] = scope.milScale;
     return true;
   }
 
   /** Blood, shock and menus darken the picture; true while there is anything to draw. */
   private injury(dim: number): boolean {
     const { state, hits, mirror, visible } = this.ctx.get('player').injury;
-    this.frame[AT.reticle + 3] = dim;
+    this.frame[AT.reticle + 2] = dim;
     state.toArray(this.frame, AT.injury);
     this.frame[AT.injury + 3] = mirror;
     hits.toArray(this.frame, AT.hits);
@@ -1168,12 +1146,10 @@ export class SceneRenderer {
     pass.setPipeline(this.skyPipeline);
     pass.draw(3);
     this.encodeDecals(pass);
-    this.geometry.bind(pass);
     for (const mesh of this.statics) if (mesh.surface.blended) this.drawSurface(pass, mesh);
     this.drawMoving(pass, false, true);
     this.encodeSprites(pass, false);
     pass.setViewport(0, 0, width, height, FAR_DEPTH, 1);
-    this.geometry.bind(pass);
     this.drawMoving(pass, true, true);
     this.encodeSprites(pass, true);
     if (scoped) {
@@ -1189,27 +1165,24 @@ export class SceneRenderer {
   }
 
   private encodeDecals(pass: GPURenderPassEncoder): void {
-    const { visible, count } = this.ctx.get('fx').decals;
-    if (!visible || !count) return;
+    const { count } = this.ctx.get('fx').decals;
+    if (!count) return;
     pass.setPipeline(this.decals.pipeline);
     pass.setBindGroup(1, this.decals.group);
-    pass.setVertexBuffer(0, this.decals.stream.buffer);
+    pass.setVertexBuffer(STREAM_SLOT, this.decals.stream.buffer);
     pass.draw(count);
   }
 
-  private encodeSprites(pass: GPURenderPassEncoder, first: boolean): void {
-    for (const { layer, stream, group, pipeline, view } of this.sprites) {
-      if (view !== first || !layer.visible || !layer.count) continue;
+  private encodeSprites(pass: GPURenderPassEncoder, view: boolean): void {
+    pass.setBindGroup(1, this.spriteGroup);
+    for (const { layer, stream, pipeline } of this.sprites) {
+      if (layer.view !== view || layer.expireAt <= this.ctx.time.elapsed) continue;
       pass.setPipeline(pipeline);
-      pass.setBindGroup(1, group);
-      pass.setVertexBuffer(0, stream.buffer);
+      pass.setVertexBuffer(STREAM_SLOT, stream.buffer);
       pass.draw(4, layer.count);
     }
   }
 }
-
-const single = (material: Material | Material[]): Material =>
-  Array.isArray(material) ? material[0] : material;
 
 function scaled({ r, g, b }: Color, by: number, out: Float32Array, at: number): void {
   out[at] = r * by;

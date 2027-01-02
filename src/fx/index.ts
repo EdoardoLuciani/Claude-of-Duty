@@ -28,7 +28,7 @@ import { strikeDebris } from './strike.ts';
 import { cone, V } from './util.ts';
 
 /** Bounded particle and decal rings and instanced casings; quality settings set hard caps.
- * The renderer draws the rings from `motes`, `lit`, `add`, `viewLit`, `viewAdd` and `decals`. */
+ * The renderer draws the rings from `layers`, in their order, and `decals`. */
 type DecalOptions = Parameters<DecalSystem['add']>[0];
 /** Projection inputs, random orientation and world/time bookkeeping belong to FX, not its callers. */
 type FxDecalOptions = Pick<DecalOptions, 'size' | 'tile' | 'life'> &
@@ -95,13 +95,12 @@ export class FxSystem {
     /** Particles spawned per impact scale with the budget. */
     this.pScale = clamp(budget / 12000, 0.4, 1.25);
 
-    this.lit = new ParticleLayer(litCap);
-    this.add = new ParticleLayer(addCap);
-    this.motes = new ParticleLayer(mote);
-    // Viewmodel-space layers.
-    this.viewAdd = new ParticleLayer(viewAdd);
-    this.viewLit = new ParticleLayer(viewLit);
-    this.layers = [this.lit, this.add, this.motes, this.viewAdd, this.viewLit];
+    this.motes = new ParticleLayer(mote, true, false);
+    this.lit = new ParticleLayer(litCap, false, false);
+    this.add = new ParticleLayer(addCap, true, false);
+    this.viewLit = new ParticleLayer(viewLit, false, true);
+    this.viewAdd = new ParticleLayer(viewAdd, true, true);
+    this.layers = [this.motes, this.lit, this.add, this.viewLit, this.viewAdd];
 
     this.decals = new DecalSystem({ capacity: q.decalBudget, albedo: decals });
 
@@ -374,8 +373,6 @@ export class FxSystem {
   lateUpdate(dt: number, ctx: EngineContext): void {
     this.now = ctx.time.elapsed;
     this.shells.update(dt);
-    for (const layer of this.layers) layer.flush(this.now);
-    this.decals.flush(this.now);
   }
 }
 

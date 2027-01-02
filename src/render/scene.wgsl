@@ -9,12 +9,12 @@ struct Frame {
   eye: vec3f, exposure: f32, // the exposure is written by the meter
   sun: vec3f, lamps: f32,
   sunColor: vec3f, time: f32,
-  size: vec2f, dt: f32, horizon: f32, // lowest elevation in the visible sky map
+  size: vec2f, dt: f32,
   lens: vec3f, lensCorner: f32, // the red dot's window, in the world
   lensRight: vec3f, lensWidth: f32,
   lensUp: vec3f, lensHeight: f32,
   scopeAt: vec2f, scopeAlpha: f32, sniper: f32,
-  reticleAlpha: f32, chevron: f32, milScale: f32, dim: f32,
+  reticleAlpha: f32, milScale: f32, dim: f32,
   injury: vec3f, mirror: f32, // wounds, heartbeat, hit flash
   hits: vec4f, // screen directions of two recent hits
   lampList: array<Lamp, LAMPS>,
@@ -24,8 +24,8 @@ struct Material {
   emissive: vec3f, kind: f32,
   wear: vec3f, metalness: f32,
   dust: vec3f, roughness: f32,
-  cutoff: f32, opacity: f32, masks: f32, normal: f32,
-  specular: f32, transmit: f32, blood: f32,
+  cutoff: f32, opacity: f32, masks: f32, blood: f32,
+  normal: vec2f, specular: f32, transmit: f32, // how strong the normal map is, and which way it is up
 }
 struct Object { model: mat4x4f, bind: mat4x4f, material: u32, bone: u32, skinned: u32, view: u32 }
 
@@ -203,9 +203,8 @@ fn shade(in: Varyings, front: bool) -> vec4f {
     uv = select(select(vec2f(-p.x * sign(n0.z), -p.y), vec2f(-p.x, p.z * sign(n0.y)), a.y > a.z), vec2f(p.z * sign(n0.x), -p.y), a.x > a.y && a.x > a.z);
   }
   let c = textureSample(colorMap, tiled, uv, in.layer);
-  var xy = (textureSample(normalMap, tiled, uv, in.layer).xy * 2 - 1) * m.normal;
-  if (m.kind > ATLAS) { xy.y = -xy.y; } // glTF normals point up the page
   let s = textureSample(surfaceMap, tiled, uv, in.layer);
+  let xy = (select(textureSample(normalMap, tiled, uv, in.layer).xy, s.xy, m.kind == WORLD) * 2 - 1) * m.normal;
   if (cutout && c.a <= m.cutoff) { discard; }
   var albedo = c.rgb * m.tint;
   var rough = m.roughness;
@@ -215,9 +214,7 @@ fn shade(in: Varyings, front: bool) -> vec4f {
   if (m.kind == WORLD) { // normal xy, roughness, occlusion
     rough *= s.z;
     if (metal < 0) { metal = s.w; } else { open = s.w; }
-  } else if (m.kind == ARMS) { // occlusion, roughness, fabric
-    rough *= s.y; open = s.x; metal = 0;
-  } else if (m.kind != PLAIN) {
+  } else { // occlusion, roughness, metalness
     rough *= s.y; metal *= s.z; open = s.x;
   }
   if (m.masks == 1) {
@@ -239,7 +236,7 @@ fn shade(in: Varyings, front: bool) -> vec4f {
     rough = mix(rough, mix(0.88, 0.6, stain.b), wet);
   } else if (m.kind == COTTON) { // blood creeps along the wrap; masks hold when it arrives
     open = 1;
-    let front = m.blood * 1.75 - in.masks.r * 9 - (c.g - 0.5) * 0.2;
+    let front = m.blood * 1.75 - in.masks.r * DRY - (c.g - 0.5) * 0.2;
     let heart = smoothstep(0.08, 0.75, front);
     albedo = mix(albedo, albedo * mix(vec3f(0.36, 0.04, 0.028), vec3f(0.105, 0.0045, 0.005), heart) * 1.5, smoothstep(-0.02, 0.1, front));
     rough = mix(rough, 0.42, heart * 0.85);
@@ -263,7 +260,7 @@ fn shade(in: Varyings, front: bool) -> vec4f {
   // A mirror sees the sky as far as it is open, and lit surroundings in the rest.
   let around = mix(probe.rgb / PI, skyAt(reflect(-v, n), 2 + rough * 6), probe.w);
   light += open * (f0 + (1 - f0) * edge) * around * (1 - 0.5 * rough);
-  if (m.kind != ARMS) { light += steady(m.emissive) * textureSampleLevel(extraMap, tiled, uv, 0, 0).rgb; }
+  light += steady(m.emissive) * textureSampleLevel(extraMap, tiled, uv, 0, 0).rgb;
   var seen = display(haze(light, in.world));
   if (m.kind == WORLD && alpha < 1) { // glass is as solid as what it reflects
     alpha = max(alpha, peak(seen));
@@ -298,7 +295,7 @@ struct Ray { @builtin(position) clip: vec4f, @location(0) world: vec4f }
   let dir = normalize(in.world.xyz / in.world.w - frame.eye);
   // The sharp map holds the upper sky; below the horizon the small one is enough.
   let at = compass(dir);
-  let uv = vec2f(at.x, (at.y - frame.horizon) / (PI / 2 - frame.horizon));
+  let uv = vec2f(at.x, (at.y - SKY_HORIZON) / (PI / 2 - SKY_HORIZON));
   let high = textureSampleLevel(heavens, smoothed, uv, 0).rgb;
   return vec4f(display(select(skyAt(dir, 0), high, uv.y > 0)), 1);
 }
@@ -307,9 +304,9 @@ struct Ray { @builtin(position) clip: vec4f, @location(0) world: vec4f }
 struct Decal { @builtin(position) clip: vec4f, @location(0) world: vec3f, @location(1) normal: vec3f, @location(2) uv: vec2f, @location(3) alpha: f32 }
 @vertex fn decalVertex(@location(0) p: vec3f, @location(1) n: vec3f, @location(2) uv: vec2f, @location(3) life: vec4f) -> Decal {
   let age = (frame.time - life.x) * life.y;
-  let alpha = select(0.0, life.w * (1 - smoothstep(life.z, 1, age)), age >= 0 && age <= 1);
+  if (age < 0 || age > 1) { return Decal(vec4f(0, 0, -1, 1), p, n, uv, 0); }
   // Collision walls are plainer than what is drawn: lift the mark towards the eye.
-  return Decal(frame.views[0] * vec4f(mix(p, frame.eye, 0.01), 1), p, n, uv, alpha);
+  return Decal(frame.views[0] * vec4f(mix(p, frame.eye, 0.01), 1), p, n, uv, life.w * (1 - smoothstep(life.z, 1, age)));
 }
 @fragment fn decalFragment(in: Decal) -> @location(0) vec4f {
   let c = textureSample(colorMap, tiled, in.uv, 0);
@@ -327,7 +324,8 @@ struct Sprite {
 }
 struct SpriteVaryings { @builtin(position) clip: vec4f, @location(0) uv: vec2f, @location(1) color: vec4f }
 override glows: bool = false; // or is lit
-fn sprite(i: u32, s: Sprite, view: mat4x4f) -> SpriteVaryings {
+override view: u32 = 0;
+@vertex fn spriteVertex(@builtin(vertex_index) i: u32, s: Sprite) -> SpriteVaryings {
   let t = frame.time - s.life.x;
   let n = t * s.life.y + s.noise.w * 0.06; // some are born visible
   if (t < 0 || n >= 1) { return SpriteVaryings(vec4f(0, 0, -1, 1), vec2f(0), vec4f(0)); }
@@ -356,17 +354,12 @@ fn sprite(i: u32, s: Sprite, view: mat4x4f) -> SpriteVaryings {
   light *= mix(s.first.w, s.last.w, n * n);
   let alpha = s.look.z * pow(1 - n, max(s.look.w, 0.02)) * smoothstep(0, 0.045, n)
     * clamp((distance(p, frame.eye) - 0.05) / 0.2, 0, 1); // never smear across the lens
-  return SpriteVaryings(view * vec4f(p + off, 1), (c + 0.5 + tile) / ATLAS_COLS, vec4f(mix(s.first.rgb, s.last.rgb, n) * light, alpha));
+  return SpriteVaryings(frame.views[view] * vec4f(p + off, 1), (c + 0.5 + tile) / ATLAS_COLS, vec4f(mix(s.first.rgb, s.last.rgb, n) * light, alpha));
 }
-@vertex fn spriteVertex(@builtin(vertex_index) i: u32, s: Sprite) -> SpriteVaryings { return sprite(i, s, frame.views[0]); }
-@vertex fn viewSpriteVertex(@builtin(vertex_index) i: u32, s: Sprite) -> SpriteVaryings { return sprite(i, s, frame.views[1]); }
-@fragment fn smoke(in: SpriteVaryings) -> @location(0) vec4f {
+@fragment fn spriteFragment(in: SpriteVaryings) -> @location(0) vec4f {
   let c = textureSample(colorMap, tiled, in.uv, 0) * in.color;
-  return vec4f(display(c.rgb), c.a);
-}
-@fragment fn glow(in: SpriteVaryings) -> @location(0) vec4f {
-  let c = textureSample(colorMap, tiled, in.uv, 0) * in.color;
-  return vec4f(display(c.rgb) * c.a, 0);
+  let seen = display(c.rgb);
+  return select(vec4f(seen, c.a), vec4f(seen * c.a, 0), glows);
 }
 
 // Drawn over the finished picture: the scope's tube and its reticle.
@@ -407,7 +400,7 @@ fn milReticle(p: vec2f, pixel: f32) -> f32 {
   }
   var color = vec3f(0.1, 0.1, 0.09) * rim * 0.35;
   var line = 0.0;
-  if (frame.chevron > 0) {
+  if (frame.sniper == 0) {
     let q = p / 0.55;
     let arrow = clamp(stroke(q, vec2f(-0.07), vec2f(0), 0.012) + stroke(q, vec2f(0), vec2f(0.07, -0.07), 0.012), 0, 1);
     line = arrow + stroke(q, vec2f(0, -0.13), vec2f(0, -0.63), 0.006);
@@ -416,7 +409,7 @@ fn milReticle(p: vec2f, pixel: f32) -> f32 {
       line += stroke(q, vec2f(-w, -0.14 - i * 0.1), vec2f(w, -0.14 - i * 0.1), 0.006);
     }
     color = mix(color, mix(vec3f(0.12), vec3f(0.93, 0.22, 0.11), arrow), clamp(line, 0, 1));
-  } else if (frame.sniper > 0) {
+  } else {
     line = milReticle(p / frame.milScale, pixel / frame.milScale) * (1 - smoothstep(HOLE - pixel, HOLE, radius));
   }
   line = clamp(line, 0, 1) * frame.reticleAlpha;

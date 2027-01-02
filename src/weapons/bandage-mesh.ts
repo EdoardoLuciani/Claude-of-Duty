@@ -4,7 +4,7 @@ import type { Material } from 'three';
 import { loadGLTF } from '../core/gltf-loader.ts';
 import { wrapAngle } from '../core/math.ts';
 import { isSingleMaterialMesh } from '../core/three-guards.ts';
-import { type Stain, stains } from '../render/stains.ts';
+import { DRY, type Stain, stains } from '../render/stains.ts';
 import {
   BANDAGE_COLUMNS,
   BANDAGE_SEGMENTS,
@@ -24,8 +24,6 @@ const SEGMENT_INDICES = (BANDAGE_COLUMNS - 1) * 6;
 /** Blood spreads this far through the cotton (m), and each further lap holds it back. */
 const SOAK_REACH = 0.034;
 const SOAK_LAP = 0.34;
-/** When blood reaches cloth that never touches the wound; the shader scales colours by this. */
-const DRY = 9;
 
 /** Store in the vertex colour when blood reaches each vertex; laps count outwards from the wound. */
 function addSoak(geometry: THREE.BufferGeometry, lap: (vertex: number) => number): void {
@@ -167,10 +165,8 @@ class BandageRibbon {
         n[k + 1] = y * inverse;
         n[k + 2] = z * inverse;
       }
-    const { attributes } = this.mesh.geometry;
-    attributes.position.needsUpdate = true;
-    attributes.normal.needsUpdate = true;
-    attributes.uv.needsUpdate = true;
+    // The renderer uploads the whole mesh again when its positions change.
+    this.mesh.geometry.attributes.position.needsUpdate = true;
   }
 }
 

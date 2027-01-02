@@ -215,7 +215,7 @@ export const PALETTE = {
     name: 'glass',
     surface: 'glass',
     sheetThickness: 0.006,
-    opts: { roughness: 0.6, opacity: 0.16 },
+    opts: { opacity: 0.16 },
   },
   /** Plywood sheet nailed over a broken window. */
   plywood: { ...timber(0xb09470), sheetThickness: 0.018 },

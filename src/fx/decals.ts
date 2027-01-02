@@ -44,14 +44,10 @@ export class DecalSystem implements Streamed {
   readonly array: Float32Array<ArrayBuffer>;
   readonly dirty = { from: Infinity, to: 0 };
   readonly albedo: THREE.Texture;
-  /** Vertices to draw while any decal is alive. */
+  /** Vertices to draw; the shader drops the expired ones. */
   count = 0;
-  visible = false;
   vertsPerDecal: number = 36;
   cursor: number = 0;
-  highWater: number = 0;
-  expireAt: number = -Infinity;
-  private readonly slotExpiry: Float64Array;
   // scratch (allocated once)
   _polyA: Float32Array = new Float32Array(MAX_POLY * 3);
   _polyB: Float32Array = new Float32Array(MAX_POLY * 3);
@@ -59,7 +55,6 @@ export class DecalSystem implements Streamed {
   /** Capacity comes from config.q.decalBudget. */
   constructor(o: DecalSystemOptions) {
     this.capacity = Math.max(8, o.capacity | 0);
-    this.slotExpiry = new Float64Array(this.capacity);
 
     this.albedo = o.albedo;
     this.array = new Float32Array(this.capacity * this.vertsPerDecal * STRIDE);
@@ -267,16 +262,7 @@ export class DecalSystem implements Streamed {
 
     this.dirty.from = Math.min(this.dirty.from, start * STRIDE);
     this.dirty.to = Math.max(this.dirty.to, limit * STRIDE);
-    if (slot + 1 > this.highWater) this.highWater = slot + 1;
-    const previous = this.slotExpiry[slot];
-    const expires = (this.slotExpiry[slot] = birth + life);
-    if (expires >= this.expireAt) this.expireAt = expires;
-    else if (previous === this.expireAt) {
-      // Evicting the longest-lived slot can make the batch finite again.
-      this.expireAt = expires;
-      for (let i = 0; i < this.highWater; i++)
-        this.expireAt = Math.max(this.expireAt, this.slotExpiry[i]);
-    }
+    this.count = Math.max(this.count, limit);
   }
 
   _writePlace(
@@ -309,14 +295,6 @@ export class DecalSystem implements Streamed {
   }
 
   clear(): void {
-    this.cursor = this.highWater = 0;
-    this.expireAt = -Infinity;
-    this.count = 0;
-    this.visible = false;
-  }
-
-  flush(now: number): void {
-    this.count = this.highWater * this.vertsPerDecal;
-    this.visible = now < this.expireAt;
+    this.cursor = this.count = 0;
   }
 }

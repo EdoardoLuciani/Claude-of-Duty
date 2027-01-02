@@ -285,9 +285,7 @@ try {
           userAgent: navigator.userAgent,
         },
         internal: {
-          drawingBuffer: [renderer.domElement.width, renderer.domElement.height],
-          target: [r.screenSize.width, r.screenSize.height],
-          pixelRatio: renderer.getPixelRatio(),
+          target: [engine.ctx.canvas.width, engine.ctx.canvas.height],
           quality: engine.config.quality,
           settings: engine.config.q,
         },

@@ -5,15 +5,11 @@ import 'three/src/nodes/core/Node.js';
 import 'three/src/renderers/common/Backend.js';
 
 // TSLCore registers these conversions on all nodes, including native WGSL calls.
-// Matrix column indexing is registered by ArrayElementNode.
 declare module 'three/src/nodes/core/Node.js' {
   interface NodeElements {
     toFloat(): Node<'float'>;
     toVec3(): Node<'vec3'>;
     toVec4(): Node<'vec4'>;
-  }
-  interface Mat4Extensions {
-    element(index: Node<'int'> | number): Node<'vec4'>;
   }
 }
 

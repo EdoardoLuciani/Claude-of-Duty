@@ -1,5 +1,4 @@
-import type { BufferGeometry, Material, Matrix4, Mesh } from 'three';
-import { Vector2 } from 'three';
+import type { Matrix4 } from 'three';
 import type { Renderer } from 'three/webgpu';
 
 import type { EngineContext, SystemId } from '../core/context.ts';
@@ -7,20 +6,15 @@ import { SceneRenderer } from './scene-renderer.ts';
 import { SkyTransfer } from './sky-transfer.ts';
 import { createWebGpuRenderer } from './webgpu-device.ts';
 
-type WorldMesh = Mesh<BufferGeometry, Material>;
-
 /** Owns the canvas and the picture. Three's renderer only supplies the device, uploads textures
  * and bakes the sky; `SceneRenderer` draws every frame. */
 export class RenderSystem {
   declare ctx: EngineContext;
   declare renderer: Renderer;
-  /** Canvas size in pixels. */
-  readonly screenSize = new Vector2(1, 1);
   /** Darkens the picture behind menus and after a blast, 0..1. Written by `ui` every frame. */
   dim = 0;
   declare private canvas: GPUCanvasContext;
   declare private format: GPUTextureFormat;
-  private world: readonly WorldMesh[] = [];
   transfer: SkyTransfer | null = null;
   private worldScale = 1;
   scene: SceneRenderer | null = null;
@@ -50,11 +44,6 @@ export class RenderSystem {
     this.resize(ctx.canvas.clientWidth || 1280, ctx.canvas.clientHeight || 720);
   }
 
-  /** World meshes that never move; the renderer cuts them up for culling. */
-  setStaticWorld(meshes: readonly WorldMesh[]): void {
-    this.world = meshes;
-  }
-
   setSkyTransfer(bytes: ArrayBuffer, inverse: Matrix4): void {
     this.transfer = new SkyTransfer(bytes, inverse, this.ctx.get('sky'));
   }
@@ -65,14 +54,7 @@ export class RenderSystem {
       this.resize(ctx.canvas.clientWidth, ctx.canvas.clientHeight);
     this.transfer.update(this.renderer, ctx.get('sky'));
     // Made with the first frame, when every system has put its meshes in place.
-    this.scene ??= new SceneRenderer(
-      this.renderer,
-      this.canvas,
-      this.format,
-      ctx,
-      this.world,
-      this.transfer
-    );
+    this.scene ??= new SceneRenderer(this.renderer, this.canvas, this.format, ctx, this.transfer);
     this.scene.render(this.dim);
   }
 
@@ -89,7 +71,6 @@ export class RenderSystem {
     const { canvas } = this.ctx;
     canvas.width = Math.max(1, Math.floor(w * scale));
     canvas.height = Math.max(1, Math.floor(h * scale));
-    this.screenSize.set(canvas.width, canvas.height);
   }
 
   /** Destroys the GPU device, and with it every GPU resource of the session. */

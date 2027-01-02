@@ -136,7 +136,7 @@ export class HeldBandage {
     this.undress();
   }
 
-  /** Every object to compile before play. */
+  /** Every object that bandaging shows. */
   get parts(): THREE.Object3D[] {
     const { asset } = this;
     if (!asset) return [];

@@ -42,9 +42,6 @@ export class SkySystem {
   celestial: Celestial = new Celestial();
   hour: number = CLOCK.startHour;
   declare clockRunning: boolean;
-  // Stable, read-only-to-consumers direction toward the active placed key.
-  // Available before init so material/render uniforms can borrow its identity.
-  keyDirection = new THREE.Vector3(0, 1, 0);
 
   // ---- shared uniform nodes ---------------------------------------------
   // Every bake reads these same nodes, so one write updates the entire subsystem.
@@ -178,6 +175,10 @@ export class SkySystem {
     console.info(`[sky] atmosphere ready · 1 unit = ${SCENE_LUX} lx`);
   }
 
+  /** Towards the sun, or the moon at night. Read only. */
+  get keyDirection(): THREE.Vector3 {
+    return this.keyLight.direction;
+  }
   get sunAltitude(): number {
     return this.celestial.sunAlt;
   }
@@ -186,8 +187,7 @@ export class SkySystem {
     this.hour = ((hours % 24) + 24) % 24;
     this._updateCelestial();
     this._bake();
-    this.heavens.scissor.set(0, 0, this.heavens.width, this.heavens.height);
-    this.heavensPass.render(this.renderer, this.heavens);
+    this.drawHeavens(0, this.heavens.width);
     if (this.ctx.config.deterministic) {
       const c = this.celestial;
       const sc = this.sunLight.color;
@@ -232,14 +232,18 @@ export class SkySystem {
     this.refreshHeavens(dt);
   }
 
+  private drawHeavens(x: number, width: number): void {
+    this.heavens.scissor.set(x, 0, width, this.heavens.height);
+    this.heavensPass.render(this.renderer, this.heavens);
+  }
+
   /** Redraw the next strip of the visible sky. */
   private refreshHeavens(dt: number): void {
     this.stripAge += dt;
     if (this.stripAge < SKY_STRIPS.seconds) return;
     this.stripAge = 0;
     const width = this.heavens.width / SKY_STRIPS.count;
-    this.heavens.scissor.set(this.strip * width, 0, width, this.heavens.height);
-    this.heavensPass.render(this.renderer, this.heavens);
+    this.drawHeavens(this.strip * width, width);
     this.strip = (this.strip + 1) % SKY_STRIPS.count;
   }
 
@@ -327,8 +331,6 @@ export class SkySystem {
     const moonI = this.moonLight.intensity;
     const moonKey = moonI > sunI;
     this.keyLight = moonKey ? this.moonLight : this.sunLight;
-
-    this.keyDirection.copy(this.keyLight.direction);
   }
 
   /** Light from the sky, for the sun and moon as they stand now. */

@@ -30,18 +30,10 @@ export class BakePass {
 
   /** Draws the whole target, or only what its scissor leaves. */
   render(renderer: Parameters<typeof quad.render>[0], target: RenderTarget): void {
-    const previous = renderer.getRenderTarget();
-    const { autoClear } = renderer;
-    renderer.autoClear = false;
     quad.material = this.material;
-    try {
-      renderer.setRenderTarget(target);
-      quad.render(renderer);
-    } finally {
-      renderer.setRenderTarget(previous);
-      renderer.autoClear = autoClear;
-      quad.material = idleMaterial;
-    }
+    renderer.setRenderTarget(target);
+    quad.render(renderer);
+    quad.material = idleMaterial;
   }
 }
 

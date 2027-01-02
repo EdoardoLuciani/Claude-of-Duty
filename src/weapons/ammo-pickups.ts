@@ -21,8 +21,6 @@ const LIFETIME = 180;
 /** Diffused LED strip, 5000 cd/m² in scene units: visible on sunlit ground, dimmed at night. */
 const RING_PEAK = 5_000 / SCENE_LUX;
 interface AmmoPickup {
-  id: number;
-  slot: number;
   group: THREE.Group;
   baseY: number;
   expires: number;
@@ -40,12 +38,10 @@ export class AmmoPickups {
   readonly rng: Rng;
   readonly geometries: Record<'case' | 'ring', THREE.BufferGeometry>;
   readonly materials: { case: THREE.MeshStandardMaterial; glow: THREE.MeshBasicMaterial };
-  _visual: THREE.Group | null = null;
-  _batches: THREE.InstancedMesh[] = [];
-  _slots: (AmmoPickup | null)[] = Array<AmmoPickup | null>(MAX_PICKUPS).fill(null);
-  _hiddenMatrix = new THREE.Matrix4().makeScale(0, 0, 0);
+  /** The cases and their rings, one instance each per pickup. */
+  readonly visual = new THREE.Group();
+  readonly _batches: THREE.InstancedMesh[] = [];
   items: AmmoPickup[] = [];
-  _nextId: number = 1;
   _nearest: AmmoPickup | null = null;
   _hold: number = 0;
 
@@ -95,45 +91,24 @@ export class AmmoPickups {
         blending: THREE.AdditiveBlending,
       }),
     };
-  }
-
-  /** One instanced batch each for the cases and their rings; boot uploads them early. */
-  _makeVisual(): THREE.Group {
-    if (this._visual) return this._visual;
-    const root = new THREE.Group();
-    root.name = 'ammo-pickups';
-    for (const name of ['case', 'ring'] as const) {
-      const ring = name === 'ring';
-      const mesh = new THREE.InstancedMesh(
-        this.geometries[name],
-        this.materials[ring ? 'glow' : name],
-        MAX_PICKUPS
-      );
-      mesh.name = `ammo-pickups-${name}`;
-      mesh.count = 1;
-      mesh.castShadow = !ring;
-      root.add(mesh);
+    for (const mesh of [
+      new THREE.InstancedMesh(geometry, material, MAX_PICKUPS),
+      new THREE.InstancedMesh(this.geometries.ring, this.materials.glow, MAX_PICKUPS),
+    ]) {
+      mesh.castShadow = mesh.material === material;
+      this.visual.add(mesh);
       this._batches.push(mesh);
     }
-    this._visual = root;
-    return root;
   }
 
   _syncVisuals(): void {
-    let count = MAX_PICKUPS;
-    while (count > 0 && !this._slots[count - 1]) count--;
-    if (count === 0) {
-      for (const mesh of this._batches) mesh.count = 0;
-      return;
+    let count = 0;
+    for (const { group } of this.items) {
+      group.updateMatrix();
+      for (const mesh of this._batches) mesh.setMatrixAt(count, group.matrix);
+      count++;
     }
-    for (const item of this.items) item.group.updateMatrix();
-    for (const mesh of this._batches) {
-      mesh.count = count;
-      for (let slot = 0; slot < count; slot++) {
-        const item = this._slots[slot];
-        mesh.setMatrixAt(slot, item ? item.group.matrix : this._hiddenMatrix);
-      }
-    }
+    for (const mesh of this._batches) mesh.count = count;
   }
 
   onActorDeath(e: EngineEventMap['actor:death']): void {
@@ -148,21 +123,17 @@ export class AmmoPickups {
 
   spawn(position: Pick<THREE.Vector3, 'x' | 'y' | 'z'>): AmmoPickup {
     if (this.items.length >= MAX_PICKUPS) this._remove(this.items[0]);
-    // Creation order owns gameplay priority; instances keep their slots.
     const group = new THREE.Group();
     group.position.set(position.x, position.y + 0.035, position.z);
     group.rotation.y = this.rng.range(0, Math.PI * 2);
-    this.ctx.scene.add(this._makeVisual());
+    this.ctx.scene.add(this.visual);
     const item = {
-      id: this._nextId++,
-      slot: this._slots.indexOf(null),
       group,
       baseY: group.position.y,
       expires: this.ctx.time.elapsed + LIFETIME,
       phase: this.rng.range(0, Math.PI * 2),
     };
     this.items.push(item);
-    this._slots[item.slot] = item;
     this._syncVisuals();
     return item;
   }
@@ -264,7 +235,6 @@ export class AmmoPickups {
     const i = this.items.indexOf(item);
     if (i < 0) return;
     this.items.splice(i, 1);
-    this._slots[item.slot] = null;
     this._syncVisuals();
     if (this._nearest === item) this._clearInteraction();
   }
@@ -272,8 +242,7 @@ export class AmmoPickups {
   clear(): void {
     this._clearInteraction();
     this.items.length = 0;
-    this._slots.fill(null);
     this._syncVisuals();
-    this._visual?.removeFromParent();
+    this.visual.removeFromParent();
   }
 }

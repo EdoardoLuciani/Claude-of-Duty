@@ -110,7 +110,6 @@ export async function loadRadio(renderer: Parameters<typeof loadGLTF>[0]): Promi
   live.name = 'FR12 live LCD';
   live.colorSpace = THREE.SRGBColorSpace;
   live.flipY = false; // glTF UVs run from the top, as does the canvas upload.
-  live.anisotropy = 4;
   // Lit opaque cover glass over a sunlight-readable backlit LCD; the renderer dims it in the dark.
   material.emissive.set(0xffffff);
   material.emissiveIntensity = LCD_WHITE;

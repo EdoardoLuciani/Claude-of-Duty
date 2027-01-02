@@ -8,4 +8,7 @@ export interface Stain {
   map?: Texture;
 }
 
+/** When blood reaches cloth that never touches the wound; the shader scales colours by this. */
+export const DRY = 9;
+
 export const stains = new WeakMap<Material, Stain>();

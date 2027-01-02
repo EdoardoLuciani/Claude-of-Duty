@@ -225,9 +225,10 @@ never put a CSS filter over the canvas.
 - `toneMapped: false` marks a collimated reticle: fixed brightness, clipped to the optic's window.
 - Depth is reversed. The first-person view owns the nearest tenth of the range, so it draws first
   and never meets a wall.
-- World meshes never move or change after load. They are cut along one grid of squares for
-  culling, and their sun shadows are redrawn only when the sun has moved. Whatever moves casts
-  into a small map round the camera. Opt out with `castShadow = false`.
+- World meshes never move or change after load. The renderer takes them from `world.meshes`, not
+  the scene, and cuts them along one grid of squares for culling. Their sun shadows are redrawn
+  only when the sun has moved. Whatever moves casts into a small map round the camera. Opt out
+  with `castShadow = false`.
 - Lamps cast no shadows; a point lamp stops at its room's ceiling (`userData.ceiling`). The
   flashlight is one retained spotlight owned by Weapons, and its shadow map is drawn only while
   it is on. Lamps out of view are skipped; past `MAX.lamps` in view, the rest stay dark.

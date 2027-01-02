@@ -28,15 +28,15 @@ export interface SurfaceOptions {
 }
 
 interface TileMaps {
-  /** Albedo, with height in alpha. */
-  albedo: Texture;
+  /** Albedo, with height in alpha; white without one. */
+  albedo: Texture | null;
   /** Tile size in metres. */
   metres: number;
 }
 /** One layer of the baked surface library. */
 interface LayerMaps extends TileMaps {
-  /** Normal x and y, roughness, occlusion (or metal). */
-  relief: Texture;
+  /** Normal x and y, roughness, occlusion (or metal); flat and fully rough without one. */
+  relief: Texture | null;
 }
 interface AtlasMaps extends TileMaps {
   normal: Texture;

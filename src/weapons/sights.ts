@@ -98,7 +98,7 @@ export class Sights {
     const viewTan = Math.tan((vm.ctx.viewCamera.fov * Math.PI) / 360);
     const ringRadius = (s * viewTan * Math.tan((optic.ringMoa ?? 0) * MOA_HALF)) / worldTan;
     // Below pixel resolution, use the optic's explicit small readability floor.
-    const height = vm.ctx.get('render').screenSize.y;
+    const height = vm.ctx.canvas.height;
     const dotRadius =
       s *
       viewTan *

@@ -27,6 +27,7 @@ export const LIBRARY = {
   glass: {
     uvMode: 'mesh',
     tint: 0x303030, // clear glass reflects, and scatters next to nothing
+    roughness: 0.08,
     opacity: 0.22,
     twoSided: true,
   },

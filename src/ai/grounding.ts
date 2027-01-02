@@ -24,11 +24,6 @@ function buildTexture(power: number): THREE.DataTexture {
     }
   }
   const t = new THREE.DataTexture(buf, size, size, THREE.RGBAFormat);
-  t.colorSpace = THREE.NoColorSpace;
-  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
-  t.minFilter = THREE.LinearFilter;
-  t.magFilter = THREE.LinearFilter;
-  t.generateMipmaps = false;
   t.needsUpdate = true;
   return t;
 }

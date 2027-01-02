@@ -1,4 +1,4 @@
-import type { BufferAttribute, BufferGeometry, InterleavedBufferAttribute } from 'three';
+import { type BufferGeometry, MathUtils } from 'three';
 
 /** Bytes per vertex besides its position: normal, uv, masks, joints, weights. */
 const DETAIL = 24;
@@ -25,16 +25,29 @@ export interface Shape {
   version: number;
 }
 
-/** Visit an attribute's numbers, whatever layout it was loaded in. */
-function unpack(
+/** Copy an attribute into every vertex's slot, whatever layout and type it was loaded in. */
+function copy(
   geometry: BufferGeometry,
   name: string,
-  write: (vertex: number, component: number, value: number) => void
+  out: Float32Array | Int8Array | Uint8Array,
+  stride: number,
+  offset: number,
+  scale = 1
 ): void {
   if (!geometry.hasAttribute(name)) return;
-  const attribute: BufferAttribute | InterleavedBufferAttribute = geometry.getAttribute(name);
-  for (let v = 0; v < attribute.count; v++)
-    for (let c = 0; c < attribute.itemSize; c++) write(v, c, attribute.getComponent(v, c));
+  const attribute = geometry.getAttribute(name);
+  const { count, itemSize, normalized } = attribute;
+  const [array, step, start] =
+    'data' in attribute
+      ? [attribute.data.array, attribute.data.stride, attribute.offset]
+      : [attribute.array, itemSize, 0];
+  const integer = normalized && !(array instanceof Float64Array);
+  const unit = scale * (integer ? MathUtils.denormalize(1, array) : 1);
+  for (let v = 0; v < count; v++)
+    for (let c = 0; c < itemSize; c++) {
+      const x = array[v * step + start + c] * unit;
+      out[v * stride + offset + c] = scale === 1 ? x : Math.round(x);
+    }
 }
 
 /** Every mesh of the game in one set of buffers, so drawing another needs no rebinding. */
@@ -101,24 +114,12 @@ export class GeometryStore {
     const signed = new Int8Array(bytes);
     const unsigned = new Uint8Array(bytes);
     const floats = new Float32Array(bytes);
-    unpack(geometry, 'position', (v, c, x): void => {
-      positions[v * 3 + c] = x;
-    });
-    unpack(geometry, 'normal', (v, c, x): void => {
-      if (c < 3) signed[v * DETAIL + c] = Math.round(x * 127);
-    });
-    unpack(geometry, 'uv', (v, c, x): void => {
-      floats[(v * DETAIL) / 4 + 1 + c] = x;
-    });
-    unpack(geometry, 'color', (v, c, x): void => {
-      unsigned[v * DETAIL + 12 + c] = Math.round(x * 255);
-    });
-    unpack(geometry, 'skinIndex', (v, c, x): void => {
-      unsigned[v * DETAIL + 16 + c] = x;
-    });
-    unpack(geometry, 'skinWeight', (v, c, x): void => {
-      unsigned[v * DETAIL + 20 + c] = Math.round(x * 255);
-    });
+    copy(geometry, 'position', positions, 3, 0);
+    copy(geometry, 'normal', signed, DETAIL, 0, 127);
+    copy(geometry, 'uv', floats, DETAIL / 4, 1);
+    copy(geometry, 'color', unsigned, DETAIL, 12, 255);
+    copy(geometry, 'skinIndex', unsigned, DETAIL, 16);
+    copy(geometry, 'skinWeight', unsigned, DETAIL, 20, 255);
     const { queue } = this.device;
     queue.writeBuffer(this.positions, base * 12, positions);
     queue.writeBuffer(this.details, base * DETAIL, bytes);

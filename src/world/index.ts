@@ -105,7 +105,6 @@ export class WorldSystem {
     this.root.updateWorldMatrix(true, true);
     const adopt = (mesh: WorldMesh): void => {
       mesh.castShadow = mesh.userData.castShadow !== false;
-      mesh.matrixAutoUpdate = false; // GLB does not persist the assembler's flag
       this.meshes.push(mesh);
     };
     const props: THREE.InstancedMesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>[] = [];
@@ -119,13 +118,12 @@ export class WorldSystem {
       else adopt(mesh);
     });
     for (const mesh of mergeProps(props)) {
+      mesh.matrixWorld.copy(this.root.matrixWorld);
       adopt(mesh);
-      this.root.add(mesh);
     }
-    for (const mesh of props) mesh.removeFromParent();
+    // Nothing here moves, so the renderer takes `meshes` once and the scene need not hold them.
+    for (const mesh of [...props, ...this.meshes]) mesh.removeFromParent();
     props.length = 0; // the closures above share this scope and would keep every source prop
-    this.root.matrixAutoUpdate = false;
-    render.setStaticWorld(this.meshes);
 
     const physics = ctx.get('physics');
     assets.collision!.traverse((object): void => {

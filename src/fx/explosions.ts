@@ -28,7 +28,7 @@ const FIREBALL_DISPLAY_LIMIT = 6;
  * effect:
  *   t=0      white-hot core, gone in 60 ms, plus a real light flash
  *   0-0.4 s  fireball expanding on a decelerating curve, rising on its own heat
- *   0-0.3 s  shockwave: a refraction ring that outruns the fireball
+ *   0-0.3 s  shockwave: a dust ring that outruns the fireball
  *   0-0.6 s  debris cone and a ground dust ring thrown radially
  *   0.1-2 s  smoke column that keeps rising and dissipating long after the fire
  *            has gone out, which is what makes the aftermath read (grenades only)

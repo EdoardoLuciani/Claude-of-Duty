@@ -1,10 +1,4 @@
-import {
-  CompressedTexture,
-  DataTexture,
-  MeshStandardMaterial,
-  type Object3D,
-  SRGBColorSpace,
-} from 'three';
+import { CompressedTexture, MeshStandardMaterial, type Object3D } from 'three';
 
 import type { EngineContext, SystemId } from '../core/context.ts';
 import { loadGLTF } from '../core/gltf-loader.ts';
@@ -15,12 +9,6 @@ import { type SurfaceMaps, SurfaceMaterial, type SurfaceOptions } from './surfac
 
 export const SURFACES_URL = 'models/props/world-surfaces.runtime.glb';
 
-const texel = (r: number, g: number, b: number, a: number): DataTexture => {
-  const map = new DataTexture(new Uint8Array([r, g, b, a]), 1, 1);
-  map.needsUpdate = true;
-  return map;
-};
-
 /** World surface materials over the baked surface library. */
 export class MaterialSystem {
   private readonly maps = new Map<string, SurfaceMaps>();
@@ -30,10 +18,7 @@ export class MaterialSystem {
   static readonly deps: SystemId[] = ['render'];
 
   async init(ctx: Pick<EngineContext, 'get'>): Promise<void> {
-    const clear = texel(255, 255, 255, 255);
-    clear.colorSpace = SRGBColorSpace;
-    this.addMaps('glass', { albedo: clear, relief: texel(128, 128, 20, 255), metres: 1 });
-
+    this.addMaps('glass', { albedo: null, relief: null, metres: 1 });
     const { scene } = await loadGLTF(ctx.get('render').renderer, SURFACES_URL);
     this.addCarriers(scene, (material): [string, SurfaceMaps] => [
       material.name,

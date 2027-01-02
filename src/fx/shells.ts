@@ -156,14 +156,9 @@ export class ShellSystem {
   spawn(position: THREE.Vector3, velocity: THREE.Vector3, opts: ShellOptions): ShellSlot {
     const fx = this.fx;
     const rng = fx.rng;
-    const index = this.cursor;
-    const slot = this.slots[index];
+    const slot = this.slots[this.cursor];
     this.cursor = (this.cursor + 1) % CAPACITY;
     this._release(slot);
-    // A recycled slot must not retain its old variant before the next update.
-    this._m.makeScale(0, 0, 0);
-    this.mesh.setMatrixAt(index, this._m);
-    this.hullMesh.setMatrixAt(index, this._m);
 
     const weaponClass = typeof opts.weapon === 'string' ? opts.weapon : opts.weapon?.class;
     slot.shotgun = weaponClass === 'shotgun';
@@ -263,36 +258,19 @@ export class ShellSystem {
   }
 
   update(dt: number): void {
-    let brassCount = 0,
-      hullCount = 0;
-    // Manual index: `.entries()` allocates per iteration on this per-frame path.
-    let i = -1;
+    this.mesh.count = this.hullMesh.count = 0;
     for (const slot of this.slots) {
-      i++;
       if (!slot.body) continue;
       slot.age += dt;
-      if (slot.age > LIFETIME) this._release(slot);
-      else if (slot.shotgun) hullCount = i + 1;
-      else brassCount = i + 1;
-    }
-    this.mesh.count = brassCount;
-    this.hullMesh.count = hullCount;
-    this.mesh.visible = brassCount > 0;
-    this.hullMesh.visible = hullCount > 0;
-    if (brassCount + hullCount === 0) return;
-    // Write instance matrices; dead slots collapse to zero scale.
-    i = -1;
-    for (const slot of this.slots) {
-      i++;
-      const slotFade = slot.body ? Math.min(1, (LIFETIME - slot.age) / FADE) : 0;
-      // Overwrite BOTH matrices, including a recycled slot's former variant.
-      for (let variant = 0; variant < 2; variant++) {
-        const mesh = variant === 0 ? this.mesh : this.hullMesh;
-        const fade = slot.shotgun === (mesh === this.hullMesh) ? slotFade : 0;
-        this._s.set(fade * slot.radiusScale, fade * slot.lengthScale, fade * slot.radiusScale);
-        this._m.compose(slot.proxy.position, slot.proxy.quaternion, this._s);
-        mesh.setMatrixAt(i, this._m);
+      if (slot.age > LIFETIME) {
+        this._release(slot);
+        continue;
       }
+      const fade = Math.min(1, (LIFETIME - slot.age) / FADE);
+      this._s.set(slot.radiusScale, slot.lengthScale, slot.radiusScale).multiplyScalar(fade);
+      this._m.compose(slot.proxy.position, slot.proxy.quaternion, this._s);
+      const mesh = slot.shotgun ? this.hullMesh : this.mesh;
+      mesh.setMatrixAt(mesh.count++, this._m);
     }
   }
 }

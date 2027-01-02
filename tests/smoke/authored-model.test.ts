@@ -9,7 +9,6 @@ import { PhysicsSystem } from '../../src/physics/index.ts';
 import { LAYER } from '../../src/physics/surfaces.ts';
 import { CameraRig } from '../../src/player/camera.ts';
 import { PlayerSystem } from '../../src/player/index.ts';
-import type { RenderSystem } from '../../src/render/index.ts';
 import { SCENE_LUX } from '../../src/sky/atmosphere.ts';
 import {
   type AttachmentConfig,
@@ -600,9 +599,7 @@ test('attachments mount and unmount without leaking or drifting', (): void => {
   releaseAttachmentMounts(mounted);
   const viewmodel = new Viewmodel(
     createTestContext({
-      providers: {
-        render: fixture<RenderSystem>({ screenSize: new THREE.Vector2(1920, 1080) }),
-      },
+      canvas: fixture<HTMLCanvasElement>({ height: 1080 }),
     })
   );
   // The active socket follows a transformed/animated mount, not a baked offset.
@@ -818,8 +815,8 @@ test('the laser spot follows the nearest surface without dealing damage', (): vo
     providers: {
       physics,
       player: new PlayerSystem(),
-      render: fixture<RenderSystem>({ screenSize: new THREE.Vector2(1920, 1080) }),
     },
+    canvas: fixture<HTMLCanvasElement>({ height: 1080 }),
   });
   const laser = new WeaponLaser(context);
   const rig = new CameraRig(context);
