@@ -75,6 +75,9 @@ export const COMBAT = {
   firstBurstMin: 0.4,
   firstBurstMax: 1.4,
 
+  /** What a hit adds to suppression, and a blast from its edge to its centre. */
+  suppressHit: 0.35,
+  suppressBlast: 1.4,
   suppressDecay: 0.55,
   suppressMax: 1.6,
 } as const;

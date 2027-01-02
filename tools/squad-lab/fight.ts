@@ -688,7 +688,7 @@ export class Fight {
     for (const { u, foe, rounds, damage } of hits) {
       if (rounds) {
         // A miss does not spoil a soldier's aim, but it does make them think again.
-        const rattled = u.side === SQUAD ? 0.05 * rounds : damage ? 0.35 : 0;
+        const rattled = u.side === SQUAD ? 0.05 * rounds : damage ? COMBAT.suppressHit : 0;
         foe.suppressed = Math.min(COMBAT.suppressMax, foe.suppressed + rattled);
         this.alarm(foe, u.place, damage > 0);
       }
@@ -767,7 +767,10 @@ export class Fight {
       const open = map.seen(1, u.stand, at, place) > 0 ? 1 : map.travel(at, place) < 1 ? 0.65 : 0;
       if (left <= 0 || open === 0) continue;
       this.alarm(u, at, true);
-      u.suppressed = Math.min(COMBAT.suppressMax, u.suppressed + 1.4 * left * open);
+      u.suppressed = Math.min(
+        COMBAT.suppressMax,
+        u.suppressed + COMBAT.suppressBlast * left * open
+      );
       this.wound(u, damage * left ** (u.side === PLAYER ? 1.6 : 2) * open);
     }
   }

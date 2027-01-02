@@ -298,7 +298,7 @@ export class AiSystem {
         if (exposure === 0) continue;
         const f = 1 - d / radius;
         this._v.copy(a.position).sub(e.position).normalize();
-        a.suppress(1.4 * f * exposure);
+        a.suppress(COMBAT.suppressBlast * f * exposure);
         // Damage flows through the shared damage:dealt chain so a kill is
         // credited to the thrower (score + killfeed) exactly like a gunshot.
         // `point` is scratch, valid only during the event.

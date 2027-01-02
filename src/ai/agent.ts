@@ -365,7 +365,7 @@ export class Agent implements Watcher, Contact {
   applyDamage(amount: number, part: string, point: THREE.Vector3, dir?: THREE.Vector3): void {
     if (!this.alive) return;
     this.health -= amount;
-    this.suppress(0.35);
+    this.suppress(COMBAT.suppressHit);
     // knowing where it came from
     if (dir) {
       _v.copy(point).addScaledVector(dir, -14);

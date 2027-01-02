@@ -77,10 +77,13 @@ archive or compares several.
 
 A trained network (`src/ai/squad-brain.ts`) gives soldiers every order from the moment they appear:
 each picks where to go and how to shoot. They share what they have seen and heard, never the
-player's real position, and search the whole map until there is a sign of the player. The network is trained offline in
-[tools/squad-lab](tools/squad-lab/README.md), where soldiers think with the same modules
-(`src/ai/squad-belief.ts`, `squad-options.ts`, `squad-policy.ts`, `squad-map.ts`) and the numbers in
-`src/ai/tuning.ts`; retrain after changing what they describe to the network. The asset build writes
+player's real position, and search the whole map until there is a sign of the player. The network is
+trained offline in [tools/squad-lab](tools/squad-lab/README.md), whose soldiers run the game's own
+rules: what they see and hear (`src/ai/sight.ts`, `evidence.ts`), believe (`squad-belief.ts`), weigh
+(`squad-options.ts`, `squad-policy.ts`, `squad-map.ts`) and carry out (`squad-mind.ts`,
+`trigger.ts`), with the numbers in `tuning.ts`. Change a rule there, never in only one of the two,
+and retrain afterwards. Only bodies differ: the game moves them with physics and animation, training
+from place to place. The asset build writes
 the network and the map's sightlines and routes to `public/models/squads/`; Survival does not start
 without them.
 
