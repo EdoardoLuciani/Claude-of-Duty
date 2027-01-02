@@ -291,7 +291,7 @@ export class RenderSystem {
     this.renderer.getDrawingBufferSize(this.screenSize);
   }
 
-  /** World casters whose sun-shadow depth bypasses Three; see StaticShadowPass. */
+  /** World meshes drawn past Three; see StaticShadowPass and WorldDrawingPipeline. */
   setStaticShadowCasters(casters: readonly StaticShadowCaster[]): void {
     this._staticCasters = casters;
   }

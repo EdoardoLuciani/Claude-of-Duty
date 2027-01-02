@@ -407,6 +407,7 @@ try {
     async (): Promise<{
       lit: number;
       differing: number;
+      kept: boolean;
       replayed: number[];
       visible: number[];
     }> => {
@@ -439,10 +440,13 @@ try {
         return pixels;
       };
       try {
+        const own = await draw();
+        const states = passes.map(([, pass]): unknown[] => pass.state);
+        frame(); // nothing changed, so this must replay rather than prepare again
+        const kept = passes.every(([, pass], i): boolean => pass.state === states[i]);
+        for (let i = 0; i < 11; i++) frame(); // back to the same AO pattern
         world.passes.clear(); // without passes of its own it is Three's pipeline
         const three = await draw();
-        for (const [key, pass] of passes) world.passes.set(key, pass);
-        const own = await draw();
         let lit = 0,
           differing = 0;
         for (let i = 0; i < three.length; i++) {
@@ -453,6 +457,7 @@ try {
         return {
           lit: lit / three.length,
           differing: differing / three.length,
+          kept,
           replayed: passes.map(
             ([, { visible }]): number => visible.filter((d): boolean => d.prepared !== null).length
           ),
@@ -802,16 +807,12 @@ try {
   for (const opening of result.aiOpenings) {
     if (!opening.walkable) failures.push(`${opening.name} is not walkable just inside`);
   }
-  assert.ok(worldDraws.lit > 0.5, `the world frame is mostly black: ${JSON.stringify(worldDraws)}`);
-  assert.ok(
-    worldDraws.visible.every((n): boolean => n > 20),
-    `too few world draws: ${JSON.stringify(worldDraws)}`
-  );
-  assert.deepEqual(worldDraws.replayed, worldDraws.visible, 'world draws still go through Three');
-  assert.ok(
-    worldDraws.differing < 1e-4,
-    `the world differs from Three's drawing: ${JSON.stringify(worldDraws)}`
-  );
+  if (worldDraws.lit < 0.5) failures.push(`world frame is mostly black: ${worldDraws.lit}`);
+  if (worldDraws.visible.some((n): boolean => n < 20)) failures.push('too few world draws');
+  if (!worldDraws.kept || String(worldDraws.replayed) !== String(worldDraws.visible))
+    failures.push('world draws still go through Three');
+  if (worldDraws.differing > 1e-4)
+    failures.push(`world differs from Three's drawing: ${worldDraws.differing}`);
   for (const [i, cascade] of staticShadows.entries()) {
     if (!cascade.covered) failures.push(`sun cascade ${i} has no casters`);
     // Foliage cutout edges may sample alpha a hair apart; geometry must not.

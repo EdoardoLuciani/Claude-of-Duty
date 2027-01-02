@@ -1,8 +1,10 @@
 import type { Camera, RenderTarget, Scene } from 'three';
-import { Color, StandardDrawingPipeline } from 'three/webgpu';
-import type { BufferGeometry, Material, Mesh, Object3D, Renderer } from 'three/webgpu';
+import { MeshStandardNodeMaterial, StandardDrawingPipeline } from 'three/webgpu';
+import type { Object3D, Renderer } from 'three/webgpu';
 
-type WorldMesh = Mesh<BufferGeometry, Material>;
+import type { StaticShadowCaster } from './static-shadows-webgpu.ts';
+
+type WorldMesh = StaticShadowCaster['mesh'];
 type DrawArguments = Parameters<Renderer['renderObject']>;
 type RenderItem = Parameters<StandardDrawingPipeline['pushRenderItem']>;
 
@@ -27,10 +29,8 @@ interface WorldDraw {
 interface WorldPass {
   draws: Map<Object3D, WorldDraw>;
   visible: WorldDraw[];
-  anchor: RenderObject | null;
-  groups: Array<GPUBindGroup | undefined>;
-  width: number;
-  height: number;
+  /** The anchor's render object, target size and bind groups when `draws` were prepared. */
+  state: unknown[];
 }
 
 /**
@@ -40,112 +40,94 @@ interface WorldPass {
  * draws share, and when Three rebuilt the anchor it prepares the rest again too.
  */
 export class WorldDrawingPipeline extends StandardDrawingPipeline {
+  declare renderer: Renderer;
   readonly passes = new Map<RenderTarget, WorldPass>();
   private readonly anchor: WorldMesh;
   /** The pass whose render list Three is building. */
-  private listing: WorldPass | null = null;
+  private listing: WorldPass | undefined;
   private lastDrawn: RenderObject | null = null;
-  private readonly submit: (object: RenderObject) => void;
 
   constructor(
-    renderer: Renderer,
+    { backend }: Renderer,
     private readonly camera: Camera,
     targets: readonly RenderTarget[],
     meshes: readonly WorldMesh[]
   ) {
     super();
-    const { backend, info } = renderer;
     const draw = backend.draw.bind(backend);
-    backend.draw = (object, drawInfo): void => {
+    backend.draw = (object, info): void => {
       this.lastDrawn = object;
-      draw(object, drawInfo);
+      draw(object, info);
     };
-    this.submit = (object): void => draw(object, info);
     // Material properties that change, such as a lamp's glow, need Three's comparison.
     const fixed = meshes.filter(
       ({ material }): boolean =>
         !material.transparent &&
-        !(
-          'emissive' in material &&
-          material.emissive instanceof Color &&
-          material.emissive.getHex()
-        )
+        !(material instanceof MeshStandardNodeMaterial && material.emissive.getHex())
     );
     const size = ({ geometry }: WorldMesh): number => geometry.index?.count ?? Number.MAX_VALUE;
     const anchor = fixed
       .filter(({ layers }): boolean => layers.isEnabled(1)) // in the prepass too
       .reduce((a, b): WorldMesh => (size(b) < size(a) ? b : a));
-    this.anchor = anchor;
     for (const target of targets) {
       const draws = new Map<Object3D, WorldDraw>();
       for (const mesh of fixed)
         if (mesh !== anchor) draws.set(mesh, { mesh, prepared: null, z: 0 });
-      this.passes.set(target, {
-        draws,
-        visible: [],
-        anchor: null,
-        groups: [],
-        width: 0,
-        height: 0,
-      });
+      this.passes.set(target, { draws, visible: [], state: [] });
     }
-    anchor.onAfterRender = (_renderer, _scene, camera): void => {
-      const target = renderer.getRenderTarget();
-      const pass = target && camera === this.camera && this.passes.get(target);
-      if (pass && renderer.drawingPipeline === this) this._draw(renderer, pass);
+    this.anchor = anchor;
+    anchor.frustumCulled = false;
+    anchor.renderOrder = -Infinity;
+    anchor.onAfterRender = (_renderer, _scene, view): void => {
+      const pass = this._pass(view);
+      if (pass) this._draw(pass);
     };
+  }
+
+  /** The world pass being rendered; nested shadow renders have their own camera. */
+  _pass(camera: Camera): WorldPass | undefined {
+    const target = this.renderer.getRenderTarget();
+    return target && camera === this.camera ? this.passes.get(target) : undefined;
   }
 
   override begin(camera: Camera, renderContext: unknown): void {
     super.begin(camera, renderContext);
-    const target = this.renderer?.getRenderTarget();
-    this.listing = (target && camera === this.camera && this.passes.get(target)) || null;
+    this.listing = this._pass(camera);
     if (this.listing) this.listing.visible.length = 0;
-  }
-
-  override isCulled(object: Object3D, camera: Camera): boolean {
-    return !(this.listing && object === this.anchor) && super.isCulled(object, camera);
   }
 
   override pushRenderItem(...item: RenderItem): void {
     const [, object, , , , z] = item;
-    const { listing } = this;
-    const draw = listing?.draws.get(object);
-    if (listing && draw) {
+    const draw = this.listing?.draws.get(object);
+    if (this.listing && draw) {
       draw.z = z;
-      listing.visible.push(draw);
-      return;
-    }
-    if (listing && object === this.anchor) item[4] = -Infinity; // the group order: draw it first
-    super.pushRenderItem(...item);
+      this.listing.visible.push(draw);
+    } else super.pushRenderItem(...item);
   }
 
-  _draw(renderer: Renderer, pass: WorldPass): void {
+  _draw(pass: WorldPass): void {
     const anchor = this.lastDrawn;
     if (anchor?.object !== this.anchor) return; // its pipeline is not ready yet
-    const groups = this._groups(renderer, anchor);
+    const { backend, info } = this.renderer;
     const { width, height } = anchor.context;
-    if (
-      anchor !== pass.anchor ||
-      width !== pass.width ||
-      height !== pass.height ||
-      groups.some((group, i): boolean => group !== pass.groups[i])
-    ) {
-      Object.assign(pass, { anchor, groups, width, height });
+    const groups = anchor.getBindings().map((group): unknown => backend.get(group).group);
+    const state = [anchor, width, height, ...groups];
+    if (state.some((value, i): boolean => value !== pass.state[i])) {
+      pass.state = state;
       for (const draw of pass.draws.values()) draw.prepared = null;
     }
     pass.visible.sort((a, b): number => a.z - b.z);
     for (const draw of pass.visible)
-      if (draw.prepared) this.submit(draw.prepared);
-      else this._prepare(renderer, draw, anchor);
+      if (draw.prepared) backend.draw(draw.prepared, info);
+      else this._prepare(draw, anchor);
   }
 
   /** Let Three draw the mesh, and keep the result if the anchor refreshes all it shares. */
-  _prepare(renderer: Renderer, draw: WorldDraw, anchor: RenderObject): void {
+  _prepare(draw: WorldDraw, anchor: RenderObject): void {
     const { mesh } = draw;
     const { scene, camera, lightsNode, clippingContext } = anchor;
     const { geometry, material } = mesh;
-    renderer.renderObject(
+    this.renderer.renderObject(
       mesh,
       scene,
       camera,
@@ -166,11 +148,5 @@ export class WorldDrawingPipeline extends StandardDrawingPipeline {
           !group.bindings.some(({ groupNode }): boolean => groupNode?.shared === true)
       );
     if (covered) draw.prepared = object;
-  }
-
-  _groups(renderer: Renderer, object: RenderObject): WorldPass['groups'] {
-    return object
-      .getBindings()
-      .map((group): GPUBindGroup | undefined => renderer.backend.get(group).group);
   }
 }
