@@ -1,5 +1,5 @@
 /** Soldier rig: 25 bones, metres, feet at Y=0, facing +Z; character-right is -X.
- * Local +Y points down each bone, +Z roughly forward, matching ragdoll adoption.
+ * Local +Y points down each bone, +Z roughly forward.
  * The bind pose is patrol carry rather than a T-pose.
  */
 

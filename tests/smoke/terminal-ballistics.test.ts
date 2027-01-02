@@ -274,16 +274,15 @@ for (const overlap of ['none', 'masonry', 'bone'])
     f.phys.ragdolls.push(
       checkedFixture<Ragdoll>({
         actor: {},
-        boneCount: overlap === 'bone' ? 2 : 1,
-        boneHead: new Int32Array([0, 2]),
-        boneTail: new Int32Array([1, 3]),
-        boneRadius: new Float32Array([0.1, 0.05]),
-        px: new Float64Array([2, 2, 2, 2]),
-        py: new Float64Array([0.3, 1.5, 0.3, 1.5]),
-        pz: new Float64Array([0, 0, 0, 0]),
-        aabb: { minx: 1.9, maxx: 2.1, miny: 0.2, maxy: 1.6, minz: -0.1, maxz: 0.1 },
-        boneNames: ['torso', 'arm'],
-        applyImpulse(): void {},
+        capsules: [
+          { part: 'torso', radius: 0.1 },
+          ...(overlap === 'bone' ? [{ part: 'arm', radius: 0.05 }] : []),
+        ].map((c): Ragdoll['capsules'][number] => ({
+          ...c,
+          a: new THREE.Vector3(2, 0.3, 0),
+          b: new THREE.Vector3(2, 1.5, 0),
+        })),
+        kick(): void {},
       })
     );
     if (overlap === 'masonry') wall(f, 'concrete', 0.1);

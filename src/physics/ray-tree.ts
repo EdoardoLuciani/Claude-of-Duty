@@ -38,7 +38,7 @@ const BARY_EPS = 1e-6;
 const PARALLEL = 1e12;
 
 /** Finite for a zero component, so that a ray within a plane meets it at 0 rather than NaN. */
-export function inverse(d: number): number {
+function inverse(d: number): number {
   return 1 / (d || 1e-30);
 }
 
