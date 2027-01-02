@@ -34,7 +34,7 @@ export interface StaticMeshOptions {
   ballisticSurface?: SurfaceName;
   sheetThickness?: number;
 }
-export interface WorldAabb {
+interface WorldAabb {
   minx: number;
   miny: number;
   minz: number;
@@ -48,7 +48,6 @@ interface ContactBuffer {
   ny: Float32Array;
   nz: Float32Array;
   depth: Float32Array;
-  s: Float32Array;
   tri: Int32Array;
 }
 
@@ -93,8 +92,6 @@ export class StaticWorld implements RayFilter {
     ny: new Float32Array(256),
     nz: new Float32Array(256),
     depth: new Float32Array(256),
-    /** Parameter along the query segment where the contact sits, 0..1. */
-    s: new Float32Array(256),
     tri: new Int32Array(256),
   };
   aabb: WorldAabb = { minx: 0, miny: 0, minz: 0, maxx: 0, maxy: 0, maxz: 0 };
@@ -611,7 +608,6 @@ export class StaticWorld implements RayFilter {
       cts.ny[k] = ny;
       cts.nz[k] = nz;
       cts.depth[k] = radius - d;
-      cts.s[k] = cl.s;
       cts.tri[k] = tri;
       k++;
     }

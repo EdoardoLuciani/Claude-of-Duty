@@ -14,8 +14,6 @@ interface ClosestResult {
   bx: number;
   by: number;
   bz: number;
-  s: number;
-  t: number;
 }
 interface HitRecord {
   hit: boolean;
@@ -34,7 +32,7 @@ interface HitRecord {
 
 /** A closest-feature record. Reused everywhere; never allocated per query. */
 export function makeClosest(): ClosestResult {
-  return { d2: 0, ax: 0, ay: 0, az: 0, bx: 0, by: 0, bz: 0, s: 0, t: 0 };
+  return { d2: 0, ax: 0, ay: 0, az: 0, bx: 0, by: 0, bz: 0 };
 }
 
 /** A raycast/sweep result record. */
@@ -53,46 +51,6 @@ export function makeHitRecord(): HitRecord {
     object: -1,
     frontFace: true,
   };
-}
-
-/**
- * Slab test against an AABB using precomputed reciprocal direction.
- * Returns the entry distance, or Infinity on miss. Handles rays starting
- * inside the box (returns 0).
- */
-export function rayAabb(
-  ox: number,
-  oy: number,
-  oz: number,
-  ix: number,
-  iy: number,
-  iz: number,
-  minx: number,
-  miny: number,
-  minz: number,
-  maxx: number,
-  maxy: number,
-  maxz: number,
-  tmax: number
-): number {
-  let t0 = (minx - ox) * ix;
-  let t1 = (maxx - ox) * ix;
-  let lo = t0 < t1 ? t0 : t1;
-  let hi = t0 < t1 ? t1 : t0;
-  t0 = (miny - oy) * iy;
-  t1 = (maxy - oy) * iy;
-  const lo1 = t0 < t1 ? t0 : t1;
-  const hi1 = t0 < t1 ? t1 : t0;
-  if (lo1 > lo) lo = lo1;
-  if (hi1 < hi) hi = hi1;
-  t0 = (minz - oz) * iz;
-  t1 = (maxz - oz) * iz;
-  const lo2 = t0 < t1 ? t0 : t1;
-  const hi2 = t0 < t1 ? t1 : t0;
-  if (lo2 > lo) lo = lo2;
-  if (hi2 < hi) hi = hi2;
-  if (hi < 0 || lo > hi || lo > tmax) return Infinity;
-  return lo < 0 ? 0 : lo;
 }
 
 /** Ericson, Real-Time Collision Detection §5.1.5. Writes out.b* = point on tri. */
@@ -184,7 +142,7 @@ function closestPtPointTriangle(
 
 /**
  * Closest points between segments p1q1 and p2q2 (Ericson §5.1.9).
- * Writes out.a* (on segment 1), out.b* (on segment 2), out.s/out.t, out.d2.
+ * Writes out.a* (on segment 1), out.b* (on segment 2), out.d2.
  */
 export function closestPtSegSeg(
   p1x: number,
@@ -251,8 +209,6 @@ export function closestPtSegSeg(
   out.bx = bx;
   out.by = by;
   out.bz = bz;
-  out.s = s;
-  out.t = t;
   const ex = ax - bx,
     ey = ay - by,
     ez = az - bz;
@@ -270,7 +226,6 @@ function keepCloser(d: number, best: number, out: ClosestResult): number {
   out.bx = _tmp.bx;
   out.by = _tmp.by;
   out.bz = _tmp.bz;
-  out.s = _tmp.s;
   return d;
 }
 
@@ -279,7 +234,7 @@ function keepCloser(d: number, best: number, out: ClosestResult): number {
  * point pair (out.a* on the segment, out.b* on the triangle).
  *
  * This is the single most important routine in the system: capsule sweeps,
- * capsule overlap, ragdoll bone collision and rigid-body probes all reduce to
+ * capsule overlap, ragdoll joints and rigid-body probes all reduce to
  * it. Cost is ~5 sub-queries worst case, early-outs on intersection.
  */
 export function segTriangleClosest(
@@ -344,8 +299,6 @@ export function segTriangleClosest(
           out.bx = ix;
           out.by = iy;
           out.bz = iz;
-          out.s = u;
-          out.t = 0;
           return 0;
         }
       }
@@ -372,7 +325,6 @@ export function segTriangleClosest(
       out.bx = _tmp.bx;
       out.by = _tmp.by;
       out.bz = _tmp.bz;
-      out.s = endpoint;
       // The endpoint's closest triangle point defines a separating plane.
       // If the rest of the segment heads away from it, no edge test can improve d.
       const along = ex * sx + ey * sy + ez * sz;
