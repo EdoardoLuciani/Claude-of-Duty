@@ -28,10 +28,13 @@ export async function measureTemporal(renderer: Renderer): Promise<{
     half = plane(size / 2),
     zero = plane(size),
     halfZero = plane(size / 2),
-    opaque = plane(size, 3),
+    // Device depth: the sky at the far plane, and a wall in front of it.
+    sky = plane(size, 1),
+    halfSky = plane(size / 2, 1),
+    opaque = plane(size, 0.97),
     across = plane(size, (2 * 4) / size);
   const input = uniformTexture(full),
-    guide = uniformTexture(zero),
+    guide = uniformTexture(sky),
     motion = uniformTexture(zero);
   const pass = new TemporalResolve(new PerspectiveCamera(), input, guide, motion);
   const read = new BakePass('Read temporal centre', textureLoad(pass.output, ivec2(8, 8)));
@@ -40,7 +43,7 @@ export async function measureTemporal(renderer: Renderer): Promise<{
     src: DataTexture,
     center: number,
     gain: number,
-    surface = src === full ? zero : halfZero,
+    surface = src === full ? sky : halfSky,
     flow = src === full ? zero : halfZero
   ): void => {
     const w = src.width;
@@ -57,7 +60,9 @@ export async function measureTemporal(renderer: Renderer): Promise<{
     motion.value = flow;
     pass.begin(size, size, w, w, gain);
     try {
-      for (const node of pass.computeNodes) void renderer.compute(node); // The game renderer is already initialized.
+      // The game renderer is already initialized; upload the fixtures before the raw dispatch.
+      for (const fixture of [src, surface, flow]) renderer.initTexture(fixture);
+      pass.dispatch(renderer);
     } finally {
       pass.end();
     }
@@ -96,6 +101,8 @@ export async function measureTemporal(renderer: Renderer): Promise<{
   } finally {
     read.material.dispose();
     target.dispose();
-    for (const fixture of [full, half, zero, halfZero, opaque, across]) fixture.dispose();
+    pass.dispose();
+    for (const fixture of [full, half, zero, halfZero, sky, halfSky, opaque, across])
+      fixture.dispose();
   }
 }
