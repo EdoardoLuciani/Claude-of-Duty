@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 import type { SystemId } from './context.ts';
@@ -25,7 +26,7 @@ export class ModelSystem {
   constructor(private readonly map: PlayableMap = DEFAULT_PLAYABLE_MAP) {}
 
   async init(): Promise<void> {
-    this.loader = new GLTFLoader();
+    this.loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
     this.worldPrefetch = watch(this._prefetchWorld());
   }
 

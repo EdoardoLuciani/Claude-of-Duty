@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-/** Compile the authored worlds and cook meshoptimizer collision. */
+/** Compile and cook the authored worlds. */
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -13,6 +13,7 @@ import { Assembler } from '#worldgen/builder';
 import { bakeMinimap } from '#worldgen/minimap-bake';
 import { bakePhysicsNav } from '#worldgen/nav-bake';
 
+import { gltfpack } from '../build/gltfpack.ts';
 import { PLAYABLE_MAPS, SESSION_MODE_POLICY } from '../src/core/playable-maps.ts';
 import { isMesh } from '../src/core/three-guards.ts';
 import { PhysicsSystem } from '../src/physics/index.ts';
@@ -55,6 +56,11 @@ function cacheReady(out: string, sourceHash: string): boolean {
   );
 }
 
+/** Materials name the finishes, so they stay apart (`-km`), and have no maps, so texture coordinates
+ * must be kept (`-kv`). 16 bits round positions to 2 mm in town and 4 mm on
+ * the range, so what lies on a surface must stand off it by more. */
+const VISUAL_FLAGS = '-km -ke -kv -mi -vpf -vp 16 -vtf -vt 16 -cc'.split(' ');
+
 /** JSON would turn NaN or Infinity into null. */
 function finite(key: string, value: unknown): unknown {
   if (typeof value === 'number' && !Number.isFinite(value))
@@ -70,11 +76,10 @@ async function compileWorld(
   const started = performance.now();
   const A = new Assembler();
   const { metadata, playable } = PLAYABLE_MAP_BUILDERS[map.id](A);
-  const visualRoot = new THREE.Group();
-  visualRoot.name = 'world';
+  const visualScene = new THREE.Scene();
   // Keep collision/nav on the canonical buckets, independent of visual compaction.
   const collisionSource = new THREE.Scene();
-  A.finalize(visualRoot, collisionSource);
+  A.finalize(visualScene, collisionSource);
 
   const collision = buildCollision(collisionSource);
   const collisionBuffer = await exportGlb(collision.scene);
@@ -108,10 +113,8 @@ async function compileWorld(
       )
     : undefined;
   const skyBake = gatherSky();
-  const visualScene = new THREE.Scene();
-  visualScene.add(visualRoot);
-  const visualBuffer = await exportGlb(visualScene);
-  const visualGzip = gzipSync(visualBuffer, { level: 9 });
+  const visual = gltfpack(await exportGlb(visualScene), VISUAL_FLAGS);
+  const visualGzip = gzipSync(visual, { level: 9 });
   const visualFile = assetName('visual', visualGzip);
   const minimap = bakeMinimap(phys.staticWorld, metadata);
   const minimapFile = assetName('minimap', minimap, 'png');

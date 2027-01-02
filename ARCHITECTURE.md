@@ -162,10 +162,9 @@ immutable: a browser could keep a miss from the middle of a deploy.
   [`world_architecture/`](tools/blender/world_architecture/README.md). Props come from
   [`world_props/`](tools/blender/world_props/README.md) and share one baked atlas, which the
   `prop` palettes sample through mesh UVs.
-- Visual meshes are packed: byte normals and colors, no UVs on world-projected finishes.
-  Collision keeps its own full-precision geometry.
-- Bundles ship props instanced and `src/world/prop-merge.ts` merges them at load; collision and
-  navigation never see the merge.
+- gltfpack compresses the visual meshes, which have no UVs on world-projected finishes. It merges
+  nodes, so each material is named after its finish. Collision keeps its own full-precision geometry.
+- Walls and ground ship merged by finish; props ship once each, with the places of their copies.
 - The game trusts first-party navigation and lighting bakes; the offline validator checks
   them.
 - Range stations and target faces come from manifest markers via `WorldQueries`; runtime
@@ -226,9 +225,9 @@ never put a CSS filter over the canvas.
 - Depth is reversed. The first-person view owns the nearest tenth of the range, so it draws first
   and never meets a wall.
 - World meshes never move or change after load. The renderer takes them from `world.meshes`, not
-  the scene, and cuts them along one grid of squares for culling. Their sun shadows are redrawn
-  only when the sun has moved. Whatever moves casts into a small map round the camera. Opt out
-  with `castShadow = false`.
+  the scene, and frees them once uploaded. It sorts triangles and prop copies along one grid of
+  squares for culling. Their sun shadows are redrawn only when the sun has moved. Whatever moves
+  casts into a small map round the camera. Opt out with `castShadow = false`.
 - Lamps cast no shadows; a point lamp stops at its room's ceiling (`userData.ceiling`). The
   flashlight is one retained spotlight owned by Weapons, and its shadow map is drawn only while
   it is on. Lamps out of view are skipped; past `MAX.lamps` in view, the rest stay dark.

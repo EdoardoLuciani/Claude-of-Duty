@@ -75,11 +75,16 @@ fn place(v: Vertex) -> mat4x4f {
   let skin = bones[j.x] * v.weights.x + bones[j.y] * v.weights.y + bones[j.z] * v.weights.z + bones[j.w] * v.weights.w;
   return o.model * skin * o.bind;
 }
+// A normal shrinks where its surface is stretched.
+fn turn(model: mat4x4f, n: vec3f) -> vec3f {
+  let m = mat3x3f(model[0].xyz, model[1].xyz, model[2].xyz);
+  return normalize(m * (n / vec3f(dot(m[0], m[0]), dot(m[1], m[1]), dot(m[2], m[2]))));
+}
 @vertex fn surfaceVertex(v: Vertex) -> Varyings {
   let model = place(v);
   let world = model * vec4f(v.position, 1);
   let o = objects[v.object];
-  return Varyings(frame.views[o.view] * world, world.xyz, (model * vec4f(v.normal.xyz, 0)).xyz, v.uv, v.masks.rgb, o.material,
+  return Varyings(frame.views[o.view] * world, world.xyz, turn(model, v.normal.xyz), v.uv, v.masks.rgb, o.material,
     select(0u, u32(v.uv.x), materials[o.material].kind == ARMS), // glove and sleeve
     o.view);
 }

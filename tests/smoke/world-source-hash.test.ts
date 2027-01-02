@@ -14,6 +14,7 @@ test('every imported world input invalidates the cache', (): void => {
   try {
     for (const path of [
       'package.json',
+      'build',
       'src',
       'tools/worldgen',
       'tools/blender/world_props',

@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 /**
  * Build every generated runtime asset, skipping steps whose inputs are unchanged.
- * Blender and gltfpack are needed only when a Blender step is stale.
+ * Blender is needed only when a Blender step is stale, and gltfpack also for a stale world.
  * OW_SKIP_ASSETS=1 (`bun run build:ci`) skips Blender/model assets, but builds the world, which
  * runs Blender only for a changed prop recipe, and what soldiers know of it.
  *

@@ -5,14 +5,13 @@ import { loadGLTF, prefetchAssets } from '../core/gltf-loader.ts';
 import { hasOwn } from '../core/guards.ts';
 import { DEG, luminance } from '../core/math.ts';
 import type { WorldManifest } from '../core/model-metadata.ts';
-import { isInstancedMesh, isSingleMaterialMesh } from '../core/three-guards.ts';
+import { isSingleMaterialMesh } from '../core/three-guards.ts';
 import { SURFACES_URL } from '../materials/index.ts';
 import type { SurfaceMaps } from '../materials/surface.ts';
 import { parseSurfaceName } from '../physics/surfaces.ts';
 import { SCENE_LUX } from '../sky/atmosphere.ts';
 import { tickStreetlightOutage } from './lighting.ts';
 import { PALETTE } from './palette.ts';
-import { mergeProps } from './prop-merge.ts';
 import { WorldQueries } from './queries.ts';
 
 const PROP_ATLAS_URL = 'models/props/world-props.runtime.glb';
@@ -103,27 +102,15 @@ export class WorldSystem {
 
     ctx.scene.add(this.root);
     this.root.updateWorldMatrix(true, true);
-    const adopt = (mesh: WorldMesh): void => {
-      mesh.castShadow = mesh.userData.castShadow !== false;
-      this.meshes.push(mesh);
-    };
-    const props: THREE.InstancedMesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>[] = [];
     this.root.traverse((object): void => {
       if (!isSingleMaterialMesh(object)) return;
-      const palette: unknown = object.userData.palette;
-      if (typeof palette !== 'string' || !hasOwn(PALETTE, palette))
-        throw new Error(`[world] unknown palette on ${object.name}`);
-      const mesh = Object.assign(object, { material: this._material(palette) });
-      if (isInstancedMesh(mesh)) props.push(mesh);
-      else adopt(mesh);
+      const { name: palette, userData } = object.material;
+      if (!hasOwn(PALETTE, palette)) throw new Error(`[world] unknown palette ${palette}`);
+      object.castShadow = userData.castShadow !== false;
+      this.meshes.push(Object.assign(object, { material: this._material(palette) }));
     });
-    for (const mesh of mergeProps(props)) {
-      mesh.matrixWorld.copy(this.root.matrixWorld);
-      adopt(mesh);
-    }
     // Nothing here moves, so the renderer takes `meshes` once and the scene need not hold them.
-    for (const mesh of [...props, ...this.meshes]) mesh.removeFromParent();
-    props.length = 0; // the closures above share this scope and would keep every source prop
+    for (const mesh of this.meshes) mesh.removeFromParent();
 
     const physics = ctx.get('physics');
     assets.collision!.traverse((object): void => {

@@ -27,7 +27,8 @@ const LONG_BACK = FIRING_LINE - 166;
 const FRONT = 16;
 const SIDE = 7.5;
 const ENTRY = 5.6;
-const FLOOR_PAINT = 0.005;
+/** How far paint stands off its surface; the cook rounds positions here to 4 mm. */
+const PAINT = 0.005;
 const APRON_EDGE = 5;
 const OUTER = HALF_WIDTH + 0.4;
 const matrix = new THREE.Matrix4();
@@ -85,7 +86,7 @@ function groundLine(
     A,
     key,
     (x0 + x1) / 2,
-    FLOOR_PAINT,
+    PAINT,
     (z0 + z1) / 2,
     Math.hypot(dx, dz),
     width,
@@ -104,7 +105,7 @@ function sign(
 ): void {
   const w = (text.length * 0.92 + 1.35) * height;
   box(A, `training_board_${section}`, x, y, z - 0.033, w, height * 1.6, 0.066);
-  paintText(A, 'training_letter', text, x, y, z + 0.002, height);
+  paintText(A, 'training_letter', text, x, y, z + PAINT, height);
 }
 
 function panelRun(
@@ -323,8 +324,8 @@ function targets(A: Assembler): void {
     A.putS('training_target_face', x, y, z - faceDepth / 2, 0, width, height, faceDepth);
     const radius = width * 0.46;
     for (const inner of [0.34, 0.57, 0.8])
-      paintRing(A, 'training_ink', x, y, z + 0.002, radius * inner, radius * (inner + 0.045));
-    paintRing(A, 'training_red', x, y, z + 0.002, 0, radius * 0.22);
+      paintRing(A, 'training_ink', x, y, z + PAINT, radius * inner, radius * (inner + 0.045));
+    paintRing(A, 'training_red', x, y, z + PAINT, 0, radius * 0.22);
     const top = y + height / 2;
     A.putS('training_post', x, top, z - 0.119, 0, 0.75, 0.24, 0.75);
     sign(
@@ -401,7 +402,7 @@ function pavilion(A: Assembler): void {
 
   for (const [i, { x }] of RANGE_TARGETS.entries()) {
     groundLine(A, 'training_white', x - 0.98, FIRING_LINE, x + 0.98, FIRING_LINE, 0.12);
-    paintText(A, 'training_ink', RANGE_LABELS[i], x, FLOOR_PAINT, FIRING_LINE - 3.4, 0.52, true);
+    paintText(A, 'training_ink', RANGE_LABELS[i], x, PAINT, FIRING_LINE - 3.4, 0.52, true);
   }
 }
 
@@ -419,8 +420,8 @@ function entrySign(
   }
   const width = name.length * 0.22 + 0.37;
   box(A, `training_board_${section}`, x, 1.48, z - 0.07, width, 0.54, 0.14);
-  paintText(A, 'training_letter', name, x, 1.57, z + 0.002, 0.24);
-  paintText(A, 'training_letter', subtitle, x, 1.35, z + 0.002, 0.112);
+  paintText(A, 'training_letter', name, x, 1.57, z + PAINT, 0.24);
+  paintText(A, 'training_letter', subtitle, x, 1.35, z + PAINT, 0.112);
 }
 
 /** Open timber trestles: the cap is the actual landing surface, paint is not collision. */
@@ -470,7 +471,7 @@ function trestle(
       A,
       'training_yellow',
       x,
-      top + FLOOR_PAINT,
+      top + PAINT,
       z + dz * (depth / 2 - 0.12),
       width - 0.1,
       0.12
@@ -480,10 +481,10 @@ function trestle(
 function practiceYard(A: Assembler): void {
   const { x, z } = START_HURDLE;
   entrySign(A, 'yard', 'PARKOUR', 'VAULT TO START', -10.3, 4.4);
-  paintText(A, 'training_ink', 'START', x, FLOOR_PAINT, 6.8, 0.48, true);
+  paintText(A, 'training_ink', 'START', x, PAINT, 6.8, 0.48, true);
   for (const edge of [x - 1.35, x + 1.35]) groundLine(A, 'training_yellow', edge, 6.2, edge, -0.5);
   A.put('industrial_barrier', x, 0, z);
-  paintText(A, 'training_white', 'VAULT', x, FLOOR_PAINT, -0.3, 0.42, true);
+  paintText(A, 'training_white', 'VAULT', x, PAINT, -0.3, 0.42, true);
 
   // The low zigzag feeds the tower without changing the player's jump or mantle rules.
   // Missed jumps land on walkable ground; either side is a route back to the start.
@@ -513,7 +514,7 @@ function practiceYard(A: Assembler): void {
   sign(A, 'yard', '< HIGH WALK', LADDER.x, 5.88, mast, 0.16);
   trestle(A, -13.25, -14.7, 3.45, 2.46, LADDER.y1);
   sign(A, 'yard', 'CLIMB', -13.25, LADDER.y1 - 0.17, -13.46, 0.22);
-  paintText(A, 'training_white', 'HIT A', -12.75, LADDER.y1 + FLOOR_PAINT, -15.15, 0.23, true);
+  paintText(A, 'training_white', 'HIT A', -12.75, LADDER.y1 + PAINT, -15.15, 0.23, true);
   // Jump left from the lookout, turn downrange and line up the offset beam.
   trestle(A, -16.8, -14.7, 1.48, 2.05, 5.38);
   trestle(A, -16.25, -18.28, 0.62, 2.95, 5.62);
@@ -527,7 +528,7 @@ function practiceYard(A: Assembler): void {
   }
   box(A, 'training_roof', -15.5, summit + 1.28, -25, 1.96, 0.12, 4.0);
   sign(A, 'yard', 'CROUCH', -15.5, summit + 1.39, -22.98, 0.18);
-  paintText(A, 'training_white', 'DROP >', -15.5, summit + FLOOR_PAINT, -27.6, 0.22, true);
+  paintText(A, 'training_white', 'DROP >', -15.5, summit + PAINT, -27.6, 0.22, true);
   // Drop once, turn back toward the apron, and pull up two deep ledges.
   // Their solid risers give the mantle probe a face from either side of the tread.
   for (const [z, top] of [
@@ -543,8 +544,8 @@ function practiceYard(A: Assembler): void {
     [-24.16, 6],
   ])
     paintText(A, 'training_yellow', 'PULL UP', -12.65, top - 0.5, z, 0.2, false, Math.PI);
-  paintText(A, 'training_white', 'TURN', -12.65, 3.45 + FLOOR_PAINT, -27.6, 0.27, true);
-  paintText(A, 'training_white', 'HIT B', -12.65, 6 + FLOOR_PAINT, -23, 0.28, true, Math.PI);
+  paintText(A, 'training_white', 'TURN', -12.65, 3.45 + PAINT, -27.6, 0.27, true);
+  paintText(A, 'training_white', 'HIT B', -12.65, 6 + PAINT, -23, 0.28, true, Math.PI);
   sign(A, 'yard', 'SUMMIT', -12.65, 5.8, -21.84, 0.22);
   returnFlight(A);
 }
@@ -564,8 +565,8 @@ function returnFlight(A: Assembler): void {
   box(A, 'wood_prop', x, 6.6, window + 0.13, 1.6, 1.2, 0.26);
   box(A, 'training_board_yard', x, 9.49, window + 0.12, 3.02, 0.22, 0.31);
   paintText(A, 'training_letter', 'WINDOW', x, 9.49, window - 0.04, 0.16, false, Math.PI);
-  paintText(A, 'training_white', 'SPRINT', x, sill + FLOOR_PAINT, edge - 2.35, 0.27, true, Math.PI);
-  paintPlane(A, 'training_yellow', x, sill + FLOOR_PAINT, edge - 0.12, 1.83, 0.14);
+  paintText(A, 'training_white', 'SPRINT', x, sill + PAINT, edge - 2.35, 0.27, true, Math.PI);
+  paintPlane(A, 'training_yellow', x, sill + PAINT, edge - 0.12, 1.83, 0.14);
 
   const lip = edge + gap;
   const top = sill + rise;
@@ -577,7 +578,7 @@ function returnFlight(A: Assembler): void {
     box(A, 'metal_dark', x + side * 2.28, (top - 1.4) / 2, lip + 2.35, 0.16, top - 1.4, 0.18);
     box(A, 'metal_blue', x + side * 0.82, top - 0.74, lip + 1.26, 0.1, 0.13, 2.55, 0.47);
   }
-  paintPlane(A, 'training_yellow', x, top + FLOOR_PAINT, lip + 0.12, 1.73, 0.14);
+  paintPlane(A, 'training_yellow', x, top + PAINT, lip + 0.12, 1.73, 0.14);
   paintText(A, 'training_letter', 'FINISH', x, top - 0.52, lip - 0.005, 0.23, false, Math.PI);
 }
 
@@ -585,14 +586,14 @@ function grenadeBay(A: Assembler): void {
   const x = 15 + BAY_SHIFT;
   entrySign(A, 'bay', 'GRENADE BAY', 'NEAR  FAR', 18.2 + BAY_SHIFT, 4.4);
   groundLine(A, 'training_red', 10.5 + BAY_SHIFT, 7.2, 19.5 + BAY_SHIFT, 7.2, 0.16);
-  paintText(A, 'training_ink', 'THROW LINE', x, FLOOR_PAINT, 8.06, 0.47, true);
+  paintText(A, 'training_ink', 'THROW LINE', x, PAINT, 8.06, 0.47, true);
   for (const [name, z, radius] of [
     ['NEAR', 1.5, 1.6],
     ['FAR', -15.5, 2.65],
   ] as const) {
-    paintRing(A, 'training_red', x, FLOOR_PAINT, z, radius - 0.15, radius, true);
-    paintRing(A, 'training_white', x, FLOOR_PAINT, z, radius * 0.34, radius * 0.34 + 0.085, true);
-    paintText(A, 'training_ink', name, x, FLOOR_PAINT, z + radius + 0.57, 0.49, true);
+    paintRing(A, 'training_red', x, PAINT, z, radius - 0.15, radius, true);
+    paintRing(A, 'training_white', x, PAINT, z, radius * 0.34, radius * 0.34 + 0.085, true);
+    paintText(A, 'training_ink', name, x, PAINT, z + radius + 0.57, 0.49, true);
   }
   A.put('industrial_barrier', x, 0, -6.5);
   paintText(A, 'training_white', 'BOUNCE', x, 0.56, -6.265, 0.24);

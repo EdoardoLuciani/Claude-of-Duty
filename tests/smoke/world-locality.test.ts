@@ -10,12 +10,11 @@ import { Assembler } from '#worldgen/builder';
 import type { BuildingInfo } from '#worldgen/buildings';
 import { facadeWall } from '#worldgen/kit';
 import { BUILDINGS } from '#worldgen/level/layout';
-import { keyedRng, paintMasks } from '#worldgen/util';
+import { keyedRng } from '#worldgen/util';
 
 import { makeHitRecord } from '../../src/physics/math.ts';
 import { StaticWorld } from '../../src/physics/static-world.ts';
 import { LAYER } from '../../src/physics/surfaces.ts';
-import { mergeProps } from '../../src/world/prop-merge.ts';
 
 // With an empty .cache/blender, the first test to need a mesh bakes it in Blender.
 setDefaultTimeout(30_000);
@@ -161,40 +160,6 @@ test('editing one building never re-rolls another', (): void => {
       warp: 0.02,
     }
   );
-
-  // Runtime merging draws every kind of prop with one material at once, transformed as it was placed.
-  const material = new THREE.MeshStandardMaterial();
-  const geometry = paintMasks(new THREE.BoxGeometry(2, 2, 2), ({ out }): void => {
-    out[0] = 0.25;
-    out[1] = 0.5;
-    out[2] = 0.75;
-  });
-  const placed = (
-    castShadow: boolean,
-    ...matrices: THREE.Matrix4[]
-  ): THREE.InstancedMesh<THREE.BufferGeometry, THREE.MeshStandardMaterial> => {
-    const prop = new THREE.InstancedMesh(geometry, material, matrices.length);
-    for (const [i, matrix] of matrices.entries()) prop.setMatrixAt(i, matrix);
-    Object.assign(prop.userData, { palette: 'prop', castShadow });
-    return prop;
-  };
-  const turned = new THREE.Matrix4().makeRotationY(Math.PI / 2).setPosition(5, 1, 5);
-  const merged = mergeProps([
-    placed(true, turned),
-    placed(true, new THREE.Matrix4().makeScale(1, 1, 3).setPosition(9, 1, 9)),
-    placed(false, turned),
-  ]);
-  assert.equal(merged.length, 2, 'one draw, with shadowless clutter apart');
-  const [cell, clutter] = merged;
-  cell.geometry.computeBoundingBox();
-  assert.deepEqual(cell.geometry.boundingBox!.min.toArray(), [4, 0, 4]);
-  assert.deepEqual(cell.geometry.boundingBox!.max.toArray(), [10, 2, 12]);
-  assert.equal(clutter.geometry.getIndex()!.count, geometry.getIndex()!.count);
-  const masks = geometry.getAttribute('color').array;
-  assert.deepEqual(cell.geometry.getAttribute('color').array.slice(masks.length), masks);
-  const facing = new THREE.Vector3().fromBufferAttribute(cell.geometry.getAttribute('normal'), 0);
-  assert(facing.distanceTo(new THREE.Vector3(0, 0, -1)) < 1e-3, 'normals turn with the prop');
-  material.dispose();
 });
 
 test('hard props never pass through each other', (): void => {

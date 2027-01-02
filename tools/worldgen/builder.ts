@@ -53,16 +53,9 @@ const meshMapped = (key: string): boolean => {
   return surface.uvMode === 'mesh';
 };
 
-/** Pack a finished mesh for shipping: bytes for normals and masks, and UVs only where sampled. */
+/** Ready a finished mesh for the cook: unit normals, and UVs only where sampled. */
 function pack(geo: THREE.BufferGeometry, key: string): void {
-  const bytes = (name: string, out: Int8Array | Uint8Array, scale: number): void => {
-    const { array } = geo.getAttribute(name);
-    for (let i = 0; i < out.length; i++) out[i] = Math.round(array[i] * scale);
-    geo.setAttribute(name, new THREE.BufferAttribute(out, 3, true));
-  };
-  const { count } = geo.getAttribute('position');
-  bytes('normal', new Int8Array(count * 3), 127);
-  if (geo.hasAttribute('color')) bytes('color', new Uint8Array(count * 3), 255);
+  geo.normalizeNormals();
   if (!meshMapped(key)) geo.deleteAttribute('uv');
 }
 
@@ -105,14 +98,13 @@ export class Assembler {
     return this.identity ? matrix : _xm.copy(this.xform).multiply(matrix);
   }
 
-  /** A stand-in the game replaces by `palette`; finishes share it where their GLB needs match. */
-  private material(key: string): THREE.Material {
-    const { name, opts } = finish(key);
-    const vertexColors = !!opts.vertexMasks;
-    return this.materials.getOrInsertComputed(
-      `${name}|${vertexColors}`,
-      (): THREE.Material => new THREE.MeshStandardMaterial({ name, vertexColors })
-    );
+  /** A stand-in that names the finish; the cook keeps materials, but not what nodes say. */
+  private material(key: string, castShadow = true): THREE.Material {
+    return this.materials.getOrInsertComputed(`${key}|${castShadow}`, (): THREE.Material => {
+      const material = new THREE.MeshStandardMaterial({ name: key });
+      if (!castShadow) material.userData.castShadow = false;
+      return material;
+    });
   }
 
   // --------------------------------------------------------- static batch --
@@ -207,7 +199,6 @@ export class Assembler {
       pack(source, key);
       const geo = mergeVertices(source);
       const material = this.material(key);
-      const name = `world_${key}`;
       const indices = geo.index!.array;
       let count = indices.length;
       for (const [start, end] of acc.visualRanges) count -= end - start;
@@ -231,15 +222,12 @@ export class Assembler {
             .setIndex(new THREE.BufferAttribute(physical, 1)),
           material
         );
-        collider.name = name;
         Object.assign(collider.userData, impact(key));
         collisionSource.add(collider);
       }
       geo.deleteAttribute('_solid');
       this.stats.staticTris += indices.length / 3;
       const mesh = new THREE.Mesh(geo, material);
-      mesh.name = name;
-      mesh.userData.palette = key;
       root.add(mesh);
       this.stats.drawCalls++;
     }
@@ -250,7 +238,7 @@ export class Assembler {
       const n = p.matrices.length;
       if (n === 0) continue;
       pack(p.geo, p.key);
-      const mesh = new THREE.InstancedMesh(p.geo, this.material(p.key), n);
+      const mesh = new THREE.InstancedMesh(p.geo, this.material(p.key, p.castShadow), n);
       mesh.name = `prop_${id}`;
       for (const [i, matrix] of p.matrices.entries()) mesh.setMatrixAt(i, matrix);
       if (!p.visualOnly) {
@@ -258,8 +246,6 @@ export class Assembler {
         Object.assign(collider.userData, impact(p.key, p));
         collisionSource.add(collider);
       }
-      mesh.userData.palette = p.key;
-      mesh.userData.castShadow = p.castShadow !== false;
       root.add(mesh);
       this.stats.drawCalls++;
       this.stats.instances += n;
