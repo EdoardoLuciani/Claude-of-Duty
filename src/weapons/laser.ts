@@ -1,10 +1,7 @@
 import * as THREE from 'three';
-import { attribute, float, max, smoothstep, uniform, uv } from 'three/tsl';
-import { MeshBasicNodeMaterial } from 'three/webgpu';
 
 import type { EngineContext, EngineSystems } from '../core/context.ts';
 import { MASK } from '../physics/surfaces.ts';
-import { autoDimmer } from '../render/pre-gain.ts';
 import { SCENE_LUX } from '../sky/atmosphere.ts';
 import { sampleMountedEmitter } from './viewmodel.ts';
 
@@ -12,6 +9,21 @@ import { sampleMountedEmitter } from './viewmodel.ts';
 const MODULE_LUMINANCE = 50;
 /** Brightest vertex color: the green of the surface spot. */
 const SPOT_PEAK = 12;
+/** Bright in the middle and gone at the rim, across the beam and over the spot. */
+function fade(): THREE.DataTexture {
+  const size = 32;
+  const data = new Uint8Array(size * size * 4).fill(255);
+  for (let i = 0; i < size * size; i++) {
+    const x = ((i % size) + 0.5) / size - 0.5;
+    const y = (Math.floor(i / size) + 0.5) / size - 0.5;
+    data[i * 4 + 3] = 255 * (1 - THREE.MathUtils.smoothstep(2 * Math.hypot(x, y), 0.1, 1));
+  }
+  const texture = new THREE.DataTexture(data, size, size);
+  texture.minFilter = texture.magFilter = THREE.LinearFilter;
+  texture.needsUpdate = true;
+  return texture;
+}
+
 /** Output and thickness relative to the weapon module. */
 interface LaserBeam {
   power: number;
@@ -22,18 +34,18 @@ const MODULE: LaserBeam = { power: 1, width: 1 };
 export const DESIGNATOR: LaserBeam = { power: 400, width: 3 };
 
 /** One retained world draw for the beam and surface spot; no lights or decals.
- * Only transforms/attributes change when mounted: the shader is warmed at boot. */
+ */
 export class WeaponLaser {
   readonly geometry = new THREE.BufferGeometry();
-  readonly material = new MeshBasicNodeMaterial({
+  readonly material = new THREE.MeshBasicMaterial({
+    map: fade(),
+    vertexColors: true,
     transparent: true,
     depthWrite: false,
     side: THREE.DoubleSide,
-    forceSinglePass: true,
     blending: THREE.AdditiveBlending,
   });
   readonly mesh = new THREE.Mesh(this.geometry, this.material);
-  private readonly power = uniform(1);
   private readonly positions = new THREE.BufferAttribute(new Float32Array(24), 3).setUsage(
     THREE.DynamicDrawUsage
   );
@@ -54,18 +66,12 @@ export class WeaponLaser {
     // Green 520 nm TOR Mini: a faint scattering ribbon and a bright surface spot.
     const beam = [0.01, 0.4, 0.003];
     const glow = [0.6, SPOT_PEAK, 0.15];
-    const colors = [beam, beam, beam, beam, glow, glow, glow, glow].flat();
+    const colors = [beam, beam, beam, beam, glow, glow, glow, glow]
+      .flat()
+      .map((c): number => c / SPOT_PEAK);
     this.geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
     this.geometry.setIndex([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7]);
-    // The designator dims for a dark-adapted view, but never below the weapon module.
-    const spot = (SPOT_PEAK * MODULE_LUMINANCE) / SCENE_LUX;
-    const power = max(1, this.power.mul(autoDimmer(this.power.mul(spot))));
-    this.material.colorNode = attribute('color', 'vec3')
-      .mul(MODULE_LUMINANCE / SCENE_LUX)
-      .mul(power);
-    this.material.opacityNode = float(1).sub(smoothstep(0.1, 1, uv().sub(0.5).mul(2).length()));
     this.mesh.name = 'weapon-laser';
-    this.mesh.frustumCulled = false;
     this.mesh.visible = false;
     ctx.scene.add(this.mesh);
   }
@@ -84,7 +90,7 @@ export class WeaponLaser {
       this.mesh.visible = false;
       return null;
     }
-    this.power.value = beam.power;
+    this.material.color.setScalar((beam.power * SPOT_PEAK * MODULE_LUMINANCE) / SCENE_LUX);
     const hit = ctx
       .get('physics')
       .raycast(this.origin, this.direction, maxRange, MASK.BULLET, ctx.get('player'));
@@ -92,10 +98,10 @@ export class WeaponLaser {
     this.normal.copy(hit.normal);
 
     this.up.copy(camera.position).sub(this.origin);
-    // Size the beam and spot in part by their projected coverage under temporal AA.
+    // Size the beam and spot in part by their projected coverage.
     const pixelScale =
       (Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * 2 * beam.width) /
-      ctx.get('render').screenSize.height;
+      ctx.get('render').screenSize.y;
     this.side.crossVectors(this.direction, this.up).normalize();
     const startWidth = Math.max(0.0012, this.origin.distanceTo(camera.position) * pixelScale * 0.4);
     const distance = this.end.distanceTo(camera.position);

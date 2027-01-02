@@ -1,13 +1,5 @@
 import * as THREE from 'three';
 import type { CompressedTextureMipmap } from 'three';
-import { mix, normalMap, texture, uv, varying, vec3 } from 'three/tsl';
-import { MeshPhysicalNodeMaterial } from 'three/webgpu';
-import type { TextureNode } from 'three/webgpu';
-
-import type { createArmBlood } from './arm-blood.ts';
-
-const RELIEF_STRENGTH = 0.75;
-const RELIEF_CAVITY = 0.45;
 
 /** Equal-sized authored tiles stay separate layers: no atlas seams or UV remapping.
  * Transcoded KTX2 layers share one format, so each mip level is their bytes back to back. */
@@ -39,49 +31,23 @@ function armTextureArray(maps: THREE.Texture[], srgb: boolean): THREE.Compressed
   return array;
 }
 
-/** One physical graph for glove and sleeve: baked maps on the atlas, fabric relief on the second UVs. */
+/** One material for glove and sleeve; whole steps of U pick the layer. */
 export function createArmSurfaceMaterial(
-  sources: THREE.MeshPhysicalMaterial[],
-  blood: ReturnType<typeof createArmBlood>
-): MeshPhysicalNodeMaterial {
+  sources: THREE.MeshPhysicalMaterial[]
+): THREE.MeshPhysicalMaterial {
   const first = sources.at(0);
   if (!first) throw new Error('Player arms: no authored surfaces');
-  const material = new MeshPhysicalNodeMaterial();
-  material.name = 'Player_arm_surfaces';
-  material.side = first.side;
-  material.specularIntensity = first.specularIntensity;
-  const layers = (
-    slot: 'map' | 'normalMap' | 'roughnessMap' | 'clearcoatNormalMap',
-    srgb = false
-  ): THREE.Texture =>
+  const layers = (slot: 'map' | 'normalMap' | 'roughnessMap', srgb = false): THREE.Texture =>
     armTextureArray(
       sources.map((source): THREE.Texture => source[slot]!),
       srgb
     );
-  material.map = layers('map', true);
-  material.normalMap = layers('normalMap');
-  material.roughnessMap = layers('roughnessMap');
-  // The export's coat slot only carries the fabric tiles; no coat is shaded.
-  const relief = layers('clearcoatNormalMap');
-  material.clearcoatNormalMap = relief;
-  const surface = varying(uv().x.floor()).setInterpolation('flat');
-  const sample = (map: THREE.Texture, channel = 0): TextureNode =>
-    texture(map, uv(channel)).depth(surface);
-  // Occlusion, roughness, and which of the layer's two fabrics is showing.
-  const packed = sample(material.roughnessMap).toVar('armPacked');
-  const tile = sample(relief, 1).toVar('armRelief');
-  const slope = mix(tile.rg, tile.ba, packed.b).mul(2).sub(1).toVar('armSlope');
-  const baked = sample(material.normalMap);
-  // Still encoded, so the slope is halved.
-  material.normalNode = normalMap(vec3(baked.xy.add(slope.mul(RELIEF_STRENGTH / 2)), baked.z));
-  // Yarn gaps and leather pores trap light the slope alone cannot remove.
-  const cavity = slope.dot(slope).mul(RELIEF_CAVITY).oneMinus();
-  material.aoNode = packed.r;
-  blood.decorate(
-    material,
-    sample(material.map).rgb.mul(cavity),
-    packed.g,
-    surface.equal(sources.findIndex((m): boolean => m.name === 'Sleeve')).select(1, 0)
-  );
-  return material;
+  return new THREE.MeshPhysicalMaterial({
+    name: 'Player_arm_surfaces',
+    side: first.side,
+    specularIntensity: first.specularIntensity,
+    map: layers('map', true),
+    normalMap: layers('normalMap'),
+    roughnessMap: layers('roughnessMap'),
+  });
 }

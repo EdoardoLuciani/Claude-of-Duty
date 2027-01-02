@@ -1,9 +1,6 @@
 import * as THREE from 'three';
-import { color, mix, positionGeometry, step } from 'three/tsl';
-import { MeshStandardNodeMaterial } from 'three/webgpu';
 
 import type { EventWeapon } from '../core/events.ts';
-import { samplePackedSurface } from '../core/packed-surface.ts';
 import type { RigidBody } from '../physics/rigidbody.ts';
 import type { SurfaceName } from '../physics/surfaces.ts';
 import { buildBrassTextures, P } from './atlas.ts';
@@ -77,6 +74,8 @@ function hullProfile(): THREE.Vector2[] {
     [CASE_RIM, 0],
     [CASE_RIM, 0.001],
     [0.0046, 0.0015],
+    [0.0046, CASE_LEN / 4 - 1e-4], // brass meets plastic
+    [0.0046, CASE_LEN / 4],
     [0.0046, CASE_LEN],
     [0.0042, CASE_LEN],
     [0.0042, 0.006],
@@ -89,14 +88,11 @@ function shellMesh(
   name: string,
   profile: THREE.Vector2[],
   segments: number,
-  material: MeshStandardNodeMaterial
+  material: THREE.MeshStandardMaterial
 ): THREE.InstancedMesh<THREE.LatheGeometry> {
   const geometry = new THREE.LatheGeometry(profile, segments).translate(0, -CASE_LEN / 2, 0);
   const mesh = new THREE.InstancedMesh(geometry, material, CAPACITY);
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  mesh.frustumCulled = false;
-  mesh.castShadow = false;
-  mesh.receiveShadow = true;
   mesh.count = 0;
   mesh.name = name;
   return mesh;
@@ -120,25 +116,28 @@ export class ShellSystem {
   constructor(fx: FxSystem) {
     this.fx = fx;
     const tex = buildBrassTextures(fx.rng.fork(), 128);
-    const mat = new MeshStandardNodeMaterial({
+    const mat = new THREE.MeshStandardMaterial({
       color: new THREE.Color(0.78, 0.62, 0.31), // brass F0
+      roughness: 1,
+      metalness: 1,
       roughnessMap: tex.orm,
       normalMap: tex.normal,
-      normalScale: new THREE.Vector2(0.7, 0.7),
-      envMapIntensity: 1,
     });
-    samplePackedSurface(mat);
     mat.name = 'fx-brass';
     this.mesh = shellMesh('fx-shells', caseProfile(), 16, mat);
 
-    const hull = new MeshStandardNodeMaterial();
+    const hull = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5 });
     hull.name = 'fx-shotgun-hull';
-    // Red plastic above a brass head a quarter of the length tall.
-    const plastic = step(-CASE_LEN / 4, positionGeometry.y);
-    hull.colorNode = mix(mat.color, color(0.27, 0.025, 0.019), plastic);
-    hull.metalnessNode = plastic.oneMinus();
-    hull.roughnessNode = mix(0.35, 0.5, plastic);
     this.hullMesh = shellMesh('fx-shotgun-hulls', hullProfile(), 12, hull);
+    // Red plastic above a brass head a quarter of the length tall.
+    const { position } = this.hullMesh.geometry.attributes;
+    const colors = Array.from({ length: position.count }, (_, i): number[] =>
+      position.getY(i) < -CASE_LEN / 4 ? [0.78, 0.62, 0.31] : [0.27, 0.025, 0.019]
+    );
+    this.hullMesh.geometry.setAttribute(
+      'color',
+      new THREE.Float32BufferAttribute(colors.flat(), 3)
+    );
 
     for (let i = 0; i < CAPACITY; i++) {
       const proxy = new THREE.Object3D();

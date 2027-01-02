@@ -195,7 +195,7 @@ export class HeldBandage {
     const { asset } = this;
     if (!asset) return;
     asset.reveal(0);
-    asset.soak.value = asset.bleed.value = 0;
+    asset.soak.amount = asset.bleed.amount = 0;
     asset.roll.add(asset.clip);
     // Wearing it rescaled it to the arm.
     asset.clip.scale.setScalar(1);
@@ -400,8 +400,8 @@ export class HeldBandage {
     }
 
     wound.visible = t < PRESS;
-    asset.bleed.value = BLEED.at(t);
-    asset.soak.value = SOAK.at(t);
+    asset.bleed.amount = BLEED.at(t);
+    asset.soak.amount = SOAK.at(t);
     const row = Math.floor(feed * BANDAGE_SEGMENTS);
     asset.reveal(row);
     wrap.scale.set(fit, fit, 1);

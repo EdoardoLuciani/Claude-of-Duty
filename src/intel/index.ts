@@ -404,7 +404,6 @@ export class IntelSystem {
     const { group } = this._pool[0];
     group.visible = true;
     this.ctx.scene.add(group);
-    this.ctx.get('render').patchMaterials(group);
     return (): void => {
       group.visible = false;
       group.removeFromParent();

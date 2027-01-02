@@ -595,8 +595,6 @@ function metal(fx: FxSystem, p: Vec3Like, n: Vec3Like, inc: Vec3Like, e: number)
     fx.emitLit(s);
   }
 
-  fx.haze(p.x + n.x * 0.06, p.y + n.y * 0.06, p.z + n.z * 0.06, 0.15, 2.6, 0.13, 0.45);
-
   if (grazing > 0.6) {
     fx.addDecal(p, n, {
       primaryImpact: true,

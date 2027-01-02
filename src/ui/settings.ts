@@ -186,7 +186,7 @@ export abstract class SettingsMenu {
         return `${v}%`;
       },
       {
-        detail: 'Temporal input relative to the preset; foreground stays at output resolution',
+        detail: 'Relative to the preset; lower is faster and softer',
         save: (): void => this.save('worldScale'),
       }
     );
@@ -359,8 +359,6 @@ export abstract class SettingsMenu {
     for (let i = 0; i < this.qBtns.length; i++)
       this.qBtns[i].classList.toggle('on', PRESETS[i] === prefs.quality);
     for (const [b, key, value] of this.toggles) b.classList.toggle('on', prefs[key] === value);
-    // Low renders without the temporal resolve that World Resolution scales.
-    setStyle(this.worldScale.row, 'display', QUALITY_PRESETS[prefs.quality].effects ? '' : 'none');
     this.sens.set(prefs.sensitivity / 0.0022);
     this.fov.set(prefs.fov);
     this.shake.set(prefs.firingShake);

@@ -1,15 +1,12 @@
 import * as THREE from 'three';
-import { attribute, smoothstep, uniform } from 'three/tsl';
-import { MeshStandardNodeMaterial } from 'three/webgpu';
 
-import { samplePackedSurface } from '../core/packed-surface.ts';
 import type { StaticWorld } from '../physics/static-world.ts';
 import { ATLAS_COLS } from './atlas.ts';
 
 /** World-space box-projected decals: query nearby triangles, reject steep normals, clip against
  * six planes (Sutherland-Hodgman), then fan into a preallocated vertex ring.
  * Angular rejection prevents perpendicular smears; projector depth prevents bleed-through.
- * One physical atlas material inherits world lighting/shadows; GPU lifetime fade avoids per-frame CPU work.
+ * Fading is a function of time on the GPU, so the CPU touches a decal once.
  */
 
 /** Scratch size: a triangle clipped by six planes has nine vertices, a few more after rounding. */
@@ -21,8 +18,6 @@ const QUAD = [-1, -1, 1, -1, 1, 1, -1, -1, 1, 1, -1, 1];
 interface DecalSystemOptions {
   capacity: number;
   albedo: THREE.Texture;
-  normal: THREE.Texture;
-  orm: THREE.Texture;
 }
 interface DecalOptions {
   point: THREE.Vector3Like;
@@ -48,10 +43,10 @@ export class DecalSystem {
   uvs: Float32Array;
   dec: Float32Array;
   _attributes: THREE.BufferAttribute[] = [];
-  geometry: THREE.BufferGeometry;
-  uNow: ReturnType<typeof uniform<'float'>>;
-  material: MeshStandardNodeMaterial;
-  mesh: THREE.Mesh;
+  readonly albedo: THREE.Texture;
+  /** Vertices to draw while any decal is alive. */
+  count = 0;
+  visible = false;
   vertsPerDecal: number = 36;
   cursor: number = 0;
   highWater: number = 0;
@@ -68,60 +63,16 @@ export class DecalSystem {
     this.capacity = Math.max(8, o.capacity | 0);
     this.slotExpiry = new Float64Array(this.capacity);
 
-    const g = new THREE.BufferGeometry();
-    // Keep slot data resident between add()/flush() publications. Native WebGPU
-    // animates fading through uNow, without an unconditional dynamic upload.
-    const stream = (name: string, itemSize: number): Float32Array => {
+    this.albedo = o.albedo;
+    const stream = (itemSize: number): Float32Array => {
       const array = new Float32Array(this.capacity * this.vertsPerDecal * itemSize);
-      const attr = new THREE.BufferAttribute(array, itemSize).setUsage(THREE.StaticDrawUsage);
-      g.setAttribute(name, attr);
-      this._attributes.push(attr);
+      this._attributes.push(new THREE.BufferAttribute(array, itemSize));
       return array;
     };
-    this.pos = stream('position', 3);
-    this.nrm = stream('normal', 3);
-    this.uvs = stream('uv', 2);
-    this.dec = stream('aDecal', 4);
-    g.setDrawRange(0, 0);
-    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e7);
-    this.geometry = g;
-
-    // Time-based fade driven entirely in the node graph: the CPU touches a
-    // decal exactly once, when it is created. `aDecal` is (birth, 1/life, fade,
-    // opacity); `uNow` is the current simulation time.
-    this.uNow = uniform(0);
-    const aDecal = attribute('aDecal', 'vec4');
-    const age = this.uNow.sub(aDecal.x).mul(aDecal.y);
-    const fade = aDecal.w.mul(smoothstep(aDecal.z, 1.0, age).oneMinus());
-
-    const mat = new MeshStandardNodeMaterial({
-      map: o.albedo,
-      normalMap: o.normal,
-      roughnessMap: o.orm,
-      transparent: true,
-      depthWrite: false,
-      polygonOffset: true,
-      polygonOffsetFactor: -4,
-      polygonOffsetUnits: -8,
-      side: THREE.FrontSide,
-      envMapIntensity: 0.85,
-      normalScale: new THREE.Vector2(1.35, 1.35),
-      alphaTest: 0.004,
-    });
-    samplePackedSurface(mat);
-    mat.name = 'fx-decals';
-    mat.opacityNode = fade;
-    mat.maskNode = age.greaterThanEqual(0.0).and(age.lessThanEqual(1.0));
-    this.material = mat;
-
-    this.mesh = new THREE.Mesh(g, mat);
-    this.mesh.frustumCulled = false;
-    this.mesh.matrixAutoUpdate = false;
-    this.mesh.renderOrder = 4;
-    this.mesh.name = 'fx-decals';
-    this.mesh.receiveShadow = true;
-    this.mesh.castShadow = false;
-    this.mesh.visible = false;
+    this.pos = stream(3);
+    this.nrm = stream(3);
+    this.uvs = stream(2);
+    this.dec = stream(4); // birth, 1/life, fade start, opacity
   }
 
   /** Clip polygon `src`/`n` against plane axis (0..2) sign (+1/-1) limit. */
@@ -361,12 +312,11 @@ export class DecalSystem {
     this.cursor = this.highWater = 0;
     this._dirtyLo = Infinity;
     this._dirtyHi = this.expireAt = -Infinity;
-    this.geometry.setDrawRange(0, 0);
-    this.mesh.visible = false;
+    this.count = 0;
+    this.visible = false;
   }
 
   flush(now: number): void {
-    this.uNow.value = now;
     if (this._dirtyHi >= this._dirtyLo) {
       const vpd = this.vertsPerDecal;
       const start = this._dirtyLo * vpd;
@@ -378,8 +328,7 @@ export class DecalSystem {
       this._dirtyLo = Infinity;
       this._dirtyHi = -Infinity;
     }
-    const verts = this.highWater * this.vertsPerDecal;
-    this.geometry.setDrawRange(0, verts);
-    this.mesh.visible = verts > 0 && now < this.expireAt;
+    this.count = this.highWater * this.vertsPerDecal;
+    this.visible = now < this.expireAt;
   }
 }

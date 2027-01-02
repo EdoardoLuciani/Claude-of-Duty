@@ -1,20 +1,10 @@
 import * as THREE from 'three';
 import type { Material } from 'three';
-import {
-  attribute,
-  materialColor,
-  mix,
-  mx_fractal_noise_float,
-  positionGeometry,
-  smoothstep,
-  uniform,
-  vec3,
-} from 'three/tsl';
 
 import { loadGLTF } from '../core/gltf-loader.ts';
 import { wrapAngle } from '../core/math.ts';
-import { adoptSurface, samplePackedSurface } from '../core/packed-surface.ts';
 import { isSingleMaterialMesh } from '../core/three-guards.ts';
+import { type Stain, stains } from '../render/stains.ts';
 import {
   BANDAGE_COLUMNS,
   BANDAGE_SEGMENTS,
@@ -34,19 +24,25 @@ const SEGMENT_INDICES = (BANDAGE_COLUMNS - 1) * 6;
 /** Blood spreads this far through the cotton (m), and each further lap holds it back. */
 const SOAK_REACH = 0.034;
 const SOAK_LAP = 0.34;
-/** `soakAt` of cloth that never touches the wound. */
+/** When blood reaches cloth that never touches the wound; the shader scales colours by this. */
 const DRY = 9;
 
-/** When blood reaches each vertex, for `soak`; laps count outwards from the wound. */
+/** Store in the vertex colour when blood reaches each vertex; laps count outwards from the wound. */
 function addSoak(geometry: THREE.BufferGeometry, lap: (vertex: number) => number): void {
   const [angle, radius, station] = BANDAGE_WOUND;
   const { position } = geometry.attributes;
-  const at = new Float32Array(position.count);
-  for (let i = 0; i < at.length; i++) {
+  const color = new Float32Array(position.count * 3);
+  for (let i = 0; i < position.count; i++) {
     const around = wrapAngle(Math.atan2(position.getY(i), position.getX(i)) - angle) * radius;
-    at[i] = Math.hypot(around, position.getZ(i) - station) / SOAK_REACH + lap(i) * SOAK_LAP;
+    const at = Math.hypot(around, position.getZ(i) - station) / SOAK_REACH + lap(i) * SOAK_LAP;
+    color[i * 3] = Math.min(1, at / DRY);
   }
-  geometry.setAttribute('soakAt', new THREE.BufferAttribute(at, 1));
+  geometry.setAttribute('color', new THREE.BufferAttribute(color, 3));
+}
+
+/** Cloth that stays clean. */
+function keepDry(geometry: THREE.BufferGeometry, count: number): void {
+  geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(count * 3).fill(1), 3));
 }
 
 /** Free cloth between the last laid row and the roll. */
@@ -76,14 +72,9 @@ class BandageRibbon {
     geometry.setAttribute('position', new THREE.BufferAttribute(this.position, 3));
     geometry.setAttribute('normal', new THREE.BufferAttribute(this.normal, 3));
     geometry.setAttribute('uv', new THREE.BufferAttribute(this.uv, 2));
-    geometry.setAttribute(
-      'soakAt',
-      new THREE.BufferAttribute(new Float32Array(count).fill(DRY), 1)
-    );
+    keepDry(geometry, count);
     geometry.setIndex(index);
     this.mesh = new THREE.Mesh(geometry, wrap.material);
-    this.mesh.frustumCulled = false;
-    this.mesh.receiveShadow = true;
     this.laid = {
       position: wrap.geometry.attributes.position.array,
       uv: wrap.geometry.attributes.uv.array,
@@ -194,8 +185,8 @@ interface BandageAsset {
   clip: BandageMesh;
   wound: BandageMesh;
   /** How far the wound has bled and how far that has come through the cotton, 0..1. */
-  bleed: { value: number };
-  soak: { value: number };
+  bleed: Stain;
+  soak: Stain;
   reveal(row: number): void;
 }
 
@@ -208,9 +199,6 @@ export async function loadBandage(renderer: Parameters<typeof loadGLTF>[0]): Pro
       throw new Error(
         `Bandage: no ${name} in the Blender export (run tools/blender/player_arms/bandage.py)`
       );
-    mesh.frustumCulled = false;
-    // In shade like the sleeve it lies on.
-    mesh.receiveShadow = true;
     return mesh;
   };
   const wrap = part('wrap');
@@ -223,47 +211,18 @@ export async function loadBandage(renderer: Parameters<typeof loadGLTF>[0]): Pro
   if (index?.count !== BANDAGE_SEGMENTS * SEGMENT_INDICES || index.getX(2) !== BANDAGE_COLUMNS)
     throw new Error('Bandage: stale Blender export (run tools/blender/player_arms/bandage.py)');
 
-  const soak = uniform(0);
-  const bleed = uniform(0);
-  const crepe = adoptSurface(wrap.material);
-  // Blood wicks along the yarns: a wet, nearly black heart with a thin rust rim.
-  const wick = mx_fractal_noise_float(positionGeometry.mul(vec3(190, 190, 130)), 3).mul(0.24);
-  const front = soak
-    .mul(1.75)
-    .sub(attribute<'float'>('soakAt', 'float').add(wick))
-    .toVar('soakFront');
-  const wet = smoothstep(-0.02, 0.1, front);
-  const heart = smoothstep(0.08, 0.75, front);
-  const cotton = materialColor.rgb;
-  const blood = mix(vec3(0.36, 0.04, 0.028), vec3(0.105, 0.0045, 0.005), heart);
-  crepe.colorNode = mix(cotton, cotton.mul(blood).mul(1.5), wet);
-  crepe.roughnessNode = mix(samplePackedSurface(crepe)!.g, 0.42, heart.mul(0.85));
-  wrap.material = body.material = pad.material = crepe;
+  const soak: Stain = { kind: 'cotton', amount: 0 };
+  const bleed: Stain = { kind: 'wound', amount: 0 };
+  body.material = pad.material = wrap.material;
+  stains.set(wrap.material, soak);
+  stains.set(wound.material, bleed);
+  // Seen from outside only.
+  wound.material.side = THREE.FrontSide;
   const lapsPerRow = BANDAGE_TURNS / BANDAGE_SEGMENTS;
   // The pad alone takes a while to soak, so even the first lap starts late.
   addSoak(wrap.geometry, (i): number => Math.floor(i / BANDAGE_COLUMNS) * lapsPerRow + 0.35);
   addSoak(pad.geometry, (): number => 0);
-  body.geometry.setAttribute(
-    'soakAt',
-    new THREE.BufferAttribute(
-      new Float32Array(body.geometry.attributes.position.count).fill(DRY),
-      1
-    )
-  );
-
-  clip.material = adoptSurface(clip.material);
-
-  // The packed red channel holds when blood gets there, not occlusion.
-  const open = adoptSurface(wound.material);
-  const arrival = samplePackedSurface(open)!.r;
-  open.aoNode = null;
-  open.opacityNode = smoothstep(arrival.sub(0.05), arrival.add(0.03), bleed);
-  // Seen from outside only; a two-sided transparent mesh is drawn twice.
-  open.side = THREE.FrontSide;
-  open.polygonOffset = true;
-  open.polygonOffsetFactor = -2;
-  open.polygonOffsetUnits = -2;
-  wound.material = open;
+  keepDry(body.geometry, body.geometry.attributes.position.count);
 
   const roll = new THREE.Group();
   roll.add(body, clip);

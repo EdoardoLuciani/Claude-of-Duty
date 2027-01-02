@@ -4,17 +4,14 @@ import {
   type Group,
   type Material,
   type Mesh,
+  MeshBasicMaterial,
   MeshStandardMaterial,
   type Object3D,
 } from 'three';
-import { materialColor } from 'three/tsl';
-import { MeshBasicNodeMaterial } from 'three/webgpu';
 
 import type { EngineContext } from '../core/context.ts';
 import { loadGLTF, prefetchAssets } from '../core/gltf-loader.ts';
-import { adoptSurface } from '../core/packed-surface.ts';
 import { isSingleMaterialMesh } from '../core/three-guards.ts';
-import { autoDimmer } from '../render/pre-gain.ts';
 import { SCENE_LUX } from '../sky/atmosphere.ts';
 import { INTEL } from './tuning.ts';
 
@@ -43,7 +40,7 @@ function mesh(parent: Object3D, name: string): Mesh<BufferGeometry, Material> {
 
 interface IntelKit {
   root: Object3D;
-  beacon: MeshBasicNodeMaterial;
+  beacon: MeshBasicMaterial;
 }
 
 /** Pooled clones share the GLB's geometry and finishes. */
@@ -63,21 +60,15 @@ export function makeKit(scene: Group): IntelKit {
   ) {
     throw new Error('[intel] expected a shared PBR finish with color and packed surface maps');
   }
-  // The world renderer patches node materials with local indirect lighting.
-  const material = adoptSurface(finish);
-  body.material = lidMesh.material = material;
-  for (const solid of [body, lidMesh]) solid.castShadow = solid.receiveShadow = true;
+  body.castShadow = lidMesh.castShadow = true;
   const lens = mesh(lid, 'INTEL_BEACON');
   const leds = mesh(root, 'INTEL_LEDS');
-  const beacon = new MeshBasicNodeMaterial({
+  const beacon = new MeshBasicMaterial({
     color: new Color(0xff0802).multiplyScalar(INTEL.beaconDim),
   });
-  beacon.colorNode = materialColor.mul(autoDimmer(INTEL.beaconBright));
-  const statusPeak = 2_000 / SCENE_LUX;
-  const status = new MeshBasicNodeMaterial({
-    color: new Color(0x53ffb1).multiplyScalar(statusPeak),
+  const status = new MeshBasicMaterial({
+    color: new Color(0x53ffb1).multiplyScalar(2_000 / SCENE_LUX),
   });
-  status.colorNode = materialColor.mul(autoDimmer(statusPeak));
   beacon.name = 'Intel beacon pulse';
   status.name = 'Intel status LEDs';
   lens.material = beacon;

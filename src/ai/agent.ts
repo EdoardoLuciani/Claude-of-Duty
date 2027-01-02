@@ -163,8 +163,6 @@ export class Agent {
     this.bones = bones;
     this.mesh = new THREE.SkinnedMesh(def.levels[0], def.material);
     this.mesh.castShadow = true;
-    this.mesh.receiveShadow = true;
-    this.mesh.frustumCulled = true;
     this.group.name = `enemy${this.id}`;
     this.group.add(root);
     this.group.add(this.mesh);

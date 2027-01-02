@@ -50,8 +50,6 @@ const contactShadowMaterial = (tex: THREE.DataTexture, opacity: number): THREE.M
     depthWrite: false,
     depthTest: true,
     side: THREE.DoubleSide,
-    toneMapped: false,
-    fog: false,
   });
 
 export class GroundShadows {
@@ -90,10 +88,6 @@ export class GroundShadows {
     name: string
   ): THREE.InstancedMesh {
     const m = new THREE.InstancedMesh(geo, mat, count);
-    m.frustumCulled = false;
-    m.castShadow = false;
-    m.receiveShadow = false;
-    m.renderOrder = 6; // after the opaque world, before the FX smoke
     m.name = name;
     m.count = 0;
     m.visible = false;

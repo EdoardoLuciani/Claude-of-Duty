@@ -201,13 +201,9 @@ export class AiSystem {
     if (!ctx.config.deterministic) this._queueOpeningWave();
   }
 
-  /** Stage every variant and level of detail on temporary skinned meshes that borrow the
-   * actual geometry/materials, casting and receiving shadows. No Agent is
-   * created: no actor IDs, physics, AI state or RNG advances. The shared warm
-   * includes the flashlight shadow pass, covering skinned casters there too.
-   */
+  /** Stage every variant and level of detail, so their geometry uploads at boot. No Agent is
+   * created: no actor IDs, physics, AI state or RNG advances. */
   prewarmMaterials(): () => void {
-    const render = this.ctx.get('render');
     const stage = new THREE.Group();
     const { skeleton, root } = RIG.createSkeleton();
     stage.add(root);
@@ -215,13 +211,11 @@ export class AiSystem {
       const { levels, material } = this.variant(name);
       for (const geometry of levels) {
         const mesh = new THREE.SkinnedMesh(geometry, material);
-        mesh.castShadow = mesh.receiveShadow = true;
         stage.add(mesh);
         mesh.bind(skeleton);
       }
     }
     this.ctx.scene.add(stage);
-    render.patchMaterials(stage);
     return (): void => {
       stage.removeFromParent();
       skeleton.dispose(); // the soldiers system owns the borrowed geometry and materials

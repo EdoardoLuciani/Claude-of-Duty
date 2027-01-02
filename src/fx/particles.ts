@@ -1,50 +1,10 @@
-import * as THREE from 'three';
-import {
-  attribute,
-  cameraProjectionMatrix,
-  cameraViewMatrix,
-  clamp,
-  cos,
-  dFdx,
-  dFdy,
-  Discard,
-  dot,
-  exp,
-  float,
-  floor,
-  Fn,
-  length,
-  max,
-  mix,
-  mod,
-  normalize,
-  positionGeometry,
-  pow,
-  screenUV,
-  select,
-  sin,
-  smoothstep,
-  sqrt,
-  uniform,
-  uniformTexture,
-  uv,
-  varying,
-  vec2,
-  vec3,
-  vec4,
-} from 'three/tsl';
-import { MeshBasicNodeMaterial } from 'three/webgpu';
-import type { Node, TextureNode, UniformNode } from 'three/webgpu';
+import { InterleavedBuffer } from 'three';
 
-import { packHdr } from '../render/pre-gain.ts';
 import { SCENE_LUX } from '../sky/atmosphere.ts';
-import { ATLAS_COLS } from './atlas.ts';
 
-/** Instanced GPU particles: dv/dt=-kv+g, integrated analytically in the vertex stage.
- * x(t)=x0+(v0-g/k)(1-exp(-kt))/k+gt/k, plus per-particle turbulence.
- * Spawns write 32 floats to a bounded ring; only dirty ranges upload, with no CPU simulation/readback.
- * Additive ONE/ONE and lit source-over layers share the code. Soft intersections use positive
- * view-space depth in metres; sRGB atlas decoding stays native.
+/** Particles fly along a closed-form path, dv/dt = -kv + g, which the renderer evaluates on the
+ * GPU. A spawn writes 32 floats to a bounded ring and only those upload; nothing is simulated
+ * or read back here.
  */
 
 const STRIDE = 32;
@@ -54,13 +14,10 @@ export const ADDITIVE_LUMINANCE_UNIT = 2.5;
  * so a dark-adapted view does not white out. */
 export const additiveIntensity = (luminance: number, limit: number, cameraGain: number): number =>
   Math.min(luminance, (limit * SCENE_LUX) / cameraGain) / ADDITIVE_LUMINANCE_UNIT;
-/** Sprites fade in over this fraction of their life. */
-const PARTICLE_FADE_IN = 0.045;
 /** This flag starts a sprite just past its fade-in, so a single-frame flame shows on its
  * birth frame. Applied in the shader: a birth-time offset is lost to float32 rounding
  * once the clock runs long. */
 export const PARTICLE_FLAG_BORN_VISIBLE = 4;
-const BORN_VISIBLE_AGE = PARTICLE_FADE_IN + 0.015;
 
 // interleaved slot offsets
 const O_PS = 0; // pos.xyz, size0
@@ -169,297 +126,24 @@ export function setSpawnColorRamp(
   s.b1 = b1;
 }
 
-interface ParticleOptions {
-  capacity: number;
-  mode: 'additive' | 'lit' | 'distort';
-  atlas: THREE.Texture;
-  renderOrder: number;
-}
-
-/**
- * 1x1 "infinitely far" depth: a sprite tested against it never fades. The
- * first-person layers keep it, and the others hold it until setDepth().
- */
-const FAR_DEPTH = new THREE.DataTexture(
-  new Float32Array([1e6, 0, 0, 0]),
-  1,
-  1,
-  THREE.RedFormat,
-  THREE.FloatType
-);
-FAR_DEPTH.name = 'fx-far-depth';
-FAR_DEPTH.needsUpdate = true;
-
-const QUAD = new THREE.PlaneGeometry(1, 1, 1, 1);
-
-/** Build the particle node material. */
-function buildParticleMaterial(o: ParticleOptions): {
-  material: MeshBasicNodeMaterial;
-  uniforms: {
-    uTime: UniformNode<'float', number>;
-    uSprite: TextureNode;
-    uDepth: TextureNode;
-    uSunDir: UniformNode<'vec3', THREE.Vector3>;
-    uSunCol: UniformNode<'vec3', THREE.Vector3>;
-    uAmbTop: UniformNode<'vec3', THREE.Vector3>;
-    uAmbBot: UniformNode<'vec3', THREE.Vector3>;
-    uUpView: UniformNode<'vec3', THREE.Vector3>;
-  };
-} {
-  const additive = o.mode === 'additive';
-  const distort = o.mode === 'distort';
-
-  const uniforms = {
-    uTime: uniform(0),
-    uSprite: uniformTexture(o.atlas),
-    uDepth: uniformTexture(FAR_DEPTH),
-    uSunDir: uniform(new THREE.Vector3(0, 1, 0)),
-    uSunCol: uniform(new THREE.Vector3(1, 0.95, 0.86)),
-    uAmbTop: uniform(new THREE.Vector3(0.35, 0.42, 0.55)),
-    uAmbBot: uniform(new THREE.Vector3(0.16, 0.14, 0.12)),
-    uUpView: uniform(new THREE.Vector3(0, 1, 0)),
-  };
-
-  // Per-instance simulation slots.
-  const aPS = attribute('aPS', 'vec4');
-  const aVS = attribute('aVS', 'vec4');
-  const aLife = attribute('aLife', 'vec4');
-  const aRot = attribute('aRot', 'vec4');
-  const aCol0 = attribute('aCol0', 'vec4');
-  const aCol1 = attribute('aCol1', 'vec4');
-  const aMisc = attribute('aMisc', 'vec4');
-  const aExtra = attribute('aExtra', 'vec4');
-
-  // Interpolated values shared by the vertex and fragment stages.
-  const vUv = varying(vec2(0), 'vUv');
-  const vCol = varying(vec4(0), 'vCol');
-  const vViewZ = varying(float(0), 'vViewZ');
-  const vSoft = varying(float(1), 'vSoft');
-  const vQ = varying(vec2(0), 'vQ');
-
-  const vertex = Fn((): Node<'vec4'> => {
-    const t = uniforms.uTime.sub(aLife.x);
-    const bornVisible = aExtra.w.greaterThanEqual(3.5);
-    const n = t.mul(aLife.y).add(select(bornVisible, float(BORN_VISIBLE_AGE), float(0)));
-    const alive = t.greaterThanEqual(0).and(n.lessThan(1));
-
-    const k = max(aLife.z, 0.02);
-    const e = exp(t.negate().mul(k));
-    const gk = vec3(0, aLife.w, 0).div(k);
-    const wpos = aPS.xyz
-      .add(aVS.xyz.sub(gk).mul(float(1).sub(e).div(k)))
-      .add(gk.mul(t))
-      .toVar();
-    const wvel = aVS.xyz
-      .mul(e)
-      .add(gk.mul(float(1).sub(e)))
-      .toVar();
-
-    // Turbulence: three decorrelated sines. Grows in so particles do not
-    // teleport on their first frame, and contributes to the velocity used for
-    // stretch orientation so drifting smoke leans the right way.
-    const ph = aExtra.z.mul(6.2831853);
-    const f = aExtra.y;
-    const grow = smoothstep(0.0, 0.4, n);
-    const amp = aExtra.x.mul(grow);
-    wpos.addAssign(
-      vec3(
-        sin(t.mul(f).mul(1.13).add(ph)),
-        sin(t.mul(f).mul(0.79).add(ph.mul(2.1))),
-        cos(t.mul(f).mul(1.31).add(ph.mul(1.7)))
-      ).mul(amp)
-    );
-    wvel.addAssign(
-      vec3(
-        cos(t.mul(f).mul(1.13).add(ph)),
-        cos(t.mul(f).mul(0.79).add(ph.mul(2.1))),
-        sin(t.mul(f).mul(1.31).add(ph.mul(1.7))).negate()
-      ).mul(amp.mul(f))
-    );
-
-    const mv = cameraViewMatrix.mul(vec4(wpos, 1.0)).toVar();
-    const velView = cameraViewMatrix.mul(vec4(wvel, 0.0)).xyz;
-
-    const size = mix(aPS.w, aVS.w, pow(n, max(aRot.w, 0.02))).toVar();
-    const c = positionGeometry.xy;
-
-    // Stretched sprites are centred velocity smears.
-    const d = velView.xy;
-    const dl = length(d);
-    const along0 = select(dl.greaterThan(1e-5), d.div(dl), vec2(0.0, 1.0));
-    const perp0 = vec2(along0.y.negate(), along0.x);
-
-    const len = size.mul(aRot.z.mul(length(velView)).add(1.0));
-    const offVelocity = along0.mul(c.y.mul(len)).add(perp0.mul(c.x.mul(size)));
-
-    const rot = aRot.x.add(aRot.y.mul(t));
-    const sr = sin(rot);
-    const cr = cos(rot);
-    const offRot = vec2(c.x.mul(cr).sub(c.y.mul(sr)), c.x.mul(sr).add(c.y.mul(cr))).mul(size);
-
-    const off = select(aRot.z.greaterThan(0.001), offVelocity, offRot);
-    mv.xy.addAssign(off);
-
-    vViewZ.assign(mv.z.negate());
-    vSoft.assign(max(aMisc.y, 0.002));
-    vQ.assign(off.div(max(size, 1e-4)).mul(2.0));
-
-    const tuv = vec2(mod(aMisc.x, ATLAS_COLS), floor(aMisc.x.div(ATLAS_COLS)));
-    vUv.assign(uv().add(tuv).div(ATLAS_COLS));
-
-    const col = mix(aCol0.xyz, aCol1.xyz, n);
-    let inten = mix(aCol0.w, aCol1.w, n.mul(n));
-    const flicker = mod(aExtra.w, 2.0).greaterThan(0.5);
-    inten = select(
-      flicker,
-      inten.mul(float(0.72).add(float(0.28).mul(sin(t.mul(63.0).add(ph.mul(9.0)))))),
-      inten
-    );
-    const a = aMisc.z
-      .mul(pow(max(float(1.0).sub(n), 0.0), max(aMisc.w, 0.02)))
-      .mul(smoothstep(0.0, PARTICLE_FADE_IN, n));
-    vCol.assign(vec4(col.mul(inten), select(alive, a, 0.0)));
-
-    const clip = cameraProjectionMatrix.mul(mv);
-    return select(alive, clip, vec4(0.0, 0.0, 2.0, 1.0));
-  })();
-
-  const fragment = Fn((): Node<'vec4'> => {
-    Discard(vCol.a.lessThanEqual(0.0));
-    const tex = uniforms.uSprite.sample(vUv);
-    let a = tex.a.mul(vCol.a);
-    Discard(a.lessThan(distort ? 0.004 : 0.0035));
-
-    // Fade into the scene behind; zero where the scene is in front.
-    const sceneZ = uniforms.uDepth.sample(screenUV).r;
-    const sceneZf = select(sceneZ.greaterThan(0.001), sceneZ, float(1.0e6));
-    a = a.mul(clamp(sceneZf.sub(vViewZ).div(vSoft), 0.0, 1.0));
-
-    if (distort) {
-      const ql = length(vQ);
-      const dir = select(ql.greaterThan(1e-4), vQ.div(ql), vec2(0.0));
-      const signedField = tex.r.sub(0.42).mul(2.0);
-      const off = dir.mul(signedField).mul(a).mul(vCol.r);
-      return vec4(off, 0.0, 1.0);
-    }
-
-    let c = vCol.xyz.mul(tex.xyz);
-
-    if (!additive) {
-      const rr = dot(vQ, vQ);
-      let nrm = normalize(vec3(vQ, sqrt(max(0.03, float(1.0).sub(rr)))));
-      // Bend the fake sphere normal by the sprite's own density gradient: this is
-      // what turns a soft blob into something with legible internal form.
-      nrm = normalize(nrm.sub(vec3(dFdx(tex.r), dFdy(tex.r), 0.0).mul(7.0)));
-      const ndl = dot(nrm, uniforms.uSunDir);
-      const wrap = max(float(0.0), ndl.add(0.42).div(1.42));
-      const back = max(float(0.0), ndl.negate());
-      const up = float(0.5).add(float(0.5).mul(dot(nrm, uniforms.uUpView)));
-      // Irradiance -> radiance: the 1/PI is what keeps a dust puff sitting at the
-      // same exposure as the wall behind it instead of blowing out white.
-      let lit = mix(uniforms.uAmbBot, uniforms.uAmbTop, up)
-        .add(uniforms.uSunCol.mul(wrap.mul(0.9).add(pow(back, 4.0).mul(0.55))))
-        .mul(0.3183099);
-      lit = lit.mul(mix(float(1.0), 0.55, clamp(tex.a.mul(1.1), 0.0, 1.0)));
-      c = c.mul(lit);
-    }
-
-    // never let a sprite smear across the lens
-    a = a.mul(clamp(vViewZ.sub(0.05).div(0.2), 0.0, 1.0));
-
-    if (additive) {
-      c = c.mul(ADDITIVE_LUMINANCE_UNIT / SCENE_LUX);
-      return packHdr(vec4(c.mul(a), a));
-    }
-    return packHdr(vec4(c, a));
-  })();
-
-  const material = new MeshBasicNodeMaterial();
-  material.name = `fx-particles-${o.mode}`;
-  material.transparent = true;
-  material.depthTest = true;
-  material.depthWrite = false;
-  material.side = THREE.DoubleSide;
-  material.fog = false;
-  material.blending = THREE.CustomBlending;
-  material.blendSrc = additive || distort ? THREE.OneFactor : THREE.SrcAlphaFactor;
-  material.blendDst = additive || distort ? THREE.OneFactor : THREE.OneMinusSrcAlphaFactor;
-  material.blendEquation = THREE.AddEquation;
-  // RGB emission is not coverage. Lit sprites use ordinary source-over alpha.
-  material.blendSrcAlpha = additive || distort ? THREE.ZeroFactor : THREE.OneFactor;
-  material.blendDstAlpha = additive || distort ? THREE.OneFactor : THREE.OneMinusSrcAlphaFactor;
-  material.vertexNode = vertex;
-  material.fragmentNode = fragment;
-
-  return { material, uniforms };
-}
-
-/**
- * A fixed-capacity ring of particles backed by one interleaved buffer.
- * Allocation happens exactly once, in the constructor.
- */
+/** A fixed-capacity ring of particles, allocated once. */
 export class ParticleLayer {
-  declare capacity: number;
-  declare array: Float32Array;
-  declare ibuf: THREE.InstancedInterleavedBuffer;
-  declare geometry: THREE.InstancedBufferGeometry;
-  declare material: MeshBasicNodeMaterial;
-  declare uniforms: ReturnType<typeof buildParticleMaterial>['uniforms'];
-  declare mesh: THREE.Mesh;
+  readonly capacity: number;
+  readonly array: Float32Array;
+  readonly ibuf: InterleavedBuffer;
+  /** Slots ever used: what the renderer draws while any particle is alive. */
+  count = 0;
+  visible = false;
   cursor: number = 0;
   expireAt: number = -1;
   _dirtyLo: number = Infinity;
   _dirtyHi: number = -Infinity;
 
   /** Capacity is a hard cap from config.q.particleBudget. */
-  constructor(o: ParticleOptions) {
-    this.capacity = Math.max(16, o.capacity | 0);
-
+  constructor(capacity: number) {
+    this.capacity = Math.max(16, capacity | 0);
     this.array = new Float32Array(this.capacity * STRIDE);
-    this.ibuf = new THREE.InstancedInterleavedBuffer(this.array, STRIDE, 1);
-    // Native WebGPU's non-dynamic path uploads published versions only.
-    // emit()/flush() publish slot changes; shader time drives motion and fading.
-    this.ibuf.setUsage(THREE.StaticDrawUsage);
-
-    const geo = new THREE.InstancedBufferGeometry();
-    geo.index = QUAD.index;
-    geo.setAttribute('position', QUAD.getAttribute('position'));
-    geo.setAttribute('uv', QUAD.getAttribute('uv'));
-    const bind = (name: string, offset: number): void => {
-      geo.setAttribute(name, new THREE.InterleavedBufferAttribute(this.ibuf, 4, offset));
-    };
-    bind('aPS', O_PS);
-    bind('aVS', O_VS);
-    bind('aLife', O_LF);
-    bind('aRot', O_RT);
-    bind('aCol0', O_C0);
-    bind('aCol1', O_C1);
-    bind('aMisc', O_MS);
-    bind('aExtra', O_EX);
-    geo.instanceCount = 0;
-    // Particles are world-space in the shader; the mesh transform is identity
-    // and culling must never remove it.
-    geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e7);
-    this.geometry = geo;
-
-    const built = buildParticleMaterial(o);
-    this.material = built.material;
-    this.uniforms = built.uniforms;
-
-    this.mesh = new THREE.Mesh(geo, this.material);
-    this.mesh.frustumCulled = false;
-    this.mesh.matrixAutoUpdate = false;
-    this.mesh.renderOrder = o.renderOrder;
-    this.mesh.visible = false;
-    this.mesh.name = `fx-particles-${o.mode}`;
-    // FX are not level content: keep development scene scanners' "is the world empty?"
-    // heuristic from counting our sprites as geometry.
-    this.mesh.castShadow = false;
-  }
-
-  /** Fade sprites against the renderer's linear view depth. */
-  setDepth(texture: THREE.Texture): void {
-    this.uniforms.uDepth.value = texture;
+    this.ibuf = new InterleavedBuffer(this.array, STRIDE);
   }
 
   /**
@@ -469,7 +153,7 @@ export class ParticleLayer {
   emit(s: typeof SP, now: number): number {
     const i = this.cursor;
     this.cursor = (i + 1) % this.capacity;
-    if (i >= this.geometry.instanceCount) this.geometry.instanceCount = i + 1;
+    this.count = Math.max(this.count, i + 1);
 
     const a = this.array;
     const b = i * STRIDE;
@@ -522,7 +206,7 @@ export class ParticleLayer {
     return i;
   }
 
-  /** Upload the dirty span and update per-frame uniforms. Call once per frame. */
+  /** Publish the dirty span. Call once per frame. */
   flush(now: number): void {
     if (this._dirtyHi >= this._dirtyLo) {
       const start = this._dirtyLo * STRIDE;
@@ -532,7 +216,6 @@ export class ParticleLayer {
       this._dirtyLo = Infinity;
       this._dirtyHi = -Infinity;
     }
-    this.uniforms.uTime.value = now;
-    this.mesh.visible = now < this.expireAt;
+    this.visible = now < this.expireAt;
   }
 }

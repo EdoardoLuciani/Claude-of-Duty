@@ -3,8 +3,6 @@ import type { FnNode } from 'three/src/nodes/tsl/TSLCore.js';
 import {
   abs,
   acos,
-  cameraProjectionMatrixInverse,
-  cameraWorldMatrix,
   clamp,
   dot,
   float,
@@ -15,32 +13,20 @@ import {
   min,
   mix,
   normalize,
-  positionGeometry,
   pow,
   smoothstep,
   sqrt,
   texture,
   vec2,
   vec3,
-  vec4,
 } from 'three/tsl';
-import {
-  BufferAttribute,
-  BufferGeometry,
-  DoubleSide,
-  Mesh,
-  MeshBasicNodeMaterial,
-  NoBlending,
-  Sphere,
-  Vector3,
-} from 'three/webgpu';
-import type { ConstNode, Node, VarNode } from 'three/webgpu';
+import type { ConstNode, Node, VarNode, Vector3 } from 'three/webgpu';
 
 import { SK_GROUND_R, SK_PI } from './atmosphere-tsl.ts';
 import { fbm3 } from './noise.ts';
 
 /** Sky layers: LUT scattering, sun, moon, night/stars, cirrus/cumulus and ground bounce.
- * PMREM integrates the same atmospheric scattering without the resolved
+ * The small map that lights surfaces uses the same atmospheric scattering without the resolved
  * sun/moon discs or point stars.
  */
 
@@ -71,7 +57,6 @@ interface SkySampleDeps {
   ) => Node<'vec4'>;
   skNightSky: (ray: Node<'vec3'>) => Node<'vec3'>;
 }
-type SkyNodeFn = (ray: Node<'vec3'>) => Node<'vec3'>;
 
 /**
  * Build the sky sample. `shared` is the live uniform record; `deps` carries the
@@ -218,52 +203,3 @@ export function createSkySample(
     return max(col, vec3(0));
   });
 }
-
-const _domeGeometry = new BufferGeometry();
-_domeGeometry.setAttribute(
-  'position',
-  new BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3)
-);
-_domeGeometry.boundingSphere = new Sphere(new Vector3(), 1e8);
-
-/**
- * The screen coordinate of the full-screen triangle, as 0..1 uv (y up).
- * Carrying it as a varying is what makes the ray reconstruction independent of
- * the renderer's screen-space conventions.
- */
-const SKY_UV = positionGeometry.xy.mul(0.5).add(0.5).toVarying('vSkyUv');
-
-/** World-scene full-screen sky. Camera-matrix ray reconstruction follows jitter
- * and velocity independently of the triangle transform. Writes no depth, so it
- * stays out of the opaque prepass; excluded from native shadow casting.
- */
-export function createSkyDome(skyScreen: SkyNodeFn): Mesh<BufferGeometry, MeshBasicNodeMaterial> {
-  const material = new MeshBasicNodeMaterial({
-    name: 'sky-dome',
-    depthWrite: false,
-    blending: NoBlending,
-    toneMapped: false,
-    side: DoubleSide,
-  });
-  // Draw at the far plane after opaque geometry: only uncovered pixels need
-  // the sky shader. Leave depth untouched for the transparent draws that follow.
-  material.vertexNode = vec4(positionGeometry.xy, float(1), float(1));
-  material.colorNode = skyScreen(dirFromCamera(SKY_UV));
-
-  const mesh = new Mesh(_domeGeometry, material);
-  mesh.name = 'sky-dome';
-  mesh.frustumCulled = false;
-  mesh.renderOrder = 10000;
-  mesh.matrixAutoUpdate = false;
-  mesh.castShadow = false;
-  return mesh;
-}
-
-/** World ray through a screen UV, using the live camera matrices. */
-const dirFromCamera = Fn<[Node<'vec2'>], Node<'vec3'>>(([uv]): Node<'vec3'> => {
-  const ndc = uv.mul(2).sub(1);
-  const h = cameraProjectionMatrixInverse.mul(vec4(ndc, 1, 1));
-  const vd = h.xyz.div(h.w);
-  const vn = vd.div(max(1e-6, vd.z.negate()));
-  return normalize(cameraWorldMatrix.mul(vec4(vn, 0)).xyz);
-});

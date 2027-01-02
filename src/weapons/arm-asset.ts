@@ -3,13 +3,15 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 import { loadGLTF } from '../core/gltf-loader.ts';
 import { isSkinnedMesh } from '../core/three-guards.ts';
+import { type Stain, stains } from '../render/stains.ts';
 import { addArmBloodCoordinates, createArmBlood } from './arm-blood.ts';
 import { createArmSurfaceMaterial } from './arm-surfaces.ts';
 import type { Arm } from './hands.ts';
 
 export interface ArmAsset {
   meshes: THREE.SkinnedMesh[];
-  blood: ReturnType<typeof createArmBlood>;
+  /** How much blood the sleeves carry. */
+  blood: Stain;
 }
 
 export const ARMS_URL = 'models/player/arms.glb';
@@ -17,7 +19,6 @@ export const ARMS_URL = 'models/player/arms.glb';
 export async function loadArmAsset(renderer: Parameters<typeof loadGLTF>[0]): Promise<ArmAsset> {
   const gltf = await loadGLTF(renderer, ARMS_URL);
   gltf.scene.updateMatrixWorld(true);
-  const blood = createArmBlood();
   const sources: THREE.MeshPhysicalMaterial[] = [];
   const pieces: THREE.BufferGeometry[] = [];
   // One mesh per surface (glove, sleeve), sharing a skeleton.
@@ -39,7 +40,14 @@ export async function loadArmAsset(renderer: Parameters<typeof loadGLTF>[0]): Pr
     sources.push(material);
     pieces.push(geometry);
   }
-  const material = createArmSurfaceMaterial(sources, blood);
+  const material = createArmSurfaceMaterial(sources);
+  const blood: Stain = {
+    kind: 'sleeve',
+    amount: 0,
+    map: createArmBlood(),
+    layer: sources.findIndex((source): boolean => source.name === 'Sleeve'),
+  };
+  stains.set(material, blood);
   // three returns null for incompatible attribute sets; its types omit that.
   const geometry = mergeGeometries(pieces, false) as THREE.BufferGeometry | null;
   if (!geometry) throw new Error('Player arms: incompatible deformation geometry');
@@ -105,9 +113,6 @@ export function bindArmAsset(arm: Arm, asset: Pick<ArmAsset, 'meshes'>): void {
     }
     const mesh = new THREE.SkinnedMesh(geometry, source.material);
     mesh.name = `${arm.root.name}-${source.name}`;
-    mesh.frustumCulled = false;
-    mesh.receiveShadow = true;
-    mesh.castShadow = false;
     arm.root.add(mesh);
     mesh.updateWorldMatrix(true, false);
     mesh.bind(skeleton, mesh.matrixWorld);

@@ -23,7 +23,7 @@ import { PhysicsSystem } from './physics/index.ts';
 import { PlayerSystem } from './player/index.ts';
 import { RadioSystem } from './radio/index.ts';
 import { RangeSystem } from './range/index.ts';
-import { RenderSystem } from './render/index-webgpu.ts';
+import { RenderSystem } from './render/index.ts';
 import { suggestQuality, webGpuUnsupported } from './render/webgpu-device.ts';
 import { SkySystem } from './sky/index.ts';
 import { UiSystem } from './ui/index.ts';

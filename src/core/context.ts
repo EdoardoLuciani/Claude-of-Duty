@@ -13,7 +13,7 @@ import type { PhysicsSystem } from '../physics/index.ts';
 import type { PlayerSystem } from '../player/index.ts';
 import type { RadioSystem } from '../radio/index.ts';
 import type { RangeSystem } from '../range/index.ts';
-import type { RenderSystem } from '../render/index-webgpu.ts';
+import type { RenderSystem } from '../render/index.ts';
 import type { SkySystem } from '../sky/index.ts';
 import type { UiSystem } from '../ui/index.ts';
 import type { WeaponSystem } from '../weapons/index.ts';

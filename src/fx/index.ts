@@ -12,10 +12,9 @@ import { D, loadFxAtlases, P } from './atlas.ts';
 import { DecalSystem } from './decals.ts';
 import { motorExhaust } from './exhaust.ts';
 import { explode } from './explosions.ts';
-import { HazeSystem } from './haze.ts';
 import { spawnExit, spawnImpact, spawnIntelSparks } from './impacts.ts';
 import { LightPool } from './lights.ts';
-import { FLASH_DECAY, FLASH_TIME, muzzleFlash } from './muzzle.ts';
+import { muzzleFlash } from './muzzle.ts';
 import {
   ParticleLayer,
   resetSpawn,
@@ -28,12 +27,8 @@ import { type ShellOptions, ShellSystem } from './shells.ts';
 import { strikeDebris } from './strike.ts';
 import { cone, V } from './util.ts';
 
-/** Bounded GPU particle/decal rings, instanced casings and haze; quality settings set hard caps.
- * Forward transparent FX stay out of the opaque prepass. Soft FX borrow positive view-depth
- * in metres with screenUV; first-person layers have no depth, so they stay hard-edged.
- * Render draws haze's private half-resolution RG target, then warps the resolved world texture
- * before the first-person composite and bloom. The warp needs a texture, not a colour expression.
- */
+/** Bounded particle and decal rings and instanced casings; quality settings set hard caps.
+ * The renderer draws the rings from `motes`, `lit`, `add`, `viewLit`, `viewAdd` and `decals`. */
 type DecalOptions = Parameters<DecalSystem['add']>[0];
 /** Projection inputs, random orientation and world/time bookkeeping belong to FX, not its callers. */
 type FxDecalOptions = Pick<DecalOptions, 'size' | 'tile' | 'life'> &
@@ -54,12 +49,10 @@ export class FxSystem {
   declare layers: ParticleLayer[];
   declare viewAdd: ParticleLayer;
   declare viewLit: ParticleLayer;
-  declare litLayers: ParticleLayer[];
+  /** Sprite atlas of every layer. */
+  declare atlas: THREE.Texture;
   declare decals: DecalSystem;
-  declare hazeSys: HazeSystem;
   declare lights: LightPool;
-  /** Mirrored pool inside viewScene. */
-  declare viewLights: LightPool;
   declare shells: ShellSystem;
   declare ambience: Ambience;
   _tmpA: THREE.Vector3 = new THREE.Vector3();
@@ -88,45 +81,31 @@ export class FxSystem {
     // Preserve seeded FX substreams after retiring the runtime atlas bake.
     this.rng.fork();
     this.rng.fork();
-    const { particles: atlas, decals } = await loadFxAtlases(atlasSize);
+    const { particles, decals } = await loadFxAtlases(atlasSize);
+    this.atlas = particles;
     const bakeMs = performance.now() - t0;
 
     const mote = clampI(Math.round(budget * 0.06), 96, 600);
-    const hazeCap = clampI(Math.round(budget * 0.04), 48, 320);
     const viewAdd = clampI(Math.round(budget * 0.03), 48, 400);
     const viewLit = clampI(Math.round(budget * 0.02), 32, 256);
-    const rest = Math.max(256, budget - mote - hazeCap - viewAdd - viewLit);
+    const rest = Math.max(256, budget - mote - viewAdd - viewLit);
     const litCap = Math.round(rest * 0.55);
     const addCap = rest - litCap;
 
     /** Particles spawned per impact scale with the budget. */
     this.pScale = clamp(budget / 12000, 0.4, 1.25);
 
-    const mk = (capacity: number, mode: 'lit' | 'additive', renderOrder: number): ParticleLayer =>
-      new ParticleLayer({ capacity, mode, atlas, renderOrder });
-
-    this.lit = mk(litCap, 'lit', 10);
-    this.add = mk(addCap, 'additive', 12);
-    this.motes = mk(mote, 'additive', 9);
-    this.layers = [this.lit, this.add, this.motes];
-    for (const l of this.layers) ctx.scene.add(l.mesh);
-
+    this.lit = new ParticleLayer(litCap);
+    this.add = new ParticleLayer(addCap);
+    this.motes = new ParticleLayer(mote);
     // Viewmodel-space layers.
-    this.viewAdd = mk(viewAdd, 'additive', 12);
-    this.viewLit = mk(viewLit, 'lit', 10);
-    this.litLayers = [this.lit, this.viewLit];
-    ctx.viewScene.add(this.viewAdd.mesh, this.viewLit.mesh);
+    this.viewAdd = new ParticleLayer(viewAdd);
+    this.viewLit = new ParticleLayer(viewLit);
+    this.layers = [this.lit, this.add, this.motes, this.viewAdd, this.viewLit];
 
-    this.decals = new DecalSystem({ capacity: q.decalBudget, ...decals });
-    ctx.scene.add(this.decals.mesh);
-
-    this.hazeSys = new HazeSystem({ capacity: hazeCap, atlas });
+    this.decals = new DecalSystem({ capacity: q.decalBudget, albedo: decals });
 
     this.lights = new LightPool(ctx.scene, 4);
-    // viewScene cannot see world punctual lights. Its two pooled lights stay
-    // attached and dark between shots: adding them later would rebuild
-    // first-person lighting on the first shot.
-    this.viewLights = new LightPool(ctx.viewScene, 2);
 
     this.shells = new ShellSystem(this);
     ctx.scene.add(this.shells.mesh, this.shells.hullMesh);
@@ -163,15 +142,8 @@ export class FxSystem {
 
     console.info(
       `[fx] atlases ${atlasSize}px in ${bakeMs.toFixed(0)}ms · particles ` +
-        `lit ${litCap} add ${addCap} motes ${mote} haze ${hazeCap} · decals ${this.decals.capacity}`
+        `lit ${litCap} add ${addCap} motes ${mote} · decals ${this.decals.capacity}`
     );
-  }
-
-  resize(): void {
-    // RenderSystem.resize runs first; haze's offsets live at half the internal
-    // drawing resolution, not half the CSS viewport size.
-    const { width, height } = this.render.screenSize;
-    this.hazeSys.resize(width, height);
   }
 
   emitAdd = (s: typeof SP): number => this.add.emit(s, this.now);
@@ -179,22 +151,6 @@ export class FxSystem {
   emitMote = (s: typeof SP): number => this.motes.emit(s, this.now);
   emitViewAdd = (s: typeof SP): number => this.viewAdd.emit(s, this.now);
   emitViewLit = (s: typeof SP): number => this.viewLit.emit(s, this.now);
-
-  /**
-   * The shared graph warm draws the attached FX meshes; haze stages its private
-   * RG-target context for it. Nothing here spawns particles.
-   */
-  prewarmMaterials(): () => void {
-    // The refraction sprites live in the haze system's own private scene, which
-    // no scene-graph walk from outside can reach.
-    return this.hazeSys.stageWarmup();
-  }
-
-  /** The view light uses the world spill's peak with a short, weapon-local cutoff. */
-  viewFlash(x: number, y: number, z: number, r: number, g: number, b: number, peak: number): void {
-    // Lift 4 cm off the bore: an on-axis source grazes the receiver (N.L ~0.15).
-    this.viewLights.flash(x, y + 0.04, z, r, g, b, peak, FLASH_TIME, FLASH_DECAY, 1.6, 2);
-  }
 
   /** Electrical arcs from the exposed cache controller, also on completion. */
   onIntelSpark(e: EngineEventMap['intel:spark']): void {
@@ -300,20 +256,6 @@ export class FxSystem {
       opacity: this.rng.range(0.7, 1),
       maxAngle: 70,
     });
-  }
-
-  /** Refraction sprite (hot gas, shimmer). */
-  haze(
-    x: number,
-    y: number,
-    z: number,
-    radius: number,
-    grow: number,
-    life: number,
-    strength: number,
-    tile = P.SMOKE_A
-  ): void {
-    this.hazeSys.emit(this.now, x, y, z, radius, grow, life, strength, tile, this.rng.float());
   }
 
   audioPing(x: number, y: number, z: number, gain: number, surface: SurfaceName): void {
@@ -426,9 +368,8 @@ export class FxSystem {
 
   update(dt: number, ctx: EngineContext): void {
     this.now = ctx.time.elapsed;
-    this._syncLighting(ctx);
+    this._sunFactor = clamp(ctx.get('sky').keyLight.intensity / (107500 / SCENE_LUX), 0, 1.6);
     this.lights.update(dt);
-    this.viewLights.update(dt);
     this._debugTick?.(dt);
     this.ambience.update(dt, ctx.camera, this._sunFactor);
   }
@@ -436,34 +377,8 @@ export class FxSystem {
   lateUpdate(dt: number, ctx: EngineContext): void {
     this.now = ctx.time.elapsed;
     this.shells.update(dt);
-    const depth = this.render.depthTexture;
-    for (const l of this.layers) {
-      l.setDepth(depth);
-      l.flush(this.now);
-    }
-    this.viewAdd.flush(this.now);
-    this.viewLit.flush(this.now);
+    for (const layer of this.layers) layer.flush(this.now);
     this.decals.flush(this.now);
-    this.hazeSys.update(this.now, depth);
-  }
-
-  _syncLighting(ctx: EngineContext): void {
-    const { keyLight, keyDirection } = ctx.get('sky');
-    const { color, intensity: sunI } = keyLight;
-    this._sunFactor = clamp(sunI / (107500 / SCENE_LUX), 0, 1.6);
-
-    // Clear-sky irradiance is roughly a fifth of direct sun, blue above and
-    // bounced-warm below.
-    const a = Math.min(sunI * 0.22, 75000 / SCENE_LUX);
-    // The view camera shares the gameplay camera's pose, so one basis lights both layers.
-    const { matrixWorldInverse } = ctx.camera;
-    for (const { uniforms } of this.litLayers) {
-      uniforms.uSunDir.value.copy(keyDirection).transformDirection(matrixWorldInverse);
-      uniforms.uUpView.value.set(0, 1, 0).transformDirection(matrixWorldInverse);
-      uniforms.uSunCol.value.set(color.r * sunI, color.g * sunI, color.b * sunI);
-      uniforms.uAmbTop.value.set(a * 0.78, a * 0.92, a * 1.25);
-      uniforms.uAmbBot.value.set(a * 0.5, a * 0.44, a * 0.38);
-    }
   }
 }
 

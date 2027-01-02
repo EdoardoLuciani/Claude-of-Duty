@@ -345,21 +345,4 @@ export function muzzleFlash(fx: FxSystem, shot: EngineEventMap['weapon:fire']): 
     3.5 * sc,
     2
   );
-
-  // The weapon lives in viewScene and needs its own light; world spill cannot reach it.
-  if (view) {
-    fx.viewFlash(p.x + d.x * 0.03, p.y + d.y * 0.03, p.z + d.z * 0.03, cr, cg, cb, peak);
-  }
-
-  // hot gas refraction
-  fx.haze(
-    p.x + d.x * 0.1,
-    p.y + d.y * 0.1,
-    p.z + d.z * 0.1,
-    0.1 * sc,
-    3.0,
-    0.1,
-    0.7 * sc,
-    P.SMOKE_B
-  );
 }

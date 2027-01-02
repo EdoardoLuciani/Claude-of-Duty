@@ -1,11 +1,8 @@
 import * as THREE from 'three';
-import { materialEmissive } from 'three/tsl';
-import { MeshStandardNodeMaterial } from 'three/webgpu';
 
 import { bindingLabel } from '../core/bindings.ts';
 import { loadGLTF } from '../core/gltf-loader.ts';
 import { isSingleMaterialMesh } from '../core/three-guards.ts';
-import { autoDimmer } from '../render/pre-gain.ts';
 import { SCENE_LUX } from '../sky/atmosphere.ts';
 import { convertWeaponScene } from './asset-material.ts';
 
@@ -96,7 +93,7 @@ export async function loadRadio(renderer: Parameters<typeof loadGLTF>[0]): Promi
     screen.parent !== grip ||
     screen.material === housing.material ||
     !screen.geometry.hasAttribute('uv') ||
-    !(screen.material instanceof MeshStandardNodeMaterial) ||
+    !(screen.material instanceof THREE.MeshStandardMaterial) ||
     screen.material.map ||
     screen.material.emissiveMap
   )
@@ -114,11 +111,10 @@ export async function loadRadio(renderer: Parameters<typeof loadGLTF>[0]): Promi
   live.colorSpace = THREE.SRGBColorSpace;
   live.flipY = false; // glTF UVs run from the top, as does the canvas upload.
   live.anisotropy = 4;
-  // Lit opaque cover glass over a sunlight-readable backlit LCD that auto-dims in the dark.
+  // Lit opaque cover glass over a sunlight-readable backlit LCD; the renderer dims it in the dark.
   material.emissive.set(0xffffff);
   material.emissiveIntensity = LCD_WHITE;
   material.emissiveMap = live;
-  material.emissiveNode = materialEmissive.mul(autoDimmer(LCD_WHITE));
   let displayed = -1; // (count * RADIO_REQUESTS + cursor) * 2 + marking
   const setScreen = (count: number, cursor: number, marking: boolean): void => {
     const next = Math.min(99, Math.max(0, count));

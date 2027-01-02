@@ -6,7 +6,6 @@ import type { WeaponSystem } from '../weapons/index.ts';
 import type { Viewmodel } from '../weapons/viewmodel.ts';
 import { stageFirefight } from './ai-stage.ts';
 import { stageFxBurst, stopFxBurst } from './fx-stage.ts';
-import type { LuxSample } from './lux-meter.ts';
 
 type ShotOptions = NonNullable<Parameters<WeaponSystem['debugPose']>[1]>;
 type ShotResult =
@@ -263,31 +262,19 @@ const SHOTS: Record<string, ShotDefinition> = {
   },
 };
 
-/** Three resets the per-frame counters before the next frame; read them after rendering.
- * Diagnostic snapshots only: never reset renderer.info to obtain convenient counts. */
 function shotRenderInfo(engine: Engine): Record<string, number> {
-  const { info } = engine.ctx.get('render').renderer;
+  const { scene, renderer } = engine.ctx.get('render');
   return {
     frame: engine.time.frame,
-    rendererFrame: info.frame,
-    renderCallsTotal: info.render.calls,
-    renderCallsFrame: info.render.frameCalls,
-    drawCallsFrame: info.render.drawCalls,
-    triangles: info.render.triangles,
-    computeCallsTotal: info.compute.calls,
-    computeCallsFrame: info.compute.frameCalls,
-    shaderStagesLive: info.memory.programs,
-    textures: info.memory.textures,
-    geometries: info.memory.geometries,
+    drawCallsFrame: scene?.stats.draws ?? 0,
+    triangles: scene?.stats.triangles ?? 0,
+    textures: renderer.info.memory.textures,
     ms: engine.time.dt * 1000,
   };
 }
 
 declare global {
   interface Window {
-    __CAPTURE_INDIRECT__?: (whiteLux: number) => Promise<string>;
-    __MEASURE_FIELD__?: (sample: LuxSample) => Promise<number[]>;
-    __MEASURE_LUX__?: (sample: LuxSample) => Promise<number>;
     __SHOTS__?: typeof SHOTS;
     __APPLY_SHOT__?: (name: string, options?: ShotOptions) => ShotResult;
     __RENDER_INFO__?: Record<string, number> | null;
@@ -349,7 +336,7 @@ export function installShotApi(engine: Engine): (frames?: number) => Promise<num
   };
 
   engine.input.frozen = true;
-  // Fixed timestep so temporal effects converge identically.
+  // Fixed timestep so every run is identical.
   //
   // `this._last = fake` before each step forces rawDt to be EXACTLY 1000/60 on
   // every frame including the first, whatever else touched `_last` (Engine.start
@@ -357,13 +344,11 @@ export function installShotApi(engine: Engine): (frames?: number) => Promise<num
   // was 0 whenever `_last` had been stamped with a real clock and 1/60 when it
   // had not — a boot-path-dependent one-frame difference in every accumulator.
   const render = engine.ctx.get('render');
-  const { renderer } = render;
   let fake = 0;
   engine.step = ((orig): ((this: Engine) => void) =>
     function (this: Engine): void {
       this._last = fake;
       fake += 1000 / 60;
-      renderer.updateFrame(1 / 60);
       return orig.call(this, fake);
     })(engine.step.bind(engine));
 
@@ -374,15 +359,11 @@ export function installShotApi(engine: Engine): (frames?: number) => Promise<num
 
   /**
    * Lockstep capture: the engine never schedules its own frames, only __PUMP__(n) advances them.
-   * Everything keyed to the frame index (TAA jitter, noise rotation, exposure, scripted effects)
+   * Everything keyed to the frame index (exposure, scripted effects)
    * is then the same on every run, and nothing moves while the screenshot is taken.
    */
   engine.start = function (): void {
     this._running = true;
-    // Three counts display frames, including however many boot took, and GTAO picks its noise by
-    // that count modulo 4 and 6. From here only step() advances it, starting at phase 0.
-    renderer.frameAutoUpdate = false;
-    while ((renderer.info.frame + 1) % 12) renderer.updateFrame();
   };
 
   /** Advance exactly `n` engine frames, one per rAF so each is presented. */
@@ -393,7 +374,7 @@ export function installShotApi(engine: Engine): (frames?: number) => Promise<num
       if (engine.error) throw new Error(`engine failure: ${JSON.stringify(engine.error)}`);
       snapInfo();
       // A light reading must reach the same frame however long the GPU takes to return it.
-      await render._meterTask;
+      await render.scene?.reading;
     }
     return engine.time.frame;
   };
@@ -408,11 +389,5 @@ export function installShotApi(engine: Engine): (frames?: number) => Promise<num
         ++i >= n ? resolve(engine.time.frame) : requestAnimationFrame(tick);
       requestAnimationFrame(tick);
     });
-  window.__CAPTURE_INDIRECT__ = async (whiteLux): Promise<string> =>
-    (await import('./indirect-capture.ts')).captureIndirect(engine, whiteLux);
-  window.__MEASURE_FIELD__ = async (sample): Promise<number[]> =>
-    (await import('./lux-meter.ts')).measureField(engine, sample);
-  window.__MEASURE_LUX__ = async (sample): Promise<number> =>
-    (await import('./lux-meter.ts')).measureLux(engine, pump, sample);
   return pump;
 }

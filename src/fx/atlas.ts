@@ -61,15 +61,13 @@ function brassTexture(data: Uint8Array, size: number, name: string): THREE.DataT
 
 export async function loadFxAtlases(size: number): Promise<{
   particles: THREE.Texture;
-  decals: { albedo: THREE.Texture; normal: THREE.Texture; orm: THREE.Texture };
+  decals: THREE.Texture;
 }> {
-  const [particles, albedo, normal, orm] = await Promise.all([
+  const [particles, decals] = await Promise.all([
     loadPngTexture(`models/proc/fx-particles-${size}.png`, THREE.SRGBColorSpace),
     loadPngTexture(`models/proc/fx-decals-${size}-albedo.png`, THREE.SRGBColorSpace),
-    loadPngTexture(`models/proc/fx-decals-${size}-normal.png`, THREE.NoColorSpace),
-    loadPngTexture(`models/proc/fx-decals-${size}-orm.png`, THREE.NoColorSpace),
   ]);
-  return { particles, decals: { albedo, normal, orm } };
+  return { particles, decals };
 }
 
 /**

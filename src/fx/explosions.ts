@@ -104,7 +104,6 @@ export function explode(fx: FxSystem, o: EngineEventMap['explosion']): void {
   if (o.kind === 'grenade') darkSmoke(fx, p, R);
 
   // ---- shockwave ----------------------------------------------------------
-  fx.haze(px, py, pz, R * 0.25, 9.0, 0.34, 2.2, P.RING);
   s = resetSpawn(rng.float());
   setSpawnPosition(s, px, py, pz);
   s.tile = P.RING;

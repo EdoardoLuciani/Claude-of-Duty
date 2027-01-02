@@ -1,5 +1,5 @@
-import type { MaterialOptions } from '../materials/index.ts';
 import type { MaterialName } from '../materials/library.ts';
+import type { MaterialOptions } from '../materials/params.ts';
 import type { SurfaceName } from '../physics/surfaces.ts';
 import { SCENE_LUX } from '../sky/atmosphere.ts';
 
@@ -14,33 +14,12 @@ export interface Finish {
   opts: MaterialOptions;
 }
 
-/** The atlas already carries paint, wear and grime; add only level dust and close-up tooth. */
-const PROP_FINISH = {
-  uvMode: 'mesh',
-  detail: [52, 0.3, 0.18, 9],
-  macro: [0.09, 0.3, 0.06, 0.3],
-  weather: [0.22, 0, 0.3, 0],
-} satisfies MaterialOptions;
-
-/** Limewashed render over fired brick, blown off in patches and along the damp foot of a wall. */
-const render = (tint: number, scale = 1, amount = 0.36, name: MaterialName = 'brick'): Finish => ({
+/** Limewashed render. */
+const render = (tint: number, scale = 1): Finish => ({
   name: 'plaster',
   surface: 'plaster',
   ballisticSurface: 'concrete',
-  opts: {
-    vertexMasks: true,
-    tint,
-    scale,
-    weather: [0.4, 0.5, 1.2, 0.12],
-    under: {
-      name,
-      amount,
-      by: [0.1, 0.12, 0.08],
-      tint: 0xe2d8ca,
-      foot: [0.13, 1.6],
-      coat: [0.075, 0xb9a88c],
-    },
-  },
+  opts: { vertexMasks: true, tint, scale },
 });
 /** Plaster and boards that nobody has knocked about. */
 const flat = (tint: number, opts: MaterialOptions): Finish => ({
@@ -48,31 +27,22 @@ const flat = (tint: number, opts: MaterialOptions): Finish => ({
   surface: 'plaster',
   opts: { tint, ...opts },
 });
-/** Enamel on steel, chipped back to rust. */
-const enamel = (tint: number, amount: number): Finish => ({
+/** Enamel on steel. */
+const enamel = (tint: number): Finish => ({
   name: 'paint',
   surface: 'metal',
-  opts: {
-    vertexMasks: true,
-    tint,
-    roughness: [0.85, 0, 0.2],
-    under: { name: 'rust', amount, by: [0.2, 0.3, 0.3], metalness: 0.35 },
-  },
+  opts: { vertexMasks: true, tint, roughness: 0.85 },
 });
 const timber = (tint: number, opts: MaterialOptions = {}): Finish => ({
   name: 'planks',
   surface: 'wood',
   opts: { vertexMasks: true, tint, ...opts },
 });
-/** Household gloss on softwood, worn through at the edges. */
+/** Household gloss on softwood. */
 const joinery = (tint: number): Finish => ({
   name: 'paint',
   surface: 'wood',
-  opts: {
-    vertexMasks: true,
-    tint,
-    under: { name: 'planks', amount: 0.3, by: [0.3, 0.3, 0.25], tint: 0xb9ab98 },
-  },
+  opts: { vertexMasks: true, tint },
 });
 const cloth = (tint: number): Finish => ({
   name: 'canvas',
@@ -80,63 +50,55 @@ const cloth = (tint: number): Finish => ({
   sheetThickness: 0.002,
   opts: { vertexMasks: true, tint, three: { side: 2 } },
 });
-/** Blown sand lying in the low spots of a pavement. */
-const drift = (amount: number, height = 0.9): NonNullable<MaterialOptions['under']> => ({
-  name: 'sand',
-  amount,
-  by: [height, 0, 0.35],
-  soft: 0.12,
-  tint: 0xeee4d4,
-});
-
-/** Hills seen from afar: broad variation only, as their meshes are too coarse for vertex masks. */
-const DISTANT = {
-  parallax: 0,
-  macro: [0.004, 0.14, 0.1, 0.1],
-  weather: [0, 0, 0, 0],
-} satisfies MaterialOptions;
-
 /** Canonical world finishes; meshes sharing a key can batch together. Tint multiplies the
  * baked linear albedo.
  */
 export const PALETTE = {
   // Every Blender-authored prop shares one atlas; each prototype names its own impact surface.
-  prop: { name: 'prop_atlas', surface: 'wood', opts: PROP_FINISH },
+  prop: { name: 'prop_atlas', surface: 'wood', opts: {} },
   prop_leaf: {
     name: 'prop_atlas',
     surface: 'foliage',
-    opts: { ...PROP_FINISH, transmittance: 0.12, three: { side: 2, physical: true } },
+    opts: { transmittance: 0.12, three: { side: 2 } },
   },
 
   // architecture
   plaster_cream: render(0xf3e2c4),
-  plaster_sand: render(0xdcc4a0, 0.92, 0.32),
+  plaster_sand: render(0xdcc4a0, 0.92),
   plaster_blue: render(0xa9bcc2, 1.05),
   plaster_pink: render(0xdfae93, 0.96),
-  plaster_white: render(0xfbf6ea, 1, 0.3, 'ashlar'),
+  plaster_white: render(0xfbf6ea),
   brick_fine: {
     name: 'brick',
     surface: 'concrete',
-    opts: { vertexMasks: true, tint: 0xf0e6d8, weather: [0.45, 0.5, 0.8, 0.15] },
+    opts: { vertexMasks: true, tint: 0xf0e6d8 },
   },
   /** Dressed limestone blocks: the gate, plinths and quoins. */
-  ashlar: { name: 'ashlar', surface: 'concrete', opts: { vertexMasks: true, tint: 0xece0cc } },
+  ashlar: {
+    name: 'ashlar',
+    surface: 'concrete',
+    opts: { vertexMasks: true, tint: 0xece0cc },
+  },
   /** Smooth limestone for mouldings, sills and copings, which must not show joints. */
   limestone: {
     name: 'concrete',
     surface: 'concrete',
     opts: { vertexMasks: true, tint: 0xf6e3c2, scale: 0.6 },
   },
-  concrete: { name: 'concrete', surface: 'concrete', opts: { vertexMasks: true, tint: 0xf2ebdf } },
+  concrete: {
+    name: 'concrete',
+    surface: 'concrete',
+    opts: { vertexMasks: true, tint: 0xf2ebdf },
+  },
   concrete_prop: {
     name: 'concrete',
     surface: 'concrete',
-    opts: { vertexMasks: true, tint: 0xe5e0d6, scale: 0.5, weather: [0.45, 0.5, 0.35, 0.15] },
+    opts: { vertexMasks: true, tint: 0xe5e0d6, scale: 0.5 },
   },
   concrete_dark: {
     name: 'concrete',
     surface: 'concrete',
-    opts: { vertexMasks: true, tint: 0xb8b5ae, weather: [0.4, 0.6, 1.2, 0.15] },
+    opts: { vertexMasks: true, tint: 0xb8b5ae },
   },
   /** Roof screed under blown sand: the biggest surface in any skyline. */
   roof_screed: {
@@ -146,39 +108,41 @@ export const PALETTE = {
       vertexMasks: true,
       tint: 0xeee2ce,
       scale: 1.2,
-      weather: [0.5, 0.2, 0.3, 0.1],
-      under: drift(0.42, 0.3),
     },
   },
   floor_concrete: {
     name: 'tiles',
     surface: 'concrete',
-    opts: { vertexMasks: true, tint: 0xf4ecdf, under: drift(0.3, 0.2) },
+    opts: { vertexMasks: true, tint: 0xf4ecdf },
   },
-  zellige: { name: 'zellige', surface: 'concrete', opts: { vertexMasks: true } },
+  zellige: {
+    name: 'zellige',
+    surface: 'concrete',
+    opts: { vertexMasks: true },
+  },
 
   // ground
   /** The old street: worn setts with sand packed between them. */
   road_dust: {
     name: 'cobble',
     surface: 'dirt',
-    opts: { vertexMasks: true, tint: 0xf5e8d2, wear: [0, 0.4, 0.4], under: drift(0.43) },
+    opts: { vertexMasks: true, tint: 0xf5e8d2 },
   },
   paving: {
     name: 'paving',
     surface: 'concrete',
-    opts: { vertexMasks: true, tint: 0xf4ead8, wear: [0.3, 0.4, 0.4], under: drift(0.34) },
+    opts: { vertexMasks: true, tint: 0xf4ead8 },
   },
   dirt: {
     name: 'dirt',
     surface: 'dirt',
-    opts: { vertexMasks: true, tint: 0xf5e9d6, wear: [0, 0.4, 0.4], under: drift(0.36, 0.4) },
+    opts: { vertexMasks: true, tint: 0xf5e9d6 },
   },
   /** Contact grit (Assembler.dust) piled round the foot of a prop. */
   dust_skirt: {
     name: 'gravel',
     surface: 'dirt',
-    opts: { vertexMasks: true, tint: 0xe8dcc4, parallax: 0, wear: [0, 0.7, 0.6] },
+    opts: { vertexMasks: true, tint: 0xe8dcc4 },
   },
 
   /** The country between the last houses and the horizon, then the mountains round it. */
@@ -188,9 +152,8 @@ export const PALETTE = {
     opts: {
       tint: 0xeee4d4,
       scale: 5,
-      parallax: 0,
+
       normalStrength: 0.5,
-      macro: [0.004, 0.45, 0.1, 0.4],
     },
   },
   massif: {
@@ -200,8 +163,6 @@ export const PALETTE = {
       vertexMasks: true,
       tint: 0xf2e6da,
       scale: 16,
-      wear: [0, 0, 0.7],
-      under: { ...drift(0, 0.15), by: [0.15, 0, 1.6], scale: 5, soft: 0.3 },
     },
   },
 
@@ -213,13 +174,18 @@ export const PALETTE = {
     sheetThickness: 0.002,
     opts: { vertexMasks: true },
   },
-  metal_blue: { ...enamel(0x4f7f92, 0.33), sheetThickness: 0.002 },
-  metal_green: { ...enamel(0x5f7a5a, 0.33), sheetThickness: 0.002 },
-  metal_dark: enamel(0x3d3b38, 0.27),
+  metal_blue: { ...enamel(0x4f7f92), sheetThickness: 0.002 },
+  metal_green: { ...enamel(0x5f7a5a), sheetThickness: 0.002 },
+  metal_dark: enamel(0x3d3b38),
   steel: {
     name: 'paint',
     surface: 'metal',
-    opts: { vertexMasks: true, tint: 0xc4c6c8, metalness: 0.95, roughness: [0.7, 0, 0.2] },
+    opts: {
+      vertexMasks: true,
+      tint: 0xc4c6c8,
+      metalness: 0.95,
+      roughness: 0.7,
+    },
   },
 
   // organic
@@ -241,7 +207,7 @@ export const PALETTE = {
   window_void: flat(0x474441, { vertexMasks: true, scale: 0.6 }),
   /** Non-enterable interior, a stop above window_void for readable doors and breaches. */
   interior_shell: {
-    ...flat(0x7a736a, { vertexMasks: true, weather: [0.25, 0.5, 0.3, 0.12] }),
+    ...flat(0x7a736a, { vertexMasks: true }),
     ballisticSurface: 'concrete',
   },
   /** Separate from bottle glass so low roughness and sky reflections remain controllable. */
@@ -249,7 +215,7 @@ export const PALETTE = {
     name: 'glass',
     surface: 'glass',
     sheetThickness: 0.006,
-    opts: { roughness: [0.6, 0.06, 0.06], three: { opacity: 0.16, envMapIntensity: 2.1 } },
+    opts: { roughness: 0.6, three: { opacity: 0.16 } },
   },
   /** Plywood sheet nailed over a broken window. */
   plywood: { ...timber(0xb09470), sheetThickness: 0.018 },
@@ -258,7 +224,7 @@ export const PALETTE = {
   training_gravel: {
     name: 'gravel',
     surface: 'dirt',
-    opts: { vertexMasks: true, tint: 0xccc8c6, wear: [0, 0.5, 0.45] },
+    opts: { vertexMasks: true, tint: 0xccc8c6 },
   },
   training_yard_asphalt: {
     name: 'asphalt',
@@ -275,7 +241,7 @@ export const PALETTE = {
   training_masonry: {
     name: 'concrete',
     surface: 'concrete',
-    opts: { vertexMasks: true, tint: 0xeae1d0, scale: 0.7, weather: [0.5, 0.6, 0.85, 0.15] },
+    opts: { vertexMasks: true, tint: 0xeae1d0, scale: 0.7 },
   },
   training_earth_bank: {
     name: 'dirt',
@@ -283,33 +249,46 @@ export const PALETTE = {
     opts: {
       vertexMasks: true,
       tint: 0xe0cfbe,
-      macro: [0.012, 0.35, 0.1, 0.35],
-      weather: [0.15, 0.4, 0.4, 0.1],
-      wear: [0.2, 0.2, 0.3],
     },
   },
-  training_scrub: { name: 'scrub', surface: 'foliage', opts: { vertexMasks: true } },
+  training_scrub: {
+    name: 'scrub',
+    surface: 'foliage',
+    opts: { vertexMasks: true },
+  },
   training_foothill: {
     name: 'dirt',
     surface: 'dirt',
-    opts: { ...DISTANT, tint: 0x9cb19c, scale: 3 },
+    opts: { tint: 0x9cb19c, scale: 3 },
   },
   training_ridgeline: {
     name: 'dirt',
     surface: 'dirt',
-    opts: { ...DISTANT, tint: 0x8fabc0, scale: 5 },
+    opts: { tint: 0x8fabc0, scale: 5 },
   },
   training_roof: {
     name: 'corrugated',
     surface: 'metal',
-    opts: { vertexMasks: true, tint: 0x44685a, scale: 1.4, weather: [0, 0.4, 0, 0.2] },
+    opts: { vertexMasks: true, tint: 0x44685a, scale: 1.4 },
   },
-  training_board_range: { ...flat(0x3c7166, { normalStrength: 0.4 }), surface: 'metal' },
-  training_board_yard: { ...flat(0xaa651e, { normalStrength: 0.4 }), surface: 'metal' },
-  training_board_bay: { ...flat(0xa34534, { normalStrength: 0.4 }), surface: 'metal' },
+  training_board_range: {
+    ...flat(0x3c7166, { normalStrength: 0.4 }),
+    surface: 'metal',
+  },
+  training_board_yard: {
+    ...flat(0xaa651e, { normalStrength: 0.4 }),
+    surface: 'metal',
+  },
+  training_board_bay: {
+    ...flat(0xa34534, { normalStrength: 0.4 }),
+    surface: 'metal',
+  },
 
   // training signage and markings
-  training_white: { ...flat(0xfdf4d8, { normalStrength: 0.4 }), ballisticSurface: 'wood' },
+  training_white: {
+    ...flat(0xfdf4d8, { normalStrength: 0.4 }),
+    ballisticSurface: 'wood',
+  },
   training_ink: flat(0x222c2f, { normalStrength: 0.4 }),
   training_letter: flat(0xfff6dd, {
     normalStrength: 0.2,

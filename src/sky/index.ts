@@ -1,11 +1,9 @@
 import * as THREE from 'three';
-import { equirectDirection, uniform, uv } from 'three/tsl';
-import { PMREMGenerator } from 'three/webgpu';
+import { cos, equirectDirection, sin, uniform, uv, vec3 } from 'three/tsl';
 import type { Renderer } from 'three/webgpu';
 
 import type { EngineContext, SystemId } from '../core/context.ts';
 import { SESSION_MODE_POLICY } from '../core/playable-maps.ts';
-import type { RenderSystem } from '../render/index-webgpu.ts';
 import { createAtmosphereNodes, createRaymarchSky, createSkyViewLookup } from './atmosphere-tsl.ts';
 import {
   ATMO,
@@ -19,11 +17,10 @@ import { BakePass, hdrTarget } from './bake.ts';
 import { Celestial } from './celestial.ts';
 import { createCloudNodes } from './clouds-tsl.ts';
 import { cloudSunOcclusion } from './clouds.ts';
-import { createSkyDome, createSkySample } from './dome.ts';
+import { createSkySample } from './dome.ts';
 import { SkyLuts } from './luts.ts';
 import { createNightSkyNodes } from './stars.ts';
-import { CLOCK, SKY_REBAKE_COS } from './tuning.ts';
-import { createVolumetricNodes } from './volumetrics.ts';
+import { CLOCK, SKY_HORIZON, SKY_REBAKE_COS, SKY_STRIPS } from './tuning.ts';
 
 interface SkyLight {
   position: THREE.Vector3;
@@ -36,15 +33,10 @@ const MOON_RADIUS = 0.004516;
 /** Solar key tint, scaled by atmospheric transmittance. */
 const SUN_TINT: Readonly<RGB> = [1.0, 0.975, 0.94];
 
-/** Atmosphere/LUTs, astronomy, clouds, fog and PMREM ownership.
- * Public and render integration contracts: ARCHITECTURE.md.
- * Fog consumes positive linear view metres (zero background), not raw depth.
- * Its shafts and renderer cascades use the same placed sky.keyDirection.
- * Strict WebGPU only; environment textures remain owned by this subsystem.
- */
+/** Atmosphere, astronomy and clouds, baked into two maps: `heavens`, which the renderer shows, and
+ * `envEquirect`, which lights surfaces. Public contracts: ARCHITECTURE.md. */
 export class SkySystem {
   declare ctx: EngineContext;
-  declare render: RenderSystem;
   declare renderer: Renderer;
   celestial: Celestial = new Celestial();
   hour: number = CLOCK.startHour;
@@ -54,8 +46,7 @@ export class SkySystem {
   keyDirection = new THREE.Vector3(0, 1, 0);
 
   // ---- shared uniform nodes ---------------------------------------------
-  // Every pass, the background and the environment material reference these
-  // same TSL uniform nodes, so one write updates the entire subsystem.
+  // Every bake reads these same nodes, so one write updates the entire subsystem.
   shared = {
     // Aerosol multiplier: 1 clear, 2-3 hazy, 5 dust storm.
     uMieScale: uniform(1.35),
@@ -86,19 +77,12 @@ export class SkySystem {
     uCloudParams2: uniform(
       new THREE.Vector4(0.21, 0.3, Math.cos(0.7) * 0.0042, Math.sin(0.7) * 0.0042)
     ),
-
-    // Thin ground mist: visible absorption by water droplets is negligible.
-    // Extinction (1/m) at the base, inverse scale height, base y, maximum distance.
-    uFog: uniform(new THREE.Vector4(1.45e-3, 1 / 18, -2, 900)),
-    uFogAsymmetry: uniform(0.85), // representative visible-light water-droplet phase moment
-    uKeyDir: uniform(this.keyDirection),
-    uKeyIrr: uniform(new THREE.Vector3()),
   };
   declare luts: SkyLuts;
-  declare dome: ReturnType<typeof createSkyDome>;
   declare envPass: BakePass;
+  declare heavensPass: BakePass;
   // ---- lights -----------------------------------------------------------
-  // Celestial sources are data; render owns the actual directional light.
+  // Celestial sources are data; the renderer draws whichever is `keyLight`.
   sunLight: SkyLight = {
     position: new THREE.Vector3(),
     color: new THREE.Color(0xffffff),
@@ -110,20 +94,19 @@ export class SkySystem {
     intensity: 0,
   };
   keyLight: SkyLight = this.sunLight;
-  // ---- IBL --------------------------------------------------------------
-  // PMREM shares the atmosphere, not the visible dome's display treatment.
+  // ---- maps -------------------------------------------------------------
+  /** The visible sky: azimuth by elevation from `SKY_HORIZON` to the zenith. */
+  heavens: ReturnType<typeof hdrTarget> = hdrTarget(4096, 1024, {
+    name: 'sky-heavens',
+    wrapS: THREE.RepeatWrapping,
+  });
+  /** The same atmosphere without sun, moon and point stars, as light and reflections. */
   envEquirect: ReturnType<typeof hdrTarget> = hdrTarget(512, 256, {
     name: 'sky-equirect',
     generateMipmaps: true,
     minFilter: THREE.LinearMipmapLinearFilter,
     wrapS: THREE.RepeatWrapping,
   });
-  declare pmrem: PMREMGenerator;
-  _pmremTarget: ReturnType<PMREMGenerator['fromEquirectangular']> | null = null;
-  envMap: THREE.Texture | null = null;
-  /** Graph-injected fog. The render owner calls it with the world colour and
-   * depth, before the view pass is composed. */
-  declare createFogNode: ReturnType<typeof createVolumetricNodes>;
   // ---- bookkeeping ------------------------------------------------------
   envRevision = 0;
   _sunT: [number, number, number] = [0, 0, 0];
@@ -135,16 +118,15 @@ export class SkySystem {
   _cloudOcclusion: number = 1;
   _baseSunIntensity: number = 0;
   _envAge: number = 0;
+  private strip = 0;
+  private stripAge = 0;
 
   static readonly id = 'sky';
   static readonly deps: SystemId[] = ['render', 'materials'];
 
   async init(ctx: EngineContext): Promise<void> {
     this.ctx = ctx;
-    const r = ctx.get('render');
-    this.render = r;
-    this.renderer = r.renderer;
-    const q = ctx.config.q;
+    this.renderer = ctx.get('render').renderer;
     const { fixedClock } = SESSION_MODE_POLICY[ctx.config.mode];
     this.clockRunning = !ctx.config.deterministic && !fixedClock;
 
@@ -182,31 +164,27 @@ export class SkySystem {
       false
     );
 
-    // The sky is a full-screen dome triangle in the world scene. It keeps its own ray
-    // reconstruction, so no object transform rotates it and it jitters with the frame.
-    ctx.scene.background = null;
-    this.dome = createSkyDome(skyScreen);
-    ctx.scene.add(this.dome);
-    // QuadMesh writes native texture UVs; PMREM reads the same equirect convention.
+    // QuadMesh writes native texture UVs.
     this.envPass = new BakePass('sky-env', skyEnv(equirectDirection(uv())));
-
-    this.envEquirect.texture.mapping = THREE.EquirectangularReflectionMapping;
-    this.pmrem = new PMREMGenerator(this.renderer);
-
-    // ---- volumetrics ------------------------------------------------------
-    const steps = ctx.config.quality === 'ultra' ? 48 : 20;
-    this.createFogNode = createVolumetricNodes(lutShared, steps);
+    const azimuth = uv()
+      .x.sub(0.5)
+      .mul(2 * Math.PI);
+    const elevation = uv()
+      .y.mul(Math.PI / 2 - SKY_HORIZON)
+      .add(SKY_HORIZON);
+    const level = cos(elevation);
+    this.heavensPass = new BakePass(
+      'sky-heavens',
+      skyScreen(vec3(cos(azimuth).mul(level), sin(elevation), sin(azimuth).mul(level)))
+    );
+    this.heavens.scissorTest = true;
 
     this.setTimeOfDay(this.hour);
     ctx.events.on('game:restart', (): void => {
       this.setTimeOfDay(fixedClock ? this.hour : CLOCK.startHour);
     });
 
-    console.info(
-      `[sky] TSL atmosphere ready · ` +
-        `vol ${q.effects ? steps + ' steps' : 'analytic'} · ` +
-        `1 unit = ${SCENE_LUX} lx`
-    );
+    console.info(`[sky] atmosphere ready · 1 unit = ${SCENE_LUX} lx`);
   }
 
   get sunAltitude(): number {
@@ -218,12 +196,14 @@ export class SkySystem {
     return sun.dot(c.sun) < SKY_REBAKE_COS || moon.dot(c.moon) < SKY_REBAKE_COS;
   }
 
-  /** Hour of day, 0..24 local solar time. Rebakes the sky and the IBL. */
+  /** Hour of day, 0..24 local solar time. Rebakes every map. */
   setTimeOfDay(hours: number): this {
     this.hour = ((hours % 24) + 24) % 24;
     this._updateCelestial();
     this._bakeSky();
     this._bakeEnv();
+    this.heavens.scissor.set(0, 0, this.heavens.width, this.heavens.height);
+    this.heavensPass.render(this.renderer, this.heavens);
     if (this.ctx.config.deterministic) {
       const c = this.celestial;
       const sc = this.sunLight.color;
@@ -266,6 +246,18 @@ export class SkySystem {
 
     this._envAge += dt;
     if (this._envAge > 0.25 && this._moved(this._envSunDir, this._envMoonDir)) this._bakeEnv();
+    this.refreshHeavens(dt);
+  }
+
+  /** Redraw the next strip of the visible sky. */
+  private refreshHeavens(dt: number): void {
+    this.stripAge += dt;
+    if (this.stripAge < SKY_STRIPS.seconds) return;
+    this.stripAge = 0;
+    const width = this.heavens.width / SKY_STRIPS.count;
+    this.heavens.scissor.set(this.strip * width, 0, width, this.heavens.height);
+    this.heavensPass.render(this.renderer, this.heavens);
+    this.strip = (this.strip + 1) % SKY_STRIPS.count;
   }
 
   /** Sun/moon geometry, colours and intensities for the current hour. */
@@ -355,12 +347,7 @@ export class SkySystem {
     const moonKey = moonI > sunI;
     this.keyLight = moonKey ? this.moonLight : this.sunLight;
 
-    // The fog's key must be the light the renderer fitted its cascades to.
-    const key = this.keyLight;
-    this.keyDirection.copy(key.position).normalize();
-    // Fog uses the same camera-smoothed key brightness as lit surfaces.
-    const i = key.intensity;
-    this.shared.uKeyIrr.value.set(key.color.r * i, key.color.g * i, key.color.b * i);
+    this.keyDirection.copy(this.keyLight.position).normalize();
   }
 
   _bakeSky(): void {
@@ -370,13 +357,7 @@ export class SkySystem {
   }
 
   _bakeEnv(): void {
-    // One equirect draw of the same sky shader, then PMREM. The first call
-    // allocates; every later call reuses the target so nothing churns.
     this.envPass.render(this.renderer, this.envEquirect);
-    this._pmremTarget = this.pmrem.fromEquirectangular(this.envEquirect.texture, this._pmremTarget);
-    this._pmremTarget.texture.name = 'sky-env';
-    this.envMap = this._pmremTarget.texture;
-    this.render.setEnvMap(this.envMap);
     this.envRevision++;
 
     this._envSunDir.copy(this.celestial.sun);
