@@ -83,9 +83,10 @@ crouch, fire and throw a grenade. It gets what `look` lists and nothing else:
 - the next steps of the walk there, or else to ground nobody has looked at lately (`src/ai/grid.ts`).
 
 The body follows a few rules the network cannot change: it faces whoever it sees, needs a moment to
-notice them, and its aim is off while it moves and after each shot. `tools/train.ts` trains the
-network by letting it fight itself in this same code on the real map, so retrain after changing any
-of it. The weights are `public/ai/brain.bin`; Survival does not start without them.
+notice them, trails them slightly as they move, and its aim is off while it moves and after each
+shot. `tools/train.ts` trains the network by letting it fight itself in this same code on the real
+map, so retrain after changing any of it. The weights are `public/ai/brain.bin`; Survival does not
+start without them.
 
 The Start handoff and the market overlay keep gameplay suspended until the browser answers the
 pointer-lock request (`src/ui/mouse-capture.ts`). A denied lock never blocks play.
