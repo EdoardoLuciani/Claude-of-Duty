@@ -1,5 +1,5 @@
 import type { MaterialName } from '../materials/library.ts';
-import type { MaterialOptions } from '../materials/params.ts';
+import type { SurfaceOptions } from '../materials/surface.ts';
 import type { SurfaceName } from '../physics/surfaces.ts';
 import { SCENE_LUX } from '../sky/atmosphere.ts';
 
@@ -11,7 +11,7 @@ export interface Finish {
   ballisticSurface?: SurfaceName;
   /** Only this authorises single-sided sheets. */
   sheetThickness?: number;
-  opts: MaterialOptions;
+  opts: SurfaceOptions;
 }
 
 /** Limewashed render. */
@@ -22,7 +22,7 @@ const render = (tint: number, scale = 1): Finish => ({
   opts: { vertexMasks: true, tint, scale },
 });
 /** Plaster and boards that nobody has knocked about. */
-const flat = (tint: number, opts: MaterialOptions): Finish => ({
+const flat = (tint: number, opts: SurfaceOptions): Finish => ({
   name: 'plaster',
   surface: 'plaster',
   opts: { tint, ...opts },
@@ -33,7 +33,7 @@ const enamel = (tint: number): Finish => ({
   surface: 'metal',
   opts: { vertexMasks: true, tint, roughness: 0.85 },
 });
-const timber = (tint: number, opts: MaterialOptions = {}): Finish => ({
+const timber = (tint: number, opts: SurfaceOptions = {}): Finish => ({
   name: 'planks',
   surface: 'wood',
   opts: { vertexMasks: true, tint, ...opts },
@@ -48,7 +48,7 @@ const cloth = (tint: number): Finish => ({
   name: 'canvas',
   surface: 'fabric',
   sheetThickness: 0.002,
-  opts: { vertexMasks: true, tint, three: { side: 2 } },
+  opts: { vertexMasks: true, tint, twoSided: true },
 });
 /** Canonical world finishes; meshes sharing a key can batch together. Tint multiplies the
  * baked linear albedo.
@@ -59,7 +59,7 @@ export const PALETTE = {
   prop_leaf: {
     name: 'prop_atlas',
     surface: 'foliage',
-    opts: { transmittance: 0.12, three: { side: 2 } },
+    opts: { transmittance: 0.12, twoSided: true },
   },
 
   // architecture
@@ -215,7 +215,7 @@ export const PALETTE = {
     name: 'glass',
     surface: 'glass',
     sheetThickness: 0.006,
-    opts: { roughness: 0.6, three: { opacity: 0.16 } },
+    opts: { roughness: 0.6, opacity: 0.16 },
   },
   /** Plywood sheet nailed over a broken window. */
   plywood: { ...timber(0xb09470), sheetThickness: 0.018 },
@@ -292,7 +292,8 @@ export const PALETTE = {
   training_ink: flat(0x222c2f, { normalStrength: 0.4 }),
   training_letter: flat(0xfff6dd, {
     normalStrength: 0.2,
-    three: { emissive: 0xdfebeb, emissiveIntensity: 1.5 / SCENE_LUX },
+    emissive: 0xdfebeb,
+    emissiveIntensity: 1.5 / SCENE_LUX,
   }),
   training_yellow: flat(0xefbd58, { normalStrength: 0.4 }),
   training_red: flat(0xe0624a, { normalStrength: 0.4 }),
@@ -301,19 +302,21 @@ export const PALETTE = {
   /** Bare interior bulb. Tiny surface, so it needs real radiance to read. */
   emissive_warm: {
     ...flat(0xfff0d8, {
-      three: { emissive: 0xffd39a, emissiveIntensity: 10000 / SCENE_LUX },
+      emissive: 0xffd39a,
+      emissiveIntensity: 10000 / SCENE_LUX,
     }),
     surface: 'glass',
   },
   /** Whole-room glow is dimmer than the bulb; just lift the opening above window_void. */
   window_glow: flat(0x6a5a45, {
     vertexMasks: true,
-    three: { emissive: 0xffb066, emissiveIntensity: 1.5 / SCENE_LUX },
+    emissive: 0xffb066,
+    emissiveIntensity: 1.5 / SCENE_LUX,
   }),
   /** Street-lamp diffuser. Emission is driven by time of day at runtime. */
   lamp_lens: {
     name: 'glass',
     surface: 'glass',
-    opts: { three: { emissive: 0xffc47a, emissiveIntensity: 0, opacity: 0.5 } },
+    opts: { emissive: 0xffc47a, emissiveIntensity: 0, opacity: 0.5 },
   },
 } satisfies Record<string, Finish>;

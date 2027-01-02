@@ -33,8 +33,7 @@ export async function loadArmAsset(renderer: Parameters<typeof loadGLTF>[0]): Pr
     if (!(material instanceof THREE.MeshPhysicalMaterial))
       throw new Error('Player arms: expected physical material');
     geometry.applyMatrix4(mesh.matrixWorld);
-    // Atlas UVs are UDIM tiles: whole U steps name the texture layer. A separate
-    // attribute would exceed WebGPU's eight vertex buffers.
+    // Atlas UVs are UDIM tiles: whole U steps name the texture layer.
     const atlas = geometry.getAttribute('uv');
     for (let i = 0; i < atlas.count; i++) atlas.setX(i, atlas.getX(i) + surface);
     sources.push(material);
@@ -107,9 +106,6 @@ export function bindArmAsset(arm: Arm, asset: Pick<ArmAsset, 'meshes'>): void {
         index.setX(i, index.getX(i + 2));
         index.setX(i + 2, a);
       }
-      // The reflected frame keeps the baked normals only with its handedness reversed.
-      const tangent = geometry.getAttribute('tangent');
-      for (let i = 0; i < tangent.count; i++) tangent.setW(i, -tangent.getW(i));
     }
     const mesh = new THREE.SkinnedMesh(geometry, source.material);
     mesh.name = `${arm.root.name}-${source.name}`;

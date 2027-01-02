@@ -217,8 +217,8 @@ never put a CSS filter over the canvas.
 - All geometry shares one vertex format and one set of buffers, filled by `GeometryStore`; the
   buffers have fixed spare room for meshes that first appear during play.
 - Materials are Three's own, used as data: `surface()` copies one into a row of the material
-  table. World finishes add what Three has no field for through `materials.surfaces`, and blood
-  through `stains`. Everything else that is not a standard, physical or basic material is an
+  table. World finishes are `SurfaceMaterial`, a standard material with the few fields Three lacks,
+  and blood goes through `stains`. Everything else that is not a standard, physical or basic material is an
   error. Only colour, emission, opacity of basic materials and stains may change after load.
 - `toneMapped: false` marks a collimated reticle: fixed brightness, clipped to the optic's window.
 - Depth is reversed. The first-person view owns the nearest tenth of the range, so it draws first

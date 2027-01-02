@@ -28,6 +28,7 @@ import type { EngineContext } from '../core/context.ts';
 import { isInstancedMesh, isMesh, isSkinnedMesh } from '../core/three-guards.ts';
 import type { ParticleLayer } from '../fx/particles.ts';
 import { ADDITIVE_LUMINANCE_UNIT } from '../fx/particles.ts';
+import { SurfaceMaterial } from '../materials/surface.ts';
 import { SCENE_LUX } from '../sky/atmosphere.ts';
 import { SKY_HORIZON } from '../sky/tuning.ts';
 import { FLASHLIGHT, FLASHLIGHT_BEAM } from '../weapons/flashlight.ts';
@@ -567,54 +568,52 @@ export class SceneRenderer {
     const row = this.table.subarray(index * MATERIAL_FLOATS, (index + 1) * MATERIAL_FLOATS);
     // Tint, scale; wear; dust, roughness; cutoff, opacity, masks, normal; specular.
     row.set([1, 1, 1, 1]);
-    row[15] = 1;
     row.set([material.alphaTest, material.opacity, 0, 1, 1], 16);
     const blended = material.transparent;
     const cutout = !blended && material.alphaTest > 0;
     let group: GPUBindGroup;
     let fragment = 'surface';
     let blend = over;
-    const world = this.ctx.get('materials').surfaces.get(material);
-    if (world) {
-      const { params, maps, tint, wear, dust } = world;
-      const layered = 'relief' in maps;
-      const scale = 1 / (params.scale * maps.metres);
-      tint.toArray(row, 0);
-      row[3] = params.uvMode === 'planar' ? -scale : scale;
-      row[7] = layered ? KIND.world : KIND.atlas;
-      wear.toArray(row, 8);
-      // Negative: a map holds the metalness, where occlusion would be.
-      row[11] = params.maskMetal ? -1 : layered ? params.metalness : 1;
-      dust.toArray(row, 12);
-      row[18] = params.vertexMasks ? 1 : 0;
-      row[19] = params.normalStrength;
-      row[21] = params.transmittance;
-      group = layered
-        ? this.maps(maps.albedo, maps.relief, maps.relief)
-        : this.maps(maps.albedo, maps.normal, maps.orm);
-    } else if (material instanceof MeshStandardMaterial) {
-      const stain = stains.get(material);
-      const mapped = material.map ?? material.roughnessMap;
-      row[7] =
-        material.map instanceof CompressedArrayTexture
-          ? KIND.arms
-          : stain && stain.kind !== 'sleeve'
-            ? KIND[stain.kind]
-            : mapped
-              ? KIND.model
-              : KIND.plain;
+    if (material instanceof MeshStandardMaterial) {
       material.color.toArray(row, 0);
       row[11] = material.metalness;
       row[15] = material.roughness;
-      row[18] = material.vertexColors ? 2 : 0;
-      row[20] = 'specularIntensity' in material ? Number(material.specularIntensity) : 1;
-      row[23] = stain?.layer ?? 0;
-      group = this.maps(
-        material.map,
-        material.normalMap,
-        material.roughnessMap,
-        stain?.map ?? material.emissiveMap
-      );
+      if (material instanceof SurfaceMaterial) {
+        const { maps } = material;
+        const layered = 'relief' in maps;
+        row[3] = material.planar ? -material.repeat : material.repeat;
+        row[7] = layered ? KIND.world : KIND.atlas;
+        material.wear.toArray(row, 8);
+        // Negative: a map holds the metalness, where occlusion would be.
+        if (material.maskMetal) row[11] = -1;
+        material.dust.toArray(row, 12);
+        row[18] = material.vertexMasks ? 1 : 0;
+        row[19] = material.normalStrength;
+        row[21] = material.transmittance;
+        group = layered
+          ? this.maps(maps.albedo, maps.relief, maps.relief)
+          : this.maps(maps.albedo, maps.normal, maps.orm);
+      } else {
+        const stain = stains.get(material);
+        row[7] =
+          material.map instanceof CompressedArrayTexture
+            ? KIND.arms
+            : stain && stain.kind !== 'sleeve'
+              ? KIND[stain.kind]
+              : (material.map ?? material.roughnessMap)
+                ? KIND.model
+                : KIND.plain;
+        row[18] = material.vertexColors ? 2 : 0;
+        row[19] = material.normalScale.x;
+        row[20] = 'specularIntensity' in material ? Number(material.specularIntensity) : 1;
+        row[23] = stain?.layer ?? 0;
+        group = this.maps(
+          material.map,
+          material.normalMap,
+          material.roughnessMap,
+          stain?.map ?? material.emissiveMap
+        );
+      }
     } else if (material instanceof MeshBasicMaterial) {
       row[18] = material.vertexColors ? 2 : 0;
       row[23] = material.toneMapped ? 0 : 1;

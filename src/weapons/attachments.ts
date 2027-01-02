@@ -41,7 +41,7 @@ function makeOpticModel(gltf: GLTF): {
   const mount = requiredNode(scene, 'MOUNT_base').getWorldPosition(new THREE.Vector3());
   const sight = requiredNode(scene, 'SOCKET_sight').getWorldPosition(new THREE.Vector3());
   convertWeaponScene(scene, (material): void => {
-    // Two-sided glass would otherwise draw twice.
+    // Three, in the market preview, would otherwise draw two-sided glass twice.
     material.forceSinglePass = material.transparent;
   });
   return { scene, mount, sight };

@@ -92,7 +92,6 @@ function shellMesh(
 ): THREE.InstancedMesh<THREE.LatheGeometry> {
   const geometry = new THREE.LatheGeometry(profile, segments).translate(0, -CASE_LEN / 2, 0);
   const mesh = new THREE.InstancedMesh(geometry, material, CAPACITY);
-  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   mesh.count = 0;
   mesh.name = name;
   return mesh;

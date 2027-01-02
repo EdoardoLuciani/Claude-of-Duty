@@ -47,8 +47,6 @@ const contactShadowMaterial = (tex: THREE.DataTexture, opacity: number): THREE.M
     map: tex,
     transparent: true,
     opacity,
-    depthWrite: false,
-    depthTest: true,
     side: THREE.DoubleSide,
   });
 

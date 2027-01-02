@@ -41,14 +41,11 @@ export class WeaponLaser {
     map: fade(),
     vertexColors: true,
     transparent: true,
-    depthWrite: false,
     side: THREE.DoubleSide,
     blending: THREE.AdditiveBlending,
   });
   readonly mesh = new THREE.Mesh(this.geometry, this.material);
-  private readonly positions = new THREE.BufferAttribute(new Float32Array(24), 3).setUsage(
-    THREE.DynamicDrawUsage
-  );
+  private readonly positions = new THREE.BufferAttribute(new Float32Array(24), 3);
   private readonly origin = new THREE.Vector3();
   private readonly direction = new THREE.Vector3();
   private readonly up = new THREE.Vector3();

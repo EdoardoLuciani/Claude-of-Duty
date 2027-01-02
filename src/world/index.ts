@@ -7,7 +7,7 @@ import { DEG, luminance } from '../core/math.ts';
 import type { WorldManifest } from '../core/model-metadata.ts';
 import { isInstancedMesh, isSingleMaterialMesh } from '../core/three-guards.ts';
 import { SURFACES_URL } from '../materials/index.ts';
-import type { SurfaceMaps } from '../materials/params.ts';
+import type { SurfaceMaps } from '../materials/surface.ts';
 import { parseSurfaceName } from '../physics/surfaces.ts';
 import { SCENE_LUX } from '../sky/atmosphere.ts';
 import { tickStreetlightOutage } from './lighting.ts';
@@ -20,8 +20,6 @@ const PROP_ATLAS_URL = 'models/props/world-props.runtime.glb';
 export function prefetchWorldTextures(): void {
   prefetchAssets([SURFACES_URL, PROP_ATLAS_URL]);
 }
-
-type WorldMaterial = ReturnType<EngineSystems['materials']['get']>;
 
 type WorldMesh = THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
 
@@ -51,7 +49,7 @@ export class WorldSystem {
     night: number;
     street: boolean;
   }[] = [];
-  declare lampLens: WorldMaterial;
+  declare lampLens: THREE.MeshStandardMaterial;
   _lampMix: number = -1;
   _lampPower: number = -1;
 
@@ -66,7 +64,7 @@ export class WorldSystem {
     const started = performance.now();
     const [assets, atlas] = await Promise.all([
       ctx.get('models').worldPrefetch,
-      loadGLTF(this.materials.renderer, PROP_ATLAS_URL),
+      loadGLTF(render.renderer, PROP_ATLAS_URL),
     ]);
     this.materials.addCarriers(atlas.scene, (material): [string, SurfaceMaps] => [
       'prop_atlas',
@@ -110,7 +108,7 @@ export class WorldSystem {
       mesh.matrixAutoUpdate = false; // GLB does not persist the assembler's flag
       this.meshes.push(mesh);
     };
-    const props: THREE.InstancedMesh<THREE.BufferGeometry, WorldMaterial>[] = [];
+    const props: THREE.InstancedMesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>[] = [];
     this.root.traverse((object): void => {
       if (!isSingleMaterialMesh(object)) return;
       const palette: unknown = object.userData.palette;
@@ -153,7 +151,7 @@ export class WorldSystem {
     );
   }
 
-  _material(key: keyof typeof PALETTE): WorldMaterial {
+  _material(key: keyof typeof PALETTE): THREE.MeshStandardMaterial {
     const { name, opts } = PALETTE[key];
     return this.materials.get(name, opts);
   }

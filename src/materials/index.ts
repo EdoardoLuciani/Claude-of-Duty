@@ -1,33 +1,19 @@
 import {
-  Color,
   CompressedTexture,
   DataTexture,
-  type Material,
   MeshStandardMaterial,
   type Object3D,
   SRGBColorSpace,
 } from 'three';
-import type { Renderer } from 'three/webgpu';
 
 import type { EngineContext, SystemId } from '../core/context.ts';
 import { loadGLTF } from '../core/gltf-loader.ts';
 import { isSingleMaterialMesh } from '../core/three-guards.ts';
 import { LIBRARY } from './library.ts';
 import type { MaterialName } from './library.ts';
-import { DEFAULT_PARAMS } from './params.ts';
-import type { MaterialOptions, SurfaceMaps, SurfaceParams } from './params.ts';
+import { type SurfaceMaps, SurfaceMaterial, type SurfaceOptions } from './surface.ts';
 
 export const SURFACES_URL = 'models/props/world-surfaces.runtime.glb';
-
-type MaterialContext = Pick<EngineContext, 'config' | 'get'>;
-/** What the renderer needs to draw a world surface. */
-interface Surface {
-  params: SurfaceParams;
-  maps: SurfaceMaps;
-  tint: Color;
-  wear: Color;
-  dust: Color;
-}
 
 const texel = (r: number, g: number, b: number, a: number): DataTexture => {
   const map = new DataTexture(new Uint8Array([r, g, b, a]), 1, 1);
@@ -35,27 +21,20 @@ const texel = (r: number, g: number, b: number, a: number): DataTexture => {
   return map;
 };
 
-/** World surface materials over the baked surface library. The materials are plain data; the
- * renderer reads the rest from `surfaces`. */
+/** World surface materials over the baked surface library. */
 export class MaterialSystem {
-  declare renderer: Renderer;
-  declare private ctx: MaterialContext;
-  readonly surfaces = new WeakMap<Material, Surface>();
   private readonly maps = new Map<string, SurfaceMaps>();
-  private readonly materials = new Map<string, MeshStandardMaterial>();
+  private readonly materials = new Map<SurfaceOptions, SurfaceMaterial>();
 
   static readonly id = 'materials';
   static readonly deps: SystemId[] = ['render'];
 
-  async init(ctx: MaterialContext): Promise<void> {
-    this.ctx = ctx;
-    this.renderer = ctx.get('render').renderer;
-
+  async init(ctx: Pick<EngineContext, 'get'>): Promise<void> {
     const clear = texel(255, 255, 255, 255);
     clear.colorSpace = SRGBColorSpace;
     this.addMaps('glass', { albedo: clear, relief: texel(128, 128, 20, 255), metres: 1 });
 
-    const { scene } = await loadGLTF(this.renderer, SURFACES_URL);
+    const { scene } = await loadGLTF(ctx.get('render').renderer, SURFACES_URL);
     this.addCarriers(scene, (material): [string, SurfaceMaps] => [
       material.name,
       {
@@ -93,19 +72,11 @@ export class MaterialSystem {
     this.maps.set(name, maps);
   }
 
-  get(name: MaterialName, opts: MaterialOptions): MeshStandardMaterial {
-    const key = `${name}|${JSON.stringify(opts)}`;
-    return this.materials.getOrInsertComputed(key, (): MeshStandardMaterial => {
-      const base: MaterialOptions = LIBRARY[name];
-      const params: SurfaceParams = { ...DEFAULT_PARAMS, ...base, ...opts };
-      const material = new MeshStandardMaterial({ ...base.three, ...opts.three, name: key });
-      this.surfaces.set(material, {
-        params,
-        maps: this.maps.get(name)!,
-        tint: new Color(params.tint),
-        wear: new Color(params.wearColor),
-        dust: new Color(params.dustColor),
-      });
+  /** A library surface with a finish's own options; one finish always gets the same material. */
+  get(name: MaterialName, opts: SurfaceOptions): SurfaceMaterial {
+    return this.materials.getOrInsertComputed(opts, (): SurfaceMaterial => {
+      const material = new SurfaceMaterial(this.maps.get(name)!, { ...LIBRARY[name], ...opts });
+      material.name = name;
       return material;
     });
   }

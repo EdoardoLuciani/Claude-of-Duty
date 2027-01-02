@@ -109,7 +109,6 @@ test('boot warms the batches gameplay reuses', (): void => {
     assert(isInstancedMesh(mesh));
     assert.equal(mesh.geometry, pickups.geometries[name]);
     assert.equal(mesh.material, pickups.materials[ring ? 'glow' : 'case']);
-    assert.equal(mesh.instanceMatrix.usage, THREE.DynamicDrawUsage);
     assert.equal(mesh.instanceMatrix.count, 32);
     assert.equal(mesh.castShadow, !ring);
   }

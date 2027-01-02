@@ -92,7 +92,6 @@ export class AmmoPickups {
         color: new THREE.Color(0xffb02a).multiplyScalar(RING_PEAK),
         transparent: true,
         opacity: 0.52,
-        depthWrite: false,
         blending: THREE.AdditiveBlending,
       }),
     };
@@ -111,7 +110,6 @@ export class AmmoPickups {
         MAX_PICKUPS
       );
       mesh.name = `ammo-pickups-${name}`;
-      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       mesh.count = 1;
       mesh.castShadow = !ring;
       root.add(mesh);

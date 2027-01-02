@@ -53,7 +53,6 @@ export class Sights {
       color: new THREE.Color(0xff1206).multiplyScalar(0.95),
       transparent: true,
       blending: THREE.AdditiveBlending,
-      depthWrite: false,
       toneMapped: false,
       side: THREE.DoubleSide,
     });

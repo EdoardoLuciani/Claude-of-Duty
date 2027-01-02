@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 import { LIBRARY } from '../../src/materials/library.ts';
-import type { MaterialOptions } from '../../src/materials/params.ts';
+import type { SurfaceOptions } from '../../src/materials/surface.ts';
 import type { SurfaceName } from '../../src/physics/surfaces.ts';
 import { PALETTE } from '../../src/world/palette.ts';
 import type { Finish } from '../../src/world/palette.ts';
@@ -51,7 +51,7 @@ function impact(
 
 /** Whether a finish samples mesh UVs, in metres, instead of projecting along world axes. */
 const meshMapped = (key: string): boolean => {
-  const surface: MaterialOptions = LIBRARY[finish(key).name];
+  const surface: SurfaceOptions = LIBRARY[finish(key).name];
   return surface.uvMode === 'mesh';
 };
 
