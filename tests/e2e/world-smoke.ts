@@ -532,6 +532,43 @@ try {
   assert.equal(switched, cold, 'a new input lattice must not reuse the old history');
   assert.equal(occluded, firstOpaque, 'a newly occluding surface must reject old sky history');
   assert(moving < 0.25, `object motion did not fetch the dark surface: ${moving}`);
+  // Nothing in the sky draws depth, so its motion has to come from its own prepass mesh.
+  const sky = await page.evaluate(async (): Promise<{ motion: number[]; expected: number }> => {
+    const { ctx, camera } = window.__ENGINE__!,
+      render = ctx.get('render'),
+      { renderTarget: target } = render._graph!.prePass,
+      draw = render.render,
+      step = 0.01;
+    let pitch = 1;
+    render.render = (c): void => {
+      camera.position.y = 500; // Above every roof, only sky is in view.
+      camera.rotation.set((pitch += step), 0, 0, 'YXZ');
+      draw.call(render, c);
+    };
+    try {
+      await window.__PUMP__!(3);
+    } finally {
+      render.render = draw;
+    }
+    const index = target.textures.findIndex(({ name }): boolean => name === 'velocity');
+    const motion = await render.renderer.readRenderTargetPixelsAsync(
+      target,
+      target.width / 2,
+      target.height / 2,
+      1,
+      1,
+      index
+    );
+    return {
+      motion: [...motion.slice(0, 2)],
+      expected: -Math.tan(step) / Math.tan((camera.fov * Math.PI) / 360),
+    };
+  });
+  const [skyX, skyY] = sky.motion.map((half): number => DataUtils.fromHalfFloat(half));
+  assert(
+    Math.hypot(skyX, skyY - sky.expected) < 2e-4,
+    `sky motion ${skyX}, ${skyY} must follow the camera's turn (0, ${sky.expected})`
+  );
   // Isolate the canopy underside's solar bounce by extinguishing the beam, not the sky.
   const canopy = await page.evaluate(
     async (sceneLux): Promise<{ bounce: number; roofSkyRatio: number }[]> => {

@@ -10,17 +10,9 @@ import { UNITS } from '../core/config.ts';
 import type { EngineContext, EngineTime, SystemId } from '../core/context.ts';
 import type { BulletSegmentEvent, EngineEventMap } from '../core/events.ts';
 import { CharacterController } from './character.ts';
-import {
-  closestPtSegSeg,
-  makeClosest,
-  makeHitRecord,
-  rayAabb,
-  rayCapsule,
-  raySphere,
-} from './math.ts';
+import { closestPtSegSeg, makeClosest, makeHitRecord, rayCapsule, raySphere } from './math.ts';
 import { type ActorRegionImpact, Ballistics } from './penetration.ts';
-import { Ragdoll, specFromSkeleton } from './ragdoll.ts';
-import { inverse } from './ray-tree.ts';
+import { Ragdoll } from './ragdoll.ts';
 import { RigidBody, RigidBodyWorld } from './rigidbody.ts';
 import type { RigidBodyOptions } from './rigidbody.ts';
 import { type StaticMeshOptions, StaticWorld } from './static-world.ts';
@@ -28,9 +20,8 @@ import type { SurfaceName } from './surfaces.ts';
 import { LAYER, MASK, SURFACE, surfaceIndex, surfaceName } from './surfaces.ts';
 
 const HIT_POOL = 64;
-const MAX_RAGDOLLS = 8;
-/** Bounds cover particles, not the bone radius around them. */
-const RAGDOLL_PAD = 0.2;
+/** m/s given to a body per unit of blast strength. */
+const BLAST_KICK = 0.05;
 interface Vector3Like {
   x: number;
   y: number;
@@ -48,7 +39,7 @@ export interface PhysicsHit {
   staticObject: number;
   solid: number;
   sheetThickness: number;
-  ragdollBone: number;
+  ragdollPart: number;
   collider: Collider | null;
   body: RigidBody | null;
   ragdoll: Ragdoll | null;
@@ -61,7 +52,7 @@ export interface PhysicsHit {
 type HitCapsule = Pick<Collider, 'ax' | 'ay' | 'az' | 'bx' | 'by' | 'bz' | 'radius'>;
 /** Only identity fields participate in excluding a prior ray contact. */
 type RaycastIgnore = Partial<
-  Pick<PhysicsHit, 'staticObject' | 'solid' | 'collider' | 'body' | 'ragdoll' | 'ragdollBone'>
+  Pick<PhysicsHit, 'staticObject' | 'solid' | 'collider' | 'body' | 'ragdoll' | 'ragdollPart'>
 >;
 
 function makePublicHit(): PhysicsHit {
@@ -77,7 +68,7 @@ function makePublicHit(): PhysicsHit {
     staticObject: -1,
     solid: -1,
     sheetThickness: 0,
-    ragdollBone: -1,
+    ragdollPart: -1,
     collider: null,
     body: null,
     ragdoll: null,
@@ -250,7 +241,7 @@ export class PhysicsSystem {
     h.staticObject = -1;
     h.solid = -1;
     h.sheetThickness = 0;
-    h.ragdollBone = -1;
+    h.ragdollPart = -1;
     return h;
   }
 
@@ -499,66 +490,20 @@ export class PhysicsSystem {
     ignoreHit: RaycastIgnore | null | undefined
   ): number {
     if ((mask & LAYER.RAGDOLL) === 0) return best;
-    const ix = inverse(dx),
-      iy = inverse(dy),
-      iz = inverse(dz);
-    for (let r = 0; r < this.ragdolls.length; r++) {
-      const rd = this.ragdolls[r];
+    for (const rd of this.ragdolls) {
       if (rd.actor && (rd.actor === ignoreOwner || ignoreActors?.includes(rd.actor))) continue;
-      const { minx, miny, minz, maxx, maxy, maxz } = rd.aabb;
-      const near = rayAabb(
-        ox,
-        oy,
-        oz,
-        ix,
-        iy,
-        iz,
-        minx - RAGDOLL_PAD,
-        miny - RAGDOLL_PAD,
-        minz - RAGDOLL_PAD,
-        maxx + RAGDOLL_PAD,
-        maxy + RAGDOLL_PAD,
-        maxz + RAGDOLL_PAD,
-        best
-      );
-      if (near === Infinity) continue;
-      for (let i = 0; i < rd.boneCount; i++) {
-        if (rd === ignoreHit?.ragdoll && i === ignoreHit.ragdollBone) continue;
-        const a = rd.boneHead[i],
-          c = rd.boneTail[i];
-        const t = rayCapsule(
-          ox,
-          oy,
-          oz,
-          dx,
-          dy,
-          dz,
-          rd.px[a],
-          rd.py[a],
-          rd.pz[a],
-          rd.px[c],
-          rd.py[c],
-          rd.pz[c],
-          rd.boneRadius[i],
-          best
-        );
+      for (let i = 0; i < rd.capsules.length; i++) {
+        if (rd === ignoreHit?.ragdoll && i === ignoreHit.ragdollPart) continue;
+        const { part, a, b, radius } = rd.capsules[i];
+        const t = rayCapsule(ox, oy, oz, dx, dy, dz, a.x, a.y, a.z, b.x, b.y, b.z, radius, best);
         if (t < 0 || t >= best) continue;
         best = t;
-        setCapsule(
-          out.capsule,
-          rd.px[a],
-          rd.py[a],
-          rd.pz[a],
-          rd.px[c],
-          rd.py[c],
-          rd.pz[c],
-          rd.boneRadius[i]
-        );
+        setCapsule(out.capsule, a.x, a.y, a.z, b.x, b.y, b.z, radius);
         // Corpses affect ballistics, not living-actor damage, so `actor` stays null.
         this._setDynamicHit(out, t, ox, oy, oz, dx, dy, dz, SURFACE.flesh);
         out.ragdoll = rd;
-        out.ragdollBone = i;
-        out.part = rd.boneNames[i];
+        out.ragdollPart = i;
+        out.part = part;
       }
     }
     return best;
@@ -817,27 +762,12 @@ export class PhysicsSystem {
     const strength = e.damage * 0.9;
     this.bodies.applyRadialImpulse(pos.x, pos.y, pos.z, radius, strength * 0.06);
     for (const rd of this.ragdolls) {
-      const cx = (rd.aabb.minx + rd.aabb.maxx) * 0.5;
-      const cy = (rd.aabb.miny + rd.aabb.maxy) * 0.5;
-      const cz = (rd.aabb.minz + rd.aabb.maxz) * 0.5;
-      const dx = cx - pos.x,
-        dy = cy - pos.y,
-        dz = cz - pos.z;
-      const d = Math.hypot(dx, dy, dz);
-      if (d > radius) continue;
-      _v.set(cx, cy, cz);
-      if (!this.lineOfSight(pos, _v, MASK.EXPLOSION)) continue;
-      const f = (1 - d / radius) * strength * 0.5;
-      const inv = 1 / (d || 1e-4);
-      rd.applyImpulse(
-        pos.x,
-        pos.y,
-        pos.z,
-        dx * inv * f,
-        dy * inv * f + f * 0.4,
-        dz * inv * f,
-        radius
-      );
+      const away = _v.subVectors(rd.center, pos);
+      const d = away.length();
+      if (d > radius || !this.lineOfSight(pos, rd.center, MASK.EXPLOSION)) continue;
+      away.divideScalar(d || 1);
+      away.y += 0.4;
+      rd.kick(pos, away.multiplyScalar((1 - d / radius) * strength * BLAST_KICK), radius);
     }
   }
 
@@ -851,23 +781,14 @@ export class PhysicsSystem {
     this.bodies.remove(b);
   }
 
-  /**
-   * Take over a SkinnedMesh's skeleton. `ai` calls this on death and stops
-   * driving the animation; from then on we write bone transforms every frame.
-   */
-  createRagdollFromSkeleton(
-    skinnedMesh: THREE.SkinnedMesh,
-    opts: { actor: unknown; mass: number; velocity: Vector3Like }
+  /** Take over a dead soldier's skeleton; from then on physics writes its bones every frame. */
+  createRagdoll(
+    actor: unknown,
+    skeleton: THREE.Skeleton,
+    scale: number,
+    velocity: THREE.Vector3
   ): Ragdoll {
-    const { spec, boneMap } = specFromSkeleton(skinnedMesh.skeleton, opts.mass);
-    while (this.ragdolls.length >= MAX_RAGDOLLS) this.ragdolls.shift();
-    const rd = new Ragdoll(this.staticWorld, {
-      gravity: this.gravity,
-      actor: opts.actor,
-      spec,
-      boneMap,
-    });
-    rd.setVelocity(opts.velocity.x, opts.velocity.y, opts.velocity.z);
+    const rd = new Ragdoll(this.staticWorld, this.gravity, actor, skeleton, scale, velocity);
     this.ragdolls.push(rd);
     return rd;
   }
@@ -890,7 +811,7 @@ export class PhysicsSystem {
 
   fixedUpdate(h: number): void {
     this.bodies.step(h);
-    for (let i = 0; i < this.ragdolls.length; i++) this.ragdolls[i].step(h);
+    for (const rd of this.ragdolls) rd.step(h);
   }
 
   update(_dt: number, ctx: PhysicsContext): void {
@@ -912,7 +833,7 @@ export class PhysicsSystem {
     }
   }
 
-  lateUpdate(): void {
-    for (let i = 0; i < this.ragdolls.length; i++) this.ragdolls[i].writeToSkeleton();
+  lateUpdate(_dt: number, ctx: PhysicsContext): void {
+    for (const rd of this.ragdolls) rd.writeToSkeleton(ctx.time.alpha);
   }
 }

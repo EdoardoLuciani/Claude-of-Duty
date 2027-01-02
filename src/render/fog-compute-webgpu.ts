@@ -20,7 +20,7 @@ import { HalfFloatType, StorageTexture, Vector2 } from 'three/webgpu';
 import type { Node, TextureNode } from 'three/webgpu';
 
 import type { FogBuilder } from '../sky/volumetrics.ts';
-import { unpackSurfaceZ } from './temporal-resolve.ts';
+import type { TemporalResolve } from './temporal-resolve.ts';
 
 /** Relative depth difference at which a half-resolution sample's weight halves;
  * the quadratic falloff lets the closest-depth sample dominate across edges. */
@@ -35,13 +35,14 @@ const SKY_DEPTH = 1e9;
 export function createFogCompute(
   fog: FogBuilder,
   depth: TextureNode,
-  /** Temporally resolved world: colour, with packed surface depth in alpha. */
-  surface: TextureNode
+  /** Temporally resolved world, and the view metres of each of its texels. */
+  temporal: Pick<TemporalResolve, 'output' | 'metres'>
 ): {
   computeNodes: readonly [ComputeNode, ComputeNode];
   textureNode: TextureNode;
   setSize(width: number, height: number, worldWidth: number, worldHeight: number): void;
 } {
+  const surface = temporal.output;
   const output = new StorageTexture();
   output.type = HalfFloatType;
   output.generateMipmaps = false;
@@ -119,7 +120,7 @@ export function createFogCompute(
       // Match fragment pixel centres.
       const coordinate = globalId.xy.toVec2().add(0.5);
       const texelColor = textureLoad(surface, ivec2(globalId.xy)).toVar();
-      const pixelDepth = unpackSurfaceZ(texelColor.a).toFloat().toVar();
+      const pixelDepth = temporal.metres(texelColor.a).toVar();
       // Bilinear footprint over the four nearest half-resolution texels, reweighted
       // by depth similarity. Sky samples (depth 0) carry no weight; a thin silhouette
       // retained by display-res history can see only sky taps, so clamp the divisor (sum is 0).

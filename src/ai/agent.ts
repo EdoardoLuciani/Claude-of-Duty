@@ -62,7 +62,7 @@ export class Agent implements Watcher {
   declare ai: AiSystem;
   declare ctx: EngineContext;
   id: number = _nextId++;
-  declare ragdoll: ReturnType<PhysicsSystem['createRagdollFromSkeleton']> | null;
+  declare ragdoll: ReturnType<PhysicsSystem['createRagdoll']> | null;
   declare deadTime: number | undefined;
   declare rng: Rng;
   declare variantName: VariantName;
@@ -358,18 +358,19 @@ export class Agent implements Watcher {
     }
     this.detach();
 
-    // Impulse is N·s, and the ragdoll turns it into a velocity change on the
-    // particles it lands near: a 5.56 round carries ~4 N·s, so anything in the
-    // hundreds launches the body across the street instead of dropping it.
     this.group.updateMatrixWorld(true);
+    // The body keeps some of its run, and the round that killed it shoves it near the wound.
     const impulse = _v2
       .copy(dir ?? _v.set(0, 0, 1))
       .normalize()
-      .multiplyScalar(Math.min(5.5, 1.5 + amount * 0.02));
-
-    // Own the hand-off: build the capsule spec from the *live* animated pose,
-    // hand it to the solver and let it drive the skeleton from here.
-    this.ragdoll = this._makeRagdoll(impulse, point);
+      .multiplyScalar(Math.min(3, 1 + amount * 0.02));
+    this.ragdoll = this.phys.createRagdoll(
+      this,
+      this.mesh.skeleton,
+      this.scale,
+      _v.copy(this.velocity).multiplyScalar(0.6).setY(0)
+    );
+    this.ragdoll.kick(point, impulse, 0.5);
     if (!this.silentDeath) {
       this.ctx.events.emit('actor:death', {
         actor: this,
@@ -378,37 +379,6 @@ export class Agent implements Watcher {
       });
     }
     this.deadTime = 0;
-  }
-
-  /**
-   * Hand the live pose to the ragdoll solver. `physics` derives the capsule
-   * chain from the skeleton itself, so the doll starts exactly in the pose the
-   * animator left — the death has no pop. `radiusRatio` fattens the capsules
-   * so a settled body does not read as a pancake.
-   */
-  private _makeRagdoll(
-    impulse: THREE.Vector3,
-    point: THREE.Vector3
-  ): NonNullable<Agent['ragdoll']> {
-    const phys = this.phys;
-    // Fat capsules that start half-buried in the floor tunnel straight through
-    // it: the contact normal flips once a bone's axis is on the far side. Lift
-    // the pose clear of the ground for the one frame it takes to build the doll,
-    // then put the group back — the body drops the 15 cm invisibly.
-    const lift = 0.15 * this.scale;
-    this.group.position.y += lift;
-    this.group.updateMatrixWorld(true);
-    const rd = phys.createRagdollFromSkeleton(this.mesh, {
-      actor: this,
-      mass: 82 * this.scale,
-      velocity: new THREE.Vector3(this.velocity.x * 0.6, 0, this.velocity.z * 0.6),
-    });
-    this.group.position.y -= lift;
-    this.group.updateMatrixWorld(true);
-    // wide radius: a tight one dumps all of it into whichever light bone is
-    // nearest and whips the limb across the street
-    rd.applyImpulse(point.x, point.y, point.z, impulse.x, impulse.y, impulse.z, 0.85);
-    return rd;
   }
 
   /** Turn toward `targetYaw`, at most `rate` rad/s. */

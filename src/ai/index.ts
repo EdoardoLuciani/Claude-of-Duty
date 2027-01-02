@@ -762,8 +762,9 @@ export class AiSystem {
           continue;
         }
         if (a.deadTime > this.corpseTtl - 1) {
-          const f = Math.max(0.001, this.corpseTtl - a.deadTime);
-          a.group.scale.setScalar(a.scale * f);
+          const [hips] = a.bones;
+          hips.scale.setScalar(Math.max(0.001, this.corpseTtl - a.deadTime));
+          hips.updateMatrix();
         }
       }
     }

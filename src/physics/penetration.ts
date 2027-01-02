@@ -17,6 +17,8 @@ import { MASK, SURFACE_PROPS, surfaceName } from './surfaces.ts';
 export const MAX_BULLET_LAYERS = 6;
 const EPS = 0.0001;
 const STEP = 0.0002;
+
+const _kick = new THREE.Vector3();
 type Vec3Like = { x: number; y: number; z: number };
 interface ShotImpact {
   point: THREE.Vector3;
@@ -380,17 +382,7 @@ export class Ballistics {
         hit.point.z
       );
     }
-    if (hit.ragdoll) {
-      hit.ragdoll.applyImpulse(
-        hit.point.x,
-        hit.point.y,
-        hit.point.z,
-        hit.incident.x * hit.damage * 0.9,
-        hit.incident.y * hit.damage * 0.9,
-        hit.incident.z * hit.damage * 0.9,
-        0.35
-      );
-    }
+    hit.ragdoll?.kick(hit.point, _kick.copy(hit.incident).multiplyScalar(0.06 * hit.damage), 0.3);
   }
 
   _recordPath(from: THREE.Vector3, to: THREE.Vector3, damage: number, endDamage: number): void {

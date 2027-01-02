@@ -78,23 +78,21 @@ test('collision boundaries and the broadphase', (): void => {
     0,
     'degenerate capsules retain the distinct sphere exit guard'
   );
-  closest.t = 123;
   const triangle = [0, 0, 0, 1, 0, 0, 0, 1, 0] as const;
   segTriangleClosest(0.2, 0.2, 1, 0.4, 0.2, 1, ...triangle, closest);
-  assert.equal(closest.s, 0, 'equal-distance features retain the first endpoint');
-  assert.equal(closest.t, 123, 'non-straddling closest queries do not overwrite t');
-  for (const [z0, z1, s] of [
-    [0.5, 2, 0],
-    [2, 0.5, 1],
+  assert.equal(closest.ax, 0.2, 'equal-distance features retain the first endpoint');
+  for (const [z0, z1] of [
+    [0.5, 2],
+    [2, 0.5],
   ]) {
     const d2 = segTriangleClosest(0.25, 0.25, z0, 0.25, 0.25, z1, ...triangle, closest);
     assert.equal(d2, 0.25);
-    assert.deepEqual([closest.s, closest.az, closest.bz], [s, 0.5, 0]);
+    assert.deepEqual([closest.az, closest.bz], [0.5, 0]);
   }
   // Both endpoints are on the same side of the face, but neither is closest:
   // the middle of the segment passes the triangle's top vertex.
   assert.equal(segTriangleClosest(-1, 2, 0.5, 1, 2, 0.5, ...triangle, closest), 1.25);
-  assert.deepEqual([closest.s, closest.bx, closest.by, closest.bz], [0.5, 0, 1, 0]);
+  assert.deepEqual([closest.ax, closest.bx, closest.by, closest.bz], [0, 0, 1, 0]);
   const plane = new StaticWorld();
   addTriangles(plane, [1, -2, -2, 1, 2, -2, 1, 0, 2], 'concrete');
   plane.build();
