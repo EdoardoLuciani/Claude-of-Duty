@@ -228,7 +228,10 @@ fog/haze → first-person pass → exposure → glare → low-health lens effect
   their node graph stay in Three's pass.
 - World materials skip Three's per-draw refresh. Any node they reach, lighting and shadows
   included, must keep its changing uniforms in `renderGroup` and never swap its texture.
-  Built-in material properties may still change.
+- Opaque world meshes also skip Three's per-object work (`src/render/world-drawing-pipeline.ts`):
+  Three prepares each draw once per pass, then the prepared draw is replayed. Their material
+  properties must not change either; emissive and transparent ones stay with Three.
+  `tests/e2e/world-smoke.ts` compares the result with Three's own drawing.
 - Surface materials (`src/materials/shader-tsl.ts`) pass authored numbers and colours as
   uniforms so palettes share pipelines; only feature switches may change shader code.
 - A surface is two maps from [`world_surfaces/`](tools/blender/world_surfaces/README.md):

@@ -37,6 +37,7 @@ import { warmFrame } from './warm-frame.ts';
 import { compilePipelinesAsync, createWebGpuRenderer } from './webgpu-device.ts';
 import { createWorldViewPipeline } from './webgpu-pipeline.ts';
 import type { PostPass } from './webgpu-pipeline.ts';
+import { WorldDrawingPipeline } from './world-drawing-pipeline.ts';
 
 // Sparse samples; the camera continues to adapt between them.
 const METER_INTERVAL = 16 / 60;
@@ -381,6 +382,12 @@ export class RenderSystem {
       const pass = new StaticShadowPass(this.renderer, this._csm, this._staticCasters);
       await pass.install();
       this._staticShadows = pass;
+      this.renderer.drawingPipeline = new WorldDrawingPipeline(
+        this.renderer,
+        this.ctx.camera,
+        [graph.prePass.renderTarget, graph.worldPass.renderTarget],
+        this._staticCasters.map(({ mesh }): StaticShadowCaster['mesh'] => mesh)
+      );
     }
   }
 

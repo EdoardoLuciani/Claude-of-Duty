@@ -36,8 +36,13 @@ declare module 'three/src/renderers/common/Backend.js' {
   export default interface Backend {
     device: GPUDevice;
     createRenderPipeline(renderObject: unknown, promises: Array<Promise<void>> | null): void;
+    draw(renderObject: import('./world-drawing-pipeline.ts').RenderObject, info: unknown): void;
     // DataMap: the backend's per-resource record, e.g. a texture's GPUTexture.
-    get(object: object): { texture?: GPUTexture; buffer?: GPUBuffer | null };
+    get(object: object): {
+      texture?: GPUTexture;
+      buffer?: GPUBuffer | null;
+      group?: GPUBindGroup;
+    };
   }
 }
 
