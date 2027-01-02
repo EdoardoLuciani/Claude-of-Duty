@@ -21,7 +21,7 @@ import { LAYER, MASK, SURFACE, surfaceIndex, surfaceName } from './surfaces.ts';
 
 const HIT_POOL = 64;
 /** m/s given to a body per unit of blast strength. */
-const BLAST_KICK = 0.08;
+const BLAST_KICK = 0.05;
 interface Vector3Like {
   x: number;
   y: number;
@@ -39,7 +39,7 @@ export interface PhysicsHit {
   staticObject: number;
   solid: number;
   sheetThickness: number;
-  ragdollBone: number;
+  ragdollPart: number;
   collider: Collider | null;
   body: RigidBody | null;
   ragdoll: Ragdoll | null;
@@ -52,7 +52,7 @@ export interface PhysicsHit {
 type HitCapsule = Pick<Collider, 'ax' | 'ay' | 'az' | 'bx' | 'by' | 'bz' | 'radius'>;
 /** Only identity fields participate in excluding a prior ray contact. */
 type RaycastIgnore = Partial<
-  Pick<PhysicsHit, 'staticObject' | 'solid' | 'collider' | 'body' | 'ragdoll' | 'ragdollBone'>
+  Pick<PhysicsHit, 'staticObject' | 'solid' | 'collider' | 'body' | 'ragdoll' | 'ragdollPart'>
 >;
 
 function makePublicHit(): PhysicsHit {
@@ -68,7 +68,7 @@ function makePublicHit(): PhysicsHit {
     staticObject: -1,
     solid: -1,
     sheetThickness: 0,
-    ragdollBone: -1,
+    ragdollPart: -1,
     collider: null,
     body: null,
     ragdoll: null,
@@ -241,7 +241,7 @@ export class PhysicsSystem {
     h.staticObject = -1;
     h.solid = -1;
     h.sheetThickness = 0;
-    h.ragdollBone = -1;
+    h.ragdollPart = -1;
     return h;
   }
 
@@ -493,7 +493,7 @@ export class PhysicsSystem {
     for (const rd of this.ragdolls) {
       if (rd.actor && (rd.actor === ignoreOwner || ignoreActors?.includes(rd.actor))) continue;
       for (let i = 0; i < rd.capsules.length; i++) {
-        if (rd === ignoreHit?.ragdoll && i === ignoreHit.ragdollBone) continue;
+        if (rd === ignoreHit?.ragdoll && i === ignoreHit.ragdollPart) continue;
         const { part, a, b, radius } = rd.capsules[i];
         const t = rayCapsule(ox, oy, oz, dx, dy, dz, a.x, a.y, a.z, b.x, b.y, b.z, radius, best);
         if (t < 0 || t >= best) continue;
@@ -502,7 +502,7 @@ export class PhysicsSystem {
         // Corpses affect ballistics, not living-actor damage, so `actor` stays null.
         this._setDynamicHit(out, t, ox, oy, oz, dx, dy, dz, SURFACE.flesh);
         out.ragdoll = rd;
-        out.ragdollBone = i;
+        out.ragdollPart = i;
         out.part = part;
       }
     }

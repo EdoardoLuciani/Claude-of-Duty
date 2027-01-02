@@ -1,5 +1,5 @@
 /** Soldier ragdolls: weighted points at the joints, held together by distance links and angular
- * limits and pushed out of the world as spheres (position-based dynamics). Between steps the
+ * limits and kept out of the world by spheres at and between them (position-based dynamics). Between steps the
  * skeleton follows the points: the torso as two rigid halves, every limb bone aimed at its far
  * joint, so bones never stretch and keep the roll they had in life.
  */
@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 
 import { clamp, DEG } from '../core/math.ts';
+import { makeHitRecord } from './math.ts';
 import type { StaticWorld } from './static-world.ts';
 import { MASK, SURFACE_PROPS } from './surfaces.ts';
 
@@ -20,8 +21,8 @@ const POINTS: [bone: string, radius: number, mass: number][] = [
   ['HeadTop', 0.1, 6],
   ['ForearmL', 0.055, 3],
   ['ForearmR', 0.055, 3],
-  ['HandL', 0.05, 2],
-  ['HandR', 0.05, 2],
+  ['FingersL', 0.05, 2],
+  ['FingersR', 0.05, 2],
   ['LegL', 0.07, 5],
   ['LegR', 0.07, 5],
   ['FootL', 0.06, 3],
@@ -48,7 +49,7 @@ type LimitSpec = [
 /** The limb bones in parent-first order, each from its own joint to the next. */
 const LIMBS = sides((s): LimitSpec[] => [
   [`UpperArm${s}`, `Forearm${s}`, 'chest', 'up', 120, 100],
-  [`Forearm${s}`, `Hand${s}`, 'chest', `UpperArm${s}`, -70, 72],
+  [`Forearm${s}`, `Fingers${s}`, 'chest', `UpperArm${s}`, -70, 72],
   [`UpLeg${s}`, `Leg${s}`, 'pelvis', 'up', 140, 62],
   [`Leg${s}`, `Foot${s}`, 'pelvis', `UpLeg${s}`, 68, 70],
   [`Foot${s}`, `Toe${s}`, 'pelvis', `Leg${s}`, -60, 35],
@@ -81,20 +82,30 @@ const FOLDING = sides((s): string[][] => [
 ]);
 const SPINE_FOLD = 0.9;
 
+/** Where a body also touches the world, halfway between two joints. */
+const BETWEEN = [
+  ['UpperArmL', 'UpperArmR'],
+  ['UpperArmL', 'HeadTop'],
+  ['UpperArmR', 'HeadTop'],
+  ...LIMBS,
+];
+
 /** Whether one of the pairs joins these two bones. */
 const joins = (pairs: (string | number)[][], a: string, b: string): boolean =>
   pairs.some(([m, n]): boolean => (m === a && n === b) || (m === b && n === a));
 
 const ITERATIONS = 8;
-/** Radians a limit may turn a limb in one iteration. */
-const MAX_TURN = 0.2;
+/** Radians a limit may turn a limb in one iteration; more and limbs crack like whips. */
+const MAX_TURN = 0.02;
 /** Radians per second at which a limit closes on a pose that began beyond it. */
 const EASE = 2;
-/** m/s; slow enough that no contact sphere crosses a surface in one step. */
-const MAX_SPEED = 12;
+/** m/s, about what a fall from the highest roof reaches. */
+const MAX_SPEED = 20;
 /** Share of speed lost per second in the air, and how much more for each second on the ground. */
 const AIR_DRAG = 0.4,
   GROUND_DRAG = 4;
+/** Metres in front of a surface where a sphere that passed it is put back. */
+const SKIN = 0.001;
 /** A body slower than this, in m/s, for this many seconds is at rest. */
 const REST_SPEED = 0.15,
   REST_TIME = 0.25;
@@ -110,6 +121,12 @@ interface Point {
   contact: THREE.Vector3;
   radius: number;
   mass: number;
+}
+/** A sphere halfway between two joints, or at one joint given twice. */
+interface Contact {
+  a: Point;
+  b: Point;
+  radius: number;
 }
 interface Link {
   a: Point;
@@ -152,6 +169,10 @@ const _v = new THREE.Vector3();
 const _axis = new THREE.Vector3();
 const _centre = new THREE.Vector3();
 const _push = new THREE.Vector3();
+const _out = new THREE.Vector3();
+const _from = new THREE.Vector3();
+const _at = new THREE.Vector3();
+const _hit = makeHitRecord();
 const _scale = new THREE.Vector3();
 const _q = new THREE.Quaternion();
 const _m = new THREE.Matrix4();
@@ -162,10 +183,11 @@ export class Ragdoll {
   private readonly points: Point[];
   private readonly links: Link[] = [];
   private readonly limits: Limit[];
+  private readonly contacts: Contact[];
   private readonly pelvis: TorsoHalf;
   private readonly chest: TorsoHalf;
   private readonly aims: { bone: THREE.Bone; tip: THREE.Vector3; target: THREE.Vector3 }[];
-  /** Seconds on the ground and seconds at rest since the body was last disturbed. */
+  /** Seconds on the ground and seconds at rest, without a break. */
   private grounded = 0;
   private resting = 0;
   /** The skeleton already shows the body at rest. */
@@ -212,6 +234,16 @@ export class Ragdoll {
       }
 
     const point = (name: string): Point => points[index(name)];
+    // Joints come last, so that none is left inside a surface.
+    this.contacts = [
+      ...BETWEEN.map(([m, n]): Contact => {
+        const a = point(m),
+          b = point(n);
+        return { a, b, radius: (a.radius + b.radius) / 2 };
+      }),
+      ...points.map((p): Contact => ({ a: p, b: p, radius: p.radius })),
+    ];
+
     const half = (name: string, left: string, right: string): TorsoHalf => ({
       bone: bone(name),
       points: [point('Spine1'), point(left), point(right)],
@@ -258,9 +290,10 @@ export class Ragdoll {
       capsule('torso', pelvis.middle, at('Spine1'), 0.17),
       ...sides((s): RagdollCapsule[] => [
         capsule('arm', at(`UpperArm${s}`), at(`Forearm${s}`), 0.07),
-        capsule('arm', at(`Forearm${s}`), at(`Hand${s}`), 0.06),
+        capsule('arm', at(`Forearm${s}`), at(`Fingers${s}`), 0.06),
         capsule('leg', at(`UpLeg${s}`), at(`Leg${s}`), 0.1),
         capsule('leg', at(`Leg${s}`), at(`Foot${s}`), 0.07),
+        capsule('leg', at(`Foot${s}`), at(`Toe${s}`), 0.05),
       ]),
     ];
   }
@@ -298,7 +331,7 @@ export class Ragdoll {
       for (const link of this.links) solveLink(link);
       this.orient('position');
       for (const limit of this.limits) solveLimit(limit);
-      for (const p of this.points) this.solveContact(p);
+      for (const contact of this.contacts) this.solveContact(contact);
     }
 
     let fastest = 0,
@@ -315,8 +348,8 @@ export class Ragdoll {
       velocity.multiplyScalar(keep);
       fastest = Math.max(fastest, velocity.length());
     }
-    if (touching) this.grounded += dt;
-    this.resting = touching && fastest < REST_SPEED ? this.resting + dt : 0;
+    this.grounded = touching ? this.grounded + dt : 0;
+    this.resting = fastest < REST_SPEED ? this.resting + dt : 0;
     if (this.sleeping) for (const p of this.points) p.velocity.set(0, 0, 0);
   }
 
@@ -358,28 +391,48 @@ export class Ragdoll {
     chest.up.subVectors(chest.middle, chest.points[0][at]).normalize();
   }
 
-  /** Push a point out of the world, with friction in proportion to the push. */
-  private solveContact({ position, previous, contact, radius }: Point): void {
+  /** Push a sphere out of the world, with friction in proportion to the push. */
+  private solveContact({ a, b, radius }: Contact): void {
     const { world } = this;
-    const { x, y, z } = position;
-    const count = world.overlapCapsule(x, y, z, x, y, z, radius, MASK.DEBRIS);
+    const from = _from.addVectors(a.previous, b.previous).multiplyScalar(0.5);
+    const at = _at.addVectors(a.position, b.position).multiplyScalar(0.5);
+    _push.set(0, 0, 0);
+    // A fast sphere can pass a surface within one step: bring it back to where it went in.
+    const moved = _v.subVectors(at, from).length();
+    if (moved > radius / 2) {
+      _v.divideScalar(moved);
+      world.raycast(from.x, from.y, from.z, _v.x, _v.y, _v.z, moved, MASK.DEBRIS, _hit);
+      if (_hit.hit && _hit.frontFace)
+        _push
+          .copy(from)
+          .addScaledVector(_v, _hit.t - SKIN)
+          .sub(at);
+    }
+    at.add(_push);
+
+    const count = world.overlapCapsule(at.x, at.y, at.z, at.x, at.y, at.z, radius, MASK.DEBRIS);
     if (count === 0) return;
     const { nx, ny, nz, depth, tri } = world.contacts;
     let friction = 0;
-    _push.set(0, 0, 0);
+    _out.set(0, 0, 0);
     for (let i = 0; i < count; i++) {
       // Neighbouring triangles of one surface share a push instead of adding theirs up.
       _axis.set(nx[i], ny[i], nz[i]);
-      _push.addScaledVector(_axis, Math.max(0, depth[i] - _push.dot(_axis)));
+      _out.addScaledVector(_axis, Math.max(0, depth[i] - _out.dot(_axis)));
       friction = Math.max(friction, SURFACE_PROPS[world.surface[tri[i]]].friction);
     }
-    const pushed = _push.length();
+    const pushed = _out.length();
     if (pushed === 0) return;
-    position.add(_push);
-    contact.add(_push);
-    const slide = _v.subVectors(position, previous).projectOnPlane(_push);
+    at.add(_out);
+    const slide = _v.subVectors(at, from).projectOnPlane(_out);
     const slid = slide.length();
-    if (slid > 0) position.addScaledVector(slide, -Math.min(1, (friction * pushed) / slid));
+    _push.add(_out);
+    if (slid > 0) _push.addScaledVector(slide, -Math.min(1, (friction * pushed) / slid));
+    a.position.add(_push);
+    a.contact.add(_out);
+    if (a === b) return;
+    b.position.add(_push);
+    b.contact.add(_out);
   }
 }
 
