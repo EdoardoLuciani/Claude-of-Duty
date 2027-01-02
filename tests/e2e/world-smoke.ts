@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 
+import type { Container } from 'pixi.js';
 import type { JSHandle } from 'playwright';
 import { DataUtils, type PointLight, type SpotLight } from 'three';
 
@@ -190,12 +191,27 @@ try {
       ui.fpsText = '179 FPS';
       ui.banner.show('Wave 1 Cleared', '+100 · WAVE BONUS');
       await pump(10);
-      // A full turn brings every compass label into view.
-      for (let i = 0; i < 8; i++) {
-        engine.ctx.get('player').movement.yaw += Math.PI / 4;
-        await pump(1);
-      }
-      return { draws: hud.draws - before, uploads };
+      const draws = hud.draws - before;
+      // Draw every label at once, such as compass points behind the player, map names off the
+      // edge and the arrows of searches above and below.
+      const pulse = { x: 0, z: 0, radius: 12 };
+      hud.minimap.update({
+        ...ui._mmState,
+        pulses: [
+          { ...pulse, y: 1000 },
+          { ...pulse, y: -1000 },
+        ],
+      });
+      const hidden: Container[] = [];
+      const reveal = (node: Container): void => {
+        if (!node.visible) hidden.push(node);
+        node.visible = true;
+        for (const child of node.children) reveal(child);
+      };
+      reveal(hud.stage);
+      hud.renderer.render(hud.stage);
+      for (const node of hidden) node.visible = false;
+      return { draws, uploads };
     } finally {
       queue.copyExternalImageToTexture = copy;
     }

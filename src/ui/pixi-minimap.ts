@@ -2,7 +2,7 @@ import { type BitmapText, Container, Graphics, Sprite, Texture } from 'pixi.js';
 
 import { clamp01, DEG } from '../core/math.ts';
 import type { WorldManifest, WorldMinimap } from '../core/model-metadata.ts';
-import { HUD_INK, hudText } from './pixi-type.ts';
+import { HUD_INK, hudText, writeHudText } from './pixi-type.ts';
 
 /** An enemy contact at its last seen position. */
 interface MapBlip {
@@ -210,11 +210,8 @@ export class PixiMinimap {
         entry.text.y = -radius - 8;
       }
       const height = pulse.y - s.playerY,
-        text = Math.abs(height) > 2 ? (height > 0 ? '↑' : '↓') : '';
-      if (entry.text.text !== text) {
-        entry.text.text = text;
-        changed = true;
-      }
+        arrow = Math.abs(height) > 2 ? (height > 0 ? '↑' : '↓') : '';
+      changed = writeHudText(entry.text, arrow) || changed;
     }
     return changed;
   }

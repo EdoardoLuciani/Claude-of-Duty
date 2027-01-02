@@ -18,10 +18,11 @@ const HUD_FONTS = [
 /** Rasterize and upload the HUD glyph atlases once; the caller destroys `fonts`, even on failure. */
 export function prepareHudGlyphs(renderer: WebGPURenderer, fonts: BitmapFont[]): void {
   for (const { size, stroke } of HUD_FONTS) {
-    // Cover the game's English copy plus its display punctuation before gameplay.
+    // Cover the game's English copy plus its display punctuation before gameplay. A character
+    // missing here, even the newline, uploads the whole atlas again when text first uses it.
     const font = BitmapFontManager.install({
       name: `ow-hud-${size}`,
-      chars: [...BitmapFontManager.ASCII, '·—…×↑↓'],
+      chars: [...BitmapFontManager.ASCII, '·—…×↑↓\n'],
       resolution: 2,
       dynamicFill: true,
       skipKerning: true,
