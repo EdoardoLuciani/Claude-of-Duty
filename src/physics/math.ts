@@ -55,46 +55,6 @@ export function makeHitRecord(): HitRecord {
   };
 }
 
-/**
- * Slab test against an AABB using precomputed reciprocal direction.
- * Returns the entry distance, or Infinity on miss. Handles rays starting
- * inside the box (returns 0).
- */
-export function rayAabb(
-  ox: number,
-  oy: number,
-  oz: number,
-  ix: number,
-  iy: number,
-  iz: number,
-  minx: number,
-  miny: number,
-  minz: number,
-  maxx: number,
-  maxy: number,
-  maxz: number,
-  tmax: number
-): number {
-  let t0 = (minx - ox) * ix;
-  let t1 = (maxx - ox) * ix;
-  let lo = t0 < t1 ? t0 : t1;
-  let hi = t0 < t1 ? t1 : t0;
-  t0 = (miny - oy) * iy;
-  t1 = (maxy - oy) * iy;
-  const lo1 = t0 < t1 ? t0 : t1;
-  const hi1 = t0 < t1 ? t1 : t0;
-  if (lo1 > lo) lo = lo1;
-  if (hi1 < hi) hi = hi1;
-  t0 = (minz - oz) * iz;
-  t1 = (maxz - oz) * iz;
-  const lo2 = t0 < t1 ? t0 : t1;
-  const hi2 = t0 < t1 ? t1 : t0;
-  if (lo2 > lo) lo = lo2;
-  if (hi2 < hi) hi = hi2;
-  if (hi < 0 || lo > hi || lo > tmax) return Infinity;
-  return lo < 0 ? 0 : lo;
-}
-
 /** Ericson, Real-Time Collision Detection §5.1.5. Writes out.b* = point on tri. */
 function closestPtPointTriangle(
   px: number,

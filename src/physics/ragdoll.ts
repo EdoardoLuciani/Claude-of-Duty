@@ -1,890 +1,473 @@
-/** Capsule-chain PBD ragdolls; physics owns bone transforms after skeleton adoption.
- * Shared particles join the chain; shoulder/hip offsets use parent-frame attachments.
- * Iterations solve length, cone, attachment and world-contact/friction constraints;
- * twist is transported and clamped after the positional solve.
+/** Soldier ragdolls: weighted points at the joints, held together by distance links and angular
+ * limits and pushed out of the world as spheres (position-based dynamics). Between steps the
+ * skeleton follows the points: the torso as two rigid halves, every limb bone aimed at its far
+ * joint, so bones never stretch and keep the roll they had in life.
  */
 
 import * as THREE from 'three';
 
-import { FIXED_DT } from '../core/config.ts';
 import { DEG } from '../core/math.ts';
-import { closestPtSegSeg, makeClosest } from './math.ts';
-import type { StaticWorld, WorldAabb } from './static-world.ts';
+import type { StaticWorld } from './static-world.ts';
 import { MASK, SURFACE_PROPS } from './surfaces.ts';
 
-type XYZ = readonly [number, number, number];
-interface BoneSpec {
-  name: string;
-  head: XYZ;
-  tail: XYZ;
+/** The bone at each point, its contact radius in metres and its weight in kilograms. */
+const POINTS: [bone: string, radius: number, mass: number][] = [
+  ['Spine1', 0.12, 16],
+  ['UpLegL', 0.1, 10],
+  ['UpLegR', 0.1, 10],
+  ['UpperArmL', 0.1, 9],
+  ['UpperArmR', 0.1, 9],
+  ['HeadTop', 0.1, 6],
+  ['ForearmL', 0.055, 3],
+  ['ForearmR', 0.055, 3],
+  ['HandL', 0.05, 2],
+  ['HandR', 0.05, 2],
+  ['LegL', 0.07, 5],
+  ['LegR', 0.07, 5],
+  ['FootL', 0.06, 3],
+  ['FootR', 0.06, 3],
+  ['ToeL', 0.04, 1.5],
+  ['ToeR', 0.04, 1.5],
+];
+const index = (bone: string): number => POINTS.findIndex(([name]): boolean => name === bone);
+const pair = ([a, b]: [string, string]): [number, number] => [index(a), index(b)];
+const sides = <T>(of: (side: 'L' | 'R') => T[]): T[] => [...of('L'), ...of('R')];
+
+const SPINE = index('Spine1'),
+  [HIP_L, HIP_R] = pair(['UpLegL', 'UpLegR']),
+  [SHOULDER_L, SHOULDER_R] = pair(['UpperArmL', 'UpperArmR']);
+
+/** Limb bones in parent-first order, each aimed at the point at its far end. */
+const AIMED = [
+  ['Neck', 'HeadTop'],
+  ...sides((s): string[][] => [
+    [`UpperArm${s}`, `Forearm${s}`],
+    [`Forearm${s}`, `Hand${s}`],
+    [`UpLeg${s}`, `Leg${s}`],
+    [`Leg${s}`, `Foot${s}`],
+    [`Foot${s}`, `Toe${s}`],
+  ]),
+];
+
+/** Points that keep their distance: the torso halves, the head and the limb bones. */
+const RIGID = [
+  ['UpLegL', 'UpLegR'],
+  ['UpperArmL', 'UpperArmR'],
+  ...sides((s): string[][] => [
+    ['Spine1', `UpLeg${s}`],
+    ['Spine1', `UpperArm${s}`],
+    ['HeadTop', `UpperArm${s}`],
+    [`UpperArm${s}`, `Forearm${s}`],
+    [`Forearm${s}`, `Hand${s}`],
+    [`UpLeg${s}`, `Leg${s}`],
+    [`Leg${s}`, `Foot${s}`],
+    [`Foot${s}`, `Toe${s}`],
+  ]),
+].map(([a, b]): [number, number] => pair([a, b]));
+
+/** How far the spine folds: the least share of their distance a hip and shoulder keep. */
+const SPINE_FOLD = 0.9;
+
+type Parent = 'pelvis' | 'chest' | 'hips' | number;
+/**
+ * The segment `from`-`to` stays within `spread` of its parent's direction turned by `bend`, both
+ * in degrees. Bends turn about the body's left: positive ones forward from up, backward from down.
+ */
+const LIMITS: [from: string, to: string, parent: Parent, bend: number, spread: number][] = [
+  ['UpperArmR', 'UpperArmL', 'hips', 0, 35],
+  ['Spine1', 'HeadTop', 'chest', 8, 22],
+  ...sides((s): typeof LIMITS => [
+    [`UpperArm${s}`, `Forearm${s}`, 'chest', 120, 100],
+    [`Forearm${s}`, `Hand${s}`, index(`UpperArm${s}`), -70, 72],
+    [`UpLeg${s}`, `Leg${s}`, 'pelvis', 140, 62],
+    [`Leg${s}`, `Foot${s}`, index(`UpLeg${s}`), 68, 70],
+    [`Foot${s}`, `Toe${s}`, index(`Leg${s}`), -60, 35],
+  ]),
+];
+
+const ITERATIONS = 8;
+/** Radians a limit may turn a limb in one iteration. */
+const MAX_TURN = 0.2;
+/** Radians per second at which a limit closes on a pose that began beyond it. */
+const EASE = 2;
+/** m/s; slow enough that no contact sphere crosses a surface in one step. */
+const MAX_SPEED = 12;
+/** Share of speed lost per second in the air, and how much more for each second on the ground. */
+const AIR_DRAG = 0.4,
+  GROUND_DRAG = 4;
+/** A body slower than this, in m/s, for this many seconds is at rest. */
+const REST_SPEED = 0.15,
+  REST_TIME = 0.25;
+
+interface Point {
+  /** Where the last step left it, and the step before. */
+  position: THREE.Vector3;
+  previous: THREE.Vector3;
+  /** Where it is drawn, between the two. */
+  drawn: THREE.Vector3;
+  velocity: THREE.Vector3;
+  /** Which way the world pushed it this step; zero in the air. */
+  contact: THREE.Vector3;
   radius: number;
   mass: number;
-  parent: number;
 }
-interface RagdollOptions {
-  /** m/s^2 (negative) */
-  gravity: number;
-  actor: unknown;
-  spec: BoneSpec[];
-  /** The skeleton bone each spec entry drives. */
-  boneMap: THREE.Bone[];
+interface Link {
+  a: Point;
+  b: Point;
+  min: number;
+  max: number;
+}
+interface Limit {
+  segment: [from: Point, to: Point];
+  /** The torso half that turns the other way, so that limits never set a body spinning. */
+  body: Point[];
+  /** The parent's direction, or the joint it starts from. */
+  parent: THREE.Vector3 | Point;
+  left: THREE.Vector3;
+  bendCos: number;
+  bendSin: number;
+  /** Radians. A pose beyond the limit at death starts there and eases back. */
+  spread: number;
+  least: number;
+}
+/** A body part a bullet can strike. */
+interface RagdollCapsule {
+  part: string;
+  a: THREE.Vector3;
+  b: THREE.Vector3;
+  radius: number;
+}
+/** One rigid half of the torso. */
+interface TorsoHalf {
+  bone: THREE.Bone;
+  /** Between the two hips, or the two shoulders. */
+  middle: THREE.Vector3;
+  left: THREE.Vector3;
+  up: THREE.Vector3;
+  /** The bone as seen from the half's own frame. */
+  rest: THREE.Matrix4;
 }
 
-/** Gauss-Seidel iterations per fixed step. */
-const ITERATIONS = 8;
-/** Capsule radius as a share of bone length. */
-const RADIUS_RATIO = 0.42;
-// Joint limits. f32 rounding is part of the simulated result.
-const CONE_LIMIT = Math.fround(74 * DEG);
-const TWIST_LIMIT = Math.fround(38 * DEG);
-const LINEAR_DAMPING = 0.985;
-const FRICTION = 0.72;
-const MAX_PARTICLE_STEP = 0.35; // metres per fixed step, anti-explosion clamp
-const SLEEP_MOTION = 0.0022;
-const SLEEP_TIME = 0.6;
-
-const vertexKey = (x: number, y: number, z: number): string =>
-  `${Math.round(x * 1000)},${Math.round(y * 1000)},${Math.round(z * 1000)}`;
+const _v = new THREE.Vector3();
+const _axis = new THREE.Vector3();
+const _centre = new THREE.Vector3();
+const _push = new THREE.Vector3();
+const _scale = new THREE.Vector3();
+const _q = new THREE.Quaternion();
+const _m = new THREE.Matrix4();
+const _inverse = new THREE.Matrix4();
 
 export class Ragdoll {
-  declare world: StaticWorld;
-  declare gravity: number;
-  declare actor: unknown;
-  declare boneNames: readonly string[];
-  declare boneCount: number;
-  declare particleCount: number;
-  declare boneHead: Int32Array;
-  declare boneTail: Int32Array;
-  declare boneLen: Float32Array;
-  declare boneRadius: Float32Array;
-  declare boneParent: Int32Array;
-  declare boneUp: Float32Array;
-  declare px: Float64Array;
-  declare py: Float64Array;
-  declare pz: Float64Array;
-  declare qx: Float64Array;
-  declare qy: Float64Array;
-  declare qz: Float64Array;
-  declare invMass: Float64Array;
-  declare boneLocalOffset: Float64Array;
-  declare boneRestDirection: Float64Array;
-  declare boneRestOffset: Float64Array;
-  declare attachmentBones: Int32Array;
-  declare selfPairs: Int32Array;
-  declare _sleepWritten: boolean;
   sleeping: boolean = false;
-  sleepTimer: number = 0;
-  declare bones3D: THREE.Bone[];
-  _m4: THREE.Matrix4 = new THREE.Matrix4();
-  _m4b: THREE.Matrix4 = new THREE.Matrix4();
-  _q: THREE.Quaternion = new THREE.Quaternion();
-  _v3: THREE.Vector3 = new THREE.Vector3();
-  _v3b: THREE.Vector3 = new THREE.Vector3();
-  _scale: THREE.Vector3 = new THREE.Vector3(1, 1, 1);
-  aabb: WorldAabb = { minx: 0, miny: 0, minz: 0, maxx: 0, maxy: 0, maxz: 0 };
-  _ss: ReturnType<typeof makeClosest> = makeClosest();
+  readonly capsules: RagdollCapsule[];
+  private readonly points: Point[];
+  private readonly links: Link[] = [];
+  private readonly limits: Limit[];
+  private readonly pelvis: TorsoHalf;
+  private readonly chest: TorsoHalf;
+  private readonly aims: { bone: THREE.Bone; tip: THREE.Vector3; target: THREE.Vector3 }[];
+  /** Seconds on the ground and seconds at rest since the body was last disturbed. */
+  private grounded = 0;
+  private resting = 0;
+  /** The skeleton already shows the body at rest. */
+  private settled = false;
 
-  constructor(world: StaticWorld, opts: RagdollOptions) {
-    this.world = world;
-    this.gravity = opts.gravity;
-    this.actor = opts.actor;
+  /** Take over a soldier's skeleton in its current pose. */
+  constructor(
+    private readonly world: StaticWorld,
+    private readonly gravity: number,
+    readonly actor: unknown,
+    skeleton: THREE.Skeleton,
+    scale: number,
+    velocity: THREE.Vector3
+  ) {
+    const bone = (name: string): THREE.Bone => skeleton.getBoneByName(name)!;
+    const points = (this.points = POINTS.map(([name, radius, mass]): Point => {
+      const position = new THREE.Vector3().setFromMatrixPosition(bone(name).matrixWorld);
+      return {
+        position,
+        previous: position.clone(),
+        drawn: position.clone(),
+        velocity: velocity.clone(),
+        contact: new THREE.Vector3(),
+        radius: radius * scale,
+        mass,
+      };
+    }));
 
-    const { spec } = opts;
-    this.boneNames = spec.map((s): string => s.name);
-    const nb = spec.length;
-    this.boneCount = nb;
-
-    // --- particle set with shared joints ---
-    const px: number[] = [],
-      py: number[] = [],
-      pz: number[] = [],
-      pm: number[] = [];
-    const map = new Map<string, number>();
-    const addPoint = ([x, y, z]: XYZ): number =>
-      map.getOrInsertComputed(vertexKey(x, y, z), (): number => {
-        px.push(x);
-        py.push(y);
-        pz.push(z);
-        return pm.push(0) - 1;
-      });
-
-    this.boneHead = new Int32Array(nb);
-    this.boneTail = new Int32Array(nb);
-    this.boneLen = new Float32Array(nb);
-    this.boneRadius = new Float32Array(nb);
-    this.boneParent = new Int32Array(nb);
-    /** Reference up-vector per bone, parallel-transported for twist. */
-    this.boneUp = new Float32Array(nb * 3);
-
-    for (let i = 0; i < nb; i++) {
-      const s = spec[i];
-      const a = addPoint(s.head);
-      const c = addPoint(s.tail);
-      this.boneHead[i] = a;
-      this.boneTail[i] = c;
-      this.boneRadius[i] = s.radius;
-      this.boneParent[i] = s.parent;
-      pm[a] += s.mass * 0.5;
-      pm[c] += s.mass * 0.5;
-    }
-
-    const np = px.length;
-    this.particleCount = np;
-    this.px = new Float64Array(px);
-    this.py = new Float64Array(py);
-    this.pz = new Float64Array(pz);
-    this.qx = Float64Array.from(px);
-    this.qy = Float64Array.from(py);
-    this.qz = Float64Array.from(pz);
-    this.invMass = new Float64Array(np);
-    for (let i = 0; i < np; i++) this.invMass[i] = 1 / pm[i];
-
-    for (let i = 0; i < nb; i++) {
-      const a = this.boneHead[i],
-        c = this.boneTail[i];
-      this.boneLen[i] = Math.hypot(
-        this.px[c] - this.px[a],
-        this.py[c] - this.py[a],
-        this.pz[c] - this.pz[a]
-      );
-      if (this.boneLen[i] < 1e-4) this.boneLen[i] = 1e-4;
-      this._initUp(i);
-    }
-
-    // Retain branch offsets in the parent's frame, not loose distance tethers
-    // that would let shoulders orbit around the torso.
-    const attachments = [];
-    this.boneRestDirection = new Float64Array(nb * 3);
-    this.boneRestOffset = new Float64Array(nb * 3);
-    for (let i = 0; i < nb; i++) {
-      const p = this.boneParent[i];
-      if (p < 0) continue;
-      const a = this.boneHead[i],
-        c = this.boneTail[i];
-      this.getBoneTransform(p, this._v3, this._q);
-      this._q.invert();
-      this._v3b.set(this.px[c] - this.px[a], this.py[c] - this.py[a], this.pz[c] - this.pz[a]);
-      this._v3b
-        .normalize()
-        .applyQuaternion(this._q)
-        .toArray(this.boneRestDirection, i * 3);
-      this._v3b.set(this.px[a], this.py[a], this.pz[a]).sub(this._v3);
-      this._v3b.applyQuaternion(this._q).toArray(this.boneRestOffset, i * 3);
-      if (a !== this.boneHead[p] && a !== this.boneTail[p]) attachments.push(i);
-    }
-    this.attachmentBones = Int32Array.from(attachments);
-
-    this._updateAabb();
-
-    this.selfPairs = this._buildSelfPairs();
-    this._adoptSkeleton(opts.boneMap);
-  }
-
-  _closestBones(i: number, j: number): number {
-    const a = this.boneHead[i],
-      b = this.boneTail[i];
-    const c = this.boneHead[j],
-      d = this.boneTail[j];
-    return closestPtSegSeg(
-      this.px[a],
-      this.py[a],
-      this.pz[a],
-      this.px[b],
-      this.py[b],
-      this.pz[b],
-      this.px[c],
-      this.py[c],
-      this.pz[c],
-      this.px[d],
-      this.py[d],
-      this.pz[d],
-      this._ss
-    );
-  }
-
-  /**
-   * Bone pairs worth testing against each other. Bones that share a joint are
-   * excluded (they always touch), and so is any pair that already overlaps in
-   * the bind pose — pelvis/thigh, chest/upper-arm — otherwise the solver would
-   * spend every step fighting the rig itself and the doll would inflate.
-   */
-  _buildSelfPairs(): Int32Array {
-    const pairs = [];
-    for (let i = 0; i < this.boneCount; i++) {
-      for (let j = i + 1; j < this.boneCount; j++) {
-        const ai = this.boneHead[i],
-          bi = this.boneTail[i];
-        const aj = this.boneHead[j],
-          bj = this.boneTail[j];
-        if (ai === aj || ai === bj || bi === aj || bi === bj) continue;
-        const rad = this.boneRadius[i] + this.boneRadius[j];
-        const d2 = this._closestBones(i, j);
-        if (d2 < rad * rad * 0.95) continue;
-        pairs.push(i, j);
+    for (let i = 0; i < points.length; i++)
+      for (let j = i + 1; j < points.length; j++) {
+        const a = points[i],
+          b = points[j];
+        const rest = a.position.distanceTo(b.position);
+        const linked = RIGID.some(
+          ([m, n]): boolean => (m === i && n === j) || (m === j && n === i)
+        );
+        // Other points only keep out of each other.
+        const min = linked ? rest : Math.min(rest, a.radius + b.radius);
+        this.links.push({ a, b, min, max: linked ? rest : Infinity });
       }
-    }
-    return Int32Array.from(pairs);
+    for (const hip of [HIP_L, HIP_R])
+      for (const shoulder of [SHOULDER_L, SHOULDER_R]) {
+        const a = points[hip],
+          b = points[shoulder];
+        this.links.push({
+          a,
+          b,
+          min: a.position.distanceTo(b.position) * SPINE_FOLD,
+          max: Infinity,
+        });
+      }
+
+    const half = (name: string): TorsoHalf => ({
+      bone: bone(name),
+      middle: new THREE.Vector3(),
+      left: new THREE.Vector3(),
+      up: new THREE.Vector3(),
+      rest: new THREE.Matrix4(),
+    });
+    const pelvis = (this.pelvis = half('Hips'));
+    const chest = (this.chest = half('Spine1'));
+    this.orient('position');
+    for (const h of [pelvis, chest]) h.rest.copy(frame(h)).invert().multiply(h.bone.matrixWorld);
+
+    const parents = { pelvis: pelvis.up, chest: chest.up, hips: pelvis.left };
+    const lower = [SPINE, HIP_L, HIP_R].map((i): Point => points[i]),
+      upper = [SPINE, SHOULDER_L, SHOULDER_R].map((i): Point => points[i]);
+    this.limits = LIMITS.map(([from, to, parent, bend, spread]): Limit => {
+      const low = parent === 'hips' || /Leg|Foot/.test(from);
+      const limit: Limit = {
+        segment: [points[index(from)], points[index(to)]],
+        body: low ? lower : upper,
+        parent: typeof parent === 'number' ? points[parent] : parents[parent],
+        left: low ? pelvis.left : chest.left,
+        bendCos: Math.cos(bend * DEG),
+        bendSin: Math.sin(bend * DEG),
+        spread: 0,
+        least: spread * DEG,
+      };
+      limit.spread = Math.max(limit.least, bendAngle(limit));
+      return limit;
+    });
+    this.aims = AIMED.map(([name, tip]): Ragdoll['aims'][number] => ({
+      bone: bone(name),
+      tip: bone(name).worldToLocal(points[index(tip)].position.clone()),
+      target: points[index(tip)].drawn,
+    }));
+
+    const capsule = (
+      part: string,
+      a: THREE.Vector3,
+      b: THREE.Vector3,
+      radius: number
+    ): RagdollCapsule => ({ part, a, b, radius: radius * scale });
+    const at = (name: string): THREE.Vector3 => points[index(name)].drawn;
+    this.capsules = [
+      capsule('head', chest.middle, at('HeadTop'), 0.1),
+      capsule('torso', chest.middle, at('Spine1'), 0.18),
+      capsule('torso', pelvis.middle, at('Spine1'), 0.17),
+      ...sides((s): RagdollCapsule[] => [
+        capsule('arm', at(`UpperArm${s}`), at(`Forearm${s}`), 0.07),
+        capsule('arm', at(`Forearm${s}`), at(`Hand${s}`), 0.06),
+        capsule('leg', at(`UpLeg${s}`), at(`Leg${s}`), 0.1),
+        capsule('leg', at(`Leg${s}`), at(`Foot${s}`), 0.07),
+      ]),
+    ];
   }
 
-  _initUp(i: number): void {
-    const a = this.boneHead[i],
-      c = this.boneTail[i];
-    let dx = this.px[c] - this.px[a],
-      dy = this.py[c] - this.py[a],
-      dz = this.pz[c] - this.pz[a];
-    const l = Math.hypot(dx, dy, dz) || 1;
-    dx /= l;
-    dy /= l;
-    dz /= l;
-    // pick any axis not parallel to the bone
-    let ux = 0,
-      uy = 0,
-      uz = 1;
-    if (Math.abs(dz) > 0.9) {
-      ux = 1;
-      uy = 0;
-      uz = 0;
-    }
-    const d = ux * dx + uy * dy + uz * dz;
-    ux -= dx * d;
-    uy -= dy * d;
-    uz -= dz * d;
-    const ul = Math.hypot(ux, uy, uz) || 1;
-    this.boneUp[i * 3] = ux / ul;
-    this.boneUp[i * 3 + 1] = uy / ul;
-    this.boneUp[i * 3 + 2] = uz / ul;
+  /** The middle of the body. */
+  get center(): THREE.Vector3 {
+    return this.points[SPINE].position;
   }
 
-  /** Set a uniform initial velocity (m/s) on every particle. */
-  setVelocity(vx: number, vy: number, vz: number): void {
-    for (let i = 0; i < this.particleCount; i++) {
-      this.qx[i] = this.px[i] - vx * FIXED_DT;
-      this.qy[i] = this.py[i] - vy * FIXED_DT;
-      this.qz[i] = this.pz[i] - vz * FIXED_DT;
+  /** Change the speed of whatever is near a world point, in m/s, fading over `radius` metres. */
+  kick(at: THREE.Vector3, velocity: THREE.Vector3, radius: number): void {
+    for (const p of this.points) {
+      const near = 1 / (1 + p.position.distanceToSquared(at) / (radius * radius));
+      p.velocity.addScaledVector(velocity, near);
     }
-    this.wake();
-  }
-
-  /**
-   * Kick the doll at a world point — the killing shot, an explosion, a melee.
-   * Falloff is 1/(1+d^2) so a headshot snaps the head without teleporting the
-   * whole body.
-   */
-  applyImpulse(
-    x: number,
-    y: number,
-    z: number,
-    ix: number,
-    iy: number,
-    iz: number,
-    radius: number
-  ): void {
-    for (let i = 0; i < this.particleCount; i++) {
-      const dx = this.px[i] - x,
-        dy = this.py[i] - y,
-        dz = this.pz[i] - z;
-      const d2 = dx * dx + dy * dy + dz * dz;
-      const w = 1 / (1 + d2 / (radius * radius));
-      const im = this.invMass[i];
-      this.qx[i] -= ix * im * w * FIXED_DT;
-      this.qy[i] -= iy * im * w * FIXED_DT;
-      this.qz[i] -= iz * im * w * FIXED_DT;
-    }
-    this.wake();
-  }
-
-  wake(): void {
-    this.sleeping = false;
-    this.sleepTimer = 0;
+    this.sleeping = this.settled = false;
+    this.grounded = this.resting = 0;
   }
 
   step(dt: number): void {
     if (this.sleeping) return;
-    const n = this.particleCount;
-    const g = this.gravity * dt * dt;
-    const damp = LINEAR_DAMPING;
-    let motion = 0;
+    for (const p of this.points) {
+      p.velocity.y += this.gravity * dt;
+      p.velocity.clampLength(0, MAX_SPEED);
+      p.previous.copy(p.position);
+      p.position.addScaledVector(p.velocity, dt);
+      p.contact.set(0, 0, 0);
+    }
+    for (const limit of this.limits) limit.spread = Math.max(limit.least, limit.spread - EASE * dt);
+    for (let i = 0; i < ITERATIONS; i++) {
+      for (const link of this.links) solveLink(link);
+      this.orient('position');
+      for (const limit of this.limits) solveLimit(limit);
+      for (const p of this.points) this.solveContact(p);
+    }
 
-    // --- Verlet integration ---
-    for (let i = 0; i < n; i++) {
-      let vx = (this.px[i] - this.qx[i]) * damp;
-      let vy = (this.py[i] - this.qy[i]) * damp;
-      let vz = (this.pz[i] - this.qz[i]) * damp;
-      const vl = Math.hypot(vx, vy, vz);
-      if (vl > MAX_PARTICLE_STEP) {
-        const s = MAX_PARTICLE_STEP / vl;
-        vx *= s;
-        vy *= s;
-        vz *= s;
+    let fastest = 0,
+      touching = false;
+    const keep = Math.exp(-(AIR_DRAG + GROUND_DRAG * this.grounded) * dt);
+    for (const p of this.points) {
+      const { velocity, contact } = p;
+      velocity.subVectors(p.position, p.previous).divideScalar(dt);
+      if (contact.lengthSq() > 0) {
+        touching = true;
+        // Being pushed out of the ground is not a bounce.
+        const leaving = velocity.dot(contact.normalize());
+        if (leaving > 0) velocity.addScaledVector(contact, -leaving);
       }
-      this.qx[i] = this.px[i];
-      this.qy[i] = this.py[i];
-      this.qz[i] = this.pz[i];
-      this.px[i] += vx;
-      this.py[i] += vy + g;
-      this.pz[i] += vz;
-      motion += vx * vx + vy * vy + vz * vz;
+      velocity.multiplyScalar(keep);
+      fastest = Math.max(fastest, velocity.length());
     }
-
-    // --- Gauss-Seidel constraint solve ---
-    for (let it = 0; it < ITERATIONS; it++) {
-      this._solveDistance();
-      this._solveCones();
-      this._solveAttachments();
-      this._solveContacts(it === ITERATIONS - 1);
-    }
-    // One self-collision pass per step: enough to stop an arm sinking through
-    // the chest, cheap enough to run on every corpse on screen.
-    this._solveSelf();
-    this._transportUp();
-    // Repair the structural error left by the final contact/self-collision pass.
-    for (let it = 0; it < ITERATIONS; it++) {
-      this._solveDistance();
-      this._solveAttachments();
-    }
-
-    this._updateAabb();
-
-    // --- sleep ---
-    const avg = motion / Math.max(1, n);
-    if (avg < SLEEP_MOTION * SLEEP_MOTION) {
-      this.sleepTimer += dt;
-      if (this.sleepTimer > SLEEP_TIME) {
-        this.sleeping = true;
-        for (let i = 0; i < n; i++) {
-          this.qx[i] = this.px[i];
-          this.qy[i] = this.py[i];
-          this.qz[i] = this.pz[i];
-        }
-      }
-    } else {
-      this.sleepTimer = 0;
-    }
+    if (touching) this.grounded += dt;
+    this.resting = touching && fastest < REST_SPEED ? this.resting + dt : 0;
+    if (this.resting < REST_TIME) return;
+    this.sleeping = true;
+    for (const p of this.points) p.velocity.set(0, 0, 0);
   }
 
-  _solveDistance(): void {
-    for (let i = 0; i < this.boneCount; i++) {
-      const a = this.boneHead[i],
-        c = this.boneTail[i];
-      const wa = this.invMass[a],
-        wc = this.invMass[c];
-      const w = wa + wc;
-      const dx = this.px[c] - this.px[a];
-      const dy = this.py[c] - this.py[a];
-      const dz = this.pz[c] - this.pz[a];
-      const d = Math.hypot(dx, dy, dz);
-      if (d < 1e-9) continue;
-      const diff = (d - this.boneLen[i]) / d / w;
-      this.px[a] += dx * diff * wa;
-      this.py[a] += dy * diff * wa;
-      this.pz[a] += dz * diff * wa;
-      this.px[c] -= dx * diff * wc;
-      this.py[c] -= dy * diff * wc;
-      this.pz[c] -= dz * diff * wc;
-    }
-  }
+  /** Pose the skeleton `alpha` of the way from the previous step to the last one. */
+  writeToSkeleton(alpha: number): void {
+    if (this.settled) return;
+    this.settled = this.sleeping;
+    for (const p of this.points)
+      p.drawn.lerpVectors(p.previous, p.position, this.sleeping ? 1 : alpha);
+    this.orient('drawn');
 
-  /** Hold offset joints in the parent's rotating frame, sharing the correction. */
-  _solveAttachments(): void {
-    for (let k = 0; k < this.attachmentBones.length; k++) {
-      const i = this.attachmentBones[k],
-        p = this.boneParent[i];
-      const a = this.boneHead[i],
-        pa = this.boneHead[p],
-        pc = this.boneTail[p];
-      this.getBoneTransform(p, this._v3, this._q);
-      this._v3b
-        .fromArray(this.boneRestOffset, i * 3)
-        .applyQuaternion(this._q)
-        .add(this._v3);
-      const dx = this.px[a] - this._v3b.x;
-      const dy = this.py[a] - this._v3b.y;
-      const dz = this.pz[a] - this._v3b.z;
-      const wa = this.invMass[a],
-        wp = this.invMass[pa],
-        wc = this.invMass[pc];
-      // Translate the parent as a unit: unequal endpoint corrections rotate
-      // its frame and can amplify the attachment error.
-      const parentWeight = (wp * wc) / (wp + wc);
-      const w = wa + parentWeight;
-      const ka = wa / w,
-        kp = parentWeight / w;
-      this.px[a] -= dx * ka;
-      this.py[a] -= dy * ka;
-      this.pz[a] -= dz * ka;
-      this.px[pa] += dx * kp;
-      this.py[pa] += dy * kp;
-      this.pz[pa] += dz * kp;
-      this.px[pc] += dx * kp;
-      this.py[pc] += dy * kp;
-      this.pz[pc] += dz * kp;
-    }
-  }
+    const { pelvis, chest, aims } = this;
+    const hips = pelvis.bone;
+    toParent(pelvis).decompose(hips.position, hips.quaternion, _scale);
+    hips.updateMatrix();
+    hips.updateMatrixWorld(true);
+    // The chest turns on the spine; only the pelvis carries the body.
+    toParent(chest).decompose(_v, chest.bone.quaternion, _scale);
+    chest.bone.updateMatrix();
+    chest.bone.updateMatrixWorld(true);
 
-  /**
-   * Swing around the hand-off direction, not the parent's +Y (which would fold
-   * legs up against the spine). Correct the free end to the cone boundary,
-   * weighted by inverse mass.
-   */
-  _solveCones(): void {
-    for (let i = 0; i < this.boneCount; i++) {
-      const p = this.boneParent[i];
-      if (p < 0) continue;
-
-      this.getBoneTransform(p, this._v3, this._q);
-      this._v3b.fromArray(this.boneRestDirection, i * 3).applyQuaternion(this._q);
-      const ax = this._v3b.x,
-        ay = this._v3b.y,
-        az = this._v3b.z;
-
-      const a = this.boneHead[i],
-        c = this.boneTail[i];
-      let bx = this.px[c] - this.px[a];
-      let by = this.py[c] - this.py[a];
-      let bz = this.pz[c] - this.pz[a];
-      const bl = Math.hypot(bx, by, bz);
-      if (bl < 1e-9) continue;
-      bx /= bl;
-      by /= bl;
-      bz /= bl;
-
-      let dot = ax * bx + ay * by + az * bz;
-      if (dot > 1) dot = 1;
-      else if (dot < -1) dot = -1;
-      const angle = Math.acos(dot);
-      if (angle <= CONE_LIMIT) continue;
-
-      // axis = a x b (fall back to any perpendicular when anti-parallel)
-      let kx = ay * bz - az * by;
-      let ky = az * bx - ax * bz;
-      let kz = ax * by - ay * bx;
-      let kl = Math.hypot(kx, ky, kz);
-      if (kl < 1e-7) {
-        kx = -ay;
-        ky = ax;
-        kz = 0;
-        kl = Math.hypot(kx, ky, kz);
-        if (kl < 1e-7) {
-          kx = 1;
-          ky = 0;
-          kz = 0;
-          kl = 1;
-        }
-      }
-      kx /= kl;
-      ky /= kl;
-      kz /= kl;
-
-      // Rodrigues: rotate the parent direction by the limit about k -> target dir
-      const ca = Math.cos(CONE_LIMIT),
-        sa = Math.sin(CONE_LIMIT);
-      const cross_x = ky * az - kz * ay;
-      const cross_y = kz * ax - kx * az;
-      const cross_z = kx * ay - ky * ax;
-      const kdot = kx * ax + ky * ay + kz * az;
-      const tx = ax * ca + cross_x * sa + kx * kdot * (1 - ca);
-      const ty = ay * ca + cross_y * sa + ky * kdot * (1 - ca);
-      const tz = az * ca + cross_z * sa + kz * kdot * (1 - ca);
-
-      // desired tail position, blended for stability
-      const stiff = 0.65;
-      const gx = this.px[a] + tx * bl;
-      const gy = this.py[a] + ty * bl;
-      const gz = this.pz[a] + tz * bl;
-      const wa = this.invMass[a],
-        wc = this.invMass[c];
-      const w = wa + wc;
-      const ex = (gx - this.px[c]) * stiff;
-      const ey = (gy - this.py[c]) * stiff;
-      const ez = (gz - this.pz[c]) * stiff;
-      this.px[c] += ex * (wc / w);
-      this.py[c] += ey * (wc / w);
-      this.pz[c] += ez * (wc / w);
-      this.px[a] -= ex * (wa / w);
-      this.py[a] -= ey * (wa / w);
-      this.pz[a] -= ez * (wa / w);
-    }
-  }
-
-  /** Capsule bones vs the static world, with friction against the previous position. */
-  _solveContacts(applyFriction: boolean): void {
-    const w = this.world;
-    for (let i = 0; i < this.boneCount; i++) {
-      const a = this.boneHead[i],
-        c = this.boneTail[i];
-      const r = this.boneRadius[i];
-      const n = w.overlapCapsule(
-        this.px[a],
-        this.py[a],
-        this.pz[a],
-        this.px[c],
-        this.py[c],
-        this.pz[c],
-        r,
-        MASK.DEBRIS
-      );
-      if (n === 0) continue;
-      const cts = w.contacts;
-      let pushx = 0,
-        pushy = 0,
-        pushz = 0;
-      let fric = 0.7;
-      let param = 0;
-      let wsum = 0;
-      for (let k = 0; k < n; k++) {
-        const d = cts.depth[k];
-        if (d <= 1e-5) continue;
-        const nx = cts.nx[k],
-          ny = cts.ny[k],
-          nz = cts.nz[k];
-        // Accumulate the *maximum* push along each normal instead of the sum:
-        // a tessellated floor would otherwise eject the bone into orbit.
-        const already = pushx * nx + pushy * ny + pushz * nz;
-        const extra = d - already;
-        if (extra > 0) {
-          pushx += nx * extra;
-          pushy += ny * extra;
-          pushz += nz * extra;
-        }
-        param += cts.s[k] * d;
-        wsum += d;
-        fric = SURFACE_PROPS[w.surface[cts.tri[k]]].friction;
-      }
-      const pl = Math.hypot(pushx, pushy, pushz);
-      if (pl < 1e-6) continue;
-      const cap = 0.2;
-      if (pl > cap) {
-        const s = cap / pl;
-        pushx *= s;
-        pushy *= s;
-        pushz *= s;
-      }
-      // Distribute along the capsule so the *contact point* clears the surface
-      // rather than the midpoint: classic PBD segment weighting.
-      const sPar = wsum > 0 ? param / wsum : 0.5;
-      const w0 = 1 - sPar,
-        w1 = sPar;
-      const wa = this.invMass[a],
-        wc = this.invMass[c];
-      const denom = w0 * w0 * wa + w1 * w1 * wc;
-      if (denom < 1e-12) continue;
-      const k0 = (w0 * wa) / denom;
-      const k1 = (w1 * wc) / denom;
-      this.px[a] += pushx * k0;
-      this.py[a] += pushy * k0;
-      this.pz[a] += pushz * k0;
-      this.px[c] += pushx * k1;
-      this.py[c] += pushy * k1;
-      this.pz[c] += pushz * k1;
-
-      if (applyFriction) {
-        const mu = Math.min(1, FRICTION * fric);
-        this._frictionAt(a, pushx, pushy, pushz, mu);
-        this._frictionAt(c, pushx, pushy, pushz, mu);
-      }
-    }
-  }
-
-  /** Capsule-vs-capsule pushout between non-adjacent bones. */
-  _solveSelf(): void {
-    const pairs = this.selfPairs;
-    const cl = this._ss;
-    for (let k = 0; k < pairs.length; k += 2) {
-      const i = pairs[k],
-        j = pairs[k + 1];
-      const a0 = this.boneHead[i],
-        a1 = this.boneTail[i];
-      const b0 = this.boneHead[j],
-        b1 = this.boneTail[j];
-      const rad = (this.boneRadius[i] + this.boneRadius[j]) * 0.92;
-      const d2 = this._closestBones(i, j);
-      if (d2 >= rad * rad) continue;
-      const d = Math.sqrt(d2);
-      let nx, ny, nz;
-      if (d > 1e-6) {
-        nx = (cl.ax - cl.bx) / d;
-        ny = (cl.ay - cl.by) / d;
-        nz = (cl.az - cl.bz) / d;
-      } else {
-        nx = 0;
-        ny = 1;
-        nz = 0;
-      }
-      const push = (rad - d) * 0.5;
-      const s = cl.s,
-        t = cl.t;
-      const wa0 = this.invMass[a0] * (1 - s),
-        wa1 = this.invMass[a1] * s;
-      const wb0 = this.invMass[b0] * (1 - t),
-        wb1 = this.invMass[b1] * t;
-      const wsum = wa0 + wa1 + wb0 + wb1;
-      if (wsum < 1e-12) continue;
-      const k1 = push / wsum;
-      this.px[a0] += nx * wa0 * k1;
-      this.py[a0] += ny * wa0 * k1;
-      this.pz[a0] += nz * wa0 * k1;
-      this.px[a1] += nx * wa1 * k1;
-      this.py[a1] += ny * wa1 * k1;
-      this.pz[a1] += nz * wa1 * k1;
-      this.px[b0] -= nx * wb0 * k1;
-      this.py[b0] -= ny * wb0 * k1;
-      this.pz[b0] -= nz * wb0 * k1;
-      this.px[b1] -= nx * wb1 * k1;
-      this.py[b1] -= ny * wb1 * k1;
-      this.pz[b1] -= nz * wb1 * k1;
-    }
-  }
-
-  _frictionAt(i: number, nx: number, ny: number, nz: number, mu: number): void {
-    const nl = Math.hypot(nx, ny, nz);
-    if (nl < 1e-9) return;
-    nx /= nl;
-    ny /= nl;
-    nz /= nl;
-    const vx = this.px[i] - this.qx[i];
-    const vy = this.py[i] - this.qy[i];
-    const vz = this.pz[i] - this.qz[i];
-    const vn = vx * nx + vy * ny + vz * nz;
-    const tx = vx - nx * vn,
-      ty = vy - ny * vn,
-      tz = vz - nz * vn;
-    // Kill the tangential component; PBD friction is applied by moving the
-    // previous position towards the current one.
-    this.qx[i] += tx * mu;
-    this.qy[i] += ty * mu;
-    this.qz[i] += tz * mu;
-  }
-
-  /**
-   * Parallel-transport each bone's reference up-vector so the rendered roll is
-   * continuous, then clamp the twist relative to the parent.
-   */
-  _transportUp(): void {
-    for (let i = 0; i < this.boneCount; i++) {
-      const a = this.boneHead[i],
-        c = this.boneTail[i];
-      let dx = this.px[c] - this.px[a];
-      let dy = this.py[c] - this.py[a];
-      let dz = this.pz[c] - this.pz[a];
-      const l = Math.hypot(dx, dy, dz);
-      if (l < 1e-9) continue;
-      dx /= l;
-      dy /= l;
-      dz /= l;
-      let ux = this.boneUp[i * 3],
-        uy = this.boneUp[i * 3 + 1],
-        uz = this.boneUp[i * 3 + 2];
-      const d = ux * dx + uy * dy + uz * dz;
-      ux -= dx * d;
-      uy -= dy * d;
-      uz -= dz * d;
-      const ul = Math.hypot(ux, uy, uz);
-      if (ul < 1e-5) {
-        this._initUp(i);
-        continue;
-      }
-      ux /= ul;
-      uy /= ul;
-      uz /= ul;
-
-      // twist limit against the parent's frame
-      const p = this.boneParent[i];
-      if (p >= 0) {
-        let rx = this.boneUp[p * 3],
-          ry = this.boneUp[p * 3 + 1],
-          rz = this.boneUp[p * 3 + 2];
-        const rd = rx * dx + ry * dy + rz * dz;
-        rx -= dx * rd;
-        ry -= dy * rd;
-        rz -= dz * rd;
-        const rl = Math.hypot(rx, ry, rz);
-        if (rl > 1e-5) {
-          rx /= rl;
-          ry /= rl;
-          rz /= rl;
-          let cs = ux * rx + uy * ry + uz * rz;
-          if (cs > 1) cs = 1;
-          else if (cs < -1) cs = -1;
-          const ang = Math.acos(cs);
-          if (ang > TWIST_LIMIT) {
-            // rotate u back towards r by the excess
-            const t = (ang - TWIST_LIMIT) / ang;
-            ux += (rx - ux) * t;
-            uy += (ry - uy) * t;
-            uz += (rz - uz) * t;
-            const nl2 = Math.hypot(ux, uy, uz) || 1;
-            ux /= nl2;
-            uy /= nl2;
-            uz /= nl2;
-          }
-        }
-      }
-      this.boneUp[i * 3] = ux;
-      this.boneUp[i * 3 + 1] = uy;
-      this.boneUp[i * 3 + 2] = uz;
-    }
-  }
-
-  _updateAabb(): void {
-    let minx = Infinity,
-      miny = Infinity,
-      minz = Infinity;
-    let maxx = -Infinity,
-      maxy = -Infinity,
-      maxz = -Infinity;
-    for (let i = 0; i < this.particleCount; i++) {
-      if (this.px[i] < minx) minx = this.px[i];
-      if (this.py[i] < miny) miny = this.py[i];
-      if (this.pz[i] < minz) minz = this.pz[i];
-      if (this.px[i] > maxx) maxx = this.px[i];
-      if (this.py[i] > maxy) maxy = this.py[i];
-      if (this.pz[i] > maxz) maxz = this.pz[i];
-    }
-    const a = this.aabb;
-    a.minx = minx;
-    a.miny = miny;
-    a.minz = minz;
-    a.maxx = maxx;
-    a.maxy = maxy;
-    a.maxz = maxz;
-  }
-
-  /**
-   * World transform of bone i. Local +Y runs down the bone.
-   */
-  getBoneTransform(i: number, outPos: THREE.Vector3, outQuat: THREE.Quaternion): void {
-    const a = this.boneHead[i],
-      c = this.boneTail[i];
-    outPos.set(this.px[a], this.py[a], this.pz[a]);
-    let dx = this.px[c] - this.px[a];
-    let dy = this.py[c] - this.py[a];
-    let dz = this.pz[c] - this.pz[a];
-    const l = Math.hypot(dx, dy, dz) || 1;
-    dx /= l;
-    dy /= l;
-    dz /= l;
-    const ux = this.boneUp[i * 3],
-      uy = this.boneUp[i * 3 + 1],
-      uz = this.boneUp[i * 3 + 2];
-    // basis: Y = bone dir, Z = up-ish, X = Y x Z
-    let xx = dy * uz - dz * uy;
-    let xy = dz * ux - dx * uz;
-    let xz = dx * uy - dy * ux;
-    const xl = Math.hypot(xx, xy, xz) || 1;
-    xx /= xl;
-    xy /= xl;
-    xz /= xl;
-    const zx = xy * dz - xz * dy;
-    const zy = xz * dx - xx * dz;
-    const zz = xx * dy - xy * dx;
-    this._m4.set(xx, dx, zx, 0, xy, dy, zy, 0, xz, dz, zz, 0, 0, 0, 0, 1);
-    outQuat.setFromRotationMatrix(this._m4);
-  }
-
-  /**
-   * Take ownership of a THREE.Skeleton. `boneMap` maps each ragdoll bone index
-   * to its THREE.Bone. After this, writeToSkeleton() drives the mesh.
-   */
-  private _adoptSkeleton(bones: THREE.Bone[]): void {
-    this.bones3D = bones;
-    this.boneLocalOffset = new Float64Array(this.boneCount * 3);
-    for (let i = 0; i < this.boneCount; i++) {
-      const bone = bones[i],
-        p = this.boneParent[i];
-      const parent = bone.parent;
-      if (!parent || parent !== bones[p]) continue;
-      parent.getWorldScale(this._v3b);
-      this._v3
-        .fromArray(this.boneRestOffset, i * 3)
-        .divide(this._v3b)
-        .toArray(this.boneLocalOffset, i * 3);
-    }
-  }
-
-  /** Push the simulated transforms into the adopted skeleton. */
-  writeToSkeleton(): void {
-    // A settled corpse no longer moves. Skip it only after one write while asleep:
-    // the step that fell asleep still moved the particles.
-    if (this.sleeping && this._sleepWritten) return;
-    this._sleepWritten = this.sleeping;
-    const pos = this._v3;
-    const quat = this._q;
-    for (let i = 0; i < this.boneCount; i++) {
-      const bone = this.bones3D[i];
-      this.getBoneTransform(i, pos, quat);
-      this._m4b.compose(pos, quat, this._scale);
-      if (bone.parent) {
-        bone.parent.updateWorldMatrix(true, false);
-        this._m4.copy(bone.parent.matrixWorld).invert().multiply(this._m4b);
-      } else {
-        this._m4.copy(this._m4b);
-      }
-      this._m4.decompose(bone.position, bone.quaternion, this._v3b);
-      const p = this.boneParent[i];
-      if (p >= 0 && bone.parent === this.bones3D[p]) {
-        // Rigid offsets keep PBD residuals out of the skin and preserve uniform
-        // shrinking during corpse cleanup. Only the root drives translation.
-        bone.position.fromArray(this.boneLocalOffset, i * 3);
-      }
+    for (const { bone, tip, target } of aims) {
+      // The smallest turn from where the bone points now keeps its roll steady.
+      _v.copy(target).applyMatrix4(_inverse.copy(bone.parent!.matrixWorld).invert());
+      _v.sub(bone.position).normalize();
+      _axis.copy(tip).applyQuaternion(bone.quaternion).normalize();
+      bone.quaternion.premultiply(_q.setFromUnitVectors(_axis, _v)).normalize();
       bone.updateMatrix();
+      bone.updateMatrixWorld(true);
     }
-    this.bones3D[0].updateMatrixWorld(true);
+  }
+
+  /** Find which way each half of the torso faces. */
+  private orient(at: 'position' | 'drawn'): void {
+    const { points, pelvis, chest } = this;
+    const spine = points[SPINE][at];
+    span(pelvis, points[HIP_L][at], points[HIP_R][at]);
+    pelvis.up.subVectors(spine, pelvis.middle).normalize();
+    span(chest, points[SHOULDER_L][at], points[SHOULDER_R][at]);
+    chest.up.subVectors(chest.middle, spine).normalize();
+  }
+
+  /** Push a point out of the world, with friction in proportion to the push. */
+  private solveContact({ position, previous, contact, radius }: Point): void {
+    const { world } = this;
+    const { x, y, z } = position;
+    const count = world.overlapCapsule(x, y, z, x, y, z, radius, MASK.DEBRIS);
+    if (count === 0) return;
+    const { nx, ny, nz, depth, tri } = world.contacts;
+    let friction = 0;
+    _push.set(0, 0, 0);
+    for (let i = 0; i < count; i++) {
+      // Neighbouring triangles of one surface share a push instead of adding theirs up.
+      _axis.set(nx[i], ny[i], nz[i]);
+      _push.addScaledVector(_axis, Math.max(0, depth[i] - _push.dot(_axis)));
+      friction = Math.max(friction, SURFACE_PROPS[world.surface[tri[i]]].friction);
+    }
+    const pushed = _push.length();
+    if (pushed === 0) return;
+    position.add(_push);
+    contact.add(_push);
+    _push.divideScalar(pushed);
+    const slide = _v.subVectors(position, previous);
+    slide.addScaledVector(_push, -slide.dot(_push));
+    const slid = slide.length();
+    if (slid > 0) position.addScaledVector(slide, -Math.min(1, (friction * pushed) / slid));
   }
 }
 
-/**
- * Build a bone spec from an existing THREE.Skeleton by walking parent/child
- * links. Bones with no children get a short stub along their local +Y.
- * Returns { spec, boneMap } ready for `new Ragdoll(...)`.
- */
-export function specFromSkeleton(
-  skeleton: THREE.Skeleton,
-  mass: number
-): { spec: BoneSpec[]; boneMap: THREE.Bone[] } {
-  const bones = skeleton.bones;
-  const spec: BoneSpec[] = [];
-  const boneMap: THREE.Bone[] = [];
-  const v = new THREE.Vector3();
-  const v2 = new THREE.Vector3();
+function span(half: TorsoHalf, left: THREE.Vector3, right: THREE.Vector3): void {
+  half.middle.addVectors(left, right).multiplyScalar(0.5);
+  half.left.subVectors(left, right).normalize();
+}
 
-  const specIndexOfBone = new Map<THREE.Object3D | null, number>();
-  for (let i = 0; i < bones.length; i++) {
-    const bone = bones[i];
-    bone.updateWorldMatrix(true, false);
-    v.setFromMatrixPosition(bone.matrixWorld);
-    const childBone = bone.children.find((c): c is THREE.Bone => c instanceof THREE.Bone);
-    if (childBone) {
-      childBone.updateWorldMatrix(true, false);
-      v2.setFromMatrixPosition(childBone.matrixWorld);
-    } else {
-      v2.copy(v).addScaledVector(
-        new THREE.Vector3(0, 1, 0).applyQuaternion(bone.getWorldQuaternion(new THREE.Quaternion())),
-        0.08
-      );
-    }
-    const len = v.distanceTo(v2);
-    if (len < 1e-4) continue;
-    const si = spec.length;
-    specIndexOfBone.set(bone, si);
-    const parentSpec = specIndexOfBone.get(bone.parent) ?? -1;
-    spec.push({
-      name: bone.name || `bone${i}`,
-      head: [v.x, v.y, v.z] as const,
-      tail: [v2.x, v2.y, v2.z] as const,
-      radius: Math.max(0.025, len * RADIUS_RATIO),
-      mass: 1,
-      parent: parentSpec,
-    });
-    boneMap[si] = bone;
-  }
-  // distribute mass by bone volume
-  let vol = 0;
-  for (const s of spec) {
-    const l = Math.hypot(s.tail[0] - s.head[0], s.tail[1] - s.head[1], s.tail[2] - s.head[2]);
-    s.mass = Math.PI * s.radius * s.radius * l;
-    vol += s.mass;
-  }
-  for (const s of spec) s.mass = Math.max(0.4, (s.mass / vol) * mass);
+/** A torso half's world frame: X left, Y up, Z forward. */
+function frame({ middle, left, up }: TorsoHalf): THREE.Matrix4 {
+  const forward = _v.crossVectors(left, up).normalize();
+  return _m.makeBasis(_axis.crossVectors(up, forward), up, forward).setPosition(middle);
+}
 
-  return { spec, boneMap };
+/** A torso half's bone, relative to the bone's parent. */
+function toParent(half: TorsoHalf): THREE.Matrix4 {
+  return frame(half)
+    .multiply(half.rest)
+    .premultiply(_inverse.copy(half.bone.parent!.matrixWorld).invert());
+}
+
+/** Bring two points back within their distances, the lighter one moving more. */
+function solveLink({ a, b, min, max }: Link): void {
+  _v.subVectors(b.position, a.position);
+  const distance = _v.length();
+  const error = distance < min ? distance - min : distance > max ? distance - max : 0;
+  if (error === 0 || distance < 1e-6) return;
+  _v.multiplyScalar(error / (distance * (a.mass + b.mass)));
+  a.position.addScaledVector(_v, b.mass);
+  b.position.addScaledVector(_v, -a.mass);
+}
+
+/** The angle between a segment and the middle of its cone; leaves them in `_v` and `_axis`. */
+function bendAngle({ segment: [from, to], parent, left, bendCos, bendSin }: Limit): number {
+  const along =
+    parent instanceof THREE.Vector3
+      ? _push.copy(parent)
+      : _push.subVectors(from.position, parent.position).normalize();
+  _axis.crossVectors(left, along).multiplyScalar(bendSin).addScaledVector(along, bendCos);
+  return _v.subVectors(to.position, from.position).angleTo(_axis);
+}
+
+/** Turn a segment back inside its cone, and the torso against it. */
+function solveLimit(limit: Limit): void {
+  const excess = Math.min(bendAngle(limit) - limit.spread, MAX_TURN);
+  if (excess <= 0) return;
+  const { segment, body } = limit;
+  _axis.crossVectors(_v, _axis).normalize();
+  const own = inertia(segment, _axis),
+    other = inertia(body, _axis);
+  turn(segment, _axis, (excess * other) / (own + other));
+  turn(body, _axis, (-excess * own) / (own + other));
+}
+
+/** How hard points are to turn about an axis through their centre of mass. */
+function inertia(points: Point[], axis: THREE.Vector3): number {
+  centre(points);
+  let sum = 0;
+  for (const { position, mass } of points)
+    sum += mass * _v.subVectors(position, _centre).cross(axis).lengthSq();
+  return sum;
+}
+
+/** Turn points about an axis through their centre of mass, by a small angle. */
+function turn(points: Point[], axis: THREE.Vector3, angle: number): void {
+  centre(points);
+  for (const { position } of points)
+    position.addScaledVector(_v.subVectors(position, _centre).cross(axis), -angle);
+}
+
+function centre(points: Point[]): void {
+  let total = 0;
+  _centre.set(0, 0, 0);
+  for (const { position, mass } of points) {
+    _centre.addScaledVector(position, mass);
+    total += mass;
+  }
+  _centre.divideScalar(total);
 }
