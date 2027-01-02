@@ -79,7 +79,7 @@ try {
   await page.keyboard.up('KeyW');
   await save('walk');
 
-  // Put one enemy in the open ahead, then turn, aim and shoot until it drops.
+  // Put one enemy that only stands there in the open ahead, then aim and shoot until it drops.
   const loaded = await mag();
   await page.evaluate((): void => {
     const { ctx } = window.__ENGINE__!;
@@ -99,8 +99,7 @@ try {
         ai.grid.point(cell, spot);
         chest.copy(spot).y += 1.25;
         if (!physics.lineOfSight(player.eyePosition, chest)) continue;
-        // A last grenade would kill the player after the fight is won.
-        ai.spawn('vanguard', spot, at + Math.PI).grenades = 0;
+        ai.spawn('vanguard', spot, at + Math.PI).script = (): void => {};
         return;
       }
     throw Error('no open ground ahead of the player');
@@ -117,10 +116,7 @@ try {
       const { ctx, camera } = window.__ENGINE__!;
       const player = ctx.get('player'),
         enemy = ctx.get('ai').agents.at(0);
-      if (player.dead) throw Error('the player died');
       if (!enemy) return null;
-      // At this range soldiers often win against a pistol; who wins is not what this checks.
-      player.health.value = 100;
       const to = enemy.target(0, camera.position.clone()).sub(camera.position);
       // Shots follow the bore, which recoil lifts off the view until the sights settle.
       const bore = ctx.get('weapons').viewmodel.aimDir(to.clone());
