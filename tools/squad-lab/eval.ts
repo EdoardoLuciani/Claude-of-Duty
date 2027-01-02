@@ -1,7 +1,7 @@
 /** Repeat identical starts to see how varied and effective a squad is, and record replays. */
 import { NOWHERE } from '../../src/ai/squad-map.ts';
 import type { Options } from '../../src/ai/squad-options.ts';
-import type { Policy } from '../../src/ai/squad-policy.ts';
+import type { Chooser } from '../../src/ai/squad-policy.ts';
 import { Rng } from '../../src/core/rng.ts';
 import {
   APPROACHES,
@@ -12,7 +12,6 @@ import {
   type Start,
   type Unit,
 } from './fight.ts';
-import { Script } from './script.ts';
 
 const STARTS = 6;
 const REPEATS = 30;
@@ -47,21 +46,15 @@ function midway({ map: { pos } }: Arena, u: Unit): Spot {
   return [along(0), along(1), along(2)];
 }
 
-/** Everyone who is due makes up their mind, soldiers only once off a ladder; `note` hears of every pick a network makes. */
+/** Everyone alive and off a ladder makes up their mind; `note` hears of every pick. */
 export function decide(
   fight: Fight,
-  policies: readonly Policy[],
-  script: Script | null,
+  policies: readonly Chooser[],
   note?: (unit: number, pick: number) => void
 ): void {
   const { options } = fight;
-  script?.watch();
   for (const [i, u] of fight.units.entries()) {
-    if (!u.alive || fight.t < u.decideAt || (u.climbing && u.side === SQUAD)) continue;
-    if (script && u.side === SQUAD) {
-      script.decide(u);
-      continue;
-    }
+    if (!u.alive || u.climbing) continue;
     fight.think(u);
     const policy = policies[u.side];
     policy.weigh(options.context, options.inputs, options.count);
@@ -75,17 +68,15 @@ export function decide(
 function play(
   arena: Arena,
   options: Options,
-  policies: readonly Policy[],
+  policies: readonly Chooser[],
   seed: number,
   setup: Setup,
-  scripted: boolean,
   frames?: Frame[]
 ): Played {
   const fight = new Fight(arena, options, new Rng(seed), setup),
-    script = scripted ? new Script(fight) : null,
     track: number[] = [];
   while (!fight.over) {
-    decide(fight, policies, script);
+    decide(fight, policies);
     const shots = fight.units.map((u): number => u.shots);
     fight.step();
     if (fight.t <= 30 && fight.t % SAMPLE === 0)
@@ -96,7 +87,7 @@ function play(
         ...midway(arena, u),
         round(u.yaw, 2),
         round(Math.max(0, u.hp), 0),
-        u.stand | (+u.seeing << 1) | (+(u.shots > shots[i]) << 2) | (+u.climbing << 3),
+        u.stance | (+u.seeing << 1) | (+(u.shots > shots[i]) << 2) | (+u.climbing << 3),
       ]),
       b: Array.from({ length: now.count }, (_, k) => [
         ...spot(arena, now.place[k]),
@@ -139,68 +130,62 @@ function apart({ map }: Arena, played: readonly Played[]): number {
   return sum / n;
 }
 
-/** One line for the hand-written squad and one for the learned one. */
+/** One line on how a squad does against a player holding `floor`. */
 export function evaluate(
   arena: Arena,
   options: Options,
-  policies: readonly Policy[],
+  policies: readonly Chooser[],
   floor: number,
   soldiers: number
 ): void {
-  for (const scripted of [true, false]) {
-    const starts = Array.from({ length: STARTS }, (_, s): Played[] => {
-      const setup = { soldiers, floor, start: start(arena, floor, s), handicap: 1 };
-      return Array.from({ length: REPEATS }, (__, k): Played =>
-        play(arena, options, policies, s * 1000 + k, setup, scripted)
-      );
-    });
-    const fights = starts.flat().map(({ fight }): Fight => fight),
-      mean = (of: (f: Fight) => number): number =>
-        fights.reduce((sum, f): number => sum + of(f), 0) / fights.length,
-      share = (of: (f: Fight) => boolean): string =>
-        `${(mean((f): number => +of(f)) * 100).toFixed(0).padStart(3)}%`,
-      each = (of: (played: readonly Played[]) => number): string =>
-        (starts.reduce((sum, s): number => sum + of(s), 0) / STARTS).toFixed(1);
-    console.info(
-      arena.floors[floor].name.padEnd(8),
-      scripted ? 'scripted' : 'learned ',
-      `win ${share((f): boolean => !f.player.alive)}`,
-      `timeout ${share((f): boolean => f.player.alive && f.living > 0)}`,
-      `lost ${mean((f): number => soldiers - f.living).toFixed(1)}`,
-      `${mean((f): number => f.t).toFixed(0)}s`,
-      `| by 30s: on the player's floor ${share((f): boolean => f.approach >= 8)}`,
-      `high ${share((f): boolean => (f.approach & 4) > 0)}`,
-      `grenade ${share((f): boolean => (f.approach & 2) > 0)}`,
-      `around ${share((f): boolean => (f.approach & 1) > 0)}`,
-      `| approaches ${each(kinds)} apart ${each((p): number => apart(arena, p))}m`
+  const starts = Array.from({ length: STARTS }, (_, s): Played[] => {
+    const setup = { soldiers, floor, start: start(arena, floor, s), handicap: 1 };
+    return Array.from({ length: REPEATS }, (__, k): Played =>
+      play(arena, options, policies, s * 1000 + k, setup)
     );
-  }
+  });
+  const fights = starts.flat().map(({ fight }): Fight => fight),
+    mean = (of: (f: Fight) => number): number =>
+      fights.reduce((sum, f): number => sum + of(f), 0) / fights.length,
+    share = (of: (f: Fight) => boolean): string =>
+      `${(mean((f): number => +of(f)) * 100).toFixed(0).padStart(3)}%`,
+    each = (of: (played: readonly Played[]) => number): string =>
+      (starts.reduce((sum, s): number => sum + of(s), 0) / STARTS).toFixed(1);
+  console.info(
+    arena.floors[floor].name.padEnd(8),
+    `win ${share((f): boolean => !f.player.alive)}`,
+    `timeout ${share((f): boolean => f.player.alive && f.living > 0)}`,
+    `lost ${mean((f): number => soldiers - f.living).toFixed(1)}`,
+    `${mean((f): number => f.t).toFixed(0)}s`,
+    `| by 30s: on the player's floor ${share((f): boolean => f.approach >= 8)}`,
+    `high ${share((f): boolean => (f.approach & 4) > 0)}`,
+    `grenade ${share((f): boolean => (f.approach & 2) > 0)}`,
+    `around ${share((f): boolean => (f.approach & 1) > 0)}`,
+    `| approaches ${each(kinds)} apart ${each((p): number => apart(arena, p))}m`
+  );
 }
 
-/** Fights from the same start, hand-written and learned squads side by side, for viewer.html. */
+/** Fights from the same start, for viewer.html. */
 export function replay(
   arena: Arena,
   options: Options,
-  policies: readonly Policy[],
+  policies: readonly Chooser[],
   floors: readonly number[],
   each: number,
   soldiers: number
 ): object[] {
   return floors.flatMap((floor): object[] =>
-    [true, false].flatMap((scripted): object[] =>
-      Array.from({ length: each }, (_, k): object => {
-        const setup = { soldiers, floor, start: start(arena, floor, 1), handicap: 1 },
-          frames: Frame[] = [],
-          { fight } = play(arena, options, policies, 900 + k, setup, scripted, frames);
-        return {
-          floor: arena.floors[floor].name,
-          ai: scripted ? 'scripted' : 'learned',
-          run: k + 1,
-          end: !fight.player.alive ? 'player down' : fight.living ? 'time up' : 'squad down',
-          lost: soldiers - fight.living,
-          frames,
-        };
-      })
-    )
+    Array.from({ length: each }, (_, k): object => {
+      const setup = { soldiers, floor, start: start(arena, floor, 1), handicap: 1 },
+        frames: Frame[] = [],
+        { fight } = play(arena, options, policies, 900 + k, setup, frames);
+      return {
+        floor: arena.floors[floor].name,
+        run: k + 1,
+        end: !fight.player.alive ? 'player down' : fight.living ? 'time up' : 'squad down',
+        lost: soldiers - fight.living,
+        frames,
+      };
+    })
   );
 }

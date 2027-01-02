@@ -1,18 +1,17 @@
-/** The learning half of the network: slopes of every weight, and steps along them. */
+/** The learning half of the network: how each weight moves the outcome, and steps along that. */
+import { dlopen } from 'bun:ffi';
+import { existsSync, mkdirSync, readFileSync, renameSync } from 'node:fs';
+import { join } from 'node:path';
+
 import {
-  add,
+  Chooser,
   CONTEXT,
   countWeights,
-  findLive,
-  forward,
-  forwardLast,
   HIDDEN,
   type Layer,
-  live,
-  type Policy,
-  relu,
+  MAX_OPTIONS,
+  OPTION,
   splitLayers,
-  vectors,
 } from '../../src/ai/squad-policy.ts';
 import type { Rng } from '../../src/core/rng.ts';
 import { TRUTH } from './fight.ts';
@@ -23,163 +22,65 @@ const VALUE_SHAPES = [
   [HIDDEN, 1],
 ] as const;
 export const VALUE_WEIGHTS = countWeights(VALUE_SHAPES);
+export const valueLayers = (weights: Float64Array): Layer[] => splitLayers(weights, VALUE_SHAPES);
 
-/** row += input * slope, four rows at once. */
-function spreadFour(
-  a: Float64Array,
-  b: Float64Array,
-  c: Float64Array,
-  d: Float64Array,
-  slope: Float64Array,
-  va: number,
-  vb: number,
-  vc: number,
-  vd: number
-): void {
-  for (let o = 0; o < HIDDEN; o++) {
-    const s = slope[o];
-    a[o] += va * s;
-    b[o] += vb * s;
-    c[o] += vc * s;
-    d[o] += vd * s;
-  }
+const CACHE = join(import.meta.dir, '../../.cache/squad-lab');
+/** net.c for this processor, in a file named after what went into it. */
+function compile(): string {
+  const source = join(import.meta.dir, 'net.c'),
+    sizes = Object.entries({ HIDDEN, CONTEXT, OPTION, TRUTH, MAX_OPTIONS }),
+    flags = ['-O3', '-ffast-math', '-march=native', '-shared', '-fPIC'],
+    command = ['cc', ...flags, ...sizes.map(([name, n]): string => `-D${name}=${n}`), source],
+    key = Bun.hash(command.join(' ') + readFileSync(source, 'utf8')).toString(36),
+    out = join(CACHE, `net-${key}.so`);
+  if (existsSync(out)) return out;
+  mkdirSync(CACHE, { recursive: true });
+  const part = `${out}.${process.pid}`,
+    { success, stderr } = Bun.spawnSync([...command, '-o', part]);
+  if (!success) throw new Error(`training needs a C compiler: ${stderr.toString()}`);
+  renameSync(part, out);
+  return out;
 }
-/** `slope` is how the loss changes with each output of a layer; adds what each weight did. Returns
- *  how many inputs are on and leaves them in `live`. */
-function backward(grad: Layer, x: Float64Array, slope: Float64Array): number {
-  const inputs = grad.length - 1,
-    count = findLive(x, inputs);
-  add(grad[inputs], slope, 1);
-  let i = 0;
-  for (; i + 3 < count; i += 4) {
-    const a = live[i],
-      b = live[i + 1],
-      c = live[i + 2],
-      d = live[i + 3];
-    spreadFour(grad[a], grad[b], grad[c], grad[d], slope, x[a], x[b], x[c], x[d]);
-  }
-  for (; i < count; i++) add(grad[live[i]], slope, x[live[i]]);
-  return count;
-}
+const { symbols: net } = dlopen(compile(), {
+  weigh: { args: ['ptr', 'ptr', 'ptr', 'i32', 'ptr'] },
+  blame: { args: ['ptr', 'ptr', 'ptr', 'ptr', 'i32', 'ptr'] },
+  estimate: { args: ['ptr', 'ptr'], returns: 'f32' },
+  blame_estimate: { args: ['ptr', 'ptr', 'ptr', 'f32'] },
+});
 
-/** Four rows times `slope`, into `out` at the places in `live` from `at`. */
-function dotFour(
-  a: Float64Array,
-  b: Float64Array,
-  c: Float64Array,
-  d: Float64Array,
-  slope: Float64Array,
-  out: Float64Array,
-  at: number
-): void {
-  let sa = 0,
-    sb = 0,
-    sc = 0,
-    sd = 0;
-  for (let o = 0; o < HIDDEN; o++) {
-    const s = slope[o];
-    sa += a[o] * s;
-    sb += b[o] * s;
-    sc += c[o] * s;
-    sd += d[o] * s;
-  }
-  out[live[at]] = sa;
-  out[live[at + 1]] = sb;
-  out[live[at + 2]] = sc;
-  out[live[at + 3]] = sd;
-}
-function dot(row: Float64Array, slope: Float64Array): number {
-  let sum = 0;
-  for (let o = 0; o < HIDDEN; o++) sum += row[o] * slope[o];
-  return sum;
-}
-/** `backward` for a layer behind another: `out` becomes the slope of its inputs. */
-function through(
-  layer: Layer,
-  grad: Layer,
-  x: Float64Array,
-  slope: Float64Array,
-  out: Float64Array
-): void {
-  const count = backward(grad, x, slope);
-  out.fill(0); // inputs that are off were cut by `relu`
-  let i = 0;
-  for (; i + 3 < count; i += 4)
-    dotFour(
-      layer[live[i]],
-      layer[live[i + 1]],
-      layer[live[i + 2]],
-      layer[live[i + 3]],
-      slope,
-      out,
-      i
-    );
-  for (; i < count; i++) out[live[i]] = dot(layer[live[i]], slope);
-}
-/** The same for a layer with a single output. */
-function throughLast(
-  layer: Layer,
-  grad: Layer,
-  x: Float64Array,
-  slope: number,
-  out: Float64Array
-): void {
-  for (let i = 0; i < HIDDEN; i++) {
-    grad[i][0] += x[i] * slope;
-    out[i] = +(x[i] > 0) * layer[i][0] * slope;
-  }
-  grad[HIDDEN][0] += slope;
-}
+/** Decides as `Policy` does, several times faster, and learns from it. */
+export class Learner extends Chooser {
+  private readonly scores = new Float32Array(MAX_OPTIONS);
+  readonly slopes = new Float32Array(MAX_OPTIONS);
 
-const [afterFirst, afterSecond, afterSeen, afterSituation] = vectors(4);
-
-/** Add to `grad` how each weight moves the score of every option, times `slopes`, as of the last
- *  `policy.weigh` of `count` options. */
-export function blame(
-  policy: Policy,
-  grad: readonly Layer[],
-  slopes: Float64Array,
-  count: number
-): void {
-  const { layers, seen, first, second, options, context } = policy;
-  afterSituation.fill(0);
-  for (let k = 0; k < count; k++) {
-    throughLast(layers[4], grad[4], second[k], slopes[k], afterSecond);
-    through(layers[3], grad[3], first[k], afterSecond, afterFirst);
-    backward(grad[2], options[k], afterFirst);
-    add(afterSituation, afterFirst, 1);
+  constructor(private readonly weights: Float32Array) {
+    super();
   }
-  through(layers[1], grad[1], seen, afterSituation, afterSeen);
-  backward(grad[0], context, afterSeen);
+  protected score(context: Float32Array, options: Float32Array, count: number): void {
+    net.weigh(this.weights, context, options, count, this.scores);
+    this.chances.set(this.scores);
+  }
+  /** Add to `grad` how each weight moves the scores, each times its `slopes`, as of `weigh` with
+   *  these same options. */
+  blame(grad: Float32Array, context: Float32Array, options: Float32Array, count: number): void {
+    net.blame(this.weights, grad, context, options, count, this.slopes);
+  }
 }
 
 /** Estimates how a fight will turn out. Only training uses it, so it may know the truth. */
 export class Value {
-  readonly layers: readonly Layer[];
-  private readonly input = new Float64Array(CONTEXT + TRUTH);
-  private readonly first = new Float64Array(HIDDEN);
-  private readonly second = new Float64Array(HIDDEN);
+  private readonly input = new Float32Array(CONTEXT + TRUTH);
 
-  constructor(weights: Float64Array) {
-    this.layers = splitLayers(weights, VALUE_SHAPES);
-  }
+  constructor(private readonly weights: Float32Array) {}
 
   estimate(context: Float32Array, truth: Float32Array): number {
-    const { layers, input, first, second } = this;
-    for (let i = 0; i < CONTEXT; i++) input[i] = context[i];
-    for (let i = 0; i < TRUTH; i++) input[CONTEXT + i] = truth[i];
-    forward(layers[0], input, first);
-    relu(first);
-    forward(layers[1], first, second);
-    relu(second);
-    return forwardLast(layers[2], second);
+    this.input.set(context);
+    this.input.set(truth, CONTEXT);
+    return net.estimate(this.weights, this.input);
   }
   /** Add to `grad` how each weight moves the last estimate, times `slope`. */
-  blame(grad: readonly Layer[], slope: number): void {
-    const { layers, input, first, second } = this;
-    throughLast(layers[2], grad[2], second, slope, afterSecond);
-    through(layers[1], grad[1], first, afterSecond, afterFirst);
-    backward(grad[0], input, afterFirst);
+  blame(grad: Float32Array, slope: number): void {
+    net.blame_estimate(this.weights, grad, this.input, slope);
   }
 }
 
@@ -199,7 +100,7 @@ export class Steps {
   private readonly square: Float64Array;
   private taken = 0;
 
-  constructor(private readonly weights: Float64Array) {
+  constructor(private readonly weights: Float32Array) {
     this.mean = new Float64Array(weights.length);
     this.square = new Float64Array(weights.length);
   }

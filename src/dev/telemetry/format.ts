@@ -108,13 +108,11 @@ interface SoldierSample {
   speed: number | null;
   stance: 'stand' | 'crouch';
   health: number | null;
-  suppression: number | null;
   rounds: number;
   reloading: boolean;
   hasTarget: boolean;
   targetVisible: boolean;
   lastKnown: RecordedVector;
-  lastKnownAge: number | null;
   /** Why it is not firing, or null. */
   fireBlock: string | null;
   moveTarget: RecordedVector | null;

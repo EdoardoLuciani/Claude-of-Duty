@@ -10,8 +10,8 @@ too. CI does not run it. The game's soldiers follow the trained `brains.bin` her
 
 `train --resume tools/squad-lab/brains.bin` continues from the shipped brain. To try another in the
 game, copy it over that file and run `bun tools/build-assets.ts`. `eval` repeats identical starts on
-every floor the player could hold, for the learned squad and for the hand-written one it replaced;
-run it once per `--floor` to spread the work. `replay` writes a page that shows both side by side.
+every floor the player could hold; run it once per `--floor` to spread the work. `replay` writes a
+page that plays fights back.
 
 Soldiers here run the game's own rules, listed in [ARCHITECTURE.md](../../ARCHITECTURE.md), so a
 change to one changes both. Retrain after it: the network only knows the fights it was trained on.
@@ -19,20 +19,16 @@ change to one changes both. Retrain after it: the network only knows the fights 
 and hits, and the player.
 
 - `fight.ts` is the fight: one to six soldiers against a player whose health, armour and aim
-  follow recorded games. Nothing groups the soldiers: any teamwork is learned. Options never name
-  a building or tactic. Most fights start as waves do, with soldiers who know nothing, and the
-  others with a shot from the player.
-  Soldiers are deadly once still and wild on the run. A near miss does not spoil their aim, but
-  spotting the player, coming under fire or a grenade landing beside them makes them choose again
-  at once.
-  The player draws any of the game's guns, with the pace, damage and reach they have in recorded
-  games, and throws cooked grenades at footsteps and round corners and missiles on open ground.
-  What the player carries never depends on the number of soldiers, and only the outcome estimate
-  used in training sees it: soldiers fight the same whatever the gun.
-- `train.ts` trains both sides with PPO on every core, using `learn.ts`. A soldier's temperament
-  (`care` and `haste`) sets how much losses and time cost it; `--novelty` pays for approaches not
-  used much lately.
-- `script.ts` approximates the hand-written tactics the network replaced, for comparison.
+  follow recorded games. The goal is to kill the player, stay alive and not take forever. Nothing
+  groups the soldiers and no option names a building or tactic: any teamwork is learned. Most fights
+  start as waves do, with soldiers who know nothing, and the others with a shot from the player.
+  The player sees and hears by the soldiers' rules, draws any of the game's guns, and throws
+  grenades and missiles. Only the outcome estimate used in training sees what the player carries:
+  soldiers fight the same whatever the gun.
+- `train.ts` trains both sides with PPO on every core, using `learn.ts`.
+- `net.c` is the network's maths for training, which `learn.ts` compiles for this machine on first use,
+  so training needs a C compiler (`cc`). The game runs the same network in TypeScript
+  (`src/ai/squad-policy.ts`); a test keeps the two in step.
 
-The inner loops of `learn.ts` and `src/ai/squad-policy.ts` are shaped for the JavaScript engine:
-64-bit arrays, one per row, and no branches. Measure before tidying them.
+The inner loops of `src/ai/squad-policy.ts` are shaped for the JavaScript engine: 64-bit arrays, one
+per row, and no branches. Measure before tidying them.

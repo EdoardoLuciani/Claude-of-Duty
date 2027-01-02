@@ -63,7 +63,7 @@ function fireBlock({ climb, animator, rifle, wantFire, aimTarget }: Agent): stri
   if (rifle.muzzleBlocked) return 'muzzle';
   if (!wantFire) return 'acquiring';
   if (!rifle.muzzleAligned(aimTarget)) return 'turning';
-  return rifle.burstLeft <= 0 && rifle.burstCooldown > 0 ? 'burst' : null;
+  return null;
 }
 
 /** Samples every living soldier, repeating its AI internals only when they change. */
@@ -83,7 +83,6 @@ export class SoldierSampler {
       const { travel, recovery } = a;
       const internals = {
         combatAction: a.combatAction,
-        contactKind: a.lastKnownKind,
         vault: a.vault.outcome,
         pathOutcome: travel.pathOutcome,
         pathReason: travel.completion.reason,
@@ -104,13 +103,11 @@ export class SoldierSampler {
         speed: n3(a.speed),
         stance: a.crouch ? 'crouch' : 'stand',
         health: n3(a.health),
-        suppression: n3(a.suppression),
         rounds: a.rifle.ammo,
         reloading: a.animator.reloading,
         hasTarget: a.hasTarget,
-        targetVisible: a.targetVisible,
+        targetVisible: a.looked > 0,
         lastKnown: vec(a.lastKnown),
-        lastKnownAge: n3(a.lastKnownAge),
         fireBlock: fireBlock(a),
         moveTarget: travel.hasMoveTarget ? vec(travel.moveTarget) : null,
         onMinimap: shown.has(a),

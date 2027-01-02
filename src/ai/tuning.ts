@@ -1,11 +1,5 @@
-/**
- * Combat accuracy, reaction and burst numbers.
- *
- * Unsuppressed, exposed, clear-LOS shooting is tuned here. Do not chase
- * miss rates by inflating hitboxes or damage, and do not grant knowledge
- * through walls. Accuracy windows are locked by tests/smoke/ai-accuracy.test.ts.
- */
-
+/** The numbers soldiers fight by. Difficulty is `SENSES.reaction`, `RIFLE.spread` and
+ * `RIFLE.damage`. Retrain (tools/squad-lab) after changing SENSES, RIFLE or SNEAK_PACE. */
 import { hasOwn } from '../core/guards.ts';
 
 /** Actor scale per variant; every variant shares the rig. A wave takes them in turn. */
@@ -15,99 +9,43 @@ export const VARIANT_NAMES = Object.keys(VARIANTS).filter((name): name is Varian
   hasOwn(VARIANTS, name)
 );
 
-export const COMBAT = {
-  viewRange: 80,
-  /** Cosine of how far off their gaze a calm soldier notices the player, and one with a target. */
-  viewCone: Math.cos((50 * Math.PI) / 180),
-  targetCone: -0.2,
-  closeAcquire: 4.5,
-
-  acquireBase: 0.31,
-  acquirePerM: 0.0075,
-  acquireCold: 0.28,
-  acquireDecay: 0.35,
-
-  /** Seconds after losing sight of the player that a soldier still has a target. */
-  visualMemory: 3,
-  /** Seconds after losing sight that a spray still goes where the player was. */
-  suppressFireAge: 1.2,
-  /** Seconds a heard gunshot outranks quieter sounds and passing rounds. */
-  gunfireLock: 1.5,
-
-  /** Cosine of how far off the gun may point and still fire. */
-  aimDot: 0.985,
-  aimIdleTrack: 3,
-  aimChest: 0.05,
-  aimWobble: 0.012,
-  aimWobbleSuppress: 0.05,
-  aimWobbleLat: 0.12,
-  aimWobbleVert: 0.08,
-
-  fireRate: 10.5,
-  fireRateIrregular: 8.2,
-  /** Catch-up bound for rounds owed by one long frame (dt is clamped to 0.1 s). */
-  maxShotsPerFrame: 3,
-  /** Seconds to change magazines. */
-  reload: 2.35,
-  reloadIrregular: 2.9,
-  magSize: 30,
-  damage: 17,
-  penetration: 0.9,
-  maxRange: 200,
-  muzzleVelocity: 800,
-  /** 1-sigma radians, multiplied by the sum of the shares below. */
-  spread: 0.032,
-  spreadY: 0.8,
-  /** What widens it: a settled aim, recoil by the
-   *  square of recent rounds (fading over `kickTime` s), per unit of suppression, and at firing
-   *  pace, gone `settleTime` s after stopping. Deadly once still and wild on the run, so that
-   *  stopping to shoot from afar beats running in; a cheaper `moveSpread` trains run-and-gun.
-   *  Retrain (tools/squad-lab) after changing these. */
-  settledSpread: 0.12,
-  kickSpread: 0.04,
-  kickTime: 0.5,
-  suppressSpread: 0.15,
-  moveSpread: 2,
-  settleTime: 0.5,
-  /** Metres per second while shooting on the move. */
-  firingSpeed: 3,
-  /** Seconds without the player in view before the next sight counts as a first one. */
-  resight: 1,
-  /** How unsteady that leaves a soldier, against 1 at firing pace. */
-  firstSight: 0.05,
-
-  burstMin: 3,
-  burstMax: 7,
-  burstGapMin: 0.45,
-  burstGapMax: 1.35,
-  burstGapSuppress: 0.5,
-  firstBurstMin: 0.4,
-  firstBurstMax: 1.4,
-
-  /** What a hit adds to suppression, and a blast from its edge to its centre. */
-  suppressHit: 0.35,
-  suppressBlast: 1.4,
-  suppressDecay: 0.55,
-  suppressMax: 1.6,
+export const SENSES = {
+  /** Metres a soldier sees, and the cosine of how far off their gaze. */
+  range: 80,
+  cone: 0.5,
+  /** Seconds from the player coming into view to reacting, and more for each metre. */
+  reaction: 0.3,
+  reactionPerMetre: 0.0075,
+  /** Metres a sound from the edge of earshot is misplaced by; closer ones by less. */
+  misheard: 8,
 } as const;
 
-/** Pace of a crouched soldier, as a share of a run. Retrain (tools/squad-lab) after changing it. */
-export const SNEAK_PACE = 0.5;
-/** Seconds before a soldier who spots the player or comes under fire thinks again. */
-export const REACTION = 0.2;
+/** Metres the player's steps carry. */
+export const STEP_LOUDNESS = { run: 24, walk: 11 } as const;
 
-/** Rounds in a burst, and seconds from the start of one burst to the next. */
-export type FireStyle = Readonly<
-  Record<'burstMin' | 'burstMax' | 'burstGapMin' | 'burstGapMax', number>
->;
-/** What a soldier chooses from: hold fire, aimed shots, bursts or a long spray.
- *  Retrain (tools/squad-lab) after changing these. */
-export const FIRE_STYLES: readonly (FireStyle | null)[] = [
-  null,
-  { burstMin: 1, burstMax: 2, burstGapMin: 0.35, burstGapMax: 0.7 },
-  COMBAT,
-  { burstMin: 12, burstMax: 20, burstGapMin: 1.4, burstGapMax: 2.2 },
-];
+export const RIFLE = {
+  damage: 17,
+  /** Rounds a second, rounds in a magazine, and seconds to change it. */
+  rate: 10.5,
+  magazine: 30,
+  reload: 2.35,
+  /** Aim error of a rested rifle, 1-sigma radians. */
+  spread: 0.004,
+  /** What a shot adds, and each metre a second of moving; it fades over `settle` seconds. */
+  kick: 0.006,
+  moveSway: 0.0145,
+  settle: 0.4,
+  /** Cosine of how far off the gun may point and still fire. */
+  aligned: 0.985,
+  penetration: 0.9,
+  range: 200,
+  muzzleVelocity: 800,
+  /** Rounds one long frame may owe (dt is clamped to 0.1 s). */
+  perFrame: 3,
+} as const;
+
+/** Pace of a crouched soldier, as a share of a run. */
+export const SNEAK_PACE = 0.5;
 
 /** Seconds of active play before the first wave spawns. */
 export const OPENING_WAVE_DELAY = 15;
@@ -127,11 +65,6 @@ export const GRENADE = Object.freeze({
   landingTolerance: 0.2,
 });
 
-/** Seconds of continuous visibility before awareness reaches 1. */
-export function acquireSeconds(dist: number, alertness: number): number {
-  return COMBAT.acquireBase + dist * COMBAT.acquirePerM + (1 - alertness) * COMBAT.acquireCold;
-}
-
 /** In-place bore error. `dir` is unit-length on entry. */
 export function applySpread(
   dir: { x: number; y: number; z: number },
@@ -139,7 +72,7 @@ export function applySpread(
   spread: number
 ): void {
   dir.x += rng.gauss() * spread;
-  dir.y += rng.gauss() * spread * COMBAT.spreadY;
+  dir.y += rng.gauss() * spread;
   dir.z += rng.gauss() * spread;
   const m = Math.hypot(dir.x, dir.y, dir.z) || 1;
   dir.x /= m;

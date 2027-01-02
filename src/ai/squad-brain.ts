@@ -1,55 +1,46 @@
 /**
  * What soldiers do, decided by a trained network. This file gives the orders and follows them
- * through: what soldiers believe (squad-belief.ts), the options they weigh (squad-options.ts), the
- * network (squad-policy.ts) and how an order is obeyed (squad-mind.ts) are shared with their
- * training in tools/squad-lab. Routes, aim and climbing stay with the soldier's own components. All soldiers fight as one and share
- * what they have seen and heard; nobody knows the player's real position.
+ * through; the rules themselves are shared with training (tools/squad-lab). Routes, aim and climbing
+ * stay with the soldier's own components. Soldiers share what they have seen and heard; nobody knows
+ * the player's real position.
  */
 import * as THREE from 'three';
 
 import type { LiveGrenade } from '../core/grenades.ts';
 import type { Rng } from '../core/rng.ts';
 import type { Agent } from './agent.ts';
-import { DOUBT } from './evidence.ts';
-import { seeing } from './sight.ts';
 import type { SquadAssets } from './squad-assets.ts';
-import { Belief, type Eye, NO_CONTACT, Outlook, TRACK } from './squad-belief.ts';
-import { NOWHERE, type SquadMap, type Stance } from './squad-map.ts';
-import { Mind, stride, THINK } from './squad-mind.ts';
+import { Belief, type Eye, NO_CONTACT, Outlook } from './squad-belief.ts';
+import { NOWHERE, type SquadMap, TRACK } from './squad-map.ts';
+import { Mind, pace, THINK } from './squad-mind.ts';
 import {
-  BLAST,
+  DIRECT,
   type Fighter,
   GRENADE,
   LONG_FIGHT,
   type Mate,
   Options,
-  type Order,
-  RUN,
   STAY,
   type Team,
 } from './squad-options.ts';
 import { Policy, splitLayers } from './squad-policy.ts';
-import { COMBAT } from './tuning.ts';
+import { RIFLE } from './tuning.ts';
 
 /** What telemetry calls each order. */
-const ORDER_NAMES = ['stay', 'continue', 'run', 'covered', 'quiet', 'grenade'] as const;
+const ORDER_NAMES = ['stay', 'continue', 'direct', 'covered', 'grenade'] as const;
 
-/** Seconds a stationary soldier's gun is blocked by a corner before stepping out, and how far. */
-const BLOCKED = 0.25;
-const STEPS = [0.45, -0.45, 0.9, -0.9] as const;
 /** One soldier's current orders, and how far following them has got. */
 class SoldierMind extends Mind {
   /** How many of the places ahead the current walk covers. */
   leg = 0;
   at = NOWHERE;
-  health: number;
-  /** Seconds the gun has been blocked with the player in view. */
-  blocked = 0;
-  readonly noticed = new WeakSet<LiveGrenade>();
 
-  constructor({ health, rng }: Agent, now: number) {
-    super(now, rng);
-    this.health = health;
+  constructor(
+    public decideAt: number,
+    yaw: number
+  ) {
+    super();
+    this.look = yaw;
   }
   get dest(): number {
     return this.path[0] ?? this.at;
@@ -92,7 +83,7 @@ export class SquadBrain {
     let alive = 0;
     for (const m of this.members) {
       if (m.staged) continue;
-      let mind = this.minds.get(m);
+      const mind = this.minds.get(m);
       if (!m.alive) {
         if (mind && !m.silentDeath && mind.at !== NOWHERE)
           this.deaths.push({ place: mind.at, t: this.clock });
@@ -101,24 +92,12 @@ export class SquadBrain {
       }
       alive++;
       if (!mind) {
-        this.minds.set(m, (mind = new SoldierMind(m, this.clock)));
+        this.minds.set(m, new SoldierMind(this.clock + this.rng.float() * THINK, m.yaw));
         this.size++;
       }
-      mind.hurtAge += dt;
-      if (m.health < mind.health) mind.alarm(true, this.clock);
-      else if (m.shotAt) mind.alarm(false, this.clock);
-      mind.health = m.health;
-      // Spotting the player is a reason to think again: stop and shoot, or get out of sight.
-      if (m.spotted) mind.hurry(this.clock);
-      if (seeing(m)) {
-        this.sighting.copy(m.lastKnown);
-        this.sighted = true;
-      } else if (m.informed && m.lastKnownKind) {
-        const { x, y, z } = m.lastKnown,
-          doubt = DOUBT[m.lastKnownKind];
-        if (doubt) this.belief.note(x, y - 1, z, doubt);
-      }
-      m.shotAt = m.spotted = m.informed = false;
+      if (!m.hasTarget) continue;
+      this.sighting.copy(m.lastKnown);
+      this.sighted = true;
     }
     if (alive === 0) {
       // The next wave knows nothing of what this one saw.
@@ -129,8 +108,6 @@ export class SquadBrain {
       this.trackIn = this.deaths.length = this.size = 0;
       return;
     }
-    this.notice(this.members[0].ai._grenades);
-    this.notice(this.tossed());
     this.trackIn -= dt;
     if (this.trackIn <= 0) {
       this.trackIn = TRACK;
@@ -144,21 +121,21 @@ export class SquadBrain {
     return this.members[0].ctx.get('weapons').grenade.live;
   }
 
-  /** A grenade landing beside a soldier makes them think again at once. */
-  private notice(live: readonly LiveGrenade[]): void {
-    const { map } = this;
-    for (const g of live) {
-      let at: number | undefined;
-      for (const [m, mind] of this.minds) {
-        if (mind.at === NOWHERE || mind.noticed.has(g)) continue;
-        if (m.position.distanceTo(g.body.position) >= BLAST) continue;
-        at ??= map.locate(g.body.position, m.phys);
-        if (at === NOWHERE) break;
-        if (map.seen(1, 0, at, mind.at) === 0) continue;
-        mind.noticed.add(g);
-        mind.hurry(this.clock);
-      }
-    }
+  /** Seconds since anyone had the player in view. */
+  get contactAge(): number {
+    return this.outlook.contactAge;
+  }
+  /** The player makes a noise that carries `loudness` metres, at chest height; whoever is closest
+   * hears it best. */
+  hear(source: THREE.Vector3, loudness: number): void {
+    let away = loudness;
+    for (const m of this.members)
+      if (m.alive && !m.staged) away = Math.min(away, m.position.distanceTo(source));
+    if (away < loudness) this.giveAway(source, away / loudness);
+  }
+  /** The player is given away as clearly as by a noise that `faint`, a hit as by the faintest. */
+  giveAway({ x, y, z }: THREE.Vector3, faint = 1): void {
+    this.belief.hear(x, y - 1, z, faint, this.rng);
   }
 
   /** Move the belief on. */
@@ -182,7 +159,7 @@ export class SquadBrain {
   }
 
   /** Give a soldier's orders and follow them through. */
-  drive(agent: Agent, dt: number): void {
+  drive(agent: Agent): void {
     const mind = this.minds.get(agent);
     if (!mind) return;
     if (this.clock >= mind.decideAt) {
@@ -193,48 +170,11 @@ export class SquadBrain {
     }
     this.walk(agent, mind);
     const moving = agent.travel.hasMoveTarget || agent.travel.pathPending;
-    if (mind.style) agent.rifle.style = mind.style;
-    const fire = mind.fires(agent) && !agent.animator.reloading;
-    agent.crouch = mind.posture(moving) === 1;
-    agent.desiredSpeed = moving ? stride(fire, agent.crouch) : 0;
-    agent.wantFire = fire;
-    agent.aimWeight = fire ? 1 : moving ? 0.35 : 0.55;
+    agent.crouch = mind.stance === 1;
+    agent.desiredSpeed = moving ? pace(mind.stance) : 0;
+    agent.wantFire = mind.shoot && agent.hasTarget && !agent.animator.reloading;
+    agent.aimWeight = agent.wantFire ? 1 : moving ? 0.35 : 0.55;
     agent.combatAction = ORDER_NAMES[mind.order];
-    const stuck = fire && !moving && agent.targetVisible && agent.rifle.muzzleBlocked;
-    mind.blocked = stuck ? mind.blocked + dt : 0;
-    if (mind.blocked > BLOCKED) {
-      mind.blocked = 0;
-      this.clearGun(agent, mind);
-    }
-  }
-
-  /** Eyes see past the corner but the gun does not: rise, step sideways or move over until it does. */
-  private clearGun(agent: Agent, mind: SoldierMind): void {
-    const { map } = this,
-      { position, lastKnown, phys, travel } = agent,
-      muzzle = agent.animator.muzzlePlanned;
-    if (agent.crouch && phys.lineOfSight(_v.copy(muzzle).setY(muzzle.y + 0.35), lastKnown)) {
-      mind.stance = 0;
-      return;
-    }
-    const dx = lastKnown.x - position.x,
-      dz = lastKnown.z - position.z,
-      away = Math.hypot(dx, dz) || 1;
-    for (const step of STEPS) {
-      const x = (-dz / away) * step,
-        z = (dx / away) * step;
-      if (!phys.lineOfSight(_v.set(muzzle.x + x, muzzle.y, muzzle.z + z), lastKnown)) continue;
-      const ground = agent.ai.grid.sampleGround(position.x + x, position.z + z, position.y, _v);
-      if (!ground || _v.distanceTo(position) >= 1.2) continue;
-      if (travel.goTo(_v) || travel.pathPending) return;
-    }
-    for (let e = map.first[mind.at]; e < map.first[mind.at + 1]; e++) {
-      const place = map.to[e] * 3;
-      if (map.ladder[e]) continue;
-      if (!phys.lineOfSight(_v.fromArray(map.pos, place).sub(position).add(muzzle), lastKnown))
-        continue;
-      if (travel.goTo(_v.fromArray(map.pos, place)) || travel.pathPending) return;
-    }
   }
 
   /** Follow the ordered route, in stretches the navigator would walk the same way. */
@@ -252,7 +192,7 @@ export class SquadBrain {
     }
     const { map } = this;
     mind.leg = mind.path.length;
-    if (mind.order !== RUN) {
+    if (mind.order !== DIRECT) {
       const start = map.locate(agent.position, agent.phys);
       let at = start,
         time = 0;
@@ -276,18 +216,9 @@ export class SquadBrain {
     return map.travel(p, q);
   }
 
-  /** Where a soldier without the player in view should look. */
+  /** Which way a soldier without the player in view looks. */
   gaze(agent: Agent): number {
-    const mind = this.minds.get(agent);
-    if (!mind || mind.at === NOWHERE) return agent.targetYaw;
-    const { position, targetYaw } = agent,
-      { steer } = agent.locomotion,
-      heading = agent.speed > 0.2 && steer.lengthSq() > 0 ? Math.atan2(steer.x, steer.z) : null,
-      eye: Stance = agent.crouch ? 1 : 0;
-    return (
-      mind.gaze(agent, position.x, position.z, heading) ??
-      this.outlook.face(mind.at, eye, targetYaw)
-    );
+    return this.minds.get(agent)?.look ?? agent.targetYaw;
   }
 
   private decide(agent: Agent, mind: SoldierMind): void {
@@ -303,45 +234,31 @@ export class SquadBrain {
       place: mind.at,
       order: mind.order,
       stance: mind.stance,
-      fire: mind.fire,
+      yaw: agent.yaw,
       path: ahead,
       health: agent.health / 100,
       grenades: agent.grenade.held ? 1 : 0,
       canThrow: agent.grenade.held && !throwing && !reloading,
       bandages: 0, // only the player has them
-      crouched: agent.crouch,
       moving: agent.travel.hasMoveTarget,
-      climbing: false, // on a ladder nobody decides
-      seeing: seeing(agent) ? 1 : 0,
-      suppression: agent.suppression,
-      hurtAge: mind.hurtAge,
-      ammo: agent.rifle.ammo / COMBAT.magSize,
+      seeing: agent.hasTarget ? 1 : 0,
+      sway: agent.rifle.sway,
+      hurtAge: agent.hurtAge,
+      ammo: agent.rifle.ammo / RIFLE.magazine,
       reloading,
-      care: mind.care,
-      haste: mind.haste,
+      strikes: 0,
+      aim: 0,
     };
-    options.gather(me, team, rng);
+    options.gather(me, team.outlook, rng);
     options.describe(me, team);
     policy.weigh(options.context, options.inputs, options.count);
     const pick = policy.draw(options.count, rng),
-      dest = options.dest[pick],
-      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- only orders are stored there
-      order = options.order[pick] as Order;
-    const moves = mind.obey(
-      options,
-      mind.at,
-      order,
-      dest,
-      options.stance[pick],
-      options.fire[pick]
-    );
-    if (order === GRENADE) {
-      const target = _v.fromArray(map.pos, dest * 3).clone();
-      if (!agent.grenade.unsafe(target)) agent.grenade.launch(target);
-    }
+      moves = mind.obey(options, mind.at, pick);
+    if (options.order[pick] === GRENADE)
+      agent.grenade.launch(_v.fromArray(map.pos, options.dest[pick] * 3));
     if (!moves) return;
     mind.leg = 0;
-    if (order === STAY) agent.travel.hold();
+    if (mind.order === STAY) agent.travel.hold();
   }
 
   /** What `agent` knows of the fight. */
@@ -357,7 +274,7 @@ export class SquadBrain {
         place,
         dest: mind && mind.dest !== NOWHERE ? mind.dest : place,
         stance: mind?.stance ?? 0,
-        seeing: seeing(m),
+        seeing: m.hasTarget,
       });
     }
     const grenades = [...agent.ai._grenades, ...this.tossed()]

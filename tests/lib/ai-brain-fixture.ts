@@ -54,7 +54,6 @@ export function trackingAgent(over: AgentPatch = {}): Agent {
   const ai = over.ai ?? makeAi();
   const agent = makeAgent(
     {
-      eyeHeight: 1.5,
       rng: makeRng(),
       ai,
       phys: brainPhysics(),

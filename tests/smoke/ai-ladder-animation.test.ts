@@ -43,7 +43,6 @@ test('ladder bones follow travel, freeze on pause and reset to normal animation'
     aimTarget: new THREE.Vector3(0, 1.5, 10),
     lookTarget: new THREE.Vector3(1, 2, 10),
     aimWeight: 0.8,
-    suppress: 0,
   };
   a.setState(normal);
   for (let i = 0; i < 30; i++) a.update(1 / 60);
@@ -83,7 +82,7 @@ test('ladder bones follow travel, freeze on pause and reset to normal animation'
   }
   const held = at(a, 0.15, 'down');
   const beforeProbe = probes;
-  a.setState({ crouch: true, aimWeight: 1, suppress: 1 });
+  a.setState({ crouch: true, aimWeight: 1 });
   for (const dt of [0, 1 / 120, 0.1, 2]) {
     a.fire();
     a.reload();

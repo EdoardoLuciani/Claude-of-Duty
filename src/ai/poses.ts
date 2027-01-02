@@ -31,12 +31,7 @@ export const KNEEL = {
 };
 
 /** Blend the resting stance for the feet: easy, squared up to fight, or on one knee. */
-export function setStance(
-  feet: readonly [Foot, Foot],
-  fight: number,
-  kneel: number,
-  duck: number
-): void {
+export function setStance(feet: readonly [Foot, Foot], fight: number, kneel: number): void {
   for (let i = 0; i < 2; i++) {
     const { stance } = feet[i],
       easy = EASY[i],
@@ -46,9 +41,6 @@ export function setStance(
     stance.z = lerp(lerp(easy.z, fighting.z, fight), kneeling.z, kneel);
     stance.yaw = lerp(lerp(easy.yaw, fighting.yaw, fight), kneeling.yaw, kneel);
   }
-  // Ducking, he drops the right boot back and out.
-  feet[0].stance.x -= 0.07 * duck * (1 - kneel);
-  feet[0].stance.z -= 0.14 * duck * (1 - kneel);
 }
 
 /** How the rifle is held: the butt's offset from its place in the shoulder, and where the bore

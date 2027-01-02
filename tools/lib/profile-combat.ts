@@ -177,7 +177,7 @@ export function createCombatProfile(
       if (bucket) {
         const distance = Math.hypot(player.position.x - x, player.position.z - z);
         bucket.frames++;
-        if (ai.agents.some((a): boolean => a.hasTarget && a.targetVisible)) bucket.activeAiFrames++;
+        if (ai.agents.some((a): boolean => a.hasTarget)) bucket.activeAiFrames++;
         bucket.distance += distance;
         report.frames++;
         report.distance += distance;

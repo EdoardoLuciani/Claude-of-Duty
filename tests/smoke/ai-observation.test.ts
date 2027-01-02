@@ -1,4 +1,4 @@
-import { afterAll, test } from 'bun:test';
+import { afterAll, spyOn, test } from 'bun:test';
 import assert from 'node:assert/strict';
 
 import * as THREE from 'three';
@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import type { Agent } from '../../src/ai/agent.ts';
 import type { AiSystem } from '../../src/ai/index.ts';
 import { SurfaceNav } from '../../src/ai/nav.ts';
-import { acquireSeconds, COMBAT } from '../../src/ai/tuning.ts';
+import { Belief } from '../../src/ai/squad-belief.ts';
 import { EventBus } from '../../src/core/registry.ts';
 import { STRIKE_DUST } from '../../src/core/strike-dust.ts';
 import type { PhysicsSystem } from '../../src/physics/index.ts';
@@ -15,7 +15,7 @@ import { BASE_ATTACHMENTS, buildDef } from '../../src/weapons/attachment-rules.t
 import type { BuiltWeaponDef, MuzzleId } from '../../src/weapons/attachment-rules.ts';
 import { physicsFor } from '../../tools/lib/world-collision.ts';
 import { makeAgent, makeAi } from '../lib/agent-fixture.ts';
-import { brainAnimator, BrainPlayer } from '../lib/ai-brain-fixture.ts';
+import { BrainPlayer } from '../lib/ai-brain-fixture.ts';
 import { createTestContext } from '../lib/context.ts';
 import { loadMap } from '../lib/nav240/fixtures.ts';
 import { addBox, boxMesh } from '../lib/static-world.ts';
@@ -58,14 +58,10 @@ for (const stance of ['stand', 'crouch', 'prone'] as const)
       { a, ai, phys, player } = f;
     assert.equal(phys.lineOfSight(a.eye, ai.playerPosition(v())), false);
     const head = ai.playerPosition(v(), 1);
-    const distance = a.eye.distanceTo(head);
     a.sense(0.01);
-    assert.equal(a.targetVisible, true);
+    assert.ok(a.looked > 0);
     assert.ok(a.lastKnown.distanceTo(head) < 1e-8, 'remember and aim at the exposed point');
-    assert.ok(
-      Math.abs(a.awareness - 0.01 / acquireSeconds(distance, 0)) < 1e-8,
-      'one awareness increment, not one per ray'
-    );
+    assert.equal(a.looked, 0.01, 'one look, not one per ray');
     assert.equal(a.hasTarget, false, 'no instant acquisition');
     for (let i = 0; i < 60; i++) a.sense(1 / 60);
     assert.equal(a.hasTarget, true);
@@ -78,17 +74,15 @@ for (const stance of ['stand', 'crouch', 'prone'] as const)
       'exposed sample must be damageable, not a cosmetic camera point'
     );
     a.yaw = Math.PI;
-    a.hasTarget = false;
-    a.alertness = 0;
     a.sense(0.1);
-    assert.equal(a.targetVisible, false, 'head fallback cannot bypass the view cone');
+    assert.equal(a.looked, 0, 'head fallback cannot bypass the view cone');
   });
 
 test('an upper-body slit stays visible', (): void => {
   const f = fixture('stand', 1.25);
   addBox(f.phys, [0, 2.55, 9, 5, 2, 0.15]);
   f.a.sense(0.01);
-  assert.equal(f.a.targetVisible, true);
+  assert.ok(f.a.looked > 0);
   assert.ok(
     f.a.lastKnown.distanceTo(f.ai.playerPosition(v(), 2)) < 1e-8,
     'the upper body is what is seen when both chest and head are blocked'
@@ -101,7 +95,7 @@ test('strike dust hides the player until it thins out', (): void => {
   f.ai.phys = f.phys;
   f.ai._wireEvents(f.ai.ctx);
   f.a.sense(0.01);
-  assert.equal(f.a.targetVisible, true);
+  assert.ok(f.a.looked > 0);
   f.ai.ctx.events.emit('explosion', {
     kind: 'bomb',
     shot: 1,
@@ -110,17 +104,17 @@ test('strike dust hides the player until it thins out', (): void => {
     damage: 0,
   });
   f.a.sense(0.01);
-  assert.equal(f.a.targetVisible, false, 'dust between them blocks sight');
+  assert.equal(f.a.looked, 0, 'dust between them blocks sight');
   f.ai.ctx.time.elapsed += STRIKE_DUST.seconds;
   f.a.sense(0.01);
-  assert.equal(f.a.targetVisible, true, 'and clears');
+  assert.ok(f.a.looked > 0, 'and clears');
 });
 
 test('a fully concealed body is never acquired', (): void => {
   const f = fixture('stand', 4);
   for (let i = 0; i < 100; i++) f.a.sense(0.02);
   assert.equal(f.a.hasTarget, false, 'fully concealed body never acquires');
-  assert.equal(f.a.targetVisible, false);
+  assert.equal(f.a.looked, 0);
 });
 
 test('an open chest costs one ray and a dead player is no target', (): void => {
@@ -139,7 +133,7 @@ test('an open chest costs one ray and a dead player is no target', (): void => {
     'non-perception callers still need the last physical position after death'
   );
   f.a.sense(0.01);
-  assert.equal(f.a.targetVisible, false, 'disabled/dead hitbox is not a target');
+  assert.equal(f.a.looked, 0, 'disabled/dead hitbox is not a target');
 });
 
 // Gameplay lean, not camera bob/recoil, moves the damageable upper capsule.
@@ -153,95 +147,23 @@ test('leaning moves the visible upper body', (): void => {
   assert.equal(player.hitbox.bx, 0.36);
   assert.equal(player.hitbox.radius, 0.3, 'do not inflate the player');
   a.sense(0.1);
-  assert.equal(a.targetVisible, true, 'a leaning exposed head can be seen');
+  assert.ok(a.looked > 0, 'a leaning exposed head can be seen');
   const eye = a.eye,
     dir = a.lastKnown.clone().sub(eye).normalize();
   assert.equal(phys.raycast(eye, dir, 20, phys.LAYER.PLAYER).actor, player);
-});
-
-// Impact spam cannot relocate or refresh a suspect.
-test('impact spam cannot relocate or refresh a suspect', (): void => {
-  const a = makeAgent({ ai: makeAi() });
-  a.hear(v(0, 2, 15), 90, 'gunfire');
-  const known = a.lastKnown.clone();
-  a.lastKnownAge = 0.5;
-  for (let i = 0; i < 12; i++) a.hearImpact(v(1, 0, 0));
-  assert.ok(a.lastKnown.equals(known));
-  assert.equal(a.lastKnownKind, 'gunfire');
-  assert.equal(a.lastKnownAge, 0.5);
-  assert.equal(a.shotAt, true);
-  a.hear(v(20, 0, 0), 40);
-  assert.ok(a.lastKnown.equals(known), 'fresh firing origin outranks weaker sounds');
-  assert.equal(a.hasTarget, false);
-  a.lastKnownAge = COMBAT.gunfireLock + 0.1;
-  a.hear(v(20, 0, 0), 40);
-  assert.equal(a.lastKnownKind, 'sound', 'sound priority is bounded');
-});
-
-test('evidence is ordered by kind and age', (): void => {
-  const seen = v(1, 0, 8),
-    hidden = v(10, 0, 1);
-  const a = makeAgent();
-  a.noteEvidence(seen, 'visual', 0);
-  a.lastKnownAge = 0.3;
-  a.noteEvidence(hidden, 'fire', 0.4);
-  a.noteEvidence(hidden, 'sound', 0);
-  assert.equal(a.lastKnownKind, 'visual', 'a fresh sighting beats a hit and a sound');
-  assert.ok(a.lastKnown.equals(seen));
-  a.lastKnownAge = 3;
-  a.noteEvidence(hidden, 'sound', 0);
-  assert.equal(a.lastKnownKind, 'sound', 'an old one yields');
-  assert.ok(a.lastKnown.equals(hidden));
-});
-
-test('a sound is uncertain and never a visual target', (): void => {
-  const a = makeAgent(),
-    source = v(10, 0, 0);
-  a.hear(source, 20);
-  assert.equal(a.lastKnownKind, 'sound');
-  assert.equal(a.hasTarget, false);
-  const error = a.lastKnown.distanceTo(source);
-  assert.ok(error > 0.2 && error <= 6.01, `heard ${error.toFixed(2)} m off`);
-});
-
-// Exercise actual event wiring: impact locations cannot replace a gunshot.
-test('impact locations cannot replace a gunshot', (): void => {
-  const ai = makeAi(),
-    events = new EventBus();
-  ai._wireEvents(createTestContext({ events }));
-  const a = makeAgent({ ai });
-  ai.agents.push(a);
-  events.emit('weapon:fire', {
-    actor: null,
-    weapon: buildDef('sniper', BASE_ATTACHMENTS),
-    origin: v(0, 2, 20),
-    dir: v(0, 0, -1),
-  });
-  const known = a.lastKnown.clone();
-  events.emit('bullet:impact', {
-    point: v(5, 0, 0),
-    normal: v(0, 1, 0),
-    incident: v(0, 0, -1),
-    surface: 'concrete',
-    damage: 0,
-    exit: false,
-  });
-  assert.equal(a.lastKnownKind, 'gunfire');
-  assert.ok(a.lastKnown.equals(known));
-  assert.equal(a.hasTarget, false);
 });
 
 test('the weapon build sets how far the report carries', (): void => {
   const ai = makeAi(),
     events = new EventBus();
   ai._wireEvents(createTestContext({ events }));
+  ai.agents.push(makeAgent({ ai }));
+  const hear = spyOn(Belief.prototype, 'hear');
   const heard = (weapon: BuiltWeaponDef, distance: number): boolean => {
-    const a = makeAgent({ ai });
-    ai.agents.length = 0;
-    ai.agents.push(a);
-    const origin = a.position.clone().add(v(0, 0, distance));
+    hear.mockClear();
+    const origin = v(0, 0, distance);
     events.emit('weapon:fire', { actor: null, weapon, origin, dir: v(0, 0, -1) });
-    return a.lastKnownKind === 'gunfire';
+    return hear.mock.calls.length === 1;
   };
   const rifle = (muzzle: MuzzleId | null): BuiltWeaponDef =>
     buildDef('rifle', { ...BASE_ATTACHMENTS, muzzle });
@@ -254,6 +176,7 @@ test('the weapon build sets how far the report carries', (): void => {
   assert.ok(!heard(suppressed, mid), 'a suppressor shortens the report');
   assert.ok(!heard(bare, far));
   assert.ok(heard(brake, far), 'a brake carries farther');
+  hear.mockRestore();
 });
 
 // Exact September 27 eye-height clues. Native v2 connects only the first roof;
@@ -273,54 +196,6 @@ test('the E5 curtain blocks sight', (): void => {
       'E5 curtain occludes sight'
     );
   }
-});
-
-test('on a ladder, what a soldier saw grows old', (): void => {
-  const ai = makeAi(grid),
-    descriptor = grid.ladders[0],
-    a = makeAgent({
-      ai,
-      phys: map.physics,
-      position: v().copy(descriptor.points[0]),
-      hasTarget: true,
-      targetVisible: true,
-      lastKnown: v(0, 1.1, 10),
-      lastKnownKind: 'visual',
-      lastKnownAge: 0,
-      visualAge: 0,
-      animator: brainAnimator(),
-    });
-  ai.agents.push(a);
-  a.controller = map.physics.createCharacter({
-    position: a.position,
-    radius: a.radius,
-    height: a.height,
-  });
-  a.travel.path[0] = v().copy(descriptor.points[0]);
-  a.travel.path[1] = v().copy(descriptor.points[3]);
-  a.travel.pathLen = 2;
-  a.travel.hasMoveTarget = true;
-  a.travel.route.ladderSteps.push({
-    ladderId: descriptor.id,
-    direction: 'up',
-    entryIndex: 0,
-    exitIndex: 1,
-  });
-  a.locomotion.update(1 / 60);
-  assert.ok(a.climb.live, 'mount the real route traversal');
-  assert.equal(a.targetVisible, false, 'mounting immediately suspends current visibility');
-  a.sense =
-    ai.brain.drive =
-    a.rifle.update =
-      (): never => assert.fail('ladder bypassed exclusive traversal');
-  a.update(0.25);
-  assert.equal(a.lastKnownAge, 0.25, 'evidence ages while waiting for a traversal proof');
-  assert.equal(a.visualAge, 0.25);
-  a.update(COMBAT.visualMemory);
-  assert.equal(a.lastKnownAge, COMBAT.visualMemory + 0.25);
-  assert.equal(a.visualAge, COMBAT.visualMemory + 0.25);
-  assert.equal(a.hasTarget, false, 'suspended acquisition expires');
-  a.dispose();
 });
 
 afterAll((): void => {

@@ -8,7 +8,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { Agent } from '../../src/ai/agent.ts';
 import type { Animator } from '../../src/ai/animator.ts';
 import { AiSystem } from '../../src/ai/index.ts';
-import { COMBAT } from '../../src/ai/tuning.ts';
+import { RIFLE } from '../../src/ai/tuning.ts';
 import { AudioSystem } from '../../src/audio/index.ts';
 import type { EngineContext } from '../../src/core/context.ts';
 import type { BulletSegmentEvent, EngineEventMap } from '../../src/core/events.ts';
@@ -25,7 +25,7 @@ import { Health } from '../../src/player/health.ts';
 import { PlayerSystem } from '../../src/player/index.ts';
 import { BASE_ATTACHMENTS, buildDef } from '../../src/weapons/attachment-rules.ts';
 import { ProjectileSim } from '../../src/weapons/ballistics.ts';
-import { makeAgent } from '../lib/agent-fixture.ts';
+import { giveBrain, makeAgent } from '../lib/agent-fixture.ts';
 import { createTestContext } from '../lib/context.ts';
 import { fixture as checkedFixture } from '../lib/fixture.ts';
 import { boxMesh } from '../lib/static-world.ts';
@@ -425,6 +425,7 @@ test('the highest region hit wins once', (): void => {
     agents: [a],
     ctx: createTestContext({ events: f.events }),
   });
+  giveBrain(ai);
   ai.playerPosition = (): never => {
     throw new Error('damage must not depend on player position');
   };
@@ -916,7 +917,7 @@ for (const staged of [false, true])
     actor(f, 0, { radius: 0.3, owner: agent });
     ai.onAgentFire(agent, v(), v(1, 0));
     assert.equal(f.damage.length, staged ? 0 : 1);
-    if (!staged) assert.ok(f.damage[0].amount < COMBAT.damage);
+    if (!staged) assert.ok(f.damage[0].amount < RIFLE.damage);
   });
 
 // Penetration can leave a straight safe lane and reach an ally. Resolve once;
@@ -949,8 +950,6 @@ for (const friendly of [true, false])
       alive: true,
       wantFire: true,
       hasTarget: true,
-      targetVisible: true,
-      lastKnownAge: 0,
       lastKnown: v(10),
       rng: checkedFixture<Rng>({ gauss: (): number => 0 }),
       animator: checkedFixture<Animator>({
@@ -958,15 +957,16 @@ for (const friendly of [true, false])
         throwing: false,
         vaulting: false,
         muzzleWorld: v(),
+        muzzlePlanned: v(),
         muzzleDir: v(1, 0),
         ejectWorld: v(),
         fire: (): void => {
           recoil++;
         },
       }),
-      rifle: { ammo: 10, burstLeft: 3, burstCooldown: 0, fireCooldown: 0 },
+      rifle: { ammo: 10 },
     });
-    a.rifle.muzzleClear = a.rifle.muzzleAligned = (): boolean => true;
+    a.rifle.muzzleAligned = f.phys.lineOfSight = (): boolean => true;
     const target = friendly ? makeAgent({ alive: true }) : { isPlayer: true };
     const c = actor(f, 8, { radius: 0.12, owner: target });
     // Scatter at the wood exit is dz/dx = -.03 * (.05 / (.32 * .9)) * 50.
@@ -978,11 +978,6 @@ for (const friendly of [true, false])
       ai.agents.push(target);
     }
     f.events.on('weapon:fire', (): number => fires++);
-    assert.equal(
-      a.rifle.blockedByFriend(v(), v(1, 0)),
-      false,
-      'straight guard cannot see the deflected contact'
-    );
     traces = 0;
     a.rifle.update(1 / 60);
     const resolved = f.phys.ballistics.result;
@@ -1002,8 +997,7 @@ for (const friendly of [true, false])
     assert.equal(fires, friendly ? 0 : 1);
     assert.equal(recoil, friendly ? 0 : 1);
     assert.equal(a.rifle.ammo, friendly ? 10 : 9);
-    assert.equal(a.rifle.burstLeft, friendly ? 3 : 2);
-    assert.equal(a.rifle.fireCooldown > 0, !friendly);
+    assert.equal(a.rifle.cooldown > 0, !friendly);
     assert.equal(a.rifle.friendlyBlock, friendly);
   });
 

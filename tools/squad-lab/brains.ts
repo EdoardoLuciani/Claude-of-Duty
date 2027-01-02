@@ -15,10 +15,10 @@ export const SHIPPED = join(import.meta.dir, 'brains.bin');
 const SIZES = [SQUAD_WEIGHTS, SQUAD_WEIGHTS, VALUE_WEIGHTS, VALUE_WEIGHTS];
 
 /** Every weight in memory that threads share. */
-export function emptyBrains(): Float64Array[] {
-  return SIZES.map((size): Float64Array => new Float64Array(new SharedArrayBuffer(size * 8)));
+export function emptyBrains(): Float32Array[] {
+  return SIZES.map((size): Float32Array => new Float32Array(new SharedArrayBuffer(size * 4)));
 }
-export function readBrains(path: string): Float64Array[] {
+export function readBrains(path: string): Float32Array[] {
   const file = new Float32Array(new Uint8Array(readFileSync(path)).buffer);
   const brains = emptyBrains();
   let at = 0;
@@ -26,13 +26,13 @@ export function readBrains(path: string): Float64Array[] {
   if (at !== file.length) throw new Error(`${path} was trained for another network`);
   return brains;
 }
-export function writeBrains(path: string, brains: readonly Float64Array[]): void {
-  const bytes = brains.map((w): Uint8Array => new Uint8Array(Float32Array.from(w).buffer));
+export function writeBrains(path: string, brains: readonly Float32Array[]): void {
+  const bytes = brains.map((w): Uint8Array => new Uint8Array(w.buffer));
   writeAtomic(path, Buffer.concat(bytes));
 }
 /** Who decides for the squad and for the player. */
-export const deciders = (brains: readonly Float64Array[]): Policy[] =>
-  brains.slice(0, 2).map((weights): Policy => new Policy(splitLayers(weights)));
+export const deciders = (brains: readonly Float32Array[]): Policy[] =>
+  brains.slice(0, 2).map((weights): Policy => new Policy(splitLayers(Float64Array.from(weights))));
 
 /** The game's map, in memory that threads share. */
 export function readMap(): SquadMap {

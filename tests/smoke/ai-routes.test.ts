@@ -16,13 +16,13 @@ import { makeWalker } from '../lib/nav240/harness.ts';
 import { openField } from '../lib/squad-map-fixture.ts';
 import { testNav } from '../lib/test-nav.ts';
 
-const connected = await testNav();
+const connected = await testNav([[0, 0, 0, 32, 32]]);
 const disconnected = await testNav([
   [0, 0, 0, 1.2, 1.2],
   [10, 0, 10, 1.2, 1.2],
 ]);
 /** The option input that asks for a run, in the order of `Options.describe`. */
-const RUN = 2;
+const DIRECT = 2;
 
 test('only real progress forgives a soldier who got stuck', (): void => {
   const { physics } = connected;
@@ -59,7 +59,7 @@ test('a soldier who cannot move stops trying to get unstuck', (): void => {
   const a = makeWalker({ grid: connected, physics }, start);
   const player = a.ctx.get('player');
   a.ctx = a.ai.ctx = createTestContext({ providers: { player, weapons: new WeaponSystem() } });
-  giveBrain(a.ai, openField({ [RUN]: 50 }));
+  giveBrain(a.ai, openField({ [DIRECT]: 50 }));
   const { controller } = a;
   controller.move = (): void => {
     controller.lastMoveBlocked = true;

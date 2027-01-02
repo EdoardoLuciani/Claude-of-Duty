@@ -10,7 +10,7 @@ import * as THREE from 'three';
 
 import { LADDER } from '../src/ai/ladder.ts';
 import { type NavRoute, SurfaceNav } from '../src/ai/nav.ts';
-import { CROUCHED_EYE, RUN_SPEED } from '../src/ai/squad-map.ts';
+import { EYES, RUN_SPEED } from '../src/ai/squad-map.ts';
 import { packSquadMap } from './lib/squad-map-format.ts';
 import { loadCollision, physicsFor, readLevel, readLevelFile } from './lib/world-collision.ts';
 import { writeAtomic } from './lib/write-atomic.ts';
@@ -19,7 +19,6 @@ const SPACING = 1.5;
 /** Further than any soldier looks. */
 const SIGHT = 85;
 const TOP = 14;
-const EYES = [1.62, CROUCHED_EYE];
 /** Head, chest and hips of a standing body; head and chest of a crouched one. */
 const BODY = [
   [1.62, 1.2, 0.85],

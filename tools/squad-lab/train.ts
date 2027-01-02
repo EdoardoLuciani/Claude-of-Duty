@@ -11,21 +11,19 @@ import {
   CONTEXT,
   MAX_OPTIONS,
   OPTION,
-  Policy,
   splitLayers,
   SQUAD_WEIGHTS,
 } from '../../src/ai/squad-policy.ts';
 import { Rng } from '../../src/core/rng.ts';
-import { deciders, emptyBrains, makeArena, readBrains, readMap, writeBrains } from './brains.ts';
+import { emptyBrains, makeArena, readBrains, readMap, writeBrains } from './brains.ts';
 import { decide } from './eval.ts';
-import { APPROACHES, DT, Fight, PLAYER, SQUAD, TRUTH } from './fight.ts';
-import { blame, scatter, Steps, Value } from './learn.ts';
-import { Script } from './script.ts';
+import { DT, Fight, PLAYER, SQUAD, TRUTH } from './fight.ts';
+import { Learner, scatter, Steps, Value, valueLayers } from './learn.ts';
 
 /** Decisions by soldiers in a round, how often each is learned from, and how many at a time. */
-const ROUND = 48_000;
+const ROUND = 120_000;
 const PASSES = 2;
-const BATCH = 6144;
+const BATCH = 8192;
 /** What a reward is worth a second later, and how far surprises reach back. */
 const DISCOUNT = 0.98;
 const TRACE = 0.95;
@@ -34,16 +32,13 @@ const CLIP = 0.2;
 /** Earlier players stay in the mix, a copy every so many rounds, so the squad cannot forget. */
 const PAST = 12;
 const PAST_EVERY = 15;
-/** Chance that a fight is against the hand-written squad, or an earlier player. */
-const SCRIPTED = 0.15;
+/** Chance that a fight is against an earlier player. */
 const OLD_PLAYER = 0.35;
 /** Chance that the player keeps to one floor. */
 const CAMPING = 0.6;
 const SQUADS = [1, 1, 2, 2, 3, 3, 4, 4, 5, 6] as const;
 /** The player's aim error is somewhere around the recorded one. */
 const HANDICAP = [0.6, 1.5] as const;
-/** Share of an approach's habit that one fight is. */
-const HABIT = 0.005;
 const REPORT_EVERY = 10;
 
 /** One side's decisions in a round, as one thread recorded them. */
@@ -64,11 +59,11 @@ interface Batch {
 }
 interface Shared {
   map: SquadMap;
-  brains: Float64Array[];
-  past: Float64Array[];
+  brains: Float32Array[];
+  past: Float32Array[];
   batches: [Batch, Batch][];
   /** Slopes by thread, for deciding and for estimating. */
-  grads: [Float64Array, Float64Array][];
+  grads: [Float32Array, Float32Array][];
   /** Every decision of the side that is learning, in random order: thread and index. */
   order: Uint32Array;
 }
@@ -77,8 +72,6 @@ interface PlayJob {
   want: number;
   /** Earlier players there are. */
   past: number;
-  /** What each approach pays, by floor; the last row is for open play. */
-  pay: Float64Array[];
 }
 interface LearnJob {
   side: number;
@@ -90,12 +83,9 @@ interface LearnJob {
 }
 interface Outcome {
   soldiers: number;
-  scripted: boolean;
   won: boolean;
   lost: number;
   seconds: number;
-  floor: number;
-  approach: number;
 }
 type Played = { outcomes: Outcome[]; decisions: [number, number] };
 
@@ -133,37 +123,32 @@ function work({ shared: all, me, threads }: Duty): void {
   const map = Object.setPrototypeOf(all.map, SquadMap.prototype) as SquadMap;
   const arena = makeArena(map),
     options = new Options(map),
-    policies = deciders(all.brains),
+    policies = all.brains.slice(0, 2).map((w): Learner => new Learner(w)),
     values = all.brains.slice(2).map((w): Value => new Value(w)),
-    past = all.past.map((w): Policy => new Policy(splitLayers(w))),
+    past = all.past.map((w): Learner => new Learner(w)),
     batches = all.batches[me],
-    [policyGrad, valueGrad] = all.grads[me],
-    policyLayers = splitLayers(policyGrad),
-    valueLayers = new Value(valueGrad).layers,
-    slopes = new Float64Array(MAX_OPTIONS);
+    [policyGrad, valueGrad] = all.grads[me];
 
   /** Play whole fights until the soldiers have made `want` decisions. */
-  function play({ seed, want, past: olds, pay }: PlayJob): Played {
+  function play({ seed, want, past: olds }: PlayJob): Played {
     const rng = new Rng(seed),
       outcomes: Outcome[] = [],
       decisions: [number, number] = [0, 0],
       used = [0, 0];
     while (decisions[SQUAD] < want) {
       const floor = rng.float() < CAMPING ? rng.int(0, arena.floors.length - 1) : undefined,
-        scripted = rng.float() < SCRIPTED,
-        soldiers = scripted ? rng.int(2, 4) : rng.pick(SQUADS),
-        old = !scripted && olds && rng.float() < OLD_PLAYER ? past[rng.int(0, olds - 1)] : null;
+        soldiers = rng.pick(SQUADS),
+        old = olds && rng.float() < OLD_PLAYER ? past[rng.int(0, olds - 1)] : null;
       const fight = new Fight(arena, options, rng, {
           soldiers,
           floor,
           handicap: rng.range(...HANDICAP),
         }),
         { units, player } = fight,
-        script = scripted ? new Script(fight) : null,
         runs = units.map((): { at: number; reward: number; seconds: number }[] => []),
         deciding = [policies[SQUAD], old ?? policies[PLAYER]];
       while (!fight.over) {
-        decide(fight, deciding, script, (i, pick): void => {
+        decide(fight, deciding, (i, pick): void => {
           const { side } = units[i],
             policy = deciding[side],
             { count } = options;
@@ -183,10 +168,6 @@ function work({ shared: all, me, threads }: Duty): void {
           runs[i].push({ at, reward: 0, seconds: 0 });
         });
         fight.step();
-        if (fight.over && !script) {
-          const bonus = pay[floor ?? arena.floors.length][fight.approach];
-          for (const s of fight.soldiers) s.reward += bonus;
-        }
         for (const [i, u] of units.entries()) {
           const last = runs[i].at(-1);
           if (last) {
@@ -210,12 +191,9 @@ function work({ shared: all, me, threads }: Duty): void {
       }
       outcomes.push({
         soldiers,
-        scripted,
         won: !player.alive,
         lost: soldiers - fight.living,
         seconds: fight.t,
-        floor: floor ?? arena.floors.length,
-        approach: fight.approach,
       });
     }
     return { outcomes, decisions };
@@ -238,8 +216,9 @@ function work({ shared: all, me, threads }: Duty): void {
         pick = batch.pick[at],
         start = batch.start[at],
         context = batch.context.subarray(at * CONTEXT, (at + 1) * CONTEXT);
-      policy.weigh(context, batch.options.subarray(start, start + count * OPTION), count);
-      const { chances } = policy,
+      const options = batch.options.subarray(start, start + count * OPTION);
+      policy.weigh(context, options, count);
+      const { chances, slopes } = policy,
         credit = (batch.credit[at] - mean) / deviation,
         ratio = Math.exp(Math.log(Math.max(1e-8, chances[pick])) - batch.chance[at]),
         far = credit > 0 ? ratio > 1 + CLIP : ratio < 1 - CLIP,
@@ -250,11 +229,11 @@ function work({ shared: all, me, threads }: Duty): void {
         slopes[k] =
           push * (chances[k] - +(k === pick)) +
           entropy * chances[k] * (Math.log(Math.max(1e-8, chances[k])) + spread);
-      blame(policy, policyLayers, slopes, count);
+      policy.blame(policyGrad, context, options, count);
       const off =
         value.estimate(context, batch.truth.subarray(at * TRUTH, (at + 1) * TRUTH)) -
         batch.result[at];
-      value.blame(valueLayers, off);
+      value.blame(valueGrad, off);
       doubt += spread;
       error += off * off;
     }
@@ -267,38 +246,6 @@ function work({ shared: all, me, threads }: Duty): void {
 }
 // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- `train` sends it
 if (!isMainThread) work(workerData as Duty);
-
-/** Rare approaches pay, common ones cost, and the average fight gets nothing. */
-class Habits {
-  /** How common each approach has been lately, by floor. */
-  private readonly share: Float64Array[];
-
-  constructor(
-    floors: number,
-    private readonly novelty: number
-  ) {
-    this.share = Array.from({ length: floors + 1 }, (): Float64Array =>
-      new Float64Array(APPROACHES).fill(1 / APPROACHES)
-    );
-  }
-  note({ floor, approach }: Outcome): void {
-    const share = this.share[floor];
-    let sum = 0;
-    for (let k = 0; k < APPROACHES; k++) {
-      share[k] = Math.max(0.002, share[k] * (1 - HABIT) + (k === approach ? HABIT : 0));
-      sum += share[k];
-    }
-    for (let k = 0; k < APPROACHES; k++) share[k] /= sum;
-  }
-  get pay(): Float64Array[] {
-    return this.share.map((share): Float64Array => {
-      const usual = share.reduce((sum, p): number => sum - p * Math.log(p), 0);
-      return share.map(
-        (p): number => this.novelty * Math.max(-2, Math.min(2, -Math.log(p) - usual))
-      );
-    });
-  }
-}
 
 function describe(outcomes: readonly Outcome[]): string {
   const n = Math.max(1, outcomes.length),
@@ -317,35 +264,35 @@ export interface Training {
   out: string;
   /** Brains to go on from. */
   resume?: string | undefined;
-  /** What an unusual approach is worth. */
-  novelty: number;
   seed: number;
 }
 
 export async function train(o: Training): Promise<void> {
   const rng = new Rng(o.seed),
     map = readMap(),
-    floors = makeArena(map).floors.length,
     brains = o.resume ? readBrains(o.resume) : emptyBrains(),
     want = Math.ceil(ROUND / o.threads);
   if (!o.resume)
-    for (const [i, w] of brains.entries())
-      if (i < 2) scatter(splitLayers(w), 0.05, rng);
-      else scatter(new Value(w).layers, 0.1, rng);
+    for (const [i, brain] of brains.entries()) {
+      const weights = new Float64Array(brain.length);
+      if (i < 2) scatter(splitLayers(weights), 0.05, rng);
+      else scatter(valueLayers(weights), 0.1, rng);
+      brain.set(weights);
+    }
   const all: Shared = {
     map,
     brains,
-    past: Array.from({ length: PAST }, (): Float64Array => shared(Float64Array, SQUAD_WEIGHTS)),
-    // A fight runs on past the end of a round, and a lone soldier's player decides twice as often.
+    past: Array.from({ length: PAST }, (): Float32Array => shared(Float32Array, SQUAD_WEIGHTS)),
+    // A fight runs on past the end of a round, and a player decides while a soldier climbs.
     batches: Array.from({ length: o.threads }, (): [Batch, Batch] => [
-      makeBatch(want + 2500),
-      makeBatch(want * 3 + 2500),
+      makeBatch(want + 3000),
+      makeBatch(Math.ceil(want * 1.5) + 3000),
     ]),
-    grads: Array.from({ length: o.threads }, (): [Float64Array, Float64Array] => [
-      shared(Float64Array, brains[0].length),
-      shared(Float64Array, brains[2].length),
+    grads: Array.from({ length: o.threads }, (): [Float32Array, Float32Array] => [
+      shared(Float32Array, brains[0].length),
+      shared(Float32Array, brains[2].length),
     ]),
-    order: shared(Uint32Array, ROUND * 8),
+    order: shared(Uint32Array, ROUND * 4),
   };
   const workers = Array.from({ length: o.threads }, (_, me): Worker => {
     const duty: Duty = { shared: all, me, threads: o.threads },
@@ -370,26 +317,20 @@ export async function train(o: Training): Promise<void> {
 
   const steps = brains.map((w): Steps => new Steps(w)),
     totals = [new Float64Array(brains[0].length), new Float64Array(brains[2].length)],
-    habits = new Habits(floors, o.novelty),
     began = performance.now();
   let decisions = 0,
     past = 0,
     outcomes: Outcome[] = [];
   for (let round = 0, done = 0; done < 1; round++) {
     const left = 1 - 0.8 * done,
-      { pay } = habits,
       started = performance.now();
     const played = await run<Played>((): PlayJob => ({
       seed: rng.u32(),
       want,
       past: Math.min(past, PAST),
-      pay,
     }));
     const learning = performance.now();
-    for (const p of played) {
-      outcomes.push(...p.outcomes);
-      for (const outcome of p.outcomes) habits.note(outcome);
-    }
+    for (const p of played) outcomes.push(...p.outcomes);
 
     const learned: string[] = [];
     for (const side of [SQUAD, PLAYER]) {
@@ -424,7 +365,7 @@ export async function train(o: Training): Promise<void> {
             to,
             mean,
             deviation,
-            entropy: 0.01 * left,
+            entropy: 0.002 * left,
           }));
           for (const s of sums) {
             doubt += s[0];
@@ -453,9 +394,8 @@ export async function train(o: Training): Promise<void> {
       of = (test: (o: Outcome) => boolean): string => describe(outcomes.filter(test));
     console.info(
       `${round} ${((now - began) / 1000).toFixed(0)}s ${(decisions / 1e6).toFixed(1)}M`,
-      `| 1-4 ${of((f): boolean => !f.scripted && f.soldiers < 5)}`,
+      `| 1-4 ${of((f): boolean => f.soldiers < 5)}`,
       `| 5-6 ${of((f): boolean => f.soldiers > 4)}`,
-      `| scripted ${of((f): boolean => f.scripted)}`,
       `| doubt/error ${learned.join(' ')}`,
       `| play ${((learning - started) / 1000).toFixed(1)}s learn ${((now - learning) / 1000).toFixed(1)}s`
     );

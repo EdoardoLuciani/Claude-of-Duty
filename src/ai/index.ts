@@ -17,7 +17,6 @@ import {
   updateGrenades,
 } from '../core/grenades.ts';
 import { isPlayerActor } from '../core/guards.ts';
-import { SPEED_OF_SOUND } from '../core/math.ts';
 import type { Rng } from '../core/rng.ts';
 import { STRIKE_DUST } from '../core/strike-dust.ts';
 import type { PhysicsSystem } from '../physics/index.ts';
@@ -42,14 +41,14 @@ import type { LadderDescriptor } from './ladder.ts';
 import { SurfaceNav } from './nav.ts';
 import { PATH_DEFERRED, type PathCompletion, type PathResult } from './path-result.ts';
 import { RIG } from './rig.ts';
-import { BLAST_LOUDNESS, STEP_LOUDNESS } from './sight.ts';
 import { soldierLevel, type SoldierModel } from './soldier.ts';
 import { loadSquad, type SquadAssets } from './squad-assets.ts';
 import { SquadBrain } from './squad-brain.ts';
 import {
-  COMBAT,
   GRENADE,
   OPENING_WAVE_DELAY,
+  RIFLE,
+  STEP_LOUDNESS,
   SURVIVAL_WAVES,
   VARIANT_NAMES,
   type VariantName,
@@ -146,9 +145,6 @@ export class AiSystem {
   _v: THREE.Vector3 = new THREE.Vector3();
   _v2: THREE.Vector3 = new THREE.Vector3();
   _v3: THREE.Vector3 = new THREE.Vector3();
-  _path: THREE.Line3 = new THREE.Line3();
-  _crackDir: THREE.Vector3 = new THREE.Vector3();
-  _crackPoint: THREE.Vector3 = new THREE.Vector3();
   _fireEvent: EngineEventMap['weapon:fire'] = {
     actor: null,
     weapon: 'ai_rifle',
@@ -242,32 +238,7 @@ export class AiSystem {
       const w = e.weapon;
       // Player shots carry their build; our own carry only an id and are ignored.
       if (w === null || typeof w !== 'object' || !w.reportRange) return;
-      // The report is audible even when geometry stops the round.
-      for (const a of this.agents) {
-        if (!a.alive) continue;
-        a.hear(e.origin, w.reportRange, 'gunfire');
-      }
-    });
-
-    ctx.events.on('bullet:segment', (e): void => {
-      this._hearCrack(e);
-      if (e.shooter instanceof Agent) return; // a teammate's round is no threat
-      this._path.set(e.from, e.to);
-      for (const a of this.agents) {
-        if (!a.alive) continue;
-        const chest = this._v.copy(a.position);
-        chest.y += a.eyeHeight * 0.7;
-        const d = this._path.closestPointToPoint(chest, true, this._v2).distanceTo(chest);
-        if (d < 2.6) a.nearMiss();
-      }
-    });
-
-    ctx.events.on('bullet:impact', (e): void => {
-      if (e.shooter instanceof Agent) return;
-      for (const a of this.agents) {
-        if (!a.alive) continue;
-        a.hearImpact(e.point);
-      }
+      this.brain.hear(e.origin, w.reportRange);
     });
 
     ctx.events.on('damage:dealt', (e): void => {
@@ -283,6 +254,8 @@ export class AiSystem {
       );
       // applyDamage() may kill.
       if (!a.alive) e.killed = true;
+      // A bullet tells roughly where it came from, a blast does not.
+      if (e.from) this.brain.giveAway(e.from);
     });
 
     ctx.events.on('explosion', (e): void => {
@@ -300,13 +273,11 @@ export class AiSystem {
       for (const a of this.agents) {
         if (!a.alive) continue;
         const d = a.position.distanceTo(e.position) + 0.001;
-        a.hear(e.position, BLAST_LOUDNESS, 'blast');
         if (d > radius) continue;
         const exposure = this.phys.explosionExposure(e.position, a.position, a.eye);
         if (exposure === 0) continue;
         const f = 1 - d / radius;
         this._v.copy(a.position).sub(e.position).normalize();
-        a.suppress(COMBAT.suppressBlast * f * exposure);
         // Damage flows through the shared damage:dealt chain so a kill is
         // credited to the thrower (score + killfeed) exactly like a gunshot.
         // `point` is scratch, valid only during the event.
@@ -326,38 +297,14 @@ export class AiSystem {
 
     ctx.events.on('player:footstep', (e): void => {
       const loud = e.running ? STEP_LOUDNESS.run : STEP_LOUDNESS.walk;
-      // A contact is the body making the sound, not the floor under it.
-      const body = this._v.copy(e.position).setY(e.position.y + 1);
-      for (const a of this.agents) if (a.alive) a.hear(body, loud);
+      this.brain.hear(this._v.copy(e.position).setY(e.position.y + 1), loud);
     });
 
     ctx.events.on('intel:noise', (e): void => {
-      for (const a of this.agents) if (a.alive) a.hear(e.position, e.loudness);
+      this.brain.hear(e.position, e.loudness);
     });
 
     ctx.events.on('game:restart', (): void => this.resetForNewGame());
-  }
-
-  /** A supersonic round's crack leaves its path at the Mach angle: soldiers ahead of that front
-   * hear it from the path, not from the shooter, and those behind it hear nothing. */
-  _hearCrack(e: EngineEventMap['bullet:segment']): void {
-    const w = e.weapon;
-    if (w === null || typeof w !== 'object' || !w.crackRange || !w.crackLead) return;
-    if (e.speed <= SPEED_OF_SOUND) return;
-    const dir = this._crackDir.subVectors(e.to, e.from);
-    const length = dir.length();
-    if (length === 0) return;
-    dir.divideScalar(length);
-    // One cone slope for the whole flight keeps the fronts of successive segments contiguous,
-    // so each soldier hears a round once.
-    for (const a of this.agents) {
-      if (!a.alive || a === e.shooter) continue;
-      const along = this._crackPoint.subVectors(a.position, e.from).dot(dir);
-      const miss = Math.sqrt(Math.max(0, this._crackPoint.lengthSq() - along * along));
-      const source = along - miss * w.crackLead;
-      if (source < 0 || source >= length) continue;
-      a.hear(this._crackPoint.copy(e.from).addScaledVector(dir, source), w.crackRange, 'crack');
-    }
   }
 
   variant(name: VariantName): SoldierModel {
@@ -405,7 +352,7 @@ export class AiSystem {
   /** Whether strike dust hides two points from each other, unless they are face to face. Cheaper
    * than a ray, so sight checks ask it first. */
   dustBlocks(from: THREE.Vector3, to: THREE.Vector3): boolean {
-    if (!this._dust.length || from.distanceToSquared(to) < COMBAT.closeAcquire ** 2) return false;
+    if (!this._dust.length || from.distanceToSquared(to) < 4.5 ** 2) return false;
     const now = this.ctx.time.elapsed;
     this._sight.set(from, to);
     for (const { center, radius, until } of this._dust)
@@ -646,11 +593,11 @@ export class AiSystem {
       dir,
       shooter: agent,
       weapon: 'ai_rifle',
-      damage: COMBAT.damage,
-      penetration: COMBAT.penetration,
-      maxDist: COMBAT.maxRange,
+      damage: RIFLE.damage,
+      penetration: RIFLE.penetration,
+      maxDist: RIFLE.range,
       dragK: BULLET_DRAG,
-      speed: COMBAT.muzzleVelocity,
+      speed: RIFLE.muzzleVelocity,
       mask: agent.staged ? phys.MASK.BULLET & ~phys.LAYER.PLAYER : phys.MASK.BULLET,
     });
     if (

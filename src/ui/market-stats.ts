@@ -163,14 +163,6 @@ const GROUPS: ReadonlyArray<{ label: string; rows: readonly StatDef[] }> = [
         value: (def): number => def.reportRange,
         format: (v): string => `${Math.round(v)} m`,
       },
-      {
-        label: 'Bullet crack',
-        title:
-          'A supersonic bullet cracks along its path: soldiers downrange are alerted, but not to where you are. A suppressor cannot quiet it.',
-        better: 0,
-        value: null,
-        format: (_, def): string => (def.crackRange > 0 ? 'Yes' : 'None'),
-      },
     ],
   },
 ];

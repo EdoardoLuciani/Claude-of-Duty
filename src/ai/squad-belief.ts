@@ -3,42 +3,33 @@
  * for every place on the map. Nobody is ever told a real position. Soldiers in the game and both
  * sides in training (tools/squad-lab) reason with these same steps.
  */
-import { TAU } from '../core/math.ts';
 import type { Rng } from '../core/rng.ts';
 import { NOWHERE, type SquadMap, type Stance } from './squad-map.ts';
+import { SENSES } from './tuning.ts';
 
-/** Seconds between updates. */
-export const TRACK = 0.5;
 /** Most places a sample holds. */
-const SUPPORT = 32;
+export const SUPPORT = 32;
 /** What `contactAge` starts from, seconds. */
 export const NO_CONTACT = 20;
 /** Share of the enemy that moves on in one update, now and when looking ahead. */
 const MOVES = 0.6;
 const MOVES_AHEAD = 0.7;
 const AHEAD = 4;
-/** Cosine of how far off a soldier's gaze they still notice an empty place, and how surely. */
-const NOTICE = 0.62;
+/** How surely someone notices that a place in front of them is empty. */
 const SURE = 0.75;
 /** Weight of "somewhere else entirely" against a clue, spread over the map whatever its size. */
 const ELSEWHERE = 16;
+/** Height is easier to hear than distance, by this much: a shot from above sounds above. */
+const HEIGHT = 0.6;
 
 /** One step of a random walk; `out` is the result. */
 function wander(map: SquadMap, belief: Float64Array, out: Float64Array, share: number): void {
-  const { n, first, to, time } = map;
-  for (let p = 0; p < n; p++) out[p] = belief[p] * (1 - share);
+  const { n, first, to, leave, remain } = map;
+  for (let p = 0; p < n; p++) out[p] = belief[p] * (1 - share + share * remain[p]);
   for (let p = 0; p < n; p++) {
-    if (belief[p] <= 1e-6) continue;
-    const start = first[p],
-      end = first[p + 1],
-      each = (belief[p] * share) / (end - start);
-    let stay = 0;
-    for (let e = start; e < end; e++) {
-      const cross = each * Math.min(1, TRACK / time[e]);
-      out[to[e]] += cross;
-      stay += each - cross;
-    }
-    out[p] += stay;
+    const moved = belief[p] * share,
+      end = first[p + 1];
+    if (moved > 1e-7) for (let e = first[p]; e < end; e++) out[to[e]] += moved * leave[e];
   }
 }
 
@@ -90,10 +81,17 @@ export class Belief {
   sight(place: number): void {
     this.sighted = place;
   }
-  /** Something gives them away at x, y, z, give or take `doubt` metres. Only the best clue between
-   * two updates counts: many noises say no more than the clearest one. */
-  note(x: number, y: number, z: number, doubt: number): void {
-    if (doubt < this.clue.doubt) Object.assign(this.clue, { x, y, z, doubt });
+  /** A noise gives them away around x, y, z. `faint` is how far off it was heard, as a share of how
+   * far it carries: the fainter, the less precisely it is placed. Only the clearest noise between
+   * two updates counts: many of them say no more. */
+  hear(x: number, y: number, z: number, faint: number, rng: Pick<Rng, 'gauss'>): void {
+    const { clue } = this,
+      doubt = Math.max(1, SENSES.misheard * faint);
+    if (doubt >= clue.doubt) return;
+    clue.x = x + rng.gauss() * doubt;
+    clue.y = y + rng.gauss() * doubt * HEIGHT;
+    clue.z = z + rng.gauss() * doubt;
+    clue.doubt = doubt;
   }
   /** TRACK seconds pass: they may have walked, and are not where `eyes` see they are not. Returns
    * whether they were in view. */
@@ -106,7 +104,7 @@ export class Belief {
       wander(this.map, this.chance, this.spare, MOVES);
       [this.chance, this.spare] = [this.spare, this.chance];
       for (const eye of eyes) this.rule(eye);
-      if (clue.doubt < Infinity) this.hear(clue);
+      if (clue.doubt < Infinity) this.place(clue);
       this.settle();
     }
     this.sighted = NOWHERE;
@@ -126,11 +124,11 @@ export class Belief {
       const p = visible[i],
         dx = pos[p * 3] - x,
         dz = pos[p * 3 + 2] - z;
-      if (dx * fx + dz * fz >= NOTICE * Math.sqrt(dx * dx + dz * dz))
+      if (dx * fx + dz * fz >= SENSES.cone * Math.sqrt(dx * dx + dz * dz))
         chance[p] *= 1 - SURE * map.seen(posture, 0, place, p);
     }
   }
-  private hear({ x, y, z, doubt }: { x: number; y: number; z: number; doubt: number }): void {
+  private place({ x, y, z, doubt }: { x: number; y: number; z: number; doubt: number }): void {
     const { chance } = this,
       { pos, n } = this.map,
       wide = -1 / (2 * doubt ** 2),
@@ -139,8 +137,7 @@ export class Belief {
       const dx = pos[p * 3] - x,
         dy = pos[p * 3 + 1] - y,
         dz = pos[p * 3 + 2] - z;
-      // Height is easier to hear than distance: a shot from above sounds above.
-      chance[p] *= Math.exp((dx * dx + dz * dz + 3 * dy * dy) * wide) + elsewhere;
+      chance[p] *= Math.exp((dx * dx + dz * dz + (dy / HEIGHT) ** 2) * wide) + elsewhere;
     }
   }
   /** Chances add up to one again. */
@@ -256,29 +253,6 @@ export class Outlook {
       this.spread += (this.fromCenter(now.place[k]) * now.weight[k]) / mass;
   }
 
-  /** The way someone at `place` should look: where the enemy is likeliest to be in view, or else the
-   * way they would come. `yaw` is how they look now. */
-  face(place: number, eye: Stance, yaw: number): number {
-    const { map, now } = this;
-    let best = 0,
-      want = yaw;
-    sectors.fill(0);
-    for (let k = 0; k < now.count; k++) {
-      const seen = map.seen(eye, 0, place, now.place[k]);
-      if (seen === 0) continue;
-      const way = map.bearing(place, now.place[k]),
-        s = Math.floor((way / TAU + 1) * sectors.length) % sectors.length;
-      sectors[s] += now.weight[k] * seen;
-      if (sectors[s] <= best) continue;
-      best = sectors[s];
-      want = way;
-    }
-    if (best > 0.01) return want;
-    return now.count === 0 || now.best === place
-      ? yaw
-      : map.bearing(place, map.to[map.step(place, now.best)]);
-  }
-
   /** Metres from the center of the likely places. */
   fromCenter(place: number): number {
     const { pos } = this.map,
@@ -289,4 +263,3 @@ export class Outlook {
     return Math.sqrt(x * x + y * y + z * z);
   }
 }
-const sectors = new Float64Array(12);

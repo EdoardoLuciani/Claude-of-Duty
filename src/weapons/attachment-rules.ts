@@ -1,5 +1,5 @@
 import { hasOwn, isRecord } from '../core/guards.ts';
-import { clamp01, lerp, SPEED_OF_SOUND, TAU } from '../core/math.ts';
+import { clamp01, lerp, TAU } from '../core/math.ts';
 import { SURFACE, SURFACE_PROPS } from '../physics/surfaces.ts';
 import { RECOIL, WEAPON_DEFS, type WeaponDef, type WeaponId } from './defs.ts';
 import { railOffset } from './rail-slots.ts';
@@ -212,10 +212,6 @@ const PORT_BLAST = 1.5;
  * of blast energy (Pa m / J^(1/3)). */
 const SEA_LEVEL_PRESSURE = 101325;
 const BLAST_PRESSURE = (0.83 * SEA_LEVEL_PRESSURE) / Math.cbrt(4.184e6);
-/** A supersonic projectile's bow N-wave (Whitham) peaks at
- * `0.53 p0 (M^2 - 1)^(1/8) d / (b^(3/4) l^(1/4))` at miss distance `b`. `l` is taken as the
- * length of an equal-mass lead cylinder of the bore. */
-const CRACK_PRESSURE = 0.53 * SEA_LEVEL_PRESSURE;
 /** Judged, for every gun alike: soldiers react to a report that still peaks at this level (dB)
  * after air, ground and clutter have taken their share of it (dB/m). */
 const HEARD_LEVEL = 110;
@@ -340,11 +336,6 @@ export interface BuiltWeaponDef extends WeaponDef {
   fireVibeAmp: number;
   /** How far soldiers hear the muzzle blast (m), which gives the shooter's position away. */
   reportRange: number;
-  /** How far the projectile's crack carries from the point on its path that a listener hears
-   * it from (m); 0 for a subsonic round. */
-  crackRange: number;
-  /** Path travelled per metre of miss before that point's sound arrives: the Mach cone's slope. */
-  crackLead: number;
   muzzleGas: MuzzleGas;
   adsFovScale: number | undefined;
   balance: number;
@@ -457,19 +448,6 @@ export function buildDef(id: WeaponId, config: AttachmentConfig): BuiltWeaponDef
     BLAST_PRESSURE * Math.cbrt(gasEnergy) * shape.report * sideBlast,
     20
   );
-  const mach = base.muzzleVelocity / SPEED_OF_SOUND;
-  let crackRange = 0;
-  let crackLead = 0;
-  if (mach > 1) {
-    const beta = Math.sqrt(mach * mach - 1);
-    crackLead = 1 / beta;
-    const length = unitMass / (LEAD_DENSITY * area);
-    // The crack leaves the path at the Mach angle, so it travels `mach / beta` per metre of miss.
-    crackRange = heardRange(
-      (CRACK_PRESSURE * beta ** 0.25 * cartridge.diameter * (mach / beta) ** 0.75) / length ** 0.25,
-      15
-    );
-  }
   const recoil: Recoil = {
     rise: 0,
     sideways: shape.sideways,
@@ -495,8 +473,6 @@ export function buildDef(id: WeaponId, config: AttachmentConfig): BuiltWeaponDef
     bobScale,
     fireVibeAmp,
     reportRange,
-    crackRange,
-    crackLead,
     muzzleGas: gasKind,
     adsFovScale: optic?.adsFovScale,
     adsTime,

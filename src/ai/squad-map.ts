@@ -8,10 +8,14 @@ import * as THREE from 'three';
 import type { Rng } from '../core/rng.ts';
 import type { PhysicsSystem } from '../physics/index.ts';
 
+/** Seconds between updates of what soldiers believe. */
+export const TRACK = 0.5;
+
 /** A soldier's pace at a run (m/s), which travel times assume. */
 export const RUN_SPEED = 4.4;
-/** Eye height of a crouched soldier (m). */
-export const CROUCHED_EYE = 1.02;
+/** Height a soldier looks from, standing and crouched (m): their rifle's, so they see what it can
+ * reach. */
+export const EYES = [1.41, 1.02] as const;
 /** Visible places that count as fully open. */
 const OPEN_PLACES = 1500;
 const CELL = 1.5;
@@ -40,6 +44,10 @@ export class SquadMap {
   readonly to: Uint16Array;
   readonly time: Float64Array;
   readonly ladder: Uint8Array;
+  /** Chance that someone at p setting off at random crosses each edge within TRACK seconds,
+   * or is still at p. */
+  readonly leave: Float64Array;
+  readonly remain: Float64Array;
   readonly open: Float64Array;
   /** Places in view of p, in any stance, are `visible[visibleFirst[p]]` and so on. */
   readonly visibleFirst: Uint32Array;
@@ -105,6 +113,13 @@ export class SquadMap {
       }
 
     const { exposure, travelTimes, fade } = this;
+    this.leave = new Float64Array(new Memory(this.time.length * 8));
+    this.remain = new Float64Array(new Memory(n * 8)).fill(1);
+    for (let p = 0; p < n; p++)
+      for (let e = this.first[p]; e < this.first[p + 1]; e++) {
+        this.leave[e] = Math.min(1, TRACK / this.time[e]) / (this.first[p + 1] - this.first[p]);
+        this.remain[p] -= this.leave[e];
+      }
     this.open = new Float64Array(new Memory(n * 8));
     this.nearFirst = new Uint32Array(new Memory(n * 4 + 4));
     this.visibleFirst = new Uint32Array(new Memory(n * 4 + 4));

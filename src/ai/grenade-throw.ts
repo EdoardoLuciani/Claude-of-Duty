@@ -1,14 +1,12 @@
 import * as THREE from 'three';
 
-import { GRENADE_RADIUS } from '../core/grenades.ts';
 import type { Agent } from './agent.ts';
 import { THROW_POINT, THROW_RELEASE } from './poses.ts';
-import { BLAST_CLEAR } from './squad-options.ts';
 
 const _v = new THREE.Vector3();
 const _v3 = new THREE.Vector3();
 
-/** A soldier's single grenade, never thrown near the others. */
+/** A soldier's single grenade. */
 export class GrenadeThrow {
   held: boolean = true;
   /** Seconds until the grenade leaves his hand, or 0. */
@@ -17,19 +15,8 @@ export class GrenadeThrow {
 
   constructor(private readonly agent: Agent) {}
 
-  unsafe(target: THREE.Vector3): boolean {
-    const { agent } = this;
-    const from = this.hand();
-    const land = _v3;
-    if (agent.ai.predictGrenadeLand(from, target, land) < 0) return true;
-    if (agent.position.distanceToSquared(land) < GRENADE_RADIUS * GRENADE_RADIUS) return true;
-    const agents = agent.ai.agents;
-    for (let i = 0; i < agents.length; i++) {
-      const o = agents[i];
-      if (o === agent || !o.alive) continue;
-      if (o.position.distanceTo(land) < BLAST_CLEAR) return true;
-    }
-    return false;
+  private reaches(target: THREE.Vector3): boolean {
+    return this.agent.ai.predictGrenadeLand(this.hand(), target, _v3) >= 0;
   }
 
   /** Where the grenade leaves his hand. */
@@ -42,8 +29,9 @@ export class GrenadeThrow {
       .add(position);
   }
 
-  /** Start the throw; the grenade flies once the arm comes over. */
+  /** Start the throw unless something is in the way; the grenade flies once the arm comes over. */
   launch(target: THREE.Vector3): void {
+    if (!this.reaches(target)) return;
     this.target.copy(target);
     this.windup = THROW_RELEASE;
     this.agent.animator.throwGrenade();
@@ -62,8 +50,8 @@ export class GrenadeThrow {
 
   private release(): void {
     const { agent, target } = this;
-    // Another soldier can have run into the way since.
-    if (this.unsafe(target) || !agent.ai.throwGrenade(agent, this.hand(), target)) return;
+    // He may have moved since.
+    if (!this.reaches(target) || !agent.ai.throwGrenade(agent, this.hand(), target)) return;
     this.held = false;
     agent.ctx.events.emit('ai:bark', {
       kind: 'grenade',

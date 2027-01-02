@@ -18,7 +18,6 @@ interface StagePose {
   /** Seconds between reloads, or 0. */
   reloadEvery: number;
   sinceReload: number;
-  suppression: number;
 }
 
 /**
@@ -28,13 +27,9 @@ interface StagePose {
 function updateStagedAgent(ai: AiSystem, a: Agent, s: StagePose, dt: number): void {
   const p = ai.playerPosition(_player);
   a.hasTarget = true;
-  a.targetVisible = true;
-  a.alertness = 1;
   a.lastKnown.copy(p);
-  a.lastKnownAge = 0;
   a.crouch = s.crouch;
   a.aimWeight = 1;
-  a.suppression = s.suppression;
   a.desiredSpeed = s.speed;
   a.wantFire = s.fire;
   if (s.speed) {
@@ -192,14 +187,12 @@ export function stageFirefight(ai: AiSystem): void {
       heading: right.clone().multiplyScalar(-1),
       reloadEvery: reload,
       sinceReload: 0,
-      suppression: crouch ? 0.15 : 0,
     };
     a.staged = {
       update: (agent, dt): void => updateStagedAgent(ai, agent, pose, dt),
     };
-    // stagger the burst timers so the frame catches muzzle flashes
-    a.rifle.burstCooldown = ai.rng.range(0, 0.3);
-    a.rifle.burstLeft = ai.rng.int(2, 6);
+    // stagger the shots so the frame catches muzzle flashes
+    a.rifle.cooldown = ai.rng.range(0, 0.3);
     a.aimTarget.copy(ai.playerPosition(_player));
     a.animator.update(0.016);
     placedPositions.push(pos.clone());

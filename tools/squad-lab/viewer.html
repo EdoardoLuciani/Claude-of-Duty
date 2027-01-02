@@ -19,22 +19,12 @@
     background: #1b1f25;
   }
   main {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 10px;
     padding: 10px;
   }
-  h2 {
-    margin: 0 0 4px;
-    font-size: 14px;
-    font-weight: 600;
-  }
-  h2 small {
-    color: #97a1ad;
-    font-weight: 400;
-  }
   canvas {
+    max-width: 1400px;
     width: 100%;
+    margin-top: 6px;
     display: block;
     background: #101317;
     border-radius: 6px;
@@ -82,14 +72,8 @@
   <span id="clock"></span>
 </header>
 <main>
-  <section>
-    <h2>Hand-written rules <small id="end0"></small></h2>
-    <canvas id="c0"></canvas>
-  </section>
-  <section>
-    <h2>Learned <small id="end1"></small></h2>
-    <canvas id="c1"></canvas>
-  </section>
+  <span id="end"></span>
+  <canvas id="map"></canvas>
 </main>
 <footer>
   <i style="background: #ffb000"></i>player <i style="background: #5b8def"></i>soldier on the ground
@@ -111,8 +95,7 @@
     playing = !query.has('t'),
     last = 0;
   if (query.has('floor')) $('floor').value = query.get('floor');
-  const pick = (ai) =>
-    fights.find((f) => f.floor === $('floor').value && f.run === run && f.ai === ai);
+  const pick = () => fights.find((f) => f.floor === $('floor').value && f.run === run);
   const color = (y) => (y < 2 ? '#5b8def' : y < 5.5 ? '#37c6a0' : '#e58cff');
   const walls = plan.plan.map((s) => {
     const p = new Path2D();
@@ -255,12 +238,10 @@
         return b;
       })
     );
-    const pair = [pick('scripted'), pick('learned')];
-    $('time').max = Math.max(...pair.map((f) => f.frames.length / 4));
-    pair.forEach((f, i) => {
-      $(`end${i}`).textContent =
-        `ends after ${(f.frames.length / 4).toFixed(0)} s: ${f.end}, ${f.lost} of ${f.frames[0].u.length - 1} soldiers lost`;
-    });
+    const { frames, end, lost } = pick();
+    $('time').max = frames.length / 4;
+    $('end').textContent =
+      `Ends after ${(frames.length / 4).toFixed(0)} s: ${end}, ${lost} of ${frames[0].u.length - 1} soldiers lost`;
   }
   $('floor').onchange = () => {
     t = 0;
@@ -278,8 +259,7 @@
     last = now;
     $('time').value = t;
     $('clock').textContent = `${t.toFixed(0)} s`;
-    draw($('c0'), pick('scripted'), t);
-    draw($('c1'), pick('learned'), t);
+    draw($('map'), pick(), t);
     requestAnimationFrame(tick);
   }
   sync();

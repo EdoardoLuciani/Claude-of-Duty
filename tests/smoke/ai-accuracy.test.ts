@@ -8,7 +8,7 @@ import type { Agent } from '../../src/ai/agent.ts';
 import { Animator } from '../../src/ai/animator.ts';
 import { AiSystem } from '../../src/ai/index.ts';
 import { RIG } from '../../src/ai/rig.ts';
-import { acquireSeconds, COMBAT } from '../../src/ai/tuning.ts';
+import { RIFLE } from '../../src/ai/tuning.ts';
 import { EventBus } from '../../src/core/registry.ts';
 import { Rng } from '../../src/core/rng.ts';
 import { PhysicsSystem } from '../../src/physics/index.ts';
@@ -23,7 +23,7 @@ const BASELINE = {
   settled: [
     ['stand', 10, [0.97, 1]],
     ['stand', 25, [0.93, 1]],
-    ['stand', 50, [0.75, 0.92]],
+    ['stand', 50, [0.8, 0.97]],
     ['crouch', 10, [0.97, 1]],
     ['prone', 10, [0.9, 1]],
   ],
@@ -51,7 +51,6 @@ function makeShooter(ai: AiSystem, dist: number, rng: Rng, ...over: AgentPatch[]
       position: new THREE.Vector3(0, 0, dist),
       yaw: Math.PI,
       targetYaw: Math.PI,
-      eyeHeight: 1.62,
       aimTarget: new THREE.Vector3(0, 1.1, dist - 12),
       aimWeight: 1,
       rng,
@@ -62,7 +61,7 @@ function makeShooter(ai: AiSystem, dist: number, rng: Rng, ...over: AgentPatch[]
         muzzleWorld: new THREE.Vector3(0.15, 1.42, dist),
         muzzleDir: new THREE.Vector3(0, 0, -1),
       }),
-      rifle: { ammo: 200, burstCooldown: 0 },
+      rifle: { ammo: 1e4 },
     },
     ...over
   );
@@ -80,7 +79,7 @@ function alignMuzzle(a: Agent): void {
 
 function aimAt(a: Agent): void {
   const p = a.ai.playerPosition(new THREE.Vector3());
-  a.aimTarget.set(p.x, p.y + COMBAT.aimChest, p.z);
+  a.aimTarget.copy(p);
   alignMuzzle(a);
 }
 
@@ -97,11 +96,12 @@ function recordShots(ai: AiSystem): boolean[] {
   return shots;
 }
 
-function dumpShots(a: Agent, n: number): void {
+/** `n` rounds, `dt` seconds apart. */
+function dumpShots(a: Agent, n: number, dt = 0): void {
   aimAt(a);
   for (let i = 0; i < n; i++) {
-    a.rifle.fireCooldown = 0;
-    a.rifle.update(0);
+    a.rifle.cooldown = 0;
+    a.rifle.update(dt);
   }
 }
 
@@ -109,31 +109,12 @@ function hitRate(shots: boolean[]): number {
   return shots.length ? shots.filter(Boolean).length / shots.length : 0;
 }
 
-test('automatic-fire hearing does not reset visual acquisition', (): void => {
-  const phys = eventPhysics(events);
-  const player = new BrainPlayer(phys);
-  const ai = makeAi(player, phys);
-  const a = makeShooter(ai, 70, new Rng(1));
-  const origin = ai.playerPosition(new THREE.Vector3());
-  for (let i = 0; i < 20; i++) a.hear(origin, 180, 'gunfire');
-  assert.equal(a.awareness, 0.85, 'hearing alone is capped below acquisition');
-  assert.equal(a.hasTarget, false);
-  for (let t = 0; t < 0.5; t += DT) {
-    a.sense(DT);
-    const before: number = a.awareness;
-    a.hear(origin, 180, 'gunfire');
-    assert.ok(a.awareness >= before, 'gunfire cannot lower awareness');
-  }
-  assert.equal(a.hasTarget, true, 'interleaved sight and automatic fire still acquire');
-});
-
 test('the player is recognised after a moment that grows with distance', (): void => {
   for (const dist of [10, 25, 50] as const) {
     const phys = eventPhysics(events);
-    const a = makeShooter(makeAi(new BrainPlayer(phys), phys), dist, new Rng(1), { alertness: 1 });
+    const a = makeShooter(makeAi(new BrainPlayer(phys), phys), dist, new Rng(1));
     let t = 0;
     for (; t < 2.5 && !a.hasTarget; t += DT) a.sense(DT);
-    assert.ok(Math.abs(t - acquireSeconds(dist, 1)) <= 4 * DT, `acquire ${dist}m t=${t}`);
     inRange(`acquire ${dist}m`, t, BASELINE.acquire[dist]);
   }
 });
@@ -142,24 +123,19 @@ test('the player is recognised after a moment that grows with distance', (): voi
 function range(
   dist: number,
   stance: PlayerStance = 'stand'
-): { a: Agent; shots: boolean[]; rateAt: (speed: number, sustained?: boolean) => number } {
+): { a: Agent; shots: boolean[]; rateAt: (speed: number, spraying?: boolean) => number } {
   const phys = eventPhysics(events);
   const ai = makeAi(new BrainPlayer(phys, stance), phys);
-  const a = makeShooter(ai, dist, new Rng(SEEDS[0]), {
-    hasTarget: true,
-    wantFire: true,
-    rifle: { burstLeft: 2000, ammo: 2000 },
-  });
+  const a = makeShooter(ai, dist, new Rng(SEEDS[0]), { hasTarget: true, wantFire: true });
   ai.playerPosition(a.lastKnown);
   const shots = recordShots(ai);
   /** Hit rate while moving at `speed`, letting the recoil of a long spray build up or not. */
-  const rateAt = (speed: number, sustained = false): number => {
+  const rateAt = (speed: number, spraying = false): number => {
     a.speed = speed;
     shots.length = 0;
     for (let i = 0; i < 220; i++) {
-      if (!sustained) a.rifle.kick = 0;
-      dumpShots(a, 1);
-      a.rifle.kick = Math.min(a.rifle.kick, 6);
+      if (!spraying) a.rifle.sway = 0;
+      dumpShots(a, 1, spraying ? 1 / RIFLE.rate : 0);
     }
     return hitRate(shots);
   };
@@ -171,33 +147,16 @@ test('a settled soldier hits what shows of the player', (): void => {
     inRange(`settled ${stance} ${dist}m`, range(dist, stance).rateAt(0), window);
 });
 
-test('moving, a long spray and being hit spoil the aim', (): void => {
-  const { a, rateAt } = range(10);
-  const running = rateAt(3);
-  a.suppression = 1;
-  const pinned = rateAt(3);
-  a.suppression = 0;
-  a.rifle.fireCooldown = 1;
+test('moving and a long spray spoil the aim until it settles', (): void => {
+  const { a, rateAt } = range(25);
+  const rested = rateAt(0),
+    spraying = rateAt(0, true),
+    running = rateAt(3);
+  assert.ok(spraying < rested * 0.8, `spray ${spraying.toFixed(3)} vs ${rested.toFixed(3)}`);
+  assert.ok(running < spraying, `run ${running.toFixed(3)} vs ${spraying.toFixed(3)}`);
   a.speed = 0;
-  a.rifle.update(COMBAT.settleTime);
-  const settled = rateAt(0);
-  assert.ok(running < settled * 0.8, `running ${running.toFixed(3)} vs ${settled.toFixed(3)}`);
-  assert.ok(
-    pinned < running && pinned > running * 0.45,
-    `suppression adds to movement, not multiplies: ${pinned.toFixed(3)} vs ${running.toFixed(3)}`
-  );
-  const far = range(50);
-  const aimed = far.rateAt(0),
-    spraying = far.rateAt(0, true);
-  assert.ok(spraying < aimed * 0.8, `spray ${spraying.toFixed(3)} vs ${aimed.toFixed(3)}`);
-
-  // The first sight of the player spoils the aim less than moving does, and passes sooner.
-  a.wantFire = false;
-  a.unseen = COMBAT.resight + 0.1;
-  a.sense(0);
-  assert.ok(a.rifle.unsteady > 0 && a.rifle.unsteady < 1, `first sight ${a.rifle.unsteady}`);
-  a.rifle.update(COMBAT.settleTime * COMBAT.firstSight);
-  assert.equal(a.rifle.unsteady, 0, 'a soldier standing still settles within a moment');
+  a.rifle.pass(RIFLE.settle * 5, 0);
+  assert.ok(a.rifle.spread < RIFLE.spread * 1.1, 'standing still steadies it');
 });
 
 test('the gun follows the player at once, but fires only when it points at them', (): void => {
@@ -206,13 +165,6 @@ test('the gun follows the player at once, but fires only when it points at them'
   a.rifle.update(DT);
   assert.equal(shots.length, 0, 'the gun is still swinging round');
   assert.ok(a.aimTarget.distanceTo(a.lastKnown) < 0.1, 'aims where the player is now');
-
-  // The eyes see the chest over a wall that blocks the lower gun: it aims at the head instead.
-  a.targetVisible = true;
-  const chest = a.lastKnown.y;
-  a.rifle.muzzleClear = (target): boolean => target.y > chest + 0.2;
-  a.rifle.update(DT);
-  assert.ok(a.aimTarget.y > chest + 0.2, `aims at ${a.aimTarget.y}, chest ${chest}`);
 });
 
 test('aim IK leaves only a small bore residual', (): void => {
@@ -255,7 +207,6 @@ test('walls block acquisition and rounds', (): void => {
   assert.equal(a.hasTarget, false, 'must not acquire through a wall');
   a.hasTarget = true;
   a.wantFire = true;
-  a.rifle.burstLeft = 40;
   const shots = recordShots(ai);
   dumpShots(a, 30);
   assert.equal(shots.filter(Boolean).length, 0, 'rounds must not pass the wall');

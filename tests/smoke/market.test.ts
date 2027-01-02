@@ -644,8 +644,6 @@ test('market purchases, credits, grace period and armour', async (): Promise<voi
       quiet.reportRange > 0.1 * bare.reportRange && quiet.reportRange < 0.4 * bare.reportRange,
       `a suppressor shortens the ${id}'s blast without silencing it`
     );
-    assert.equal(quiet.crackRange, bare.crackRange, 'a suppressor cannot quiet the projectile');
-    assert.equal(bare.crackRange > 0, id !== 'mcx', 'only a supersonic round cracks');
   }
   const coldShot = { push: 0, travel: 0, rise: 0 };
   resolveShotRecoil(rifleBase.recoil, 1, coldShot);

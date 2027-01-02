@@ -6,6 +6,7 @@ import type { Agent } from './agent.ts';
 import { LadderMotor, ladderPhase, ladderSupported, ladderTraversalPoint } from './ladder.ts';
 import type { LadderCursor, LadderDescriptor } from './ladder.ts';
 import type { NavLadderStep, SurfaceNav } from './nav.ts';
+import { watch } from './sight.ts';
 
 /** Seconds before asking again for a way that was blocked. */
 const RETRY = 0.35;
@@ -220,7 +221,7 @@ export class LadderClimb {
     const l = this.live,
       c = agent.controller;
     if (!l || !c || dt <= 0) return;
-    agent.targetVisible = false;
+    watch(agent, null, dt);
     agent.position.copy(c.position);
     agent.wantFire = false;
     agent.aimWeight = 0;

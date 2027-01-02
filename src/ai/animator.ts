@@ -24,8 +24,6 @@ const AIM_PITCH = 0.95;
 const LOOK_YAW = 1.15;
 /** Last stretch of a limb's reach, eased into. */
 const SOFT_REACH = 0.02;
-/** Share of a duck he still takes with the rifle up: it has to clear what he shoots over. */
-const RAISED_DUCK = 0.3;
 /** Muzzle of a shouldered rifle, standing and on one knee, about the body's feet. */
 const PLANNED_MUZZLE = { side: -0.12, height: 1.41, crouched: 1.02, reach: 0.71 };
 
@@ -118,7 +116,6 @@ interface AnimatorState {
   lookTarget: THREE.Vector3 | null;
   /** 0 carries the rifle low, 1 has it shouldered and on target. */
   aimWeight: number;
-  suppress: number;
 }
 interface AnimatorOptions {
   weapon?: SoldierWeapon;
@@ -138,7 +135,6 @@ export class Animator {
     aimTarget: null,
     lookTarget: null,
     aimWeight: 1,
-    suppress: 0,
   };
   climbing = false;
   private onLadder = false;
@@ -163,13 +159,10 @@ export class Animator {
   private lungs = 0;
   private readonly raise = new Spring(4, 1);
   private readonly lower = new Spring(2.1, 0.78);
-  private readonly duck = new Spring(3.4, 0.6);
   private travel = 0;
   private run = 0;
   private hurt = 0;
   private climb = 0;
-  /** How hard he is ducking from fire, never quite still. */
-  private ducked = 0;
   /** How far the trailing boot of a kneel is up on its toes. */
   private heel = 0;
   private lookYaw = 0;
@@ -452,7 +445,7 @@ export class Animator {
       { footwork } = this;
     const { onLadder } = this;
     this.clock += dt;
-    this.lungs += dt * (1.5 + 1.1 * this.aim + 2 * this.duck.value);
+    this.lungs += dt * (1.5 + 1.1 * this.aim);
     if (this.airborne && !this.vaulting) {
       // Landing from a vault, the knees and trunk take the drop.
       this.sink.impulse(4.5);
@@ -460,22 +453,16 @@ export class Animator {
     }
     this.airborne = this.vaulting;
     const aim = this.climbing || this.vaulting ? 0 : st.aimWeight,
-      crouch = st.crouch && !this.climbing ? 1 : 0,
-      duck = this.climbing
-        ? 0
-        : min(1, st.suppress) * lerp(1, RAISED_DUCK, smoothstep(0.6, 1, aim));
+      crouch = st.crouch && !this.climbing ? 1 : 0;
     if (!this.started) {
       this.raise.reset(aim);
       this.lower.reset(crouch);
-      this.duck.reset(duck);
     }
     this.raise.step(dt, aim);
     // He lands on his knee with a cushion, but rises without a bounce.
     this.lower.freq = crouch ? 1.9 : 2.1;
     this.lower.damping = crouch ? 0.78 : 1;
     this.lower.step(dt, crouch);
-    this.duck.step(dt, duck);
-    this.ducked = this.duck.value * (1 + 0.16 * sin(this.clock * 9.1) * sin(this.clock * 3.7));
     this.travel = this.ease(this.travel, footwork.moving ? 1 : 0, 11, dt);
     this.run = this.ease(this.run, smoothstep(2.8, 3.9, footwork.speed), 8, dt);
     this.hurt = this.ease(this.hurt, st.hurt ? 1 : 0, 3, dt);
@@ -519,7 +506,7 @@ export class Animator {
     this.aimPitch = this.onPitch + this.swingPitch;
 
     // Feet lead: they step to the new stance while the weight is still on its way.
-    Pose.setStance(footwork.feet, aim, crouch, this.duck.target);
+    Pose.setStance(footwork.feet, aim, crouch);
 
     const spin = this.started ? wrapAngle(this.yaw - this.spun) : 0;
     this.spun = this.yaw;
@@ -563,7 +550,6 @@ export class Animator {
     const hurdle = Pose.envelope(vault, 0.2, 0.25);
     const drop =
       lerp(stand, gait.drop, travel) +
-      this.ducked * lerp(0.36, 0.06, crouched) +
       0.12 * abs(this.turned) +
       0.016 * this.breath +
       0.07 * max(0, footwork.slope) * travel +
@@ -580,7 +566,7 @@ export class Animator {
     pelvis.x +=
       -(gait.sway + 0.03 * favour) * over + 0.035 * shift - 0.045 * this.shift + this.shoveX.value;
     pelvis.y += (this.floor - root.y) / scale + bob - drop;
-    pelvis.z += wind + this.shoveZ.value - 0.05 * kneel - 0.05 * this.ducked;
+    pelvis.z += wind + this.shoveZ.value - 0.05 * kneel;
     pelvis.lerp(_v.set(0.05 * sway, 0.97, 0.06), this.climb);
     turn(
       this.turns[this.hips],
@@ -684,7 +670,6 @@ export class Animator {
       0.045 * (1 - travel) * abs(this.lower.velocity) +
       crouched * (1 - travel) * lerp(0.42, 0.22, this.aim) +
       0.17 * this.aim * (1 - crouched) +
-      0.62 * this.ducked +
       0.3 * this.hurt +
       this.surge.value +
       0.12 * this.climb
@@ -750,7 +735,6 @@ export class Animator {
     const pitch =
       lerp(this.lookPitch, this.aimPitch, aim) +
       0.1 * aim +
-      0.36 * this.ducked +
       0.4 * working +
       0.2 * this.hurt +
       0.6 * max(0, -slope) * travel * (1 - 0.7 * aim) +
@@ -761,7 +745,7 @@ export class Animator {
     turn(
       turns[this.neck],
       lerp(across, yaw, 0.45),
-      forward * 0.55 + pitch * 0.4 + 0.36 * aim + 0.2 * this.ducked,
+      forward * 0.55 + pitch * 0.4 + 0.36 * aim,
       0.05 * aim
     );
     for (const joint of this.spine) this.place(joint);
@@ -772,12 +756,7 @@ export class Animator {
     for (let i = 0; i < 2; i++) {
       const side = i === 0 ? -1 : 1;
       // Shoulders rise and roll in around a shouldered rifle.
-      turn(
-        _q,
-        -side * 0.1 * aim,
-        0,
-        -side * (0.09 * aim + 0.42 * this.ducked + 0.035 * breath - 1.2 * this.lag)
-      );
+      turn(_q, -side * 0.1 * aim, 0, -side * (0.09 * aim + 0.035 * breath - 1.2 * this.lag));
       turns[this.clavicles[i]].copy(turns[chest]).multiply(_q);
       this.place(this.clavicles[i]);
       this.place(this.arms[i].upper);
@@ -805,7 +784,7 @@ export class Animator {
         _v.set(
           lerp(carry.x, sx, aim) + 0.05 * this.run * swing,
           lerp(carry.y, sy, aim) + 0.014 * this.breath + this.lag * lerp(1.1, 0.7, aim),
-          lerp(carry.z, sz, aim) - 0.13 * this.ducked * (1 - aim)
+          lerp(carry.z, sz, aim)
         )
       )
       .applyQuaternion(turns[chest])
@@ -927,9 +906,7 @@ export class Animator {
     const plan = PLANNED_MUZZLE;
     _v.set(
       plan.side + sin(this.aimYaw) * plan.reach,
-      lerp(plan.height, plan.crouched, this.crouched) -
-        lerp(0.37, 0.1, this.crouched) * RAISED_DUCK * min(1, this.state.suppress) -
-        sin(this.aimPitch) * plan.reach,
+      lerp(plan.height, plan.crouched, this.crouched) - sin(this.aimPitch) * plan.reach,
       cos(this.aimYaw) * plan.reach
     );
     this.toWorld(_v, this.muzzlePlanned);

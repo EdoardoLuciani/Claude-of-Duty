@@ -75,17 +75,26 @@ screenshot; F8 downloads every run so far without stopping, and so does leaving 
 through `readTelemetry()`, which rejects other format versions. `tools/telemetry.ts` reports on an
 archive or compares several.
 
-A trained network (`src/ai/squad-brain.ts`) gives soldiers every order from the moment they appear:
-each picks where to go and how to shoot. They share what they have seen and heard, never the
-player's real position, and search the whole map until there is a sign of the player. The network is
-trained offline in [tools/squad-lab](tools/squad-lab/README.md), whose soldiers run the game's own
-rules: what they see and hear (`src/ai/sight.ts`, `evidence.ts`), believe (`squad-belief.ts`), weigh
-(`squad-options.ts`, `squad-policy.ts`, `squad-map.ts`) and carry out (`squad-mind.ts`,
-`trigger.ts`), with the numbers in `tuning.ts`. Change a rule there, never in only one of the two,
-and retrain afterwards. Only bodies differ: the game moves them with physics and animation, training
-from place to place. The asset build writes
-the network and the map's sightlines and routes to `public/models/squads/`; Survival does not start
-without them.
+A trained network (`src/ai/squad-brain.ts`) gives soldiers every order: a few times a second each
+picks where to go, its stance, where to look, whether to shoot and whether to throw a grenade. The
+rules it fights by are few, and training in [tools/squad-lab](tools/squad-lab/README.md) runs the
+same code:
+
+- **Seeing** (`sight.ts`): the player is in front with nothing in the way. Reacting takes a moment,
+  longer when far.
+- **Hearing** (`squad-belief.ts`): shots, steps and other noises tell roughly where the player is,
+  the fainter the less precisely. A bullet that hits gives its shooter away.
+- **Knowing** (`squad-belief.ts`): all soldiers share one map of where the player may be, and nothing
+  else. They never know the player's real position or gun.
+- **Choosing** (`squad-options.ts`, `squad-policy.ts`, `squad-map.ts`): the network scores a random
+  handful of options.
+- **Doing** (`squad-mind.ts`, `trigger.ts`): pace, turning, and a rifle whose aim shots and movement
+  throw off until it settles.
+
+The numbers are in `tuning.ts`. Change a rule there, never in only one of the two, and retrain
+afterwards. Only bodies differ: the game moves them with physics and animation, training from place
+to place. The asset build writes the network and the map's sightlines and routes to
+`public/models/squads/`; Survival does not start without them.
 
 The Start handoff and the market overlay keep gameplay suspended until the browser answers the
 pointer-lock request (`src/ui/mouse-capture.ts`). A denied lock never blocks play.
@@ -321,11 +330,7 @@ GLBs and `tools/build-assets.ts` rebuilds stale ones during dev and build.
   magnified scope ADS, so the bore stays inside the aperture. Shots follow the bore with fixed
   mechanical dispersion: stance and movement move the barrel, never widen the cone.
 - Only muzzle devices change the report, blast shake and flash.
-- AI soldiers hear a shot two ways. The muzzle blast carries to the build's `reportRange` and
-  gives away roughly where the shooter is; only muzzle devices change it. A supersonic round's
-  crack carries `crackRange` from the flown `bullet:segment` path and points at the path,
-  never the shooter. It is the weakest evidence: any fresh contact outranks it, and a blast or
-  hit replaces it.
+- AI soldiers hear a shot as far as the build's `reportRange`.
 - Read `RAIL_MODULES` and `suppresses()`, never attachment IDs. Stock, suppressor and
   brake are mutually exclusive. A failed asset disables only its own key.
 - The bore exit is the fitted device's socket, else the weapon's; keep the base socket as

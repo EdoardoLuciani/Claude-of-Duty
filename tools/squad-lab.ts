@@ -1,9 +1,8 @@
 /**
- * Train the soldiers' network, compare it with the hand-written squad it replaced, or watch both
- * fight. See tools/squad-lab/README.md.
+ * Train the soldiers' network, measure it, or watch it fight. See tools/squad-lab/README.md.
  *
  *   bun tools/squad-lab.ts train [--millions 20] [--resume brains] [--out brains] [--threads n]
- *                                [--novelty 0.3] [--seed 1]
+ *                                [--seed 1]
  *   bun tools/squad-lab.ts eval [--brains file] [--floor W5,E1@7m] [--soldiers 4]
  *   bun tools/squad-lab.ts replay [--brains file] [--floor W5] [--soldiers 4] [--each 6]
  *                                 [--out page]
@@ -27,7 +26,6 @@ const { values: args, positionals } = parseArgs({
   options: {
     millions: { type: 'string', default: '20' },
     threads: { type: 'string', default: String(Math.ceil(availableParallelism() * 0.75)) },
-    novelty: { type: 'string', default: '0.3' },
     seed: { type: 'string', default: '1' },
     resume: { type: 'string' },
     brains: { type: 'string', default: SHIPPED },
@@ -44,7 +42,6 @@ if (command === 'train') {
   await train({
     millions: Number(args.millions),
     threads: Number(args.threads),
-    novelty: Number(args.novelty),
     seed: Number(args.seed),
     resume: args.resume,
     out,

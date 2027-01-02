@@ -177,7 +177,7 @@ test('an export holds one file per run and the marks, and recording goes on', as
     speed: 0,
     stance: 'stand',
     rounds: 3,
-    spread: { base: 0.01234, suppression: 0 },
+    spread: { rested: 0.01234, sway: 0 },
   });
   events.emit('player:death', { position: new Vector3(), from: null, amount: 100 });
   ctx.time.elapsed = 50; // The game-over screen is not part of the run.
@@ -209,7 +209,7 @@ test('an export holds one file per run and the marks, and recording goes on', as
     assert.deepEqual([kill.data.target, kill.data.source], [`ai:${soldier.id}`, 'player']);
     assert.deepEqual([kill.data.weapon, kill.data.shot], ['grenade', 7]);
     assert.deepEqual(shot.data.from, [1, 2, 3]);
-    assert.deepEqual(shot.data.spread, { base: 0.01234, suppression: 0 });
+    assert.deepEqual(shot.data.spread, { rested: 0.01234, sway: 0 });
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }

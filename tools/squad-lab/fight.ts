@@ -1,70 +1,54 @@
 /**
  * A simplified firefight on the game's own map: up to six soldiers against one player. Soldiers
- * see, hear, decide and shoot by the game's own code (src/ai); only what physics and animation do
+ * see, hear, choose and shoot by the game's own code (src/ai); only what physics and animation do
  * there is approximated here. The player's armour and aim follow recorded games. Nobody knows more
  * than they have seen or heard.
  */
-import { type Contact, DOUBT, EVIDENCE, type EvidenceKind, note } from '../../src/ai/evidence.ts';
 import { THROW_RELEASE, THROW_TIME } from '../../src/ai/poses.ts';
+import { inView, watch, type Watcher } from '../../src/ai/sight.ts';
+import { Belief, type Eye, Outlook } from '../../src/ai/squad-belief.ts';
+import { RUN_SPEED, type SquadMap, TRACK } from '../../src/ai/squad-map.ts';
+import { Mind, pace, THINK, TURN } from '../../src/ai/squad-mind.ts';
 import {
-  BLAST_LOUDNESS,
-  hear,
-  inView,
-  recover,
-  seeing,
-  STEP_LOUDNESS,
-  suppress,
-  watch,
-  type Watcher,
-} from '../../src/ai/sight.ts';
-import { Belief, type Eye, Outlook, TRACK } from '../../src/ai/squad-belief.ts';
-import { RUN_SPEED, type SquadMap, type Stance } from '../../src/ai/squad-map.ts';
-import { Mind, pace, stride, THINK, turnRate } from '../../src/ai/squad-mind.ts';
-import {
-  BURST,
   CONTINUE,
-  endangers,
+  COVERED,
+  DIRECT,
   type Fighter,
   GRENADE,
   LONG_FIGHT,
   type Mate,
-  MOVES,
   type Options,
-  type Order,
-  QUIET,
   STAY,
   STRIKE,
   type Team,
   THROW_RANGE,
   WAYS,
 } from '../../src/ai/squad-options.ts';
-import { total, Trigger } from '../../src/ai/trigger.ts';
-import { COMBAT, SNEAK_PACE, VARIANT_NAMES, WAVE_SPAWN } from '../../src/ai/tuning.ts';
+import { Trigger } from '../../src/ai/trigger.ts';
+import { RIFLE, STEP_LOUDNESS, WAVE_SPAWN } from '../../src/ai/tuning.ts';
 import { GRENADE_DAMAGE, GRENADE_FUSE, GRENADE_RADIUS } from '../../src/core/grenades.ts';
-import { clamp, TAU, wrapAngle } from '../../src/core/math.ts';
+import { clamp, wrapAngle } from '../../src/core/math.ts';
 import type { Rng } from '../../src/core/rng.ts';
 import { HEALING, HEALTH } from '../../src/player/tuning.ts';
 import { STRIKE as MISSILE } from '../../src/radio/index.ts';
 import { BASE_ATTACHMENTS, buildDef } from '../../src/weapons/attachment-rules.ts';
 import type { WeaponId } from '../../src/weapons/defs.ts';
 
-/** Seconds in a tick. */
-export const DT = 0.25;
+/** Seconds in a tick; everyone decides on each. */
+export const DT = THINK;
 /** The two sides, each with its own network. */
 export const SQUAD = 0;
 export const PLAYER = 1;
 /** Numbers only the outcome estimate used in training may read. */
-export const TRUTH = 14;
+export const TRUTH = 13;
 /** Ways the squad's first 30 seconds can look, by `Fight.approach`. */
 export const APPROACHES = 24;
 /** Most soldiers in one fight. */
 export const CROWD = 6;
 /** The player cooks grenades: this much fuse is left when one lands. */
 const COOKED = [0.5, 2] as const;
-/** Chance that someone moving is heard in one tick, running and sneaking. */
-const STEP = { run: 0.7, sneak: 0.4 };
-/** How far the player hears running soldiers, metres. */
-const HEAR_STEPS = 24;
+/** Metres a soldier's rifle carries to the player. */
+const RIFLE_LOUDNESS = 150;
 /** Share of fights that start with a shot from the player; waves otherwise know nothing. */
 const NOISE = 0.35;
 /** A soldier's trigger is worked this often, seconds: no faster than a round leaves the gun. */
@@ -109,8 +93,9 @@ const GUNS = [
   gun(0.1, 1, 90, 0.27, 0.011, 'lmg'),
   gun(1.9, 1, 138, 0.95, 0.004, 'sniper'),
 ] as const;
-/** The player's pace, against a soldier's at a run. */
+/** The player's pace, against a soldier's, and how much worse they aim on the move. */
 const PLAYER_PACE = 1.2;
+const PLAYER_MOVING = 2.5;
 
 /** Chance that a normal error of width `s` stays within `half`. */
 function within(half: number, s: number): number {
@@ -167,7 +152,7 @@ export class Arena {
 }
 
 /** One body in the fight. */
-export class Unit extends Mind implements Mate, Watcher, Contact {
+export class Unit extends Mind implements Mate {
   /** Walking between places: seconds left and in all. */
   from: number;
   to: number;
@@ -179,23 +164,14 @@ export class Unit extends Mind implements Mate, Watcher, Contact {
   strikes = 0;
   bandages = 0;
   healing = 0;
-  /** What a soldier makes of the player. */
-  awareness = 0;
-  alertness = 0;
-  hasTarget = false;
-  targetVisible = false;
-  visualAge = Infinity;
-  unseen = Infinity;
-  lastKnownKind: EvidenceKind | null = null;
-  lastKnownAge = Infinity;
-  readonly lastKnown = { x: 0, y: 0, z: 0 };
-  /** How far the player's recognition of each soldier has got. */
-  readonly aware = new Float64Array(CROWD);
-  /** Which enemies are in view and recognised. */
-  readonly sees = new Uint8Array(CROWD);
-  /** Where the player was last in view. */
-  target: number;
-  suppression = 0;
+  /** What it sees of each enemy. */
+  readonly views: readonly Watcher[] = Array.from({ length: CROWD }, () => ({
+    looked: 0,
+    hasTarget: false,
+  }));
+  readonly trigger = new Trigger();
+  /** Seconds since being hit. */
+  hurtAge = Infinity;
   /** Seconds until the player's next shot. */
   cool = 0;
   /** Seconds until the magazine is changed, and the grenade arm is back. */
@@ -209,22 +185,23 @@ export class Unit extends Mind implements Mate, Watcher, Contact {
 
   constructor(
     readonly side: typeof SQUAD | typeof PLAYER,
+    /** Its number within its side. */
+    readonly index: number,
     at: number,
     public yaw: number,
-    readonly full: number,
-    readonly trigger: Trigger,
-    rng: Rng
+    readonly full: number
   ) {
-    super(0, rng);
-    this.from = this.to = this.target = at;
+    super();
+    this.from = this.to = at;
     this.hp = full;
+    this.look = yaw;
   }
 
-  get seeing(): boolean {
-    return this.sees.includes(1);
-  }
   get alive(): boolean {
     return this.hp > 0;
+  }
+  get seeing(): boolean {
+    return this.views.some((v): boolean => v.hasTarget);
   }
   get moving(): boolean {
     return this.left > 0;
@@ -236,39 +213,9 @@ export class Unit extends Mind implements Mate, Watcher, Contact {
   get dest(): number {
     return this.path.length ? this.path[0] : this.to;
   }
-  get stand(): Stance {
-    return this.climbing ? 0 : this.posture(this.moving);
-  }
-  /** Metres per second under way. */
+  /** Metres a second under way. */
   get pace(): number {
-    const crouched = this.order === QUIET;
-    if (this.side === PLAYER) return RUN_SPEED * (crouched ? SNEAK_PACE : PLAYER_PACE);
-    return pace(stride(this.firing, crouched), crouched, this.suppression);
-  }
-  get speed(): number {
-    return this.moving ? this.pace : 0;
-  }
-  get firing(): boolean {
-    return this.fires(this) && this.reload <= 0;
-  }
-
-  /** One tick on a soldier's trigger: adds the spread each round is fired with. */
-  shoot(may: boolean, rng: Rng, spreads: number[]): void {
-    const { trigger, speed, style } = this;
-    if (style) trigger.style = style;
-    for (let t = 0; t < DT - 1e-6; t += BEAT) {
-      trigger.pass(BEAT, speed);
-      const busy = this.reload > 0 || this.throwing > 0;
-      this.reload -= BEAT;
-      this.throwing -= BEAT;
-      if (busy || !may) continue;
-      const reload = trigger.reload();
-      if (reload) this.reload = reload;
-      else if (trigger.due(this.suppression, rng)) {
-        spreads.push(total(trigger.spread(this.suppression)));
-        trigger.fired(BEAT);
-      }
-    }
+    return pace(this.stance) * (this.side === PLAYER && !this.stance ? PLAYER_PACE : 1);
   }
 }
 
@@ -350,7 +297,8 @@ export class Fight {
     readonly rng: Rng,
     { soldiers, floor, start, handicap }: Setup
   ) {
-    const { map, ground } = arena;
+    const { map, ground } = arena,
+      anyway = (): number => rng.range(-Math.PI, Math.PI);
     this.sum = new Float64Array(map.n);
     this.floor = floor === undefined ? null : arena.floors[floor].places;
     const home = start?.player ?? (this.floor ? rng.pick(this.floor)! : rng.int(0, map.n - 1));
@@ -361,33 +309,20 @@ export class Fight {
     const spawns = hidden.length ? hidden : ground;
     for (let i = 0; i < soldiers; i++) {
       const at = start ? map.beside(start.squad, rng) : rng.pick(spawns)!;
-      this.units.push(
-        new Unit(
-          SQUAD,
-          at,
-          rng.range(-Math.PI, Math.PI),
-          100,
-          new Trigger(VARIANT_NAMES[i % VARIANT_NAMES.length], rng),
-          rng
-        )
-      );
+      this.units.push(new Unit(SQUAD, i, at, anyway(), 100));
     }
     this.soldiers = this.units.slice();
-    // Nothing the soldiers can tell, such as their number, gives the player's gun away. Plates
-    // take a share off a hit and then absorb the rest.
     const armed = rng.pick(GUNS);
     this.gun = { ...armed, spread: armed.spread * handicap };
+    // Plates take a share off a hit and then absorb the rest.
+    const plates = rng.int(0, HEALTH.maxArmour / HEALTH.plateSize) * HEALTH.plateSize;
     this.player = new Unit(
       PLAYER,
+      0,
       home,
-      rng.range(-Math.PI, Math.PI),
-      HEALTH.max +
-        (rng.int(0, HEALTH.maxArmour / HEALTH.plateSize) * HEALTH.plateSize) /
-          (1 - HEALTH.armourReduction),
-      new Trigger('vanguard', rng),
-      rng
+      anyway(),
+      HEALTH.max + plates / (1 - HEALTH.armourReduction)
     );
-    this.player.decideAt = 0;
     this.player.grenades = rng.int(1, 3);
     this.player.strikes = rng.int(0, 2);
     this.player.bandages = HEALING.startCount;
@@ -396,13 +331,8 @@ export class Fight {
       new Side(this.soldiers, [this.player], this.grenades, map),
       new Side([this.player], this.soldiers, this.grenades, map),
     ];
-    // The player expects company; soldiers only know more when a shot gave the player away.
-    for (const [k, s] of this.soldiers.entries()) {
-      this.giveAway(s, 9);
-      this.sides[PLAYER].beliefs[k].update([]);
-    }
     if (start || rng.float() < NOISE) {
-      this.alert(home, EVIDENCE.GUNFIRE, armed.report);
+      this.noise(this.player, armed.report);
       this.sides[SQUAD].beliefs[0].update([]);
     }
     this.refresh();
@@ -430,15 +360,12 @@ export class Fight {
     this.t += DT;
     this.blasts.length = 0;
     this.travel();
-    player.trigger.pass(DT, player.speed);
-    player.throwing -= DT;
     this.look();
     this.shoot();
     this.explode();
     for (const u of units) {
       u.hurtAge += DT;
-      u.lastKnownAge += DT;
-      if (!u.climbing) recover(u, DT);
+      u.throwing -= DT;
       if (u.bandages && u.alive && u.hp < 60 && u.hurtAge > 3 && !u.seeing) {
         u.healing += DT;
         if (u.healing < HEALING.duration) continue;
@@ -455,7 +382,7 @@ export class Fight {
     const dead = !player.alive,
       late = this.t >= LONG_FIGHT;
     // Waiting forever loses: they have to finish the job.
-    for (const s of soldiers) s.reward += (dead ? 1 : late ? -0.8 : 0) - 0.006 * (1 + s.haste) * DT;
+    for (const s of soldiers) s.reward += (dead ? 1 : late ? -0.8 : 0) - 0.006 * DT;
     player.reward -= dead ? 1 : late ? 0.3 : 0;
     this.over = dead || late || this.living === 0;
   }
@@ -482,7 +409,7 @@ export class Fight {
   }
 
   private travel(): void {
-    const { units, rng } = this,
+    const { units } = this,
       { map } = this.arena;
     for (const u of units) {
       if (!u.alive) continue;
@@ -509,11 +436,7 @@ export class Fight {
         u.left -= used;
         budget -= used;
       }
-      const quiet = u.order === QUIET;
-      if (!u.moving || rng.float() >= (quiet ? STEP.sneak : STEP.run)) continue;
-      if (u.side === PLAYER)
-        this.alert(u.place, EVIDENCE.SOUND, quiet ? STEP_LOUDNESS.walk : STEP_LOUDNESS.run);
-      else if (!quiet) this.overhear(u, HEAR_STEPS, 0.12);
+      if (u.moving) this.noise(u, u.stance ? STEP_LOUDNESS.walk : STEP_LOUDNESS.run);
     }
   }
   /** One body per place and one climber per ladder. Bodies squeeze past after a second. */
@@ -528,69 +451,31 @@ export class Fight {
   }
 
   private look(): void {
-    for (const u of this.units) {
-      if (!u.alive) {
-        u.sees.fill(0);
-        continue;
-      }
-      const yaw = this.gaze(u),
-        rate = (u.side === SQUAD ? turnRate(u.speed) : TAU) * DT;
-      u.yaw += clamp(wrapAngle(yaw - u.yaw), -rate, rate);
-      if (u.side === SQUAD) this.spy(u);
-      else this.scan(u);
-    }
-  }
-  /** What a soldier sees of the player. */
-  private spy(u: Unit): void {
-    const { player } = this,
-      { map } = this.arena,
-      { pos } = map,
-      { place } = u,
-      at = player.place,
-      x = pos[at * 3],
-      y = pos[at * 3 + 1],
-      z = pos[at * 3 + 2],
-      visible =
-        player.alive &&
-        !u.climbing &&
-        map.seen(u.stand, player.stand, place, at) > 0 &&
-        inView(u, u.yaw, x - pos[place * 3], y - pos[place * 3 + 1], z - pos[place * 3 + 2]);
-    if (visible) {
-      note(u, EVIDENCE.VISUAL, 0, x, y, z);
-      u.target = at;
-    }
-    if (watch(u, visible ? map.distance(place, at) : null, DT)) {
-      u.trigger.startle();
-      u.hurry(this.t);
-    }
-    u.sees[0] = +seeing(u);
-    if (u.seeing) this.sides[SQUAD].beliefs[0].sight(at);
-  }
-  /** What the player sees of the soldiers. */
-  private scan(u: Unit): void {
     const { map } = this.arena,
-      { place, stand, yaw } = u,
-      cone = u.seeing || u.hurtAge < 3 ? 0.42 : 0.62;
-    for (const [k, foe] of this.soldiers.entries()) {
-      u.sees[k] = 0;
-      if (!foe.alive) {
-        u.aware[k] = 0;
-        continue;
+      { pos } = map;
+    for (const u of this.units) {
+      const { place } = u,
+        { enemies, beliefs } = this.sides[u.side],
+        foe = this.closest(u),
+        rate = (u.side === SQUAD ? TURN : Infinity) * DT,
+        want = foe ? map.bearing(place, foe.place) : u.look;
+      u.yaw += clamp(wrapAngle(want - u.yaw), -rate, rate);
+      for (const [k, e] of enemies.entries()) {
+        const at = e.place * 3,
+          visible =
+            u.alive &&
+            e.alive &&
+            !u.climbing &&
+            map.seen(u.stance, e.stance, place, e.place) > 0 &&
+            inView(
+              u.yaw,
+              pos[at] - pos[place * 3],
+              pos[at + 1] - pos[place * 3 + 1],
+              pos[at + 2] - pos[place * 3 + 2]
+            );
+        watch(u.views[k], visible ? map.distance(place, e.place) : null, DT);
+        if (u.views[k].hasTarget) beliefs[k].sight(e.place);
       }
-      const at = foe.place,
-        shown = map.seen(stand, foe.stand, place, at),
-        away = map.distance(place, at);
-      if (
-        shown > 0 &&
-        (away < COMBAT.closeAcquire || Math.cos(map.bearing(place, at) - yaw) > cone)
-      ) {
-        const quick = 0.16 + away * COMBAT.acquirePerM + (u.hurtAge < 6 ? 0 : 0.2),
-          still = foe.moving ? 1 : 1.5;
-        u.aware[k] = Math.min(1, u.aware[k] + (DT * Math.max(shown, 0.34)) / (quick * still));
-        if (u.aware[k] < 1) continue;
-        u.sees[k] = 1;
-        this.sides[PLAYER].beliefs[k].sight(at);
-      } else u.aware[k] = Math.max(0, u.aware[k] - DT * COMBAT.acquireDecay);
     }
   }
   /** The closest enemy in view. */
@@ -599,7 +484,7 @@ export class Fight {
     let best: Unit | null = null,
       least = Infinity;
     for (let k = 0; k < enemies.length; k++) {
-      if (!u.sees[k]) continue;
+      if (!u.views[k].hasTarget) continue;
       const d = this.arena.map.distance(u.place, enemies[k].place);
       if (d < least) {
         least = d;
@@ -608,91 +493,78 @@ export class Fight {
     }
     return best;
   }
-  /** Where a unit turns its head. */
-  private gaze(u: Unit): number {
-    const { map } = this.arena,
-      foe = u.targetVisible ? this.player : this.closest(u),
-      { place } = u;
-    if (foe) return map.bearing(place, foe.place);
-    const heading = u.moving ? map.bearing(u.from, u.to) : null;
-    return (
-      u.gaze(u, map.pos[place * 3], map.pos[place * 3 + 2], heading) ??
-      this.sides[u.side].outlook.face(place, u.stand, u.yaw)
-    );
-  }
 
   private shoot(): void {
     const { map } = this.arena,
       { units, rng, gun } = this;
     hits.length = 0;
     for (const u of units) {
-      const foe = u.side === PLAYER ? this.closest(u) : u.fires(u) ? this.player : null,
-        there = foe && u.seeing ? foe.place : u.target,
-        may = !!foe && this.mayFire(u, there);
+      const foe = this.closest(u),
+        may = !!foe && foe.alive && u.shoot && this.mayFire(u, foe.place);
       spreads.length = 0;
-      if (u.side === SQUAD) u.shoot(may, rng, spreads);
+      if (u.side === SQUAD) this.pull(u, may);
       else if (may) {
-        const wide = gun.spread * (1 + 0.3 * u.suppression) * (1 + 1.6 * u.trigger.unsteady);
+        const wide = gun.spread * (u.moving ? PLAYER_MOVING : 1);
         for (; u.cool < DT; u.cool += gun.wait)
           for (let k = 0; k < gun.pellets; k++) spreads.push(wide);
       }
       u.cool = Math.max(0, u.cool - DT);
       if (!foe || !spreads.length) continue;
       u.shots += spreads.length;
-      const away = Math.max(1, map.distance(u.place, there)),
-        shown = u.seeing ? map.seen(u.stand, foe.stand, u.place, foe.place) : 0,
-        tall = (foe.stand === 0 ? 0.85 : 0.5) * shown,
+      const away = Math.max(1, map.distance(u.place, foe.place)),
+        shown = map.seen(u.stance, foe.stance, u.place, foe.place),
+        tall = (foe.stance ? 0.5 : 0.85) * shown,
         reach = (foe.moving ? 1.35 : 1) * away,
         steady = u.side === SQUAD ? 1 : gun.steady;
       let landed = 0;
-      for (const spread of shown > 0 ? spreads : []) {
-        const wide = spread * reach;
-        if (rng.float() < steady * within(0.23, wide) * within(tall, COMBAT.spreadY * wide))
+      for (const spread of spreads)
+        if (rng.float() < steady * within(0.23, spread * reach) * within(tall, spread * reach))
           landed++;
-      }
-      // Fire on an empty spot bothers nobody.
-      const close = map.distance(foe.place, there) < 3;
-      hits.push({
-        u,
-        foe,
-        rounds: close ? spreads.length : 0,
-        landed,
-        damage: landed * (u.side === SQUAD ? COMBAT.damage : gun.damage),
-      });
+      hits.push({ u, foe, damage: landed * (u.side === SQUAD ? RIFLE.damage : gun.damage) });
     }
-    for (const { u, foe, rounds, landed, damage } of hits) {
-      if (rounds) {
-        // A miss does not spoil a soldier's aim, but it does make them think again.
-        suppress(foe, u.side === SQUAD ? 0.05 * rounds : landed * COMBAT.suppressHit);
-        this.alarm(foe, u.place, damage > 0);
-      }
-      if (u.side === PLAYER) this.alert(u.place, EVIDENCE.GUNFIRE, gun.report);
-      else this.overhear(u, Infinity, 0.06);
+    for (const { u, foe, damage } of hits) {
+      this.noise(u, u.side === SQUAD ? RIFLE_LOUDNESS : gun.report);
+      if (damage) this.giveAway(u, 1);
       this.wound(foe, damage);
     }
   }
-  /** Whether a unit may shoot at a place: nobody shoots through a teammate. */
+  /** One tick on a soldier's trigger: adds the spread each round is fired with. */
+  private pull(u: Unit, may: boolean): void {
+    const { trigger } = u,
+      speed = u.moving ? u.pace : 0;
+    for (let t = 0; t < DT - 1e-6; t += BEAT) {
+      trigger.pass(BEAT, speed);
+      u.reload -= BEAT;
+      if (!may || u.reload > 0 || u.throwing > 0 || trigger.cooldown > 0) continue;
+      const reload = trigger.reload();
+      if (reload) {
+        u.reload = reload;
+        continue;
+      }
+      spreads.push(trigger.spread);
+      trigger.fired(BEAT);
+    }
+  }
+  /** Whether the gun points at a place, and no teammate is in the way. */
   private mayFire(u: Unit, there: number): boolean {
-    const { arena, units } = this,
-      { map } = arena,
+    const { map } = this.arena,
       { pos } = map;
-    if (!u.alive || u.climbing) return false;
-    if (Math.abs(wrapAngle(map.bearing(u.place, there) - u.yaw)) > 0.5) return false;
+    if (Math.cos(map.bearing(u.place, there) - u.yaw) < RIFLE.aligned) return false;
     const a = u.place * 3,
       b = there * 3,
       away = Math.max(1, map.distance(u.place, there)),
       x = (pos[b] - pos[a]) / away,
       y = (pos[b + 1] - pos[a + 1]) / away,
       z = (pos[b + 2] - pos[a + 2]) / away;
-    for (const o of units) {
-      if (o === u || o.side !== u.side || !o.alive) continue;
+    for (const o of this.sides[u.side].units) {
+      if (o === u || !o.alive) continue;
       const p = o.place * 3,
         dx = pos[p] - pos[a],
         dy = pos[p + 1] - pos[a + 1],
         dz = pos[p + 2] - pos[a + 2],
         along = dx * x + dy * y + dz * z;
       if (along <= 0.3 || along >= away) continue;
-      if ((dx - x * along) ** 2 + (dy - y * along) ** 2 + (dz - z * along) ** 2 < 0.5 ** 2)
+      if ((dx - x * along) ** 2 + (dy - y * along) ** 2 + (dz - z * along) ** 2 < 0.3 ** 2)
         return false;
     }
     return true;
@@ -704,6 +576,7 @@ export class Fight {
       dealt = Math.min(damage, u.hp),
       share = dealt / u.full;
     u.hp -= dealt;
+    u.hurtAge = 0;
     // They win and lose together: every hit and every loss counts for all of them.
     if (u === player) {
       for (const s of soldiers) s.reward += 0.5 * share;
@@ -713,8 +586,9 @@ export class Fight {
     player.reward += (0.45 * share) / soldiers.length;
     for (const s of soldiers) s.reward -= 0.05 * share;
     if (u.alive) return;
+    for (const v of u.views) watch(v, null, 0);
     this.sides[SQUAD].deaths.push({ place: u.place, t: this.t });
-    for (const s of soldiers) s.reward -= 0.15 * 3 ** s.care;
+    for (const s of soldiers) s.reward -= 0.15;
     player.reward += 0.9 / soldiers.length;
   }
 
@@ -733,65 +607,27 @@ export class Fight {
   private detonate(at: number, radius: number, damage: number): void {
     const { map } = this.arena;
     this.blasts.push(at);
-    this.alert(at, EVIDENCE.BLAST, BLAST_LOUDNESS);
     for (const u of this.units) {
       const { place } = u,
         left = 1 - map.distance(place, at) / radius;
       // A blast reaches round a corner, weaker.
-      const open = map.seen(1, u.stand, at, place) > 0 ? 1 : map.travel(at, place) < 1 ? 0.65 : 0;
-      if (left <= 0 || open === 0) continue;
-      this.alarm(u, at, true);
-      suppress(u, COMBAT.suppressBlast * left * open + (u.side === SQUAD ? COMBAT.suppressHit : 0));
-      this.wound(u, damage * left ** (u.side === PLAYER ? 1.6 : 2) * open);
+      const open = map.seen(1, u.stance, at, place) > 0 ? 1 : map.travel(at, place) < 1 ? 0.65 : 0;
+      if (left > 0) this.wound(u, damage * left ** (u.side === PLAYER ? 1.6 : 2) * open);
     }
   }
 
-  /** Hit, or only shot at. */
-  private alarm(u: Unit, from: number, hit: boolean): void {
-    if (u.side === SQUAD) {
-      u.alarm(hit, this.t);
-      u.alertness = 1;
-      return;
-    }
-    // The player turns to whatever hit them.
-    u.hurtAge = Math.min(u.hurtAge, hit ? 0 : 1);
-    if (from === u.place) return;
-    const { pos } = this.arena.map;
-    u.lastKnownAge = 0;
-    u.lastKnown.x = pos[from * 3];
-    u.lastKnown.z = pos[from * 3 + 2];
+  /** `u` makes a noise that carries `loudness` metres; whichever enemy is closest hears it best. */
+  private noise(u: Unit, loudness: number): void {
+    let away = loudness;
+    for (const e of this.sides[u.side].enemies)
+      if (e.alive) away = Math.min(away, this.arena.map.distance(e.place, u.place));
+    if (away < loudness) this.giveAway(u, away / loudness);
   }
-  /** Soldiers in earshot hear something at `place`. */
-  private alert(place: number, kind: EvidenceKind, loudness: number): void {
-    const { rng, soldiers } = this,
-      { map } = this.arena,
-      [belief] = this.sides[SQUAD].beliefs,
-      doubt = DOUBT[kind],
-      x = map.pos[place * 3],
-      y = map.pos[place * 3 + 1],
-      z = map.pos[place * 3 + 2];
-    for (const s of soldiers) {
-      if (!s.alive) continue;
-      const away = map.distance(s.place, place);
-      if (!hear(s, kind, loudness, away, x, y, z, rng) || !doubt) continue;
-      belief.note(s.lastKnown.x, s.lastKnown.y, s.lastKnown.z, doubt);
-    }
-  }
-  /** The player learns roughly where a soldier is, if they can hear them. */
-  private overhear(u: Unit, limit: number, perMetre: number): void {
-    const close = this.arena.map.distance(this.player.place, u.place);
-    if (close < limit) this.giveAway(u, 1 + perMetre * close);
-  }
-  private giveAway(u: Unit, doubt: number): void {
-    const { rng } = this,
-      { pos } = this.arena.map,
-      at = u.place * 3;
-    this.sides[PLAYER].beliefs[this.soldiers.indexOf(u)].note(
-      pos[at] + rng.gauss() * doubt * 0.6,
-      pos[at + 1] + rng.gauss() * 0.8,
-      pos[at + 2] + rng.gauss() * doubt * 0.6,
-      doubt
-    );
+  private giveAway(u: Unit, faint: number): void {
+    const { pos } = this.arena.map,
+      at = u.place * 3,
+      belief = this.sides[1 - u.side].beliefs[u.index];
+    belief.hear(pos[at], pos[at + 1], pos[at + 2], faint, this.rng);
   }
 
   /** Move the beliefs on. */
@@ -799,12 +635,10 @@ export class Fight {
     for (const { beliefs, units, enemies, outlook } of this.sides) {
       const eyes: Eye[] = [];
       for (const u of units)
-        if (u.alive && !u.climbing) eyes.push({ place: u.place, yaw: u.yaw, posture: u.stand });
+        if (u.alive && !u.climbing) eyes.push({ place: u.place, yaw: u.yaw, posture: u.stance });
       outlook.contactAge += TRACK;
-      for (const [k, enemy] of enemies.entries()) {
-        if (!enemy.alive) continue;
-        if (beliefs[k].update(eyes)) outlook.contactAge = 0;
-      }
+      for (const [k, { alive }] of enemies.entries())
+        if (alive && beliefs[k].update(eyes)) outlook.contactAge = 0;
     }
   }
   private refresh(): void {
@@ -827,62 +661,61 @@ export class Fight {
     side.mates.length = 0;
     for (const m of side.units) if (m !== u && m.alive) side.mates.push(m);
     let seeing = 0;
-    for (const s of u.sees) seeing += s;
+    for (const v of u.views) seeing += +v.hasTarget;
     const player = u.side === PLAYER;
     const me: Fighter = {
       place: u.to,
       order: u.order,
       stance: u.stance,
-      fire: u.fire,
+      yaw: u.yaw,
       path: u.path,
       health: u.hp / u.full,
       grenades: u.grenades,
-      canThrow: u.grenades > 0 && !u.climbing && u.throwing <= 0 && u.reload <= 0,
+      canThrow: u.grenades > 0 && u.throwing <= 0 && u.reload <= 0,
       bandages: u.bandages,
-      crouched: u.stand === 1,
       moving: u.moving,
-      climbing: u.climbing,
       seeing,
-      suppression: u.suppression,
+      sway: u.trigger.sway,
       hurtAge: u.hurtAge,
-      ammo: u.trigger.ammo / COMBAT.magSize,
+      ammo: u.trigger.ammo / RIFLE.magazine,
       reloading: u.reload > 0,
-      // The player's network gets their missiles and aim where a soldier's gets a temperament.
-      care: player ? u.strikes / 2 : u.care,
-      haste: player ? 0.01 / this.gun.spread : u.haste,
+      strikes: u.strikes,
+      aim: player ? 0.01 / this.gun.spread : 0,
     };
     if (player) this.gatherPlayer(me, side);
-    else options.gather(me, side, rng);
+    else options.gather(me, side.outlook, rng);
     options.describe(me, side);
     this.tell(u, side);
   }
-  /** The player just shoots, and may have to stay on one floor. */
-  private gatherPlayer(me: Fighter, { outlook }: Side): void {
+  /** The player always shoots, and may have to stay on one floor. */
+  private gatherPlayer(me: Fighter, { outlook: { now, contactAge } }: Side): void {
     const { options, rng, floor, arena, player } = this,
       { map, sky } = arena,
-      { place } = me,
-      likely = outlook.now;
+      { place, yaw } = me,
+      glance = (): number => options.glance(me, now, rng);
     options.count = 0;
-    options.add(STAY, place, 0, BURST);
-    options.add(STAY, place, 1, BURST);
-    if (me.path.length) options.add(CONTINUE, me.path[0], me.stance, BURST);
-    for (let i = 0; i < WAYS; i++) {
-      const dest = floor ? rng.pick(floor)! : options.somewhere(i, place, likely, rng),
-        order = rng.pick(MOVES);
-      if (dest !== place && map.within(place, dest)) options.add(order, dest, rng.int(0, 1), BURST);
+    for (const stance of [0, 1]) {
+      options.add(STAY, place, stance, 1, yaw);
+      for (let i = 0; i < 2; i++) options.add(STAY, place, stance, 1, glance());
     }
-    if (player.climbing) return;
+    if (me.path.length)
+      for (const stance of [0, 1]) options.add(CONTINUE, me.path[0], stance, 1, glance());
+    for (let i = 0; i < WAYS; i++) {
+      const dest = floor ? rng.pick(floor)! : options.somewhere(i, place, now, rng);
+      if (dest !== place && map.within(place, dest))
+        options.add(rng.int(0, 1) ? DIRECT : COVERED, dest, rng.int(0, 1), 1, glance());
+    }
     // The player also throws at footsteps: round a corner or down the stairs.
-    for (let i = 0; i < 3 && me.canThrow && outlook.contactAge < 12; i++) {
-      const dest = likely.pick(rng),
-        away = map.distance(place, dest);
-      if (away > 4 && away < THROW_RANGE && this.reaches(place, dest))
-        options.add(GRENADE, dest, 0, BURST);
+    for (let i = 0; i < 3 && me.canThrow && contactAge < 12; i++) {
+      const dest = now.pick(rng);
+      if (map.distance(place, dest) < THROW_RANGE && this.reaches(place, dest))
+        options.add(GRENADE, dest, me.stance, 1, yaw);
     }
     for (let i = 0; i < 4 && player.strikes && !this.missile; i++) {
-      const at = likely.pick(rng),
+      const at = now.pick(rng),
         dest = rng.int(0, 1) ? map.beside(at, rng) : at;
-      if (sky[dest] && map.seen(0, 0, place, dest) > 0) options.add(STRIKE, dest, 1, BURST);
+      if (sky[dest] && map.seen(0, 0, place, dest) > 0)
+        options.add(STRIKE, dest, me.stance, 1, yaw);
     }
   }
   private reaches(from: number, dest: number): boolean {
@@ -914,52 +747,39 @@ export class Fight {
     if (closest) {
       truth[0] = least / 12;
       truth[1] = map.distance(here, closest.place) / 30;
-      truth[2] = map.seen(u.stand, closest.stand, place, closest.place);
-      truth[3] = map.seen(closest.stand, u.stand, closest.place, place);
+      truth[2] = map.seen(u.stance, closest.stance, place, closest.place);
+      truth[3] = map.seen(closest.stance, u.stance, closest.place, place);
       truth[4] = (map.pos[closest.place * 3 + 1] - map.pos[here * 3 + 1]) / 5;
       truth[5] = +closest.seeing;
-      truth[6] = closest.suppression;
     }
-    truth[7] = foes / side.enemies.length;
-    truth[8] = mates / 3;
-    truth[9] = +!!this.floor;
+    truth[6] = foes / side.enemies.length;
+    truth[7] = mates / 3;
+    truth[8] = +!!this.floor;
     // Luck of the draw that no soldier may know: how well armed and armoured the player is.
     const { pellets, damage, steady, wait, spread } = this.gun;
-    truth[10] = (pellets * damage * steady) / wait / 250;
-    truth[11] = 0.01 / spread;
-    truth[12] = player.strikes / 2;
-    truth[13] = player.full / 250;
+    truth[9] = (pellets * damage * steady) / wait / 250;
+    truth[10] = 0.01 / spread;
+    truth[11] = player.strikes / 2;
+    truth[12] = player.full / 250;
   }
 
   /** Carry out option `i` of the last `think`. */
   act(u: Unit, i: number): void {
-    const { options } = this;
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- `think` wrote them
-    this.order(u, options.order[i] as Order, options.dest[i], options.stance[i], options.fire[i]);
-  }
-  order(u: Unit, order: Order | typeof STRIKE, dest: number, stance: number, fire = BURST): void {
-    const { map } = this.arena,
-      { rng, grenades } = this,
+    const { options, rng } = this,
+      place = options.dest[i],
       soldier = u.side === SQUAD;
-    u.decideAt = this.t + (soldier ? THINK : THINK / 2);
-    if (order === STRIKE) {
-      this.missile = { place: dest, left: MISSILE.flight };
+    u.obey(options, u.to, i);
+    if (options.order[i] === STRIKE) {
+      this.missile = { place, left: MISSILE.flight };
       u.strikes--;
-      return;
     }
-    u.obey(this.options, u.to, order, dest, stance, fire);
-    if (order !== GRENADE) return;
-    grenades.push({
-      place: dest,
-      left: THROW_RELEASE + (soldier ? GRENADE_FUSE : rng.range(...COOKED)),
-    });
+    if (options.order[i] !== GRENADE) return;
+    const left = THROW_RELEASE + (soldier ? GRENADE_FUSE : rng.range(...COOKED));
+    this.grenades.push({ place, left });
     u.grenades--;
     u.throwing = THROW_TIME;
     this.grenaded ||= soldier && this.t <= 30;
-    // One landing beside a soldier makes them think again at once.
-    for (const s of this.soldiers)
-      if (endangers(map, dest, s.place)) s.hurry(this.t + THROW_RELEASE);
   }
 }
 const spreads: number[] = [];
-const hits: { u: Unit; foe: Unit; rounds: number; landed: number; damage: number }[] = [];
+const hits: { u: Unit; foe: Unit; damage: number }[] = [];

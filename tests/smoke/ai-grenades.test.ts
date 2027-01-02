@@ -57,6 +57,11 @@ test('throws clear ceilings, walls and allies at any elevation and land as plann
   const from = new THREE.Vector3(0, 1.5, 0),
     target = new THREE.Vector3(12, 1.2, 0);
   const land = new THREE.Vector3();
+  const throws = (ai: AiSystem): boolean => {
+    const agent = makeAgent({ ai, position: thrower(from) });
+    agent.grenade.launch(target);
+    return agent.animator.throwing;
+  };
   const f = fixture();
   assert.equal(f.ai.predictGrenadeLand(from, target, land), 12);
   assert(
@@ -107,11 +112,7 @@ test('throws clear ceilings, walls and allies at any elevation and land as plann
     else addBox(blocked.phys, [6, 3, 0, 0.02, 6, 8]);
     if (obstruction === 'ceiling') assert(blocked.phys.lineOfSight(from, target));
     assert.equal(blocked.ai.predictGrenadeLand(from, target, land), -1, obstruction);
-    const agent = makeAgent({
-      ai: blocked.ai,
-      position: thrower(from),
-    });
-    assert(agent.grenade.unsafe(target), 'unsafe arc holds the grenade');
+    assert(!throws(blocked.ai), 'a blocked arc holds the grenade');
   }
   const lowWall = fixture();
   addBox(lowWall.phys, [6, 0.4, 0, 0.1, 0.8, 8]);
@@ -149,11 +150,7 @@ test('throws clear ceilings, walls and allies at any elevation and land as plann
     addBox(side.phys, [6, 4, gap + 0.1, 1, 8, 0.2]);
     const blocked = gap < GRENADE_BODY.radius;
     assert.equal(side.ai.predictGrenadeLand(from, target, land), blocked ? -1 : 12);
-    const agent = makeAgent({
-      ai: side.ai,
-      position: thrower(from),
-    });
-    assert.equal(agent.grenade.unsafe(target), blocked);
+    assert.equal(throws(side.ai), !blocked);
     side.ai.throwGrenade(makeAgent(), from, target);
     const grenade = side.ai._grenades[0].body;
     const result = measureFlight(side.phys, grenade, land);
@@ -172,12 +169,7 @@ test('throws clear ceilings, walls and allies at any elevation and land as plann
   const height = from.y + topArc.vy * midpoint + 0.5 * top.phys.gravity * midpoint ** 2 - 0.075;
   addBox(top.phys, [6, height / 2, 0, 0.02, height, 8]);
   assert.equal(top.ai.predictGrenadeLand(from, target, land), -1, 'near-clearance wall top');
-  assert(
-    makeAgent({
-      ai: top.ai,
-      position: thrower(from),
-    }).grenade.unsafe(target)
-  );
+  assert(!throws(top.ai));
   top.ai.throwGrenade(makeAgent(), from, target);
   const result = measureFlight(top.phys, top.ai._grenades[0].body, land);
   assert(
@@ -189,7 +181,7 @@ test('throws clear ceilings, walls and allies at any elevation and land as plann
 test('a throw he has to call off keeps the grenade', (): void => {
   const a = makeAgent();
   let clear = true;
-  a.grenade.unsafe = (): boolean => !clear;
+  a.ai.predictGrenadeLand = (): number => (clear ? 12 : -1);
   a.grenade.launch(new THREE.Vector3(0, 0, 12));
   assert.ok(a.animator.throwing);
   clear = false;

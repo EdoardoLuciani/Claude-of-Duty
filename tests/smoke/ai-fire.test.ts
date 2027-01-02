@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 
 import type { Agent } from '../../src/ai/agent.ts';
-import { COMBAT } from '../../src/ai/tuning.ts';
+import { RIFLE } from '../../src/ai/tuning.ts';
 import { type AgentPatch, makeAgent } from '../lib/agent-fixture.ts';
 import { brainAnimator, brainPhysics, midpointRng } from '../lib/ai-brain-fixture.ts';
 import { FRAME_SOURCES } from '../lib/frame-sources.ts';
@@ -23,11 +23,8 @@ function shooter(...over: AgentPatch[]): Agent {
   const a = makeAgent(
     {
       hasTarget: true,
-      targetVisible: true,
       wantFire: true,
-      lastKnownKind: 'visual',
       lastKnown: new THREE.Vector3(0, 1.1, -10),
-      lastKnownAge: 0,
       position: new THREE.Vector3(0, 0, 10),
       yaw: Math.PI,
       targetYaw: Math.PI,
@@ -38,7 +35,6 @@ function shooter(...over: AgentPatch[]): Agent {
         muzzleWorld: new THREE.Vector3(0.15, 1.42, 10),
         muzzleDir: new THREE.Vector3(0, 0, -1),
       }),
-      rifle: { burstCooldown: 0 },
     },
     ...over
   );
@@ -61,12 +57,10 @@ function attachShots(a: Agent): { origin: THREE.Vector3; dir: THREE.Vector3 }[] 
   return shots;
 }
 
-for (const reason of ['muzzle', 'alignment', 'friendly', 'reload', 'vault', null])
+for (const reason of ['muzzle', 'alignment', 'reload', 'vault', null])
   test(`a clear shot fires${reason ? `, but not through ${reason}` : ''}`, (): void => {
     const a = shooter();
-    if (reason === 'muzzle') a.phys.lineOfSight = (from): boolean => from.y >= 1.55; // eyes only
-    if (reason === 'friendly')
-      a.ai.agents.push(makeAgent({ id: 2, position: new THREE.Vector3(0, 0, 5) }));
+    if (reason === 'muzzle') a.phys.lineOfSight = (): boolean => false;
     if (reason === 'reload') a.animator.reloadT = 0;
     if (reason === 'vault') a.animator.vaultT = 0;
     const shots = attachShots(a);
@@ -105,56 +99,27 @@ test('fire cadence is independent of frame rate', (): void => {
     };
     return { a, times, step };
   };
-  const endless = midpointRng();
-  endless.int = (): number => 1e6;
-
-  // A continuous burst sustains the authored fire rate at any frame rate.
-  for (const fireRate of [COMBAT.fireRate, COMBAT.fireRateIrregular]) {
-    const counts = [];
-    for (const [label, nextDt] of FRAME_SOURCES) {
-      const { a, times, step } = gun({
-        rng: endless,
-        rifle: { fireRate, ammo: 1e6 },
-      });
-      while (times.length < 2 || lastShot(times) - times[0] < 10) step(nextDt());
-      const expected = 1 + (lastShot(times) - times[0]) * fireRate;
-      assert.ok(
-        Math.abs(times.length - expected) <= 1,
-        `AI ${fireRate}/s @ ${label}: ${times.length} rounds, expected ~${expected.toFixed(1)}`
-      );
-      for (let i = 1; i < times.length; i++) {
-        assert.ok(times[i] - times[0] >= i / fireRate - 1e-9, `AI @ ${label}: round ${i} early`);
-      }
-      assert.equal(1e6 - a.rifle.ammo, times.length, `AI @ ${label}: one cartridge per round`);
-      counts.push(times.length);
-    }
-    assert.ok(Math.max(...counts) - Math.min(...counts) <= 1, 'AI cadence varies with FPS');
-  }
-
-  // Intentional burst gaps survive: each burst is burstMin rounds at the fire
-  // rate, and the next burst starts no sooner than the gap after the last.
-  const gap = (COMBAT.burstGapMin + COMBAT.burstGapMax) * 0.5;
+  // Held down, the trigger sustains the authored rate at any frame rate.
+  const counts = [];
   for (const [label, nextDt] of FRAME_SOURCES) {
-    const { times, step } = gun({ rifle: { ammo: 1e6 } });
-    let maxDt = 0;
-    while (times.length < 10 * COMBAT.burstMin) step((maxDt = Math.max(maxDt, nextDt())));
-    for (let b = 0; b < 10; b++) {
-      const first = times[b * COMBAT.burstMin];
-      const last = times[(b + 1) * COMBAT.burstMin - 1];
-      const span = (COMBAT.burstMin - 1) / COMBAT.fireRate;
-      assert.ok(last - first >= span - 1e-9, `AI burst @ ${label}: early round`);
-      assert.ok(last - first < span + maxDt + 1e-9, `AI burst @ ${label}: late round`);
-      if (b > 0) {
-        const prev = times[(b - 1) * COMBAT.burstMin];
-        assert.ok(first - prev >= gap - 1e-9, `AI burst @ ${label}: gap skipped`);
-      }
-    }
+    const { a, times, step } = gun({ rifle: { ammo: 1e6 } });
+    while (times.length < 2 || lastShot(times) - times[0] < 10) step(nextDt());
+    const expected = 1 + (lastShot(times) - times[0]) * RIFLE.rate;
+    assert.ok(
+      Math.abs(times.length - expected) <= 1,
+      `${label}: ${times.length} rounds, expected ~${expected.toFixed(1)}`
+    );
+    for (let i = 1; i < times.length; i++)
+      assert.ok(times[i] - times[0] >= i / RIFLE.rate - 1e-9, `${label}: round ${i} early`);
+    assert.equal(1e6 - a.rifle.ammo, times.length, `${label}: one cartridge per round`);
+    counts.push(times.length);
   }
+  assert.ok(Math.max(...counts) - Math.min(...counts) <= 1, 'the rate varies with FPS');
 
   // Friendly holds and reloads do not bank rounds: the first clear frame fires
   // at most once and the authored interval follows.
   for (const name of ['friendly hold', 'reload']) {
-    const { a, times, step } = gun({ rng: endless, rifle: { ammo: 1e6 } });
+    const { a, times, step } = gun({ rifle: { ammo: 1e6 } });
     for (let i = 0; i < 30; i++) step(DT);
     if (name === 'reload') a.rifle.ammo = 0;
     else held.add(a);
@@ -163,7 +128,7 @@ test('fire cadence is independent of frame rate', (): void => {
     assert.equal(times.length, before, `${name}: no rounds during the block`);
     assert.equal(
       a.rifle.ammo,
-      name === 'reload' ? COMBAT.magSize : 1e6 - before,
+      name === 'reload' ? RIFLE.magazine : 1e6 - before,
       `${name}: ammo kept`
     );
     held.delete(a);
@@ -171,28 +136,25 @@ test('fire cadence is independent of frame rate', (): void => {
     const resumed = times.length;
     assert.equal(step(DT), 1, `${name}: the clear frame fires one round`);
     while (times.length === resumed + 1) step(DT);
-    assert.ok(
-      lastShot(times) - times[resumed] >= 1 / COMBAT.fireRate - 1e-9,
-      `${name}: banked round`
-    );
+    assert.ok(lastShot(times) - times[resumed] >= 1 / RIFLE.rate - 1e-9, `${name}: banked round`);
   }
 
   // The magazine's last round does not also start the reload in its frame.
   {
-    const { a, step } = gun({ rng: endless, rifle: { ammo: 1 } });
+    const { a, step } = gun({ rifle: { ammo: 1 } });
     assert.equal(step(DT), 1);
     assert.equal(a.rifle.ammo, 0);
     assert.equal(a.animator.reloading, false, 'reload waits for a later frame');
   }
 
-  // Overload: a 1 s hitch fires at most maxShotsPerFrame rounds; no backlog.
+  // Overload: a 1 s hitch fires at most RIFLE.perFrame rounds; no backlog.
   {
-    const { a, step } = gun({ rng: endless, rifle: { ammo: 1e6 } });
+    const { a, step } = gun({ rifle: { ammo: 1e6 } });
     step(DT);
-    assert.equal(step(1), COMBAT.maxShotsPerFrame, 'AI hitch catches up to the bound');
+    assert.equal(step(1), RIFLE.perFrame, 'AI hitch catches up to the bound');
     assert.equal(step(DT), 1, 'the next frame fires one due round');
     assert.equal(step(DT), 0, 'and does not drain a backlog');
-    assert.equal(1e6 - a.rifle.ammo, 2 + COMBAT.maxShotsPerFrame);
+    assert.equal(1e6 - a.rifle.ammo, 2 + RIFLE.perFrame);
   }
 });
 
@@ -202,12 +164,9 @@ function rifleman(over: AgentPatch = {}): Agent {
     {
       phys: brainPhysics(),
       hasTarget: true,
-      targetVisible: true,
       wantFire: true,
       aimWeight: 1,
       health: 100,
-      lastKnownAge: 0,
-      rifle: { burstCooldown: 0 },
     },
     over
   );
@@ -224,7 +183,6 @@ test('he fires once his rifle is up, even at a player circling close or through 
       a.lastKnown.set(Math.sin(angle) * distance, 1.3, Math.cos(angle) * distance);
       a.targetYaw = angle;
       a.turnBody(3.4, DT);
-      a.rifle.burstLeft = 5;
       a.rifle.ammo = 30;
       a.rifle.update(DT);
       a.drive(DT);
@@ -239,15 +197,4 @@ test('he fires once his rifle is up, even at a player circling close or through 
     for (let i = 1; i <= 60; i++) step((6 / distance) * i * DT);
     assert.ok(shots.length > raised + 5, `${shots.length - raised} shots at ${distance} m`);
   }
-});
-
-test('ducking from near misses does not put his muzzle behind the cover he fires over', (): void => {
-  const a = rifleman({ suppression: 1.1 });
-  a.lastKnown.set(0, 1.3, 10);
-  a.aimTarget.copy(a.lastKnown);
-  for (let i = 0; i < 60; i++) {
-    a.drive(DT);
-    assert.ok(a.animator.muzzlePlanned.y > 1.27, `muzzle at ${a.animator.muzzlePlanned.y} m`);
-  }
-  assert.ok(a.animator.muzzlePlanned.equals(a.animator.muzzleWorld), 'lanes use the raised muzzle');
 });
