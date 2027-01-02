@@ -96,7 +96,7 @@ function play(
         ...midway(arena, u),
         round(u.yaw, 2),
         round(Math.max(0, u.hp), 0),
-        u.posture | (+u.seeing << 1) | (+(u.shots > shots[i]) << 2) | (+u.climbing << 3),
+        u.stand | (+u.seeing << 1) | (+(u.shots > shots[i]) << 2) | (+u.climbing << 3),
       ]),
       b: Array.from({ length: now.count }, (_, k) => [
         ...spot(arena, now.place[k]),

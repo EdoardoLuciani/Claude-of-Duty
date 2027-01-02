@@ -1,11 +1,9 @@
 import * as THREE from 'three';
 
-import { GRENADE_FUSE, GRENADE_RADIUS } from '../core/grenades.ts';
+import { GRENADE_RADIUS } from '../core/grenades.ts';
 import type { Agent } from './agent.ts';
 import { THROW_POINT, THROW_RELEASE } from './poses.ts';
-
-/** How fast the others may run into the blast before it goes off (m/s). */
-const CLOSE_SPEED = 4.6;
+import { BLAST_CLEAR } from './squad-options.ts';
 
 const _v = new THREE.Vector3();
 const _v3 = new THREE.Vector3();
@@ -25,12 +23,11 @@ export class GrenadeThrow {
     const land = _v3;
     if (agent.ai.predictGrenadeLand(from, target, land) < 0) return true;
     if (agent.position.distanceToSquared(land) < GRENADE_RADIUS * GRENADE_RADIUS) return true;
-    const r2 = (GRENADE_RADIUS + GRENADE_FUSE * CLOSE_SPEED) ** 2;
     const agents = agent.ai.agents;
     for (let i = 0; i < agents.length; i++) {
       const o = agents[i];
       if (o === agent || !o.alive) continue;
-      if (o.position.distanceToSquared(land) < r2) return true;
+      if (o.position.distanceTo(land) < BLAST_CLEAR) return true;
     }
     return false;
   }

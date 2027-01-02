@@ -8,7 +8,9 @@
 
 export const COMBAT = {
   viewRange: 80,
-  viewConeDeg: 100,
+  /** Cosine of how far off their gaze a calm soldier notices the player, and one with a target. */
+  viewCone: Math.cos((50 * Math.PI) / 180),
+  targetCone: -0.2,
   closeAcquire: 4.5,
 
   acquireBase: 0.31,
@@ -36,6 +38,9 @@ export const COMBAT = {
   fireRateIrregular: 8.2,
   /** Catch-up bound for rounds owed by one long frame (dt is clamped to 0.1 s). */
   maxShotsPerFrame: 3,
+  /** Seconds to change magazines. */
+  reload: 2.35,
+  reloadIrregular: 2.9,
   magSize: 30,
   damage: 17,
   penetration: 0.9,

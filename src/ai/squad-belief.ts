@@ -1,10 +1,11 @@
+import { TAU } from '../core/math.ts';
 /**
  * What one side believes about where its enemies are, from what it has seen and heard: a chance
  * for every place on the map. Nobody is ever told a real position. Soldiers in the game and both
  * sides in training (tools/squad-lab) reason with these same steps.
  */
 import type { Rng } from '../core/rng.ts';
-import type { SquadMap, Stance } from './squad-map.ts';
+import { NOWHERE, type SquadMap, type Stance } from './squad-map.ts';
 
 /** Seconds between updates. */
 export const TRACK = 0.5;
@@ -58,10 +59,20 @@ function total(x: Float64Array): number {
   return a + b + c + d;
 }
 
+/** Someone keeping watch. */
+export interface Eye {
+  place: number;
+  yaw: number;
+  posture: Stance;
+}
+
 /** Where one enemy may be. */
 export class Belief {
   chance: Float64Array;
   private spare: Float64Array;
+  /** The best there is to go on since the last update: a place in view, or a noise. */
+  private sighted = NOWHERE;
+  private readonly clue = { x: 0, y: 0, z: 0, doubt: Infinity };
 
   constructor(private readonly map: SquadMap) {
     this.chance = new Float64Array(map.n);
@@ -72,19 +83,38 @@ export class Belief {
   /** They could be anywhere. */
   forget(): void {
     this.chance.fill(1 / this.map.n);
+    this.sighted = NOWHERE;
+    this.clue.doubt = Infinity;
   }
-  /** Someone has them in view. */
-  spot(place: number): void {
-    this.chance.fill(0);
-    this.chance[place] = 1;
+  /** Someone has them in view at `place`. */
+  sight(place: number): void {
+    this.sighted = place;
   }
-  /** Half a second passes: they may have walked. */
-  move(): void {
-    wander(this.map, this.chance, this.spare, MOVES);
-    [this.chance, this.spare] = [this.spare, this.chance];
+  /** Something gives them away at x, y, z, give or take `doubt` metres. Only the best clue between
+   * two updates counts: many noises say no more than the clearest one. */
+  note(x: number, y: number, z: number, doubt: number): void {
+    if (doubt < this.clue.doubt) Object.assign(this.clue, { x, y, z, doubt });
+  }
+  /** TRACK seconds pass: they may have walked, and are not where `eyes` see they are not. Returns
+   * whether they were in view. */
+  update(eyes: Iterable<Eye>): boolean {
+    const { clue, sighted } = this;
+    if (sighted !== NOWHERE) {
+      this.chance.fill(0);
+      this.chance[sighted] = 1;
+    } else {
+      wander(this.map, this.chance, this.spare, MOVES);
+      [this.chance, this.spare] = [this.spare, this.chance];
+      for (const eye of eyes) this.rule(eye);
+      if (clue.doubt < Infinity) this.hear(clue);
+      this.settle();
+    }
+    this.sighted = NOWHERE;
+    clue.doubt = Infinity;
+    return sighted !== NOWHERE;
   }
   /** Someone at `place` has them out of view: they are not where that one would see them. */
-  rule(place: number, yaw: number, eye: Stance): void {
+  private rule({ place, yaw, posture }: Eye): void {
     const { map, chance } = this,
       { pos, visible, visibleFirst } = map,
       x = pos[place * 3],
@@ -97,11 +127,10 @@ export class Belief {
         dx = pos[p * 3] - x,
         dz = pos[p * 3 + 2] - z;
       if (dx * fx + dz * fz >= NOTICE * Math.sqrt(dx * dx + dz * dz))
-        chance[p] *= 1 - SURE * map.seen(eye, 0, place, p);
+        chance[p] *= 1 - SURE * map.seen(posture, 0, place, p);
     }
   }
-  /** A noise made by someone standing at x, y, z, give or take `doubt` metres. */
-  hear(x: number, y: number, z: number, doubt: number): void {
+  private hear({ x, y, z, doubt }: { x: number; y: number; z: number; doubt: number }): void {
     const { chance } = this,
       { pos, n } = this.map,
       wide = -1 / (2 * doubt ** 2),
@@ -115,10 +144,10 @@ export class Belief {
     }
   }
   /** Chances add up to one again. */
-  settle(): void {
+  private settle(): void {
     const { chance } = this,
       sum = total(chance);
-    if (sum < 1e-9) this.forget();
+    if (sum < 1e-9) chance.fill(1 / chance.length);
     else for (let p = 0; p < chance.length; p++) chance[p] /= sum;
   }
 }
@@ -227,6 +256,29 @@ export class Outlook {
       this.spread += (this.fromCenter(now.place[k]) * now.weight[k]) / mass;
   }
 
+  /** The way someone at `place` should look: where the enemy is likeliest to be in view, or else the
+   * way they would come. `yaw` is how they look now. */
+  face(place: number, eye: Stance, yaw: number): number {
+    const { map, now } = this;
+    let best = 0,
+      want = yaw;
+    sectors.fill(0);
+    for (let k = 0; k < now.count; k++) {
+      const seen = map.seen(eye, 0, place, now.place[k]);
+      if (seen === 0) continue;
+      const way = map.bearing(place, now.place[k]),
+        s = Math.floor((way / TAU + 1) * sectors.length) % sectors.length;
+      sectors[s] += now.weight[k] * seen;
+      if (sectors[s] <= best) continue;
+      best = sectors[s];
+      want = way;
+    }
+    if (best > 0.01) return want;
+    return now.count === 0 || now.best === place
+      ? yaw
+      : map.bearing(place, map.to[map.step(place, now.best)]);
+  }
+
   /** Metres from the center of the likely places. */
   fromCenter(place: number): number {
     const { pos } = this.map,
@@ -237,3 +289,4 @@ export class Outlook {
     return Math.sqrt(x * x + y * y + z * z);
   }
 }
+const sectors = new Float64Array(12);

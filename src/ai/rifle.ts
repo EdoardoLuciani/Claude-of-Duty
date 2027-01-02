@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 
 import type { Agent } from './agent.ts';
-import { applySpread, COMBAT, type FireStyle } from './tuning.ts';
+import { Trigger } from './trigger.ts';
+import { applySpread, COMBAT } from './tuning.ts';
 
 const _v = new THREE.Vector3();
 const _v2 = new THREE.Vector3();
@@ -9,23 +10,12 @@ const _muzzleDir = new THREE.Vector3();
 const _part = new THREE.Vector3();
 
 /** Aims and fires a soldier's rifle, holding fire for blocked muzzles and teammates. */
-export class Rifle {
-  readonly fireRate: number;
-  burstLeft: number = 0;
-  fireCooldown: number = 0;
-  burstCooldown: number;
-  ammo: number = COMBAT.magSize;
+export class Rifle extends Trigger {
   friendlyBlock: boolean = false;
   muzzleBlocked: boolean = false;
-  /** 1 at firing pace, less on first sight of the player, falling to 0 as the soldier settles. */
-  unsteady: number = 0;
-  style: FireStyle = COMBAT;
-  /** Recoil built up by recent rounds. */
-  kick: number = 0;
 
   constructor(private readonly agent: Agent) {
-    this.fireRate = agent.variantName === 'irregular' ? COMBAT.fireRateIrregular : COMBAT.fireRate;
-    this.burstCooldown = agent.rng.range(COMBAT.firstBurstMin, COMBAT.firstBurstMax);
+    super(agent.variantName === 'irregular', agent.rng);
   }
 
   /** The rifle is up and pointing at `target`. */
@@ -48,13 +38,7 @@ export class Rifle {
 
   update(dt: number): void {
     const { agent } = this;
-    this.fireCooldown -= dt;
-    this.burstCooldown -= dt;
-    this.kick *= Math.exp(-dt / COMBAT.kickTime);
-    this.unsteady = Math.max(
-      Math.min(1, agent.speed / COMBAT.firingSpeed),
-      this.unsteady - dt / COMBAT.settleTime
-    );
+    this.pass(dt, agent.speed);
     if (agent.climb.live) {
       agent.wantFire = false;
       return;
@@ -113,42 +97,26 @@ export class Rifle {
   private fireRound(dt: number): boolean {
     const { agent } = this;
     if (this.ammo <= 0) {
-      agent.animator.reload(agent.variantName === 'irregular' ? 2.9 : 2.35);
+      agent.animator.reload(this.reloadTime);
       agent.ai.emitReload(agent);
       this.ammo = COMBAT.magSize;
       return false;
     }
-    if (this.burstLeft <= 0) {
-      if (this.burstCooldown > 0) return false;
-      this.burstLeft = agent.rng.int(this.style.burstMin, this.style.burstMax);
-      this.burstCooldown =
-        agent.rng.range(this.style.burstGapMin, this.style.burstGapMax) +
-        agent.suppression * COMBAT.burstGapSuppress;
-    }
-    if (this.fireCooldown > 0) return false;
+    if (!this.due(agent.suppression, agent.rng)) return false;
 
     const an = agent.animator;
     const origin = an.muzzleWorld;
     // Once it is up, the rifle fires where he aims: the spread covers the rest.
     const dir = _muzzleDir.subVectors(agent.aimTarget, origin).normalize();
-    const settled = COMBAT.spread * COMBAT.settledSpread,
-      recoil = COMBAT.spread * this.kick ** 2 * COMBAT.kickSpread,
-      suppression = COMBAT.spread * agent.suppression * COMBAT.suppressSpread,
-      movement = COMBAT.spread * this.unsteady * COMBAT.moveSpread;
+    const spread = this.spread(agent.suppression),
+      { settled, recoil, suppression, movement } = spread;
     applySpread(dir, agent.rng, settled + recoil + suppression + movement);
     const shot = this.blockedByFriend(origin, dir) ? 0 : agent.ai.onAgentFire(agent, origin, dir);
     if (!shot) {
       this.friendlyBlock = true;
       return false;
     }
-    // Overshoot of a cooldown that ran out during this frame carries into the
-    // next round, so cadence does not depend on frame rate. Older idle time
-    // (a burst gap, a block, a reload) does not bank rounds.
-    const carry = this.fireCooldown > -dt ? this.fireCooldown : 0;
-    this.fireCooldown = 1 / this.fireRate + carry;
-    this.kick++;
-    this.burstLeft--;
-    this.ammo--;
+    this.fired(dt);
     an.fire(1);
     if (agent.ctx.peek('telemetry'))
       agent.ctx.events.emit('shot:fired', {
@@ -163,7 +131,7 @@ export class Rifle {
         speed: agent.speed,
         stance: agent.crouch ? 'crouch' : 'stand',
         rounds: this.ammo,
-        spread: { settled, recoil, suppression, movement },
+        spread,
       });
     return true;
   }

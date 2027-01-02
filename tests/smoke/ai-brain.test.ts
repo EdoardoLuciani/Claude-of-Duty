@@ -102,7 +102,7 @@ test('a grenade landing beside a soldier makes them move at once', (): void => {
 test('a sound counts once, however unevenly frames arrive, and a blast not at all', (): void => {
   const { ai, soldiers } = squad({ [STAY]: 50 }, [0, 0]);
   const [a] = soldiers;
-  const hear = spyOn(Belief.prototype, 'hear');
+  const note = spyOn(Belief.prototype, 'note');
   const frames = (): void => {
     for (const dt of [0.02, 0.5, 0.02, 0.5, 0.02, 0.5]) {
       ai.brain.update(dt);
@@ -111,11 +111,11 @@ test('a sound counts once, however unevenly frames arrive, and a blast not at al
   };
   a.hear(new THREE.Vector3(0, 0, 5), 40, 'blast');
   frames();
-  expect(hear).toHaveBeenCalledTimes(0);
+  expect(note).toHaveBeenCalledTimes(0);
   a.hear(new THREE.Vector3(0, 0, 5), 40, 'gunfire');
   frames();
-  expect(hear).toHaveBeenCalledTimes(1);
-  hear.mockRestore();
+  expect(note).toHaveBeenCalledTimes(1);
+  note.mockRestore();
 });
 
 test('a soldier off the known places still gets orders', (): void => {
@@ -154,15 +154,15 @@ test('a new wave knows nothing of what the last one saw', (): void => {
   const [a, next] = soldiers;
   ai.agents.pop();
   ai.playerPosition = (out): THREE.Vector3 => out.set(0, 1.1, 5);
-  const spot = spyOn(Belief.prototype, 'spot');
-  while (!spot.mock.calls.length) run(DT);
+  const sight = spyOn(Belief.prototype, 'sight');
+  while (!sight.mock.calls.length) run(DT);
   run(DT); // seen again, after the squad last took stock
   a.alive = false;
   run(DT);
-  spot.mockClear();
+  sight.mockClear();
   next.phys = brainPhysics(false);
   ai.agents.push(next);
   run(2);
-  expect(spot).toHaveBeenCalledTimes(0);
-  spot.mockRestore();
+  expect(sight).toHaveBeenCalledTimes(0);
+  sight.mockRestore();
 });

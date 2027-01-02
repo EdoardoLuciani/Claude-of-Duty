@@ -10,28 +10,26 @@ import * as THREE from 'three';
 import type { LiveGrenade } from '../core/grenades.ts';
 import type { Rng } from '../core/rng.ts';
 import type { Agent } from './agent.ts';
-import { EVIDENCE } from './evidence.ts';
+import { CONTACT_AGE, DOUBT } from './evidence.ts';
+import { seeing } from './sight.ts';
 import type { SquadAssets } from './squad-assets.ts';
-import { Belief, NO_CONTACT, Outlook, TRACK } from './squad-belief.ts';
-import { NOWHERE, RUN_SPEED, type SquadMap, type Stance } from './squad-map.ts';
+import { Belief, type Eye, NO_CONTACT, Outlook, TRACK } from './squad-belief.ts';
+import { NOWHERE, type SquadMap, type Stance } from './squad-map.ts';
+import { Mind, stride, THINK } from './squad-mind.ts';
 import {
   BLAST,
-  BURST,
-  CONTINUE,
   type Fighter,
   GRENADE,
   LONG_FIGHT,
   type Mate,
   Options,
   type Order,
-  QUIET,
   RUN,
-  SPRAY,
   STAY,
   type Team,
 } from './squad-options.ts';
 import { Policy, splitLayers } from './squad-policy.ts';
-import { COMBAT, FIRE_STYLES, REACTION } from './tuning.ts';
+import { COMBAT } from './tuning.ts';
 
 /** What telemetry calls each order. */
 const ORDER_NAMES = ['stay', 'continue', 'run', 'covered', 'quiet', 'grenade'] as const;
@@ -39,46 +37,24 @@ const ORDER_NAMES = ['stay', 'continue', 'run', 'covered', 'quiet', 'grenade'] a
 /** Seconds a stationary soldier's gun is blocked by a corner before stepping out, and how far. */
 const BLOCKED = 0.25;
 const STEPS = [0.45, -0.45, 0.9, -0.9] as const;
-/** Metres of doubt in each kind of evidence. */
-const DOUBT: Record<string, number> = {
-  [EVIDENCE.GUNFIRE]: 3,
-  [EVIDENCE.SOUND]: 2.5,
-  [EVIDENCE.FIRE]: 9,
-  [EVIDENCE.CRACK]: 14,
-};
-
-/** One soldier's current orders. */
-class Mind {
-  order: Order = STAY;
-  stance: Stance = 0;
-  fire = BURST;
-  /** Places still ahead, the next one last. */
-  path: number[] = [];
-  /** How many of them the current walk covers. */
+/** One soldier's current orders, and how far following them has got. */
+class SoldierMind extends Mind {
+  /** How many of the places ahead the current walk covers. */
   leg = 0;
   at = NOWHERE;
-  decideAt: number;
-  hurtAge = 99;
   health: number;
   /** Seconds the gun has been blocked with the player in view. */
   blocked = 0;
   readonly noticed = new WeakSet<LiveGrenade>();
-  /** Temperament, -1 to 1: how much losses matter, and how much time does. */
-  readonly care: number;
-  readonly haste: number;
 
-  constructor(agent: Agent, now: number) {
-    this.health = agent.health;
-    this.decideAt = now + agent.rng.float();
-    this.care = agent.rng.range(-1, 1);
-    this.haste = agent.rng.range(-1, 1);
+  constructor({ health, rng }: Agent, now: number) {
+    super(now + rng.float() * THINK, rng.range(-1, 1), rng.range(-1, 1));
+    this.health = health;
   }
   get dest(): number {
     return this.path[0] ?? this.at;
   }
 }
-
-const seeing = (a: Agent): boolean => a.targetVisible && a.hasTarget;
 
 export class SquadBrain {
   private clock = 0;
@@ -88,12 +64,11 @@ export class SquadBrain {
   private size = 0;
   private readonly belief: Belief;
   private readonly outlook: Outlook;
-  /** Best evidence since the last update. */
-  private readonly clue = new THREE.Vector3();
-  private doubt = Infinity;
-  private spotted = false;
+  /** Where the player was last in view, if that was since the last update. */
+  private readonly sighting = new THREE.Vector3();
+  private sighted = false;
   private readonly deaths: { place: number; t: number }[] = [];
-  private readonly minds = new Map<Agent, Mind>();
+  private readonly minds = new Map<Agent, SoldierMind>();
   private readonly options: Options;
   private readonly policy: Policy;
   private readonly map: SquadMap;
@@ -126,34 +101,29 @@ export class SquadBrain {
       }
       alive++;
       if (!mind) {
-        this.minds.set(m, (mind = new Mind(m, this.clock)));
+        this.minds.set(m, (mind = new SoldierMind(m, this.clock)));
         this.size++;
       }
-      const calm = mind.hurtAge > 1.5;
-      mind.hurtAge = m.health < mind.health ? 0 : mind.hurtAge + dt;
-      if (m.shotAt) mind.hurtAge = Math.min(mind.hurtAge, 1);
-      if (calm && mind.hurtAge <= 1) mind.decideAt = Math.min(mind.decideAt, this.clock + REACTION);
+      mind.hurtAge += dt;
+      if (m.health < mind.health) mind.alarm(true, this.clock);
+      else if (m.shotAt) mind.alarm(false, this.clock);
       mind.health = m.health;
       // Spotting the player is a reason to think again: stop and shoot, or get out of sight.
-      if (m.spotted) mind.decideAt = Math.min(mind.decideAt, this.clock + REACTION);
-      const { informed } = m;
-      m.shotAt = m.spotted = m.informed = false;
+      if (m.spotted) mind.hurry(this.clock);
       if (seeing(m)) {
-        this.clue.copy(m.lastKnown);
-        this.spotted = true;
-      } else if (informed && !this.spotted && m.lastKnownKind) {
-        const doubt = DOUBT[m.lastKnownKind] ?? Infinity;
-        if (doubt < this.doubt) {
-          this.doubt = doubt;
-          this.clue.copy(m.lastKnown);
-        }
+        this.sighting.copy(m.lastKnown);
+        this.sighted = true;
+      } else if (m.informed && m.lastKnownKind) {
+        const { x, y, z } = m.lastKnown,
+          doubt = DOUBT[m.lastKnownKind];
+        if (doubt) this.belief.note(x, y - 1, z, doubt);
       }
+      m.shotAt = m.spotted = m.informed = false;
     }
     if (alive === 0) {
       // The next wave knows nothing of what this one saw.
       this.belief.forget();
-      this.spotted = false;
-      this.doubt = Infinity;
+      this.sighted = false;
       this.outlook.contactAge = NO_CONTACT;
       this.started = this.clock;
       this.trackIn = this.deaths.length = this.size = 0;
@@ -186,32 +156,27 @@ export class SquadBrain {
         if (at === NOWHERE) break;
         if (map.seen(1, 0, at, mind.at) === 0) continue;
         mind.noticed.add(g);
-        mind.decideAt = Math.min(mind.decideAt, this.clock + REACTION);
+        mind.hurry(this.clock);
       }
     }
   }
 
-  /** Move the belief on: the player may have walked, and is not where we can see they are not. */
+  /** Move the belief on. */
   private track(): void {
-    const { map, belief, outlook, clue } = this;
-    if (this.spotted) {
-      clue.y -= 1;
-      const place = map.locate(clue, this.members[0].phys);
-      belief.spot(place === NOWHERE ? map.nearest(clue) : place);
-      outlook.contactAge = 0;
-    } else {
-      belief.move();
-      for (const m of this.members) {
-        if (!m.alive || m.climb.live) continue;
-        const at = map.locate(m.position, m.phys);
-        if (at !== NOWHERE) belief.rule(at, m.yaw, m.crouch ? 1 : 0);
-      }
-      if (this.doubt < Infinity) belief.hear(clue.x, clue.y - 1, clue.z, this.doubt);
-      belief.settle();
-      outlook.contactAge += TRACK;
+    const { map, belief, outlook, sighting } = this;
+    if (this.sighted) {
+      sighting.y -= 1;
+      const place = map.locate(sighting, this.members[0].phys);
+      belief.sight(place === NOWHERE ? map.nearest(sighting) : place);
+      this.sighted = false;
     }
-    this.spotted = false;
-    this.doubt = Infinity;
+    const eyes: Eye[] = [];
+    for (const m of this.members) {
+      if (!m.alive || m.climb.live) continue;
+      const place = map.locate(m.position, m.phys);
+      if (place !== NOWHERE) eyes.push({ place, yaw: m.yaw, posture: m.crouch ? 1 : 0 });
+    }
+    outlook.contactAge = belief.update(eyes) ? 0 : outlook.contactAge + TRACK;
   }
 
   /** Give a soldier's orders and follow them through. */
@@ -222,20 +187,14 @@ export class SquadBrain {
       const at = this.map.locate(agent.position, agent.phys);
       mind.at = at === NOWHERE ? this.map.nearest(agent.position) : at;
       this.decide(agent, mind);
-      mind.decideAt = this.clock + 1;
+      mind.decideAt = this.clock + THINK;
     }
     this.walk(agent, mind);
     const moving = agent.travel.hasMoveTarget || agent.travel.pathPending;
-    const style = FIRE_STYLES[mind.fire];
-    if (style) agent.rifle.style = style;
-    // Only a spray goes on into the place where the player was just seen.
-    const fire =
-      !!style &&
-      agent.hasTarget &&
-      (mind.fire === SPRAY ? agent.canFireAtLastKnown() : agent.targetVisible) &&
-      !agent.animator.reloading;
-    agent.crouch = moving ? mind.order === QUIET : mind.stance === 1;
-    agent.desiredSpeed = moving ? (fire && !agent.crouch ? COMBAT.firingSpeed : RUN_SPEED) : 0;
+    if (mind.style) agent.rifle.style = mind.style;
+    const fire = mind.fires(agent) && !agent.animator.reloading;
+    agent.crouch = mind.posture(moving) === 1;
+    agent.desiredSpeed = moving ? stride(fire, agent.crouch) : 0;
     agent.wantFire = fire;
     agent.aimWeight = fire ? 1 : moving ? 0.35 : 0.55;
     agent.combatAction = ORDER_NAMES[mind.order];
@@ -248,7 +207,7 @@ export class SquadBrain {
   }
 
   /** Eyes see past the corner but the gun does not: rise, step sideways or move over until it does. */
-  private clearGun(agent: Agent, mind: Mind): void {
+  private clearGun(agent: Agent, mind: SoldierMind): void {
     const { map } = this,
       { position, lastKnown, phys, travel } = agent,
       muzzle = agent.animator.muzzlePlanned;
@@ -277,7 +236,7 @@ export class SquadBrain {
   }
 
   /** Follow the ordered route, in stretches the navigator would walk the same way. */
-  private walk(agent: Agent, mind: Mind): void {
+  private walk(agent: Agent, mind: SoldierMind): void {
     const { travel } = agent;
     if (!mind.path.length) return;
     if (mind.leg) {
@@ -315,44 +274,22 @@ export class SquadBrain {
     return map.travel(p, q);
   }
 
-  /**
-   * Where a soldier without the player in view should look: at its own covering fire or the
-   * player's, along a direct route, or towards the likeliest place in view.
-   */
+  /** Where a soldier without the player in view should look. */
   gaze(agent: Agent): number {
-    const { map } = this,
-      { now } = this.outlook,
-      mind = this.minds.get(agent);
+    const mind = this.minds.get(agent);
     if (!mind || mind.at === NOWHERE) return agent.targetYaw;
-    const covering = mind.fire === SPRAY && agent.hasTarget && agent.canFireAtLastKnown();
-    if (covering || (mind.hurtAge < 1.5 && agent.lastKnownAge < 4)) {
-      const { x, z } = agent.lastKnown;
-      return Math.atan2(x - agent.position.x, z - agent.position.z);
-    }
-    const { steer } = agent.locomotion;
-    if (agent.speed > 0.2 && mind.order === RUN && steer.lengthSq() > 0)
-      return Math.atan2(steer.x, steer.z);
-    const eye: Stance = agent.crouch ? 1 : 0;
-    let best = 0,
-      yaw = agent.targetYaw;
-    _sectors.fill(0);
-    for (let k = 0; k < now.count; k++) {
-      const seen = map.seen(eye, 0, mind.at, now.place[k]);
-      if (seen === 0) continue;
-      const b = map.bearing(mind.at, now.place[k]);
-      const s = Math.floor(((b + Math.PI * 2) / (Math.PI * 2)) * 12) % 12;
-      _sectors[s] += now.weight[k] * seen;
-      if (_sectors[s] > best) {
-        best = _sectors[s];
-        yaw = b;
-      }
-    }
-    if (best > 0.01) return yaw;
-    // Nothing in view: face the way they would come.
-    return map.bearing(mind.at, map.to[map.step(mind.at, now.best)]);
+    const { position, lastKnown } = agent,
+      { steer } = agent.locomotion,
+      contact =
+        agent.lastKnownAge < CONTACT_AGE
+          ? Math.atan2(lastKnown.x - position.x, lastKnown.z - position.z)
+          : null,
+      heading = agent.speed > 0.2 && steer.lengthSq() > 0 ? Math.atan2(steer.x, steer.z) : null,
+      eye: Stance = agent.crouch ? 1 : 0;
+    return mind.gaze(agent, this.outlook, mind.at, eye, agent.targetYaw, contact, heading);
   }
 
-  private decide(agent: Agent, mind: Mind): void {
+  private decide(agent: Agent, mind: SoldierMind): void {
     const { map, options, policy } = this,
       { rng } = agent,
       team = this.team(agent);
@@ -389,19 +326,21 @@ export class SquadBrain {
       dest = options.dest[pick],
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- only orders are stored there
       order = options.order[pick] as Order;
-    mind.fire = options.fire[pick];
-    if (order === CONTINUE) return;
+    const moves = mind.obey(
+      options,
+      mind.at,
+      order,
+      dest,
+      options.stance[pick],
+      options.fire[pick]
+    );
     if (order === GRENADE) {
       const target = _v.fromArray(map.pos, dest * 3).clone();
       if (!agent.grenade.unsafe(target)) agent.grenade.launch(target);
-      return;
     }
-    mind.order = order;
-    mind.stance = options.stance[pick] ? 1 : 0;
-    mind.path = [];
+    if (!moves) return;
     mind.leg = 0;
     if (order === STAY) agent.travel.hold();
-    else options.way(mind.at, order, dest, mind.path);
   }
 
   /** What `agent` knows of the fight. */
@@ -439,4 +378,3 @@ export class SquadBrain {
   }
 }
 const _v = new THREE.Vector3();
-const _sectors = new Float32Array(12);

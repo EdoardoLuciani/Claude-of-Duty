@@ -42,6 +42,7 @@ import type { LadderDescriptor } from './ladder.ts';
 import { SurfaceNav } from './nav.ts';
 import { PATH_DEFERRED, type PathCompletion, type PathResult } from './path-result.ts';
 import { RIG } from './rig.ts';
+import { BLAST_LOUDNESS, STEP_LOUDNESS } from './sight.ts';
 import { soldierLevel, type SoldierModel, VARIANT_NAMES, type VariantName } from './soldier.ts';
 import { loadSquad, type SquadAssets } from './squad-assets.ts';
 import { SquadBrain } from './squad-brain.ts';
@@ -291,7 +292,7 @@ export class AiSystem {
       for (const a of this.agents) {
         if (!a.alive) continue;
         const d = a.position.distanceTo(e.position) + 0.001;
-        a.hear(e.position, 120, 'blast');
+        a.hear(e.position, BLAST_LOUDNESS, 'blast');
         if (d > radius) continue;
         const exposure = this.phys.explosionExposure(e.position, a.position, a.eye);
         if (exposure === 0) continue;
@@ -316,7 +317,7 @@ export class AiSystem {
     });
 
     ctx.events.on('player:footstep', (e): void => {
-      const loud = e.running ? 24 : 11;
+      const loud = e.running ? STEP_LOUDNESS.run : STEP_LOUDNESS.walk;
       for (const a of this.agents) if (a.alive) a.hear(e.position, loud);
     });
 

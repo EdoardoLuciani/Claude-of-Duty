@@ -13,7 +13,7 @@ import type { Rng } from '../core/rng.ts';
 import type { PhysicsSystem } from '../physics/index.ts';
 import { Animator } from './animator.ts';
 import { INFANTRY } from './capabilities.ts';
-import { EVIDENCE, type EvidenceKind } from './evidence.ts';
+import { type Contact, EVIDENCE, type EvidenceKind, replaces } from './evidence.ts';
 import { GrenadeThrow } from './grenade-throw.ts';
 import type { AiSystem } from './index.ts';
 import { LadderClimb } from './ladder-climb.ts';
@@ -22,14 +22,12 @@ import type { NavCache } from './nav.ts';
 import { StuckRecovery } from './recovery.ts';
 import { Rifle } from './rifle.ts';
 import { RIG } from './rig.ts';
+import { inView, listen, watch, type Watcher } from './sight.ts';
 import type { SoldierModel, VariantName } from './soldier.ts';
 import { CROUCHED_EYE } from './squad-map.ts';
 import { Travel } from './travel.ts';
-import { acquireSeconds, COMBAT } from './tuning.ts';
+import { COMBAT } from './tuning.ts';
 import { Vault } from './vault.ts';
-
-const VISUAL_LOCK = 2;
-const SOUND_ERROR = 6;
 
 const HITBOXES: Array<[string, string, string, number, number]> = [
   ['head', 'Head', 'HeadTop', 0.098, 4.0],
@@ -61,7 +59,7 @@ export interface AgentOptions {
   silentDeath?: boolean;
 }
 
-export class Agent {
+export class Agent implements Watcher, Contact {
   declare ai: AiSystem;
   declare ctx: EngineContext;
   id: number = _nextId++;
@@ -89,8 +87,6 @@ export class Agent {
   alive: boolean = true;
   declare silentDeath: boolean;
   declare eyeHeight: number;
-  viewRange: number = COMBAT.viewRange;
-  viewCos: number = Math.cos((COMBAT.viewConeDeg * Math.PI) / 180 / 2);
   awareness: number = 0; // 0..1 build-up before the target is acknowledged
   hasTarget: boolean = false;
   targetVisible: boolean = false;
@@ -253,9 +249,7 @@ export class Agent {
     if (this.lastKnownAge < 1e6) this.lastKnownAge += dt;
     if (this.climb.live) {
       // Perception is suspended, but retained visual acquisition still expires.
-      this.visualAge += dt;
-      this.unseen += dt;
-      if (this.visualAge > COMBAT.visualMemory) this.hasTarget = false;
+      watch(this, null, dt);
       this.climb.update(dt);
       this.drive(dt);
       return;
@@ -286,13 +280,10 @@ export class Agent {
   }
 
   sense(dt: number): void {
-    this.visualAge += dt;
-    this.unseen += dt;
     const disabled = this.ai.ctx.get('player').hitbox?.enabled === false;
     let player = disabled ? null : this.ai.playerPosition(_v3);
     if (!player) {
-      this.targetVisible = false;
-      if (this.visualAge > COMBAT.visualMemory) this.hasTarget = false;
+      watch(this, null, dt);
       return;
     }
     const eye = this.eye;
@@ -300,7 +291,6 @@ export class Agent {
       visible = false;
     const fx = Math.sin(this.yaw),
       fz = Math.cos(this.yaw);
-    const cone = this.hasTarget ? -0.2 : this.viewCos - this.alertness * 0.25;
     // Chest first: the common open-combat case still needs only one ray.
     // Each fallback must pass its own cone/range/LOS; awareness advances ONCE.
     for (let sample = 0; sample < 3; sample++) {
@@ -308,54 +298,30 @@ export class Agent {
       const to = _dir.copy(player).sub(eye);
       dist = to.length();
       const dot = (fx * to.x + fz * to.z) / Math.max(dist, 0.001);
-      if (dist >= this.viewRange || (dot <= cone && dist >= COMBAT.closeAcquire)) continue;
+      if (!inView(this, dist, dot)) continue;
       visible =
         !this.ai.dustBlocks(eye, player) &&
         this.phys.lineOfSight(eye, player, this.phys.MASK.SIGHT);
       if (visible) break;
     }
-    this.targetVisible = visible;
-
-    if (visible) {
-      // reaction: fast head-on and close, slow at the edge of vision
-      this.awareness = Math.min(1, this.awareness + dt / acquireSeconds(dist, this.alertness));
-      this.noteEvidence(player, EVIDENCE.VISUAL, 0);
-      this.alertness = 1;
-      if (this.awareness >= 1) {
-        if (!this.hasTarget)
-          this.ctx.events.emit('ai:bark', {
-            kind: 'spot',
-            position: this.position,
-            voice: this.id,
-          });
-        this.hasTarget = true;
-      }
-      if (this.hasTarget) {
-        if (this.unseen > COMBAT.resight) {
-          this.spotted = true;
-          this.rifle.unsteady = Math.max(this.rifle.unsteady, COMBAT.firstSight);
-        }
-        this.unseen = 0;
-      }
-    } else {
-      this.awareness = Math.max(0, this.awareness - dt * COMBAT.acquireDecay);
-      if (this.hasTarget && this.visualAge > COMBAT.visualMemory) this.hasTarget = false;
+    if (visible) this.noteEvidence(player, EVIDENCE.VISUAL, 0);
+    const known = this.hasTarget;
+    if (watch(this, visible ? dist : null, dt)) {
+      this.spotted = true;
+      this.rifle.startle();
     }
+    if (this.hasTarget && !known)
+      this.ctx.events.emit('ai:bark', { kind: 'spot', position: this.position, voice: this.id });
   }
 
   /** A gunshot or footstep heard from `pos` with a given loudness (metres). */
   hear(pos: THREE.Vector3, loudness: number, kind: EvidenceKind = EVIDENCE.SOUND): void {
     if (!this.alive) return;
-    const d = this.position.distanceTo(pos);
-    if (d > loudness) return;
-    const strength = 1 - d / loudness;
-    this.alertness = Math.max(this.alertness, Math.min(1, 0.35 + strength));
-    const err = (1 - strength) * SOUND_ERROR;
+    const err = listen(this, this.position.distanceTo(pos), loudness);
+    if (err === null) return;
     const ang = this.rng.float() * Math.PI * 2;
     _v.set(pos.x + Math.cos(ang) * err, pos.y, pos.z + Math.sin(ang) * err);
     this.noteEvidence(_v, kind, 0);
-    // hearing alone never grants a target; it turns the head and the body
-    if (this.awareness < 0.85) this.awareness = Math.min(0.85, this.awareness + strength * 0.5);
   }
 
   /** Impact locations are danger, not shooter locations. */
@@ -368,27 +334,11 @@ export class Agent {
 
   /** Record a contact, unless what is already known is better. */
   noteEvidence(pos: THREE.Vector3, kind: EvidenceKind, age: number): void {
-    // A crack never blocks better evidence, such as the direction of the hit that follows it.
-    const located = this.lastKnownAge < 1e6 && this.lastKnownKind !== EVIDENCE.CRACK;
-    if (kind === EVIDENCE.CRACK && located && this.lastKnownAge < COMBAT.gunfireLock) return;
-    if (
-      this.lastKnownKind === EVIDENCE.GUNFIRE &&
-      (kind === EVIDENCE.SOUND || kind === EVIDENCE.BLAST) &&
-      this.lastKnownAge < COMBAT.gunfireLock
-    )
-      return;
-    if (located && age > this.lastKnownAge) return;
-    if (
-      this.lastKnownKind === EVIDENCE.VISUAL &&
-      this.lastKnownAge < VISUAL_LOCK &&
-      kind !== EVIDENCE.VISUAL
-    )
-      return;
+    if (!replaces(this, kind, age)) return;
     this.lastKnown.copy(pos);
     this.lastKnownKind = kind;
     this.lastKnownAge = age;
     this.informed = true;
-    if (kind === EVIDENCE.VISUAL) this.visualAge = age;
   }
 
   /** Raise suppression, which drives the flinch + duck. */
@@ -403,13 +353,6 @@ export class Agent {
   nearMiss(): void {
     this.shotAt = true;
     this.alertness = 1;
-  }
-
-  canFireAtLastKnown(): boolean {
-    return (
-      this.targetVisible ||
-      (this.lastKnownKind === EVIDENCE.VISUAL && this.lastKnownAge < COMBAT.suppressFireAge)
-    );
   }
 
   /**

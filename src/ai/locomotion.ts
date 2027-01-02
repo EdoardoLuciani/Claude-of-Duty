@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import type { Agent } from './agent.ts';
 import { INFANTRY } from './capabilities.ts';
 import type { NavLadderStep } from './nav.ts';
-import { SNEAK_PACE } from './tuning.ts';
+import { pace, turnRate } from './squad-mind.ts';
 
 const _v = new THREE.Vector3();
 const _stop = new THREE.Vector3();
@@ -50,8 +50,7 @@ export class Locomotion {
     if (this.steer.lengthSq() > 1e-6) this.steer.normalize();
     this.face(dt);
 
-    const pace = this.want * (agent.crouch ? SNEAK_PACE : 1) * (1 - agent.suppression * 0.25);
-    const speed = Math.min(pace, this.brake);
+    const speed = Math.min(pace(this.want, agent.crouch, agent.suppression), this.brake);
     const { velocity } = agent;
     if (!this.canCoast()) {
       // Only what already takes him the new way is safe to keep.
@@ -180,7 +179,7 @@ export class Locomotion {
       const { x, z } = agent.lastKnown;
       agent.targetYaw = Math.atan2(x - agent.position.x, z - agent.position.z);
     } else agent.targetYaw = agent.ai.brain.gaze(agent);
-    agent.turnBody(agent.speed > 0.3 ? 6.5 : 3.4, dt);
+    agent.turnBody(turnRate(agent.speed), dt);
   }
 
   /** Move through the character controller, noticing whatever is in the way. */

@@ -4,6 +4,7 @@
  * same code. The order and scale of the numbers are the network's contract: retrain after any
  * change to them.
  */
+import { GRENADE_FUSE, GRENADE_RADIUS } from '../core/grenades.ts';
 import type { Rng } from '../core/rng.ts';
 import type { Likely, Outlook } from './squad-belief.ts';
 import { type SquadMap, SquadRoutes, type Stance } from './squad-map.ts';
@@ -38,6 +39,9 @@ export const LONG_FIGHT = 120;
 const LONGEST = 70;
 /** A grenade this close is a danger, metres. */
 export const BLAST = 7;
+const THROW_RANGE = 27;
+/** No grenade lands closer to another soldier than this, metres: they may run into the blast. */
+export const BLAST_CLEAR = GRENADE_RADIUS + GRENADE_FUSE * 4.6;
 /** Metres around a target that a grenade and a missile are thrown to hit. */
 const REACH = 4.5;
 const STRIKE_REACH = 10;
@@ -129,7 +133,7 @@ export class Options {
   }
 
   /** Gather what this soldier could do. */
-  gather(me: Fighter, { outlook }: Team, rng: Pick<Rng, 'int'>): void {
+  gather(me: Fighter, { outlook, mates }: Team, rng: Pick<Rng, 'int'>): void {
     const { map } = this,
       { place } = me,
       likely = outlook.now;
@@ -153,7 +157,8 @@ export class Options {
       for (let i = 0; i < 3; i++) {
         const dest = likely.pick(rng),
           away = map.distance(place, dest);
-        if (away > BLAST && away < 27 && map.overlooks(place, dest))
+        if (away <= GRENADE_RADIUS || away >= THROW_RANGE || !map.overlooks(place, dest)) continue;
+        if (!mates.some((m): boolean => map.distance(m.place, dest) < BLAST_CLEAR))
           this.add(GRENADE, dest, 0, me.fire);
       }
   }

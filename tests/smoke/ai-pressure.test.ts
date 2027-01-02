@@ -44,7 +44,6 @@ test('hearing keeps evidence fresh without prolonging visual acquisition', (): v
   assert.equal(a.targetVisible, false);
   assert.ok(a.visualAge > COMBAT.visualMemory);
   assert.ok(a.lastKnownAge < 0.2, 'sound still tells where to look');
-  assert.equal(a.canFireAtLastKnown(), false);
   a.phys.lineOfSight = (): boolean => true;
   for (let i = 0; i < 30; i++) a.sense(0.05);
   assert.equal(a.hasTarget, true, 'real reacquisition restores combat');

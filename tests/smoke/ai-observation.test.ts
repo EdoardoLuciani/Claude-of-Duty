@@ -173,7 +173,6 @@ test('impact spam cannot relocate or refresh a suspect', (): void => {
   a.hear(v(20, 0, 0), 40);
   assert.ok(a.lastKnown.equals(known), 'fresh firing origin outranks weaker sounds');
   assert.equal(a.hasTarget, false);
-  assert.equal(a.canFireAtLastKnown(), false);
   a.lastKnownAge = COMBAT.gunfireLock + 0.1;
   a.hear(v(20, 0, 0), 40);
   assert.equal(a.lastKnownKind, 'sound', 'sound priority is bounded');
