@@ -207,7 +207,7 @@ frame with plain WebGPU and the shaders in `scene.wgsl`. Three supplies the devi
 tree, animation and maths; its renderer only uploads textures, bakes the sky and resolves the
 probe light. The market preview has a Three renderer of its own.
 
-A frame is one upload, one submit and one multisampled pass straight to the canvas, at
+A frame is one upload, one submit and one pass straight to the canvas, with no anti-aliasing, at
 display brightness: first-person opaque → world depth → world and characters → sky → marks →
 glass and particles → first-person glass and flash → scope → injury and dimming. Shadow maps come
 before it, and a small compute pass meters it afterwards. There are no other targets and no
@@ -215,7 +215,9 @@ post-processing. Whatever darkens the whole picture belongs in the last multiply
 never put a CSS filter over the canvas.
 
 - All geometry shares one vertex format and one set of buffers, filled by `GeometryStore`; the
-  buffers have fixed spare room for meshes that first appear during play.
+  buffers have fixed spare room for meshes that are in no scene at the first frame.
+- There is no prewarm: the renderer is made with the first frame, and a mesh or material is uploaded
+  when it is first drawn.
 - Materials are Three's own, used as data: `surface()` copies one into a row of the material
   table. World finishes are `SurfaceMaterial`, a standard material with the few fields Three lacks,
   and blood goes through `stains`. Anything else that is not a standard, physical or basic material
@@ -347,14 +349,6 @@ GLBs and `tools/build-assets.ts` rebuilds stale ones during dev and build.
   share one rifle's loudness and give way to a suppressed player gun and to hits on the
   player. Player firearm reports pick suppressed or unsuppressed banks from the
   effective definition.
-
-## Prewarm
-
-`src/core/prewarm.ts` awaits each subsystem's `prewarmMaterials(ctx)` before gameplay. Hooks
-put whatever no scene holds yet into one and return a cleanup; `render.prepare()` then uploads all
-geometry and textures, hidden or not, and creates every pipeline. Cleanup runs in reverse order,
-also on failure. Staging never spawns gameplay entities or advances the clock or RNG. Failure is
-terminal. No scene pipeline is created once play starts.
 
 ## Type contracts
 

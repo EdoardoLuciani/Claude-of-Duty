@@ -370,24 +370,6 @@ export class WeaponSystem {
     }
   }
 
-  /** Boot-only: stage hidden equipment variants for the shared graph warm. */
-  async prewarmMaterials(): Promise<() => void> {
-    if (!this.viewmodel.heldGrenade.group.children.length)
-      throw new Error('[weapons] warmup viewmodel not ready');
-    // Deferred assets must finish before the loading screen is released.
-    await this._restTask;
-    // The boot upload walks hidden objects too; only these are not in a scene yet.
-    const staged = Object.values(this._attachments).map(({ scene }): THREE.Object3D => scene);
-    for (const scene of staged) this.viewmodel.rig.add(scene);
-    for (const object of [this.pickups._makeVisual(), this.createGrenade(), this.createMissile()]) {
-      staged.push(object);
-      this.ctx.scene.add(object);
-    }
-    return (): void => {
-      for (const object of staged) object.removeFromParent();
-    };
-  }
-
   _requireState(id: WeaponId): WeaponState {
     const state = this.states.get(id);
     if (!state) throw new Error(`[weapons] unknown weapon ${id}`);

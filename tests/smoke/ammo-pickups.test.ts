@@ -96,7 +96,7 @@ function matricesMatch(pickups: AmmoPickups): void {
   }
 }
 
-test('boot warms the batches gameplay reuses', (): void => {
+test('every pickup shares one pair of batches', (): void => {
   const { pickups } = harness();
   const visual = pickups._makeVisual();
   assert.equal(pickups._makeVisual(), visual);

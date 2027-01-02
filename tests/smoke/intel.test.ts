@@ -793,21 +793,6 @@ test('intel sites spawn, are claimed, pay out and clean up', async (): Promise<v
     assert.equal(event.credits, INTEL.credits);
     assert.equal(event.id, `cache-${i}`);
   }
-  // Boot prewarm staging is simulation-transparent and restores scene state.
-  const warm = await harness();
-  const clock = { ...warm.ctx.time };
-  warm.intel.rng.u32 = (): never => {
-    throw new Error('prewarm consumed gameplay RNG');
-  };
-  const cleanup = warm.intel.prewarmMaterials();
-  assert(warm.ctx.scene.children.includes(warm.intel._pool[0].group));
-  assert(warm.intel._pool[0].group.visible);
-  cleanup();
-  assert.equal(warm.ctx.scene.overrideMaterial, null);
-  assert.deepEqual(warm.ctx.time, clock);
-  assert.equal(warm.intel._used.size, 0);
-  assert.equal(warm.intel._alive.length, 0);
-  assert(!warm.intel._pool[0].group.visible && !warm.intel._pool[0].group.parent);
   // Recent-site preference still respects spacing, and never makes a drop impossible.
   assert.equal(randomMarker(candidates, new Set(), zero, [], firstRng, ['a']).id, 'b');
   assert.equal(randomMarker(candidates, new Set(), zero, [], firstRng, ['a', 'b', 'c']).id, 'a');

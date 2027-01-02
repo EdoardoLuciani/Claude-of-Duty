@@ -38,7 +38,6 @@ import SHADER from './scene.wgsl';
 import { type SkyTransfer, VOLUME_LIGHT } from './sky-transfer.ts';
 import { stains } from './stains.ts';
 
-const SAMPLES = 4;
 const DEPTH: GPUTextureFormat = 'depth32float';
 /** The static sun map covers the town once; the near one follows the camera for what moves. */
 const SUN = { size: 4096, half: 90, depth: 250 };
@@ -48,7 +47,7 @@ const TORCH = { size: 1024, near: 0.05 };
 const CELL = 16;
 /** Squares per side; the scenery outside the town falls into the outermost ones. */
 const GRID = 12;
-/** Room for geometry that first appears during play. */
+/** Room for geometry that is in no scene at the first frame. */
 const SPARE_VERTICES = 400_000;
 /** Frames between readings of the camera's gain, which the effects cap their flashes by. */
 const GAIN_INTERVAL = 16;
@@ -301,9 +300,7 @@ export class SceneRenderer {
     pipeline: GPURenderPipeline;
     view: boolean;
   }>;
-  private color: GPUTexture | null = null;
   private depth: GPUTexture | null = null;
-  private colorView: GPUTextureView | null = null;
   private depthView: GPUTextureView | null = null;
 
   constructor(
@@ -450,7 +447,7 @@ export class SceneRenderer {
         {
           binding: 5,
           visibility: COMPUTE,
-          texture: { sampleType: 'depth', multisampled: true },
+          texture: { sampleType: 'depth' },
         },
       ],
     });
@@ -482,13 +479,6 @@ export class SceneRenderer {
 
     for (const mesh of world) this.addStatic(mesh);
     this.staticObjects = this.objectEnd;
-    // Upload whatever else is loaded now, hidden or not, rather than when play first shows it.
-    for (const root of [ctx.scene, ctx.viewScene])
-      root.traverse((object): void => {
-        if (!isMesh(object) || this.staticMeshes.has(object)) return;
-        this.geometry.shape(object.geometry);
-        this.surface(single(object.material));
-      });
 
     const fx = ctx.get('fx');
     this.decals = {
@@ -586,7 +576,6 @@ export class SceneRenderer {
         // Lift what lies on a surface off it.
         ...(blend && buffers === VERTEX_BUFFERS && { depthBias: 16, depthBiasSlopeScale: 2 }),
       },
-      multisample: { count: SAMPLES },
     });
   }
 
@@ -1081,19 +1070,13 @@ export class SceneRenderer {
   }
 
   private resize(width: number, height: number): void {
-    if (this.color?.width === width && this.color.height === height) return;
-    this.color?.destroy();
+    if (this.depth?.width === width && this.depth.height === height) return;
     this.depth?.destroy();
-    const texture = (format: GPUTextureFormat, usage = 0): GPUTexture =>
-      this.device.createTexture({
-        size: [width, height],
-        format,
-        sampleCount: SAMPLES,
-        usage: GPUTextureUsage.RENDER_ATTACHMENT | usage,
-      });
-    this.color = texture(this.format);
-    this.depth = texture(DEPTH, GPUTextureUsage.TEXTURE_BINDING);
-    this.colorView = this.color.createView();
+    this.depth = this.device.createTexture({
+      size: [width, height],
+      format: DEPTH,
+      usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
+    });
     this.depthView = this.depth.createView();
     this.meterGroup = this.device.createBindGroup({
       layout: this.meterLayout,
@@ -1157,10 +1140,9 @@ export class SceneRenderer {
       label: 'picture',
       colorAttachments: [
         {
-          view: this.colorView!,
-          resolveTarget: target.createView(),
+          view: target.createView(),
           loadOp: 'clear',
-          storeOp: 'discard',
+          storeOp: 'store',
         },
       ],
       depthStencilAttachment: {

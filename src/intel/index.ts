@@ -397,15 +397,4 @@ export class IntelSystem {
     this._awaitRelease = false;
     this.budget = rollBudget(this.rng);
   }
-
-  /** Stage a pooled prop for the boot graph warm without spawning or consuming RNG. */
-  prewarmMaterials(): () => void {
-    const { group } = this._pool[0];
-    group.visible = true;
-    this.ctx.scene.add(group);
-    return (): void => {
-      group.visible = false;
-      group.removeFromParent();
-    };
-  }
 }

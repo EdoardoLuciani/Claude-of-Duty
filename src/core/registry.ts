@@ -11,12 +11,9 @@ export interface Subsystem {
   // Some systems store their render provider here instead of a lifecycle hook.
   // Only the keyed render provider is dispatched by Engine.step().
   render?: unknown;
-  /** Stage objects for the boot upload that are not in a scene yet; return their cleanup. */
-  prewarmMaterials?(ctx: EngineContext): PrewarmCleanup | Promise<PrewarmCleanup>;
-  /** Runs only after boot (init and prewarm) finished; a failed boot needs a page reload. */
+  /** Runs only after boot finished; a failed boot needs a page reload. */
   dispose?(): void | Promise<void>;
 }
-type PrewarmCleanup = (() => void) | void;
 export type FrameHook = 'fixedUpdate' | 'update' | 'lateUpdate';
 export type LifecycleHook = keyof Subsystem;
 export type HookedSubsystem<K extends LifecycleHook> = Subsystem & {

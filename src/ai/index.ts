@@ -1,6 +1,5 @@
 /** Soldiers, navigation, perception and wave progression.
  * Build navigation during init; frame queries use bounded budgets.
- * Prewarm borrows real materials/geometry without actors, simulation, IDs or RNG consumption.
  * API/event and worker ownership contracts live in ARCHITECTURE.md.
  */
 
@@ -41,7 +40,6 @@ import { GroundShadows } from './grounding.ts';
 import type { LadderDescriptor } from './ladder.ts';
 import { SurfaceNav } from './nav.ts';
 import { PATH_DEFERRED, type PathCompletion, type PathResult } from './path-result.ts';
-import { RIG } from './rig.ts';
 import { soldierLevel, type SoldierModel, VARIANT_NAMES, type VariantName } from './soldier.ts';
 import { loadSquad, type SquadAssets } from './squad-assets.ts';
 import { SquadBrain } from './squad-brain.ts';
@@ -194,32 +192,11 @@ export class AiSystem {
     this._wireEvents(ctx);
     for (const [name, model] of ctx.get('soldiers').models) this._variants.set(name, await model);
 
-    // Validate/import navigation and warm character shaders before control is
+    // Validate/import navigation before control is
     // handed to the player. Missing or incompatible cooked data fails boot.
     [this.squad] = await Promise.all([loadSquad(), this._buildNav()]);
     this.brain = new SquadBrain(this.agents, brainRng, this.squad);
     if (!ctx.config.deterministic) this._queueOpeningWave();
-  }
-
-  /** Stage every variant and level of detail, so their geometry uploads at boot. No Agent is
-   * created: no actor IDs, physics, AI state or RNG advances. */
-  prewarmMaterials(): () => void {
-    const stage = new THREE.Group();
-    const { skeleton, root } = RIG.createSkeleton();
-    stage.add(root);
-    for (const name of VARIANT_NAMES) {
-      const { levels, material } = this.variant(name);
-      for (const geometry of levels) {
-        const mesh = new THREE.SkinnedMesh(geometry, material);
-        stage.add(mesh);
-        mesh.bind(skeleton);
-      }
-    }
-    this.ctx.scene.add(stage);
-    return (): void => {
-      stage.removeFromParent();
-      skeleton.dispose(); // the soldiers system owns the borrowed geometry and materials
-    };
   }
 
   _wireEvents(ctx: EngineContext): void {

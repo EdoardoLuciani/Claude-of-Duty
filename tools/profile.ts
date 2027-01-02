@@ -33,7 +33,6 @@ interface ProfileResult {
   simulationSeconds: number | null;
   hardware: unknown;
   internal: unknown;
-  prewarm: Window['__PREWARM__'];
 }
 
 const { values: args } = parseArgs({
@@ -292,7 +291,6 @@ try {
           quality: engine.config.quality,
           settings: engine.config.q,
         },
-        prewarm: window.__PREWARM__,
       };
     },
     { frames, warmup, agents, detail: args.detail, realtime: args.realtime }

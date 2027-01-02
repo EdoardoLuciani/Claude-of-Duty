@@ -342,7 +342,7 @@ export function installShotApi(engine: Engine): (frames?: number) => Promise<num
   //
   // `this._last = fake` before each step forces rawDt to be EXACTLY 1000/60 on
   // every frame including the first, whatever else touched `_last` (Engine.start
-  // and prewarm both assign performance.now() to it). Without that, frame 1's dt
+  // assigns performance.now() to it). Without that, frame 1's dt
   // was 0 whenever `_last` had been stamped with a real clock and 1/60 when it
   // had not — a boot-path-dependent one-frame difference in every accumulator.
   const render = engine.ctx.get('render');

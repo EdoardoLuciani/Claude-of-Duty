@@ -130,11 +130,6 @@ export class PlayerSystem {
     this.injury.load();
   }
 
-  /** The blood map downloads while later systems start; the renderer needs it from its first frame. */
-  async prewarmMaterials(): Promise<void> {
-    await this.injury.loaded;
-  }
-
   _resolveSpawn(): { feet: THREE.Vector3; yaw: number } {
     const { position, yaw } = this.ctx.get('world').spawnPoints[0];
     const feet = position.clone();

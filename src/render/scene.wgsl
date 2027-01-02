@@ -442,7 +442,7 @@ fn milReticle(p: vec2f, pixel: f32) -> f32 {
 
 // Meter 64 points of the picture and walk the exposure there, as an eye adapts.
 @group(1) @binding(4) var<storage, read_write> exposure: f32;
-@group(1) @binding(5) var depthMap: texture_depth_multisampled_2d;
+@group(1) @binding(5) var depthMap: texture_depth_2d;
 @compute @workgroup_size(1) fn measure() {
   var sum = 0.0;
   var weight = 0.0;

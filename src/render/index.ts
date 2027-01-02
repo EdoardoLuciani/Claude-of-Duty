@@ -59,25 +59,20 @@ export class RenderSystem {
     this.transfer = new SkyTransfer(bytes, inverse, this.ctx.get('sky'));
   }
 
-  /** Upload the loaded scene and create every pipeline. Runs once, after all systems start. */
-  prepare(): void {
-    if (!this.transfer) throw new Error('[render] the world has no baked light');
-    this.transfer.update(this.renderer, this.ctx.get('sky'));
-    this.scene = new SceneRenderer(
-      this.renderer,
-      this.canvas,
-      this.format,
-      this.ctx,
-      this.world,
-      this.transfer
-    );
-  }
-
   render(ctx: EngineContext): void {
-    if (!this.scene || !this.transfer) return;
+    if (!this.transfer) throw new Error('[render] the world has no baked light');
     if (ctx.config.worldScale !== this.worldScale)
       this.resize(ctx.canvas.clientWidth, ctx.canvas.clientHeight);
     this.transfer.update(this.renderer, ctx.get('sky'));
+    // Made with the first frame, when every system has put its meshes in place.
+    this.scene ??= new SceneRenderer(
+      this.renderer,
+      this.canvas,
+      this.format,
+      ctx,
+      this.world,
+      this.transfer
+    );
     this.scene.render(this.dim);
   }
 

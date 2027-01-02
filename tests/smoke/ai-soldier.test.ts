@@ -4,14 +4,13 @@ import assert from 'node:assert/strict';
 import { type GLTF, GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import * as THREE from 'three/webgpu';
 
-import { AiSystem } from '../../src/ai/index.ts';
 import { RIG } from '../../src/ai/rig.ts';
 import { soldierLevel, SoldierSystem, VARIANT_NAMES } from '../../src/ai/soldier.ts';
 import type { RenderSystem } from '../../src/render/index.ts';
 import { createTestContext } from '../lib/context.ts';
 import { fixture } from '../lib/fixture.ts';
 
-test('soldier loading, prewarm staging, ownership and level selection', async (): Promise<void> => {
+test('soldier loading and level selection', async (): Promise<void> => {
   /** One variant as the exporter writes it: joints in its own order, sockets as empties. */
   function soldierScene(): THREE.Group {
     const scene = new THREE.Group();
@@ -41,14 +40,11 @@ test('soldier loading, prewarm staging, ownership and level selection', async ()
     return scene;
   }
 
-  const scene = new THREE.Scene(),
-    existing = new THREE.Object3D();
-  scene.add(existing);
   const soldiers = new SoldierSystem();
   const render = fixture<RenderSystem>({
     renderer: fixture<RenderSystem['renderer']>({ hasFeature: (): boolean => false }),
   });
-  const ctx = createTestContext({ scene, providers: { render, soldiers } });
+  const ctx = createTestContext({ providers: { render, soldiers } });
   vi.stubGlobal('fetch', async (): Promise<Response> => new Response(new Uint8Array(1)));
   spyOn(GLTFLoader.prototype, 'parseAsync').mockImplementation(async (): Promise<GLTF> =>
     fixture<GLTF & { then?: undefined }>({ scene: soldierScene() }, ['then'])
@@ -56,38 +52,18 @@ test('soldier loading, prewarm staging, ownership and level selection', async ()
   soldiers.init(ctx);
   await Promise.all(soldiers.models.values());
 
-  const ai = new AiSystem();
-  ai.ctx = ctx;
-  ai.rng = fixture<AiSystem['rng']>({
-    fork: (): never => assert.fail('warmup must not create an Agent or consume RNG'),
-  });
-  let disposed = 0;
-  for (const [name, loading] of soldiers.models) {
-    const model = await loading;
-    ai._variants.set(name, model);
-    assert.deepEqual(model.weapon.foregrip, [1, 1, 0], 'sockets come from the authored empties');
-    const { material } = model;
-    assert(material instanceof THREE.MeshStandardMaterial);
-    for (const owned of [...model.levels, material, material.map])
-      owned?.addEventListener('dispose', (): number => disposed++);
+  assert.equal(soldiers.models.size, VARIANT_NAMES.length);
+  for (const loading of soldiers.models.values()) {
+    const { levels, weapon } = await loading;
+    assert.deepEqual(weapon.foregrip, [1, 1, 0], 'sockets come from the authored empties');
+    assert.equal(levels.length, 2);
+    for (const geometry of levels)
+      assert.deepEqual(
+        Array.from(geometry.getAttribute('skinIndex').array.slice(0, 2)),
+        [RIG.names.indexOf('Hips'), RIG.names.indexOf('HandR')],
+        'exported joints are renumbered to the runtime rig'
+      );
   }
-
-  const cleanup = ai.prewarmMaterials();
-  assert.equal(scene.children.length, 2);
-  const skins = scene.children[1].children.filter(
-    (o): o is THREE.SkinnedMesh => o instanceof THREE.SkinnedMesh
-  );
-  assert.equal(skins.length, VARIANT_NAMES.length * 2, 'every level of every variant is warmed');
-  for (const mesh of skins) {
-    assert.deepEqual(
-      Array.from(mesh.geometry.getAttribute('skinIndex').array.slice(0, 2)),
-      [RIG.names.indexOf('Hips'), RIG.names.indexOf('HandR')],
-      'exported joints are renumbered to the runtime rig'
-    );
-  }
-  cleanup();
-  assert.deepEqual(scene.children, [existing]);
-  assert.equal(disposed, 0, 'borrowed assets stay owned by the soldiers system');
 
   // Zooming in shows more detail at once; hovering around a threshold never flickers.
   assert.equal(soldierLevel(1000, 2), 0);

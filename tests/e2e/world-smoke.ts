@@ -15,12 +15,6 @@ import {
 import { readWorldManifest } from '../../tools/lib/model-metadata-parse.ts';
 import { waitForGame } from '../../tools/lib/native-render.ts';
 
-declare global {
-  interface Window {
-    __LATE_PIPELINES__: string[];
-  }
-}
-
 const { port, server } = await ensureDevServer();
 const browser = await launchChromium();
 const page = await browser.newPage({ viewport: { width: 960, height: 540 } });
@@ -28,26 +22,11 @@ const errors: string[] = [];
 collectBrowserErrors(page, errors);
 
 try {
-  // Scene pipelines created once play has started; the HUD's own are Pixi's.
-  await page.addInitScript((): void => {
-    const create = GPUDevice.prototype.createRenderPipeline;
-    window.__LATE_PIPELINES__ = [];
-    GPUDevice.prototype.createRenderPipeline = function (descriptor): GPURenderPipeline {
-      if (window.__PREWARM__ && !descriptor.label?.startsWith('PIXI'))
-        window.__LATE_PIPELINES__.push(descriptor.label ?? 'unnamed');
-      return create.call(this, descriptor);
-    };
-  });
   await page.goto(`http://127.0.0.1:${port}/?capture=1&q=ultra`, {
     waitUntil: 'domcontentloaded',
     timeout: 90000,
   });
   await waitForGame(page);
-  const latePipelines = await page.evaluate(async (): Promise<string[]> => {
-    if (!window.__PUMP__) throw Error('capture not ready');
-    await window.__PUMP__(15);
-    return window.__LATE_PIPELINES__;
-  });
   const expected = readWorldManifest(
     new URL('../../public/models/world/level.json', import.meta.url)
   );
@@ -344,10 +323,6 @@ try {
     if (!opening.walkable) failures.push(`${opening.name} is not walkable just inside`);
   }
   if (sessionLeaked) failures.push('quitting a match kept its whole session in memory');
-  if (latePipelines.length)
-    failures.push(
-      `first frames compiled ${latePipelines.length} pipelines: ${latePipelines.join()}`
-    );
   if (!hudText.draws) failures.push('changed HUD text did not redraw');
   if (hudText.uploads) failures.push(`changed HUD text uploaded ${hudText.uploads} canvases`);
   console.log(
