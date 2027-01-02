@@ -160,6 +160,9 @@ export class AiSystem {
         get alive(): boolean {
           return !ctx.get('player').health.dead;
         },
+        get position(): THREE.Vector3 {
+          return ctx.get('player').feetPosition;
+        },
         target: (sample, out): THREE.Vector3 => this.playerPoint(sample, out),
       };
     this.squad = new Squad(this.field, [player]);

@@ -71,6 +71,7 @@ const _dir = new THREE.Vector3();
 /** Anyone soldiers fight. */
 export interface Foe {
   readonly alive: boolean;
+  readonly position: THREE.Vector3;
   /** A point of the body to look and shoot at, chest first, then higher. */
   target(sample: number, out: THREE.Vector3): THREE.Vector3;
 }
@@ -401,8 +402,18 @@ export class Soldier implements Foe {
     velocity.y = controller.grounded ? 0 : velocity.y + this.squad.field.phys.gravity * dt;
     Object.assign(controller.velocity, { x: velocity.x, y: velocity.y, z: velocity.z });
     const { x, z } = position;
+    _dir.copy(velocity).multiplyScalar(dt);
+    for (const others of [this.squad.members, this.squad.foes])
+      for (const other of others) {
+        if (other === this || !other.alive) continue;
+        _b.subVectors(position, other.position);
+        const overlap = 2 * BODY.radius - Math.hypot(_b.x, _b.z);
+        // Half a push each, and only from somebody on the same floor.
+        if (overlap > 0 && Math.abs(_b.y) < BODY.height)
+          _dir.add(_b.setY(0).setLength(overlap / 2));
+      }
     // Pressed down a little, so they follow stairs.
-    controller.move(velocity.x * dt, (velocity.y - 1) * dt, velocity.z * dt);
+    controller.move(_dir.x, _dir.y - dt, _dir.z);
     position.copy(controller.position);
     velocity.x = (position.x - x) / dt;
     velocity.z = (position.z - z) / dt;

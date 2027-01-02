@@ -61,6 +61,21 @@ test('a teammate in the way holds fire', async (): Promise<void> => {
   assert.equal(mate.health, 100);
 });
 
+test('bodies keep apart', async (): Promise<void> => {
+  const ai = await startAi();
+  playerAt(ai, 0, 4);
+  // Two meet head on, and both walk into the player.
+  const pair = [soldierAt(ai, -3, 4, Math.PI / 2), soldierAt(ai, 3, 4.1, -Math.PI / 2)];
+  for (const soldier of pair) hold(soldier, { move: 1 });
+  let closest = Infinity;
+  run(ai, 2, (): void => {
+    const [a, b] = pair.map(({ position }): Vector3 => position);
+    const player = ai.ctx.get('player').feetPosition;
+    closest = Math.min(closest, a.distanceTo(b), a.distanceTo(player), b.distanceTo(player));
+  });
+  assert.ok(closest > 0.4 && closest < 0.8, `${closest.toFixed(2)} m`);
+});
+
 test('what one soldier sees or hears, all know', async (): Promise<void> => {
   const ai = await startAi();
   playerAt(ai, 0, 8);
