@@ -446,7 +446,7 @@ export class Soldier implements Foe {
   /** One round from the eye, so whoever is in view can be hit. Never through a teammate. */
   private fire(): boolean {
     const { phys, events } = this.squad.field,
-      origin = this.eye(_a),
+      origin = this.eye(new THREE.Vector3()),
       spread = (RIFLE.spread + this.shake) * this.skill,
       dir = _dir.subVectors(this.aim, origin).normalize();
     dir.x += this.rng.gauss() * spread;

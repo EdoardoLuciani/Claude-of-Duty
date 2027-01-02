@@ -227,9 +227,7 @@ export class AiSystem {
   }
   /** Take a soldier out of the game at once. */
   remove(soldier: Soldier): void {
-    if (!this.bodies.delete(soldier)) return;
-    soldier.leave();
-    soldier.puppet.root.removeFromParent();
+    this.take(soldier);
     this.squad.members = this.agents.filter((a): boolean => a !== soldier);
   }
 
@@ -261,12 +259,16 @@ export class AiSystem {
   }
   /** Remove everyone, living and dead. */
   private clear(): void {
-    for (const [owner, { puppet }] of this.bodies) {
-      if (owner instanceof Soldier) owner.leave();
-      else this.phys.removeRagdoll(owner);
-      puppet.root.removeFromParent();
-    }
-    this.bodies.clear();
+    for (const owner of this.bodies.keys()) this.take(owner);
+  }
+  private take(owner: Soldier | Ragdoll): void {
+    const body = this.bodies.get(owner);
+    if (!body) return;
+    this.bodies.delete(owner);
+    if (owner instanceof Soldier) owner.leave();
+    else this.phys.removeRagdoll(owner);
+    body.puppet.root.removeFromParent();
+    body.mesh.skeleton.dispose();
   }
 
   update(dt: number, ctx: EngineContext): void {
