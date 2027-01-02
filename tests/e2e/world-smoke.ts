@@ -162,7 +162,8 @@ try {
     };
   }, expected.buildings ?? []);
 
-  // Changing gameplay HUD text must reuse the startup glyph atlases, not upload canvases.
+  // HUD text that changes or scrolls into view must reuse the startup glyph atlases, not upload
+  // canvases.
   const hudText = await page.evaluate(async (): Promise<{ draws: number; uploads: number }> => {
     const engine = window.__ENGINE__,
       pump = window.__PUMP__;
@@ -189,6 +190,11 @@ try {
       ui.fpsText = '179 FPS';
       ui.banner.show('Wave 1 Cleared', '+100 · WAVE BONUS');
       await pump(10);
+      // A full turn brings every compass label into view.
+      for (let i = 0; i < 8; i++) {
+        engine.ctx.get('player').movement.yaw += Math.PI / 4;
+        await pump(1);
+      }
       return { draws: hud.draws - before, uploads };
     } finally {
       queue.copyExternalImageToTexture = copy;

@@ -1,8 +1,8 @@
-import { Container, Graphics, Sprite, Text, Texture } from 'pixi.js';
+import { type BitmapText, Container, Graphics, Sprite, Texture } from 'pixi.js';
 
 import { clamp01, DEG } from '../core/math.ts';
 import type { WorldManifest, WorldMinimap } from '../core/model-metadata.ts';
-import { HUD_INK } from './pixi-type.ts';
+import { HUD_INK, hudText } from './pixi-type.ts';
 
 /** An enemy contact at its last seen position. */
 interface MapBlip {
@@ -57,16 +57,11 @@ export class PixiMinimap {
   }[] = [];
   private contacts: Graphics[] = [];
   private pulseLayer = new Container();
-  private pulses: { node: Container; ring: Graphics; text: Text; radius: number }[] = [];
+  private pulses: { node: Container; ring: Graphics; text: BitmapText; radius: number }[] = [];
   private fov = -1;
-  textResolution = 1;
 
-  private label(value: string, size: number, color: number): Text {
-    const text = new Text({
-      text: value,
-      resolution: this.textResolution,
-      style: { fontFamily: 'Arial', fontSize: size, fontWeight: '600', fill: color },
-    });
+  private label(value: string, size: number, color: number): BitmapText {
+    const text = hudText(value, 0, 0, size, color);
     text.anchor.set(0.5);
     return text;
   }
@@ -117,7 +112,6 @@ export class PixiMinimap {
     for (const l of map.labels) {
       const room = l.w * ppm + 2;
       const node = this.label(l.text ? `${l.text}\n${l.code}` : l.code, 8.5, 0xc4d6e2);
-      if (l.text) node.style.stroke = { color: 0x0c1319, width: 1.5 };
       node.style.lineHeight = 10;
       if (node.width > room) node.style.fontSize = 6.8;
       node.position.set(l.x * ppm, l.z * ppm);
