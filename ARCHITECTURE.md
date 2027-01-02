@@ -212,6 +212,8 @@ fog/haze → first-person pass → exposure → glare → low-health lens effect
 
 - First-person depth and history never merge with world depth, history or haze; foreground
   and HUD never enter temporal history. First-person RGB is premultiplied.
+- Building a shader rebuilds every `rtt()` pass whose node it contains. Give each pass's node to
+  one reader; the others sample `texture(pass.value)` and must run after it.
 - Layer 1 holds fully opaque depth-writing meshes; it is both the prepass set
   and the sun shadow-caster set. Opt out of shadows with `castShadow = false`. Run the
   prepass exactly once per frame at every quality.
@@ -363,7 +365,8 @@ GLBs and `tools/build-assets.ts` rebuilds stale ones during dev and build.
 `src/core/prewarm.ts` awaits each subsystem's `prewarmMaterials(ctx)` before gameplay. Hooks
 only stage hidden variants and return a cleanup; prewarm runs one `warmGraph()` and cleans up
 in reverse order, also on failure. Staging never spawns gameplay entities, advances the clock
-or RNG, or draws gameplay geometry. Failure is terminal.
+or RNG, or draws gameplay geometry. Failure is terminal. Three compiles no pipeline in the first
+gameplay frames.
 
 ## Type contracts
 

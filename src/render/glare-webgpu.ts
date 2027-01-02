@@ -5,13 +5,14 @@ import {
   mix,
   rtt,
   screenUV,
+  texture,
   textureSize,
   uniform,
   vec2,
   vec3,
   vec4,
 } from 'three/tsl';
-import type { Node, RTTNode, UniformNode } from 'three/webgpu';
+import type { Node, RTTNode, TextureNode, UniformNode } from 'three/webgpu';
 
 import { DEG } from '../core/math.ts';
 
@@ -48,7 +49,7 @@ const gaussian = Fn<[RTTNode], Node<'vec3'>>(([source]): Node<'vec3'> => {
 
 // Reconstruct coarse levels with a cubic B-spline, not a bilinear tent.
 // Pair its four weights along each axis to evaluate it in four bilinear samples.
-const reconstruct = Fn<[RTTNode, Node<'vec2'>], Node<'vec3'>>(([source, uv]): Node<'vec3'> => {
+const reconstruct = Fn<[TextureNode, Node<'vec2'>], Node<'vec3'>>(([source, uv]): Node<'vec3'> => {
   const size = textureSize(source).toVec2();
   const p = uv.mul(size).sub(0.5).toVar();
   const f = p.fract().toVar();
@@ -116,9 +117,15 @@ export function createGlare(
     level.name = `glareGaussian${i}`;
     levels.push(level);
   }
+  // Building a shader rebuilds every RTT pass whose node it contains, and theirs in turn. So only
+  // the next pass holds a pass's node (the wing, for the last level); others read its texture.
+  const hdrTexture = texture(hdr.value, screenUV),
+    levelTextures = levels.map((level, i): TextureNode =>
+      i === OCTAVES - 1 ? level : texture(level.value, screenUV)
+    );
   const wing = Fn((): Node<'vec4'> => {
     const sum = vec3(0).toVar();
-    for (const [i, level] of levels.entries()) {
+    for (const [i, level] of levelTextures.entries()) {
       const weight = weights[i];
       If(weight.greaterThan(0), (): void => {
         // The prefilter already has the wing target's resolution.
@@ -133,25 +140,25 @@ export function createGlare(
     const result = image.toVar();
     // Skips the samples in normal play; a closing menu only decays towards zero.
     If(blur.greaterThan(0.001), (): void => {
-      result.assign(mix(result, reconstruct(levels[BLURRED], uv), blur));
+      result.assign(mix(result, reconstruct(levelTextures[BLURRED], uv), blur));
     });
     return result;
   });
   return {
     lens: {
-      sharp: (): Node<'vec3'> => blurred(hdr.rgb, screenUV).mul(core).add(glow.rgb),
+      sharp: (): Node<'vec3'> => blurred(hdrTexture.rgb, screenUV).mul(core).add(glow.rgb),
       bent: (uv, fringe, defocus): Node<'vec3'> => {
         const split = vec3(
-          hdr.sample(uv.sub(fringe)).r,
-          hdr.sample(uv).g,
-          hdr.sample(uv.add(fringe)).b
+          hdrTexture.sample(uv.sub(fringe)).r,
+          hdrTexture.sample(uv).g,
+          hdrTexture.sample(uv.add(fringe)).b
         );
         // The glow is too wide to show the split or the blur.
-        return blurred(mix(split, reconstruct(levels[SOFT], uv), defocus), uv)
+        return blurred(mix(split, reconstruct(levelTextures[SOFT], uv), defocus), uv)
           .mul(core)
           .add(glow.sample(uv).rgb);
       },
-      ambient: (): Node<'vec3'> => reconstruct(levels[AMBIENT], screenUV),
+      ambient: (): Node<'vec3'> => reconstruct(levelTextures[AMBIENT], screenUV),
     },
     setSize(width, height, projectionY): void {
       hdr.setSize(width, height);
