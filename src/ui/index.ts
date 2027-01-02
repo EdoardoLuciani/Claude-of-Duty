@@ -360,8 +360,8 @@ export class UiSystem {
       this._mmState.z = pos.z;
       this._mmState.heading = heading;
       this._mmState.fov = ctx.camera.fov;
-      const ai = ctx.peek('ai');
-      if (ai) this._mmState.blips = ai.getHudActors();
+      const game = ctx.peek('game');
+      if (game) this._mmState.blips = [...game.contacts.dots.values()];
       const intel = this.ctx.peek('intel');
       const intelHud = intel?.getHudState();
       this._mmState.pulses = intelHud?.pulses ?? null;

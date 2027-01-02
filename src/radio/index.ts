@@ -17,7 +17,7 @@ import { MASK } from '../physics/surfaces.ts';
  * Events: radio:strike { position }
  */
 
-export const STRIKE = {
+const STRIKE = {
   flight: 3, // s from the call to impact
   speed: 200, // m/s, straight down the approach line
   radius: 20, // m blast radius (the grenade is 10)

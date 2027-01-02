@@ -1,10 +1,7 @@
-import { spyOn, test, vi } from 'bun:test';
+import { spyOn, test } from 'bun:test';
 import assert from 'node:assert/strict';
 
-import { Group } from 'three';
-
 import type { EngineError } from '../../src/core/events.ts';
-import { ModelSystem } from '../../src/core/models.ts';
 import type { FrameHook, Subsystem } from '../../src/core/registry.ts';
 import { addLifecycle, createCoreFixture } from '../lib/core-fixture.ts';
 
@@ -197,28 +194,4 @@ test('an engine failure is terminal', async (): Promise<void> => {
       assert.equal(renders, 2, 'one gameplay render per step');
     }
   }
-});
-
-test('a navigation download failure propagates', async (): Promise<void> => {
-  const models = new ModelSystem();
-  models._loadWorldGLB = async (): Promise<Group> => new Group();
-  const assets = {
-    visual: 'visual',
-    collision: 'collision',
-    minimap: 'minimap.png',
-    nav: 'nav.gz',
-    sky: 'sky.gz',
-  };
-  vi.stubGlobal('fetch', async (input: Parameters<typeof fetch>[0]): Promise<Response> => {
-    const url = input instanceof Request ? input.url : String(input);
-    if (url.endsWith('level.json')) return Response.json({ assets });
-    if (url.endsWith('/sky.gz')) return new Response(Bun.gzipSync(new Uint8Array()));
-    if (url.endsWith('/minimap.png')) return new Response(new Blob());
-    return new Response(null, { status: 503 });
-  });
-  await assert.rejects(
-    models._prefetchWorld(),
-    /nav\.gz: HTTP 503/,
-    'nav download failure propagates'
-  );
 });

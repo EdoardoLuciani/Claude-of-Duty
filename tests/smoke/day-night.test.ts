@@ -6,18 +6,14 @@ import type NodeBuilder from 'three/src/nodes/core/NodeBuilder.js';
 import { uniform } from 'three/tsl';
 import { EnvironmentNode, MeshStandardNodeMaterial, type Renderer } from 'three/webgpu';
 
-import type { Agent } from '../../src/ai/agent.ts';
-import { AiSystem } from '../../src/ai/index.ts';
 import { FxSystem } from '../../src/fx/index.ts';
 import { RenderSystem } from '../../src/render/index-webgpu.ts';
 import { IndirectLighting } from '../../src/render/indirect-webgpu.ts';
 import { LampShadows } from '../../src/render/lamp-shadows.ts';
 import { SCENE_LUX } from '../../src/sky/atmosphere.ts';
-import { Celestial } from '../../src/sky/celestial.ts';
 import { SkySystem } from '../../src/sky/index.ts';
 import { WorldSystem } from '../../src/world/index.ts';
 import { tickStreetlightOutage } from '../../src/world/lighting.ts';
-import { testSoldier } from '../lib/agent-fixture.ts';
 import { createTestContext } from '../lib/context.ts';
 import { fixture } from '../lib/fixture.ts';
 import { initializePlayer } from '../lib/player-fixture.ts';
@@ -143,60 +139,6 @@ test('day, night, outage and dark-sky lighting', async (): Promise<void> => {
     );
     assert.deepEqual(keyProxy.color, key.color);
     assert.deepEqual(keyProxy.position, key.position);
-  }
-
-  // At 01:30 an elevated, off-screen soldier can cast a visible moon shadow.
-  // The same rendered-key sweep protects emergency rollback visibility.
-  {
-    const celestial = new Celestial().setHour(1.5);
-    skyLights.celestial = celestial;
-    skyLights._placeLight(moon, celestial.moon, 0.026);
-    skyLights._applyLightIntensities();
-    assert.equal(skyLights.keyLight, moon);
-    const key = skyLights.keyDirection.clone();
-    const mesh = new THREE.SkinnedMesh(
-      new THREE.BoxGeometry(1, 2, 1),
-      new THREE.MeshBasicMaterial()
-    );
-    mesh.geometry.computeBoundingSphere();
-    mesh.position.set(0, 20, 0);
-    mesh.updateMatrixWorld(true);
-    const shadow = mesh.position.clone().addScaledVector(key, -20 / key.y);
-    const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 100);
-    camera.position.copy(shadow).add(new THREE.Vector3(0, 2, 6));
-    camera.lookAt(shadow);
-    camera.updateMatrixWorld(true);
-    const a = fixture<Agent>({
-      mesh,
-      def: { ...testSoldier(), levels: [mesh.geometry, mesh.geometry, mesh.geometry] },
-      level: 0,
-      position: mesh.position,
-      height: 2,
-      alive: true,
-    });
-    const ai = new AiSystem();
-    ai.agents = [a];
-    ai.ctx = createTestContext({
-      canvas: fixture<HTMLCanvasElement>({ height: 720 }),
-      camera,
-      providers,
-    });
-    const originalSun = celestial.sun.clone();
-    skyLights.keyDirection.copy(originalSun); // negative control: former astronomical direction
-    ai._updateRelevance(ai.ctx);
-    assert.equal(mesh.castShadow, false, 'sun-only culling loses this moonlit caster');
-    skyLights.keyDirection.copy(key);
-    ai._updateRelevance(ai.ctx);
-    assert.equal(mesh.castShadow, true, 'moon-projected receiver is in the frustum');
-    assert.equal(a.lodIrrelevant, false);
-    assert.equal(
-      ai.canRollback(a, new THREE.Vector3(100, 20, 100)),
-      false,
-      'visible moon shadow forbids rollback'
-    );
-    assert.ok(celestial.sun.equals(originalSun), 'AI must not mutate borrowed sky vectors');
-    mesh.geometry.dispose();
-    mesh.material.dispose();
   }
 
   // The key uses the placed light (including its near-horizon clamp), not the

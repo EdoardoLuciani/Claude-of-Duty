@@ -11,10 +11,6 @@ updates:
     schedule:
       interval: 'weekly'
     target-branch: 'develop'
-    groups:
-      recast-navigation:
-        patterns:
-          - '@recast-navigation/*'
   - package-ecosystem: 'github-actions'
     directory: '/'
     schedule:

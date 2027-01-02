@@ -14,8 +14,7 @@ import { readWorldManifest } from './model-metadata-parse.ts';
 const WORLD = new URL('../../public/models/world/', import.meta.url);
 
 export const readLevel = (): BakedManifest => readWorldManifest(new URL('level.json', WORLD));
-export const readLevelFile = (name: string): Buffer =>
-  gunzipSync(readFileSync(new URL(name, WORLD)));
+const readLevelFile = (name: string): Buffer => gunzipSync(readFileSync(new URL(name, WORLD)));
 
 export async function loadCollision({ assets }: BakedManifest): Promise<THREE.Object3D> {
   const bytes = new Uint8Array(readLevelFile(assets.collision));

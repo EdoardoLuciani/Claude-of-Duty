@@ -33,7 +33,7 @@ test('valid products pass and diagnostics are aggregated', (): void => {
     assert.equal(good.status, 0, good.stdout + good.stderr);
     assert.match(good.stdout, /\[validate-world\] ok/);
 
-    const badTransfer = run({ ...baseline, assets: { ...assets, sky: assets.nav } });
+    const badTransfer = run({ ...baseline, assets: { ...assets, sky: assets.collision } });
     assert.equal(badTransfer.status, 1);
     assert.match(badTransfer.stderr, /sky transfer is invalid/);
 

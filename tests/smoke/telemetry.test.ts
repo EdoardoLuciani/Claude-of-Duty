@@ -7,17 +7,17 @@ import { join } from 'node:path';
 
 import { Vector3 } from 'three';
 
-import { AiSystem } from '../../src/ai/index.ts';
+import type { AiSystem } from '../../src/ai/index.ts';
 import type { EngineContext } from '../../src/core/context.ts';
 import type { TelemetryMark } from '../../src/dev/telemetry/format.ts';
 import { TelemetrySystem } from '../../src/dev/telemetry/index.ts';
 import { MarkPad } from '../../src/dev/telemetry/marks.ts';
+import { Contacts } from '../../src/game/contacts.ts';
 import { GameSystem } from '../../src/game/index.ts';
 import { MarketSystem } from '../../src/market/index.ts';
-import type { PlayerSystem } from '../../src/player/index.ts';
 import { WeaponSystem } from '../../src/weapons/index.ts';
 import { readTelemetry } from '../../tools/lib/telemetry-archive.ts';
-import { makeAgent } from '../lib/agent-fixture.ts';
+import { startAi } from '../lib/ai-fixture.ts';
 import { createTestContext, createTestInput } from '../lib/context.ts';
 import { fixture } from '../lib/fixture.ts';
 import { initializePlayer, presentationViewmodel } from '../lib/player-fixture.ts';
@@ -52,7 +52,7 @@ function stubPage(): Record<string, unknown>[] {
 }
 
 /** A player with a wound and two bandages, and everything else a sample reads. */
-function playContext(): { ctx: EngineContext; player: PlayerSystem } {
+async function playContext(): Promise<{ ctx: EngineContext; ai: AiSystem }> {
   const input = createTestInput();
   input.action = (name): boolean => name === 'heal';
   const canvas = fixture<HTMLCanvasElement>({ width: 4, height: 4 });
@@ -63,17 +63,18 @@ function playContext(): { ctx: EngineContext; player: PlayerSystem } {
   player.healCtrl.active = true;
   const weapons = new WeaponSystem();
   weapons.viewmodel = presentationViewmodel(base);
-  const ai = new AiSystem();
-  ai.ctx = base;
+  const ai = await startAi([], { providers: { player } });
   const game = new GameSystem();
   game.ai = ai;
   const providers = { player, weapons, ai, game, market: new MarketSystem() };
-  return { ctx: createTestContext({ input, canvas, providers }), player };
+  const ctx = createTestContext({ input, canvas, providers });
+  game.contacts = new Contacts(ctx, ai);
+  return { ctx, ai };
 }
 
-test('samples keep their rate, and stop while the game is paused', (): void => {
+test('samples keep their rate, and stop while the game is paused', async (): Promise<void> => {
   stubPage();
-  const { ctx } = playContext();
+  const { ctx } = await playContext();
   const recorder = new TelemetrySystem();
   recorder.init(ctx);
   recorder.lateUpdate(0.01);
@@ -122,7 +123,7 @@ test('leaving asks first until an export has finished', async (): Promise<void> 
     listeners.set(type, run);
   });
   vi.stubGlobal('removeEventListener', (type: string): boolean => listeners.delete(type));
-  const { ctx } = playContext();
+  const { ctx } = await playContext();
   const recorder = new TelemetrySystem();
   recorder.init(ctx);
   recorder.start();
@@ -153,14 +154,14 @@ test('leaving asks first until an export has finished', async (): Promise<void> 
 // The archive must also open with the system tar, which is what users extract it with.
 test('an export holds one file per run and the marks, and recording goes on', async (): Promise<void> => {
   const elements = stubPage();
-  const { ctx } = playContext();
+  const { ctx, ai } = await playContext();
   const recorder = new TelemetrySystem();
   recorder.init(ctx);
   ctx.time.elapsed = 10; // Recording starts after warm-up.
   recorder.start();
   recorder.runs[0].marks.push({ t: 0, raw: 0, frame: 0, note: 'odd wall', screenshot: null });
   ctx.time.elapsed = 40;
-  const soldier = makeAgent();
+  const soldier = ai.spawn('vanguard', new Vector3(), 0);
   const { events } = ctx;
   events.emit('wave:start', { wave: 4, enemies: 1 });
   const cause = { source: { isPlayer: true }, weapon: 'grenade', shot: 7 } as const;

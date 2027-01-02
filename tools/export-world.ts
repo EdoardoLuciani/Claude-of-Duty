@@ -11,15 +11,13 @@ import * as THREE from 'three';
 
 import { Assembler } from '#worldgen/builder';
 import { bakeMinimap } from '#worldgen/minimap-bake';
-import { bakePhysicsNav } from '#worldgen/nav-bake';
 
-import { PLAYABLE_MAPS, SESSION_MODE_POLICY } from '../src/core/playable-maps.ts';
+import { PLAYABLE_MAPS } from '../src/core/playable-maps.ts';
 import { isMesh } from '../src/core/three-guards.ts';
 import { PhysicsSystem } from '../src/physics/index.ts';
 import { parseSurfaceName } from '../src/physics/surfaces.ts';
 import { exportGlb } from './lib/export-glb.ts';
 import { readWorldManifest } from './lib/model-metadata-parse.ts';
-import { NAV_VERSION } from './lib/nav-format.ts';
 import { transferInputs } from './lib/transfer-format.ts';
 import { writeAtomic } from './lib/write-atomic.ts';
 import { bakeMeshes } from './worldgen/blender-meshes.ts';
@@ -72,7 +70,7 @@ async function compileWorld(
   const { metadata, playable } = PLAYABLE_MAP_BUILDERS[map.id](A);
   const visualRoot = new THREE.Group();
   visualRoot.name = 'world';
-  // Keep collision/nav on the canonical buckets, independent of visual compaction.
+  // Keep collision on the canonical buckets, independent of visual compaction.
   const collisionSource = new THREE.Scene();
   A.finalize(visualRoot, collisionSource);
 
@@ -95,18 +93,7 @@ async function compileWorld(
     playable,
     !args.force && !args.check
   );
-  // Workers bake navigation and light while this thread exports the visuals and minimap.
-  const navBake = SESSION_MODE_POLICY[map.mode].survivalSystems
-    ? bakePhysicsNav(
-        phys,
-        new THREE.Box3(
-          new THREE.Vector3(...metadata.bounds.min),
-          new THREE.Vector3(...metadata.bounds.max)
-        ),
-        { sourceHash, collisionAsset: collisionFile },
-        metadata.volumes
-      )
-    : undefined;
+  // Workers bake light while this thread exports the visuals and minimap.
   const skyBake = gatherSky();
   const visualScene = new THREE.Scene();
   visualScene.add(visualRoot);
@@ -115,9 +102,6 @@ async function compileWorld(
   const visualFile = assetName('visual', visualGzip);
   const minimap = bakeMinimap(phys.staticWorld, metadata);
   const minimapFile = assetName('minimap', minimap, 'png');
-  const nav = await navBake;
-  const navGzip = nav && gzipSync(Buffer.from(nav.buffer), { level: 9 });
-  const navFile = navGzip && assetName('nav', navGzip, 'bin.gz');
   const skyGzip = await skyBake;
   const skyFile = assetName('sky', skyGzip, 'bin.gz');
   const manifest = {
@@ -130,13 +114,6 @@ async function compileWorld(
       collision: collisionFile,
       minimap: minimapFile,
       sky: skyFile,
-      nav: navFile,
-    },
-    navigation: nav && {
-      version: NAV_VERSION,
-      sha256: createHash('sha256').update(nav.buffer).digest('hex'),
-      polygons: nav.polygons,
-      components: nav.components,
     },
     stats,
   } satisfies BakedManifest;
@@ -148,7 +125,6 @@ async function compileWorld(
     [minimapFile, minimap],
     [skyFile, skyGzip],
   ]);
-  if (navFile && navGzip) products.set(navFile, navGzip);
   // Publish the manifest last, once all its content-addressed assets exist.
   products.set('level.json', Buffer.from(manifestData));
   for (const [name, bytes] of products) {
@@ -168,9 +144,7 @@ async function compileWorld(
     `[world] ${args.check ? 'verified' : 'exported'} ${map.label}: ` +
       `${stats.drawCalls} draws / ${stats.instances} instances, ` +
       `${stats.collideTris} collision tris, ${(visualGzip.length / 1048576).toFixed(1)} + ` +
-      `${(collisionGzip.length / 1048576).toFixed(1)} MiB` +
-      (nav ? `, nav ${nav.polygons} polygons / ${nav.components} components` : '') +
-      ` in ${(performance.now() - started).toFixed(0)}ms`
+      `${(collisionGzip.length / 1048576).toFixed(1)} MiB in ${(performance.now() - started).toFixed(0)}ms`
   );
 }
 

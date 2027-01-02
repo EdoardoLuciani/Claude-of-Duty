@@ -63,16 +63,12 @@ function runRows(runs: TelemetryRun[]): Row[] {
   });
 }
 
-/** Each soldier round by range: how many hit, and by how many degrees the aim trailed the player,
- * the gun missed the aim, and spread moved the round off the gun. */
+/** Each soldier round by range: how many hit, and by how many degrees they missed the aim. */
 function soldierShotRows(runs: TelemetryRun[]): Row[] {
   const bands = BANDS.map((edge) => ({
     edge,
     shots: 0,
-    seen: 0,
     hits: 0,
-    trail: [] as number[],
-    gun: [] as number[],
     spread: [] as number[],
   }));
   for (const run of runs) {
@@ -82,23 +78,16 @@ function soldierShotRows(runs: TelemetryRun[]): Row[] {
     for (const { data } of eventsOf(run, 'shot:fired')) {
       const end = resolved.get(data.shot);
       if (!data.targetAt || !end) continue;
-      const [aim, bore] = [vector(data.aim), vector(data.bore)];
-      const sight = vector(data.targetAt).sub(vector(data.from));
-      const band = bands.find(({ edge }): boolean => sight.length() < edge)!;
+      const range = vector(data.targetAt).distanceTo(vector(data.from));
+      const band = bands.find(({ edge }): boolean => range < edge)!;
       band.shots++;
-      if (data.targetVisible) band.seen++;
       if (end.target === 'player') band.hits++;
-      band.trail.push(degreesBetween(sight, aim));
-      band.gun.push(degreesBetween(aim, bore));
-      band.spread.push(degreesBetween(bore, vector(end.to).sub(vector(end.from))));
+      band.spread.push(degreesBetween(vector(data.aim), vector(end.to).sub(vector(end.from))));
     }
   }
-  return bands.map(({ edge, shots, seen, hits, trail, gun, spread }): Row => [
+  return bands.map(({ edge, shots, hits, spread }): Row => [
     edge === Infinity ? 'further' : `under ${edge} m`,
-    shots
-      ? `${share(hits, shots)} of ${shots} hit, ${share(seen, shots)} in view, off by ` +
-        `${median(trail)}° aim ${median(gun)}° gun ${median(spread)}° spread`
-      : '–',
+    shots ? `${share(hits, shots)} of ${shots} hit, off by ${median(spread)}°` : '–',
   ]);
 }
 
@@ -121,15 +110,21 @@ function playerShotRows(runs: TelemetryRun[]): Row[] {
   ]);
 }
 
-/** While a soldier sees the player: the share of that time each reason keeps it from firing. */
+/** While the player is in a soldier's view: the share of that time it spends on what. */
 function sightRows(runs: TelemetryRun[]): Row[] {
   const reasons = new Map<string, number>();
   let samples = 0;
   for (const { enemySamples } of runs)
     for (const { enemies } of enemySamples)
-      for (const { targetVisible, fireBlock } of enemies) {
-        if (!targetVisible) continue;
-        const reason = fireBlock ?? 'free to fire';
+      for (const { inView, noticed, reloading, choices } of enemies) {
+        if (!inView) continue;
+        const reason = !noticed
+          ? 'noticing'
+          : reloading
+            ? 'reloading'
+            : choices.fire
+              ? 'firing'
+              : 'holding fire';
         reasons.set(reason, (reasons.get(reason) ?? 0) + 1);
         samples++;
       }

@@ -93,14 +93,6 @@ export class CharacterController {
     this.probeGround();
   }
 
-  /**
-   * Change capsule height keeping the feet planted. A ceiling that blocks standing
-   * up leaves the height unchanged.
-   */
-  setHeight(h: number): void {
-    if (h <= this.height || this.canFit(h)) this.height = h;
-  }
-
   /** Would a capsule of `h` metres fit at the current feet position? */
   canFit(h: number): boolean {
     const r = this.radius;

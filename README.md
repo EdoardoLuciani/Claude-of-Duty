@@ -18,7 +18,7 @@ streetlights, muzzle flashes and whatever you light yourself.
 ## What's in the box
 
 - **Enemies that learned to fight.** No scripted tactics: a small neural network, trained over
-  millions of simulated fights, picks where each soldier goes and how it shoots. They share what
+  millions of simulated fights, moves each soldier and pulls the trigger. They share what
   they see and hear, come at you from different angles, and call out reloads and grenades.
 - **Gunplay with weight.** Rounds have travel time and punch through thin cover. Recoil, sway
   and aim speed change with every part you fit. Spent cases fly, impacts kick up dust and

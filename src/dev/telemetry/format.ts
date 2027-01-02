@@ -6,7 +6,7 @@ import type { RuntimeConfig } from '../../core/config.ts';
 import type { EngineEventMap, EngineEventName } from '../../core/events.ts';
 import type { RecordedVector } from '../diagnostic-values.ts';
 
-export const TELEMETRY_FORMAT = 1;
+export const TELEMETRY_FORMAT = 2;
 
 /** Every event worth a row. A kill is the `damage:dealt` with `killed` set. */
 export const TELEMETRY_EVENTS = [
@@ -98,10 +98,8 @@ export interface PlayerSample extends TelemetryStamp {
   credits: number;
 }
 
-/** What any soldier has, whatever decides for it. */
 interface SoldierSample {
   id: number;
-  variant: string;
   position: RecordedVector;
   velocity: RecordedVector;
   yaw: number | null;
@@ -110,16 +108,17 @@ interface SoldierSample {
   health: number | null;
   rounds: number;
   reloading: boolean;
-  hasTarget: boolean;
-  targetVisible: boolean;
-  lastKnown: RecordedVector;
-  /** Why it is not firing, or null. */
-  fireBlock: string | null;
-  moveTarget: RecordedVector | null;
+  /** The player is in view, and has been for long enough to shoot at. */
+  inView: boolean;
+  noticed: boolean;
+  /** Aim error beyond a steady rifle's, in radians. */
+  shake: number | null;
+  /** Where the squad last saw or heard the player, or null when it knows nothing. */
+  lastKnown: RecordedVector | null;
+  /** What the network holds down; see CONTROLS in src/ai/net.ts. */
+  choices: { move: number; turn: number; fire: boolean; throw: boolean };
   /** Shown to the player on the minimap. */
   onMinimap: boolean;
-  /** Internals of the AI, without nulls and only in the sample where they changed. */
-  detail?: Record<string, unknown>;
 }
 
 export interface EnemySample extends TelemetryStamp {

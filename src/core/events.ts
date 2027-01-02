@@ -157,6 +157,7 @@ export interface EngineEventMap {
     stance: PlayerStance;
   };
   'ai:footstep': {
+    actor: unknown;
     position: Vector3;
     surface: SurfaceName;
     gait: Gait;

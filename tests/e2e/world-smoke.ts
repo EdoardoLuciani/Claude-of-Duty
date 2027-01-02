@@ -83,9 +83,9 @@ try {
       under = 0;
     for (let i = 0; i < 20; i++) {
       missing += 6 - ai.populate(6);
-      for (const a of ai.agents.splice(0)) {
+      for (const a of ai.agents) {
         if (a.position.y < -0.5) under++;
-        a.dispose();
+        ai.remove(a);
       }
     }
 
@@ -144,7 +144,7 @@ try {
         // Probe the floor, not the top of furniture standing on it.
         const ground = physics.groundHeight(inside.x, inside.z, inside.y + 0.5);
         inside.y = ground;
-        const walkable = !!ai.grid.project(inside, inside, null, true);
+        const walkable = ai.grid.cell(inside) >= 0;
         aiOpenings.push({ name: `${building.spec.id} ${opening.kind} ${index}`, walkable });
       }
     }

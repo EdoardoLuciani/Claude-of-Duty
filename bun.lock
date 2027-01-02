@@ -5,12 +5,10 @@
     "": {
       "name": "claude-of-duty",
       "dependencies": {
-        "@recast-navigation/core": "0.44.0",
         "pixi.js": "8.24.0",
         "three": "0.188.0",
       },
       "devDependencies": {
-        "@recast-navigation/generators": "0.44.0",
         "@types/bun": "^1.5.0",
         "@types/node": "^26.6.12",
         "@types/pngjs": "^6.0.5",
@@ -111,12 +109,6 @@
     "@oxc-resolver/binding-win32-arm64-msvc": ["@oxc-resolver/binding-win32-arm64-msvc@11.25.0", "", { "os": "win32", "cpu": "arm64" }, "sha512-87iso5O2IJT4K46nlRT0OY5wA5ZWD+cwrni8fk1s/RsmAqj2miWLDTY83fTC4NiKrauDbLpt/kllFvfyXOiI3Q=="],
 
     "@oxc-resolver/binding-win32-x64-msvc": ["@oxc-resolver/binding-win32-x64-msvc@11.25.0", "", { "os": "win32", "cpu": "x64" }, "sha512-vukJUQ2tuOM1ehXru42gOYFfDkX7/1SN7sPKs4CoBQILWH65mXIS3c3UQCmnWv/xdjQuIpyGFgREsPQIzQow2A=="],
-
-    "@recast-navigation/core": ["@recast-navigation/core@0.44.0", "", { "dependencies": { "@recast-navigation/wasm": "0.44.0" } }, "sha512-N4YO9JBXrGFf3LkrhXmABa7pEwLHvq/gq6o7pLKKu5A4JAp+A5y/9424ps3cVpO1m7ibh3zlXmeewTut9LeXQw=="],
-
-    "@recast-navigation/generators": ["@recast-navigation/generators@0.44.0", "", { "dependencies": { "@recast-navigation/core": "0.44.0", "@recast-navigation/wasm": "0.44.0" } }, "sha512-i2N/sCfuq7IJcSuMmHuX2Uer6oonr9PzFZTrPpwS/e2t+ZpVLHb3DHFY9evKrL2X8diO7sDUDBOpTfW/4Nwucw=="],
-
-    "@recast-navigation/wasm": ["@recast-navigation/wasm@0.44.0", "", {}, "sha512-VNv7xv50cFCdsGd2LdQWZqtLcWXB7nyi4Ilq9t5GMn3GEfCmJEbbeZWSXX5Mgdc4yj71QueTv15V7hPDAQ9gaw=="],
 
     "@standard-schema/spec": ["@standard-schema/spec@1.1.0", "", {}, "sha512-l2aFy5jALhniG5HgqrD6jXLi/rUWrKvqN/qJx6yoJsgKhblVd+iqqU4RCXavm/jPityDo5TCvKMnpjKnOriy0w=="],
 

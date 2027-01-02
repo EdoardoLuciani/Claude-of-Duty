@@ -1,4 +1,3 @@
-import type { Agent } from '../../ai/agent.ts';
 import type { ActionId } from '../../core/bindings.ts';
 import { DEFAULT_BINDINGS } from '../../core/bindings.ts';
 import type { EngineContext } from '../../core/context.ts';
@@ -55,69 +54,30 @@ export function samplePlayer(ctx: EngineContext, stamp: TelemetryStamp): PlayerS
   };
 }
 
-/** What keeps a soldier from firing, if anything. */
-function fireBlock({ climb, animator, rifle, wantFire, aimTarget }: Agent): string | null {
-  if (climb.live) return 'ladder';
-  if (animator.reloading) return 'reload';
-  if (rifle.friendlyBlock) return 'friendly';
-  if (rifle.muzzleBlocked) return 'muzzle';
-  if (!wantFire) return 'acquiring';
-  if (!rifle.muzzleAligned(aimTarget)) return 'turning';
-  return null;
-}
-
-/** Samples every living soldier, repeating its AI internals only when they change. */
-export class SoldierSampler {
-  private readonly details = new Map<number, string>();
-
-  reset(): void {
-    this.details.clear();
-  }
-
-  sample(ctx: EngineContext, stamp: TelemetryStamp): EnemySample {
-    const ai = ctx.get('ai');
-    const shown = new Set(ai.getHudActors());
-    const enemies: EnemySample['enemies'] = [];
-    for (const a of ai.agents) {
-      if (!a.alive) continue;
-      const { travel, recovery } = a;
-      const internals = {
-        combatAction: a.combatAction,
-        vault: a.vault.outcome,
-        pathOutcome: travel.pathOutcome,
-        pathReason: travel.completion.reason,
-        recovery: recovery.outcome,
-        recoveryAttempts: recovery.attempts || null,
-        relocations: recovery.relocations || null,
-        rollback: recovery.lastRollback,
-      };
-      const detail = JSON.stringify(internals);
-      const changed = this.details.get(a.id) !== detail;
-      if (changed) this.details.set(a.id, detail);
-      enemies.push({
+/** Every living soldier, and what the network chose for it. */
+export function sampleEnemies(ctx: EngineContext, stamp: TelemetryStamp): EnemySample {
+  const { dots } = ctx.get('game').contacts;
+  return {
+    ...stamp,
+    enemies: ctx.get('ai').agents.map((a): EnemySample['enemies'][number] => {
+      const [move, turn, , fire, grenade] = a.picks;
+      return {
         id: a.id,
-        variant: a.variantName,
         position: vec(a.position),
         velocity: vec(a.velocity),
         yaw: n3(a.yaw),
         speed: n3(a.speed),
         stance: a.crouch ? 'crouch' : 'stand',
         health: n3(a.health),
-        rounds: a.rifle.ammo,
-        reloading: a.animator.reloading,
-        hasTarget: a.hasTarget,
-        targetVisible: a.inView,
-        lastKnown: vec(a.lastKnown),
-        fireBlock: fireBlock(a),
-        moveTarget: travel.hasMoveTarget ? vec(travel.moveTarget) : null,
-        onMinimap: shown.has(a),
-        ...(changed && {
-          detail: Object.fromEntries(
-            Object.entries(internals).filter(([, value]): boolean => value != null)
-          ),
-        }),
-      });
-    }
-    return { ...stamp, enemies };
-  }
+        rounds: a.rounds,
+        reloading: a.reloading > 0,
+        inView: !!a.seeing,
+        noticed: a.ready,
+        shake: n3(a.shake),
+        lastKnown: a.squad.age < Infinity ? vec(a.squad.last) : null,
+        choices: { move, turn, fire: !!fire, throw: !!grenade },
+        onMinimap: dots.has(a),
+      };
+    }),
+  };
 }

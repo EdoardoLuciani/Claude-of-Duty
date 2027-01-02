@@ -8,7 +8,6 @@ import assert from 'node:assert/strict';
 
 import * as THREE from 'three';
 
-import { AiSystem } from '../../src/ai/index.ts';
 import { createConfig } from '../../src/core/config.ts';
 import { ATTACHMENT_OFFERS } from '../../src/market/attachments.ts';
 import { MarketSystem } from '../../src/market/index.ts';
@@ -125,10 +124,7 @@ test('market purchases, credits, grace period and armour', async (): Promise<voi
 
   // ---- wave clear arms the grace period, then opens the shop ---------------
   earn(250);
-  const ai = new AiSystem();
-  ai.ctx = context;
-  ai._wave = 1;
-  ai._updateWaves(context);
+  context.events.emit('wave:complete', { wave: 1, nextWave: 2, delay: 30 });
   check('wave bonus +250 (via score:change)', market.credits === 500);
   check('shop NOT open yet (grace period)', market.open === false);
   check('time still running during grace', context.time.scale === 1);
@@ -140,9 +136,6 @@ test('market purchases, credits, grace period and armour', async (): Promise<voi
   market.update();
   check('shop opens when the window elapses', market.open === true);
   check('countdown cleared once open', marketIn() === 0);
-  const waveHud = { wave: 0, enemiesRemaining: 0, waveIncoming: false, nextWaveIn: 0 };
-  ai.fillHud(waveHud);
-  check('next wave countdown is paused at 15s', waveHud.nextWaveIn === 15);
 
   // ---- purchasing ----------------------------------------------------------
   check(
@@ -188,7 +181,7 @@ test('market purchases, credits, grace period and armour', async (): Promise<voi
   check('closed purchases fail', !market.buy('grenade'));
 
   // ---- dead player blocks the auto-open ------------------------------------
-  context.events.emit('wave:complete', { wave: 2, nextWave: 3, delay: ai.waveDelay }); // arm the timer
+  context.events.emit('wave:complete', { wave: 2, nextWave: 3, delay: 30 }); // arm the timer
   player.health.dead = true;
   context.time.elapsed += marketIn();
   market.update();

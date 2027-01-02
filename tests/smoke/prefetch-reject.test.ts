@@ -1,9 +1,9 @@
 import { test, vi } from 'bun:test';
 import assert from 'node:assert/strict';
 
-import { SoldierSystem } from '../../src/ai/soldier.ts';
 import { ModelSystem } from '../../src/core/models.ts';
 import type { RenderSystem } from '../../src/render/index-webgpu.ts';
+import { SoldierSystem } from '../../src/soldiers/model.ts';
 import { createTestContext } from '../lib/context.ts';
 import { fixture } from '../lib/fixture.ts';
 

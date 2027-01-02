@@ -1,7 +1,6 @@
 """Author one enemy soldier: sculpt every part, reduce, unwrap, bake one atlas and export with LODs.
 
-Run: bun tools/blender/soldiers/reference.ts .cache/blender/soldiers/vanguard
-Then: blender -b --python tools/blender/soldiers/build.py -- vanguard
+Run: blender -b --python tools/blender/soldiers/build.py -- vanguard
 Original geometry and textures; no external assets or add-ons. Actor metres, Y-up, facing +Z."""
 import multiprocessing
 import sys

@@ -1,1066 +1,328 @@
-/** Soldiers, navigation, perception and wave progression.
- * Build navigation during init; frame queries use bounded budgets.
- * Prewarm borrows real materials/geometry without actors, simulation, IDs or RNG consumption.
- * API/event and worker ownership contracts live in ARCHITECTURE.md.
- */
-
+/** Waves of soldiers, and how the game reaches them. What they do is in soldier.ts. */
 import * as THREE from 'three';
 
 import type { EngineContext, SystemId } from '../core/context.ts';
-import type { EngineEventMap } from '../core/events.ts';
+import { claimAsset, prefetchAssets } from '../core/gltf-loader.ts';
 import {
   clearGrenades,
-  GRENADE_BODY,
   GRENADE_FUSE,
   launchGrenade,
   type LiveGrenade,
   updateGrenades,
 } from '../core/grenades.ts';
-import { isPlayerActor } from '../core/guards.ts';
 import type { Rng } from '../core/rng.ts';
-import { STRIKE_DUST } from '../core/strike-dust.ts';
+import { StrikeDust } from '../core/strike-dust.ts';
 import type { PhysicsSystem } from '../physics/index.ts';
-import { BASE_ATTACHMENTS, buildDef } from '../weapons/attachment-rules.ts';
-import { Agent } from './agent.ts';
-import type { AgentOptions } from './agent.ts';
-import { AttachmentQueries, NAV_CANCELLED, NAV_PENDING } from './attachment-queries.ts';
+import type { Ragdoll } from '../physics/ragdoll.ts';
 import {
-  FIRE_RANGE,
-  FIRE_TTL,
-  fireJitter,
-  HEAR_CADENCE,
-  HEAR_RANGE,
-  HEAR_SPEED,
-  hudContact,
-  LOS_GRACE,
-  LOS_RANGE,
-} from './contact.ts';
-import type { FloorHit } from './footwork.ts';
-import { GroundShadows } from './grounding.ts';
-import type { LadderDescriptor } from './ladder.ts';
-import { SurfaceNav } from './nav.ts';
-import { PATH_DEFERRED, type PathCompletion, type PathResult } from './path-result.ts';
-import { RIG } from './rig.ts';
-import { soldierLevel, type SoldierModel } from './soldier.ts';
-import { loadSquad, type SquadAssets } from './squad-assets.ts';
-import { SquadBrain } from './squad-brain.ts';
-import {
-  GRENADE,
-  OPENING_WAVE_DELAY,
-  RIFLE,
-  STEP_LOUDNESS,
-  SURVIVAL_WAVES,
+  dress,
+  levelFor,
+  type SoldierModel,
   VARIANT_NAMES,
   type VariantName,
-  WAVE_SPAWN,
-} from './tuning.ts';
+  VARIANTS,
+} from '../soldiers/model.ts';
+import { type Motion, Puppet } from '../soldiers/puppet.ts';
+import { Grid } from './grid.ts';
+import { Net } from './net.ts';
+import { blast, type Field, type Foe, INPUTS, Soldier, Squad, STEPS } from './soldier.ts';
 
-/** Farthest a body reaches from its hips, with an arm and the rifle stretched out (m). */
-const BODY_REACH = 1.5;
-/** The soldiers' M4 round's quadratic air drag (1/m). */
-const BULLET_DRAG = buildDef('rifle', BASE_ATTACHMENTS).dragK;
+/** Soldiers in each wave; the last entry repeats. */
+const WAVES = [1, 2, 3, 3, 4, 4, 5, 5, 6];
+/** Seconds of play before the first wave, and between waves. */
+const OPENING = 15;
+const PAUSE = 30;
+/** Metres from the player and from each other a soldier may appear. */
+const SPAWN = { near: 25, far: 70, apart: 6 };
+/** Trained by tools/train.ts. */
+const BRAIN = 'ai/brain.bin';
 
-interface GrenadeArc {
-  dx: number;
-  dz: number;
-  dist: number;
-  vy: number;
-  vh: number;
-  tAir: number;
-  y: number;
-  valid: boolean;
+export function prefetchBrain(): void {
+  prefetchAssets([BRAIN]);
 }
+
 export interface WaveHudState {
   wave: number;
   enemiesRemaining: number;
   waveIncoming: boolean;
   nextWaveIn: number;
 }
-
-/** How many random places are looked at to hide one soldier. */
-const SPOT_TRIES = 300;
-
-const newLadderQueue = (): Agent[] => []; // no closure per claim
-
-function segmentDistanceSq(
-  x: number,
-  z: number,
-  px: number,
-  pz: number,
-  qx: number,
-  qz: number
-): number {
-  const dx = qx - px,
-    dz = qz - pz,
-    span = dx * dx + dz * dz;
-  const t = span ? Math.max(0, Math.min(1, ((x - px) * dx + (z - pz) * dz) / span)) : 0;
-  return (x - px - dx * t) ** 2 + (z - pz - dz * t) ** 2;
-}
-
-/** Conservative animation/shadow reach shared by relevance and rollback safety. */
-function sphereReachesView(
-  frustum: THREE.Frustum,
-  sphere: THREE.Sphere,
-  sweep: THREE.Sphere,
-  sun: THREE.Vector3
-): boolean {
-  if (frustum.intersectsSphere(sphere)) return true;
-  const max = Math.min(320, (sphere.center.y + 6) / Math.max(0.06, sun.y));
-  const step = Math.max(2, sphere.radius * 0.9);
-  sweep.radius = sphere.radius;
-  for (let t = step; t <= max; t += step) {
-    sweep.center.copy(sphere.center).addScaledVector(sun, -t);
-    if (frustum.intersectsSphere(sweep)) return true;
-  }
-  return false;
+interface Body {
+  puppet: Puppet;
+  mesh: THREE.SkinnedMesh;
+  model: SoldierModel;
+  height: number;
 }
 
 export class AiSystem {
-  readonly ladderClaims = new Map<number, Agent>();
-  private readonly _ladderQueue = new Map<number, Agent[]>();
   declare ctx: EngineContext;
   declare rng: Rng;
-  root: THREE.Group = new THREE.Group();
-  declare ground: GroundShadows;
-  _variants: Map<VariantName, SoldierModel> = new Map();
-  agents: Agent[] = [];
-  declare squad: SquadAssets;
-  /** One for every soldier: they share all they know. */
-  declare brain: SquadBrain;
-  /** Assigned once by init(); missing or incompatible navigation fails boot. */
-  declare grid: SurfaceNav;
-
-  _wave: number = 0;
-  _waveRemaining: number = 0;
-  _wavePending: boolean = false;
-  _nextWaveAt: number = 0;
-  /** Total gameplay seconds between waves. The countdown pauses at the shop,
-   *  halfway through (see MARKET_DELAY in market/index.ts). */
-  waveDelay: number = 30;
-  _hudList: Agent[] = [];
-  _lastHeardPing: number = -Infinity;
-  /** Seconds a corpse stays before it despawns (shrinks and is removed). */
-  corpseTtl: number = 30;
-  /* scratch */
-  _v: THREE.Vector3 = new THREE.Vector3();
-  _v2: THREE.Vector3 = new THREE.Vector3();
-  _v3: THREE.Vector3 = new THREE.Vector3();
-  _fireEvent: EngineEventMap['weapon:fire'] = {
-    actor: null,
-    weapon: 'ai_rifle',
-    origin: new THREE.Vector3(),
-    dir: new THREE.Vector3(),
-  };
-  _shellEvent: EngineEventMap['weapon:shell'] = {
-    position: new THREE.Vector3(),
-    velocity: new THREE.Vector3(),
-  };
-  _grenades: LiveGrenade[] = [];
-  /** Strike dust clouds that still block sight. */
-  _dust: { center: THREE.Vector3; radius: number; until: number }[] = [];
-  readonly _sight: THREE.Line3 = new THREE.Line3();
-  readonly _dustPoint: THREE.Vector3 = new THREE.Vector3();
-  _grenadeArc: GrenadeArc = { dx: 0, dz: 0, dist: 0, vy: 0, vh: 0, tAir: 0, y: 0, valid: false };
-  _grenadePoint: THREE.Vector3 = new THREE.Vector3();
-  _grenadeStep: THREE.Vector3 = new THREE.Vector3();
-  /* ---- frame budgets and LOD state (see _updateRelevance / requestPath) ---- */
-  _pathBudget: number = 0;
-  /** Shared solve budget, including endpoint checks. Serve deferred actors
-   *  round-robin before fresh requests; entering combat must not burst solves. */
-  pathsPerFrame: number = 2;
-  _pathCursor: number = 0;
-  _frustum: THREE.Frustum = new THREE.Frustum();
-  _mvp: THREE.Matrix4 = new THREE.Matrix4();
-  _sphere: THREE.Sphere = new THREE.Sphere();
-  _sweep: THREE.Sphere = new THREE.Sphere();
-  _sun: THREE.Vector3 = new THREE.Vector3(0, 1, 0);
-  private readonly _planningAlive = new Set<number>();
   declare phys: PhysicsSystem;
+  declare grid: Grid;
+  declare squad: Squad;
+  readonly root: THREE.Group = new THREE.Group();
+  readonly dust: StrikeDust = new StrikeDust();
+  private readonly models = new Map<VariantName, SoldierModel>();
+  declare private motion: Motion;
+  declare private net: Net;
+  declare private field: Field;
+  private readonly bodies = new Map<Soldier | Ragdoll, Body>();
+  private readonly grenades: LiveGrenade[] = [];
+  private wave = 0;
+  /** Game time of the next wave, or Infinity while one is on. */
+  private nextAt = Infinity;
+
+  /** The living soldiers. */
+  get agents(): readonly Soldier[] {
+    return this.squad.members;
+  }
 
   static readonly id = 'ai';
-  static readonly deps: SystemId[] = ['physics', 'world', 'models', 'soldiers', 'weapons'];
-
-  constructor() {
-    void SurfaceNav.prefetch();
-  }
+  static readonly deps: SystemId[] = ['physics', 'world', 'soldiers', 'weapons'];
 
   async init(ctx: EngineContext): Promise<void> {
     this.ctx = ctx;
     this.rng = ctx.rng.fork();
-    this.phys = ctx.get('physics');
-    this.root.name = 'ai';
+    const phys = (this.phys = ctx.get('physics')),
+      soldiers = ctx.get('soldiers'),
+      { spawnPoints, transform } = ctx.get('world');
     ctx.scene.add(this.root);
-
-    const brainRng = this.rng.fork();
-    // Contact occlusion under every actor. Without it the cast shadow alone
-    // leaves them hovering: see grounding.ts.
-    this.ground = new GroundShadows(this.root, 16);
-
-    this._wireEvents(ctx);
-    for (const [name, model] of ctx.get('soldiers').models) this._variants.set(name, await model);
-
-    // Validate/import navigation and warm character shaders before control is
-    // handed to the player. Missing or incompatible cooked data fails boot.
-    [this.squad] = await Promise.all([loadSquad(), this._buildNav()]);
-    this.brain = new SquadBrain(this.agents, brainRng, this.squad);
-    if (!ctx.config.deterministic) this._queueOpeningWave();
-  }
-
-  /** Stage every variant and level of detail on temporary skinned meshes that borrow the
-   * actual geometry/materials, casting and receiving shadows. No Agent is
-   * created: no actor IDs, physics, AI state or RNG advances. The shared warm
-   * includes the flashlight shadow pass, covering skinned casters there too.
-   */
-  prewarmMaterials(): () => void {
-    const render = this.ctx.get('render');
-    const stage = new THREE.Group();
-    const { skeleton, root } = RIG.createSkeleton();
-    stage.add(root);
-    for (const name of VARIANT_NAMES) {
-      const { levels, material } = this.variant(name);
-      for (const geometry of levels) {
-        const mesh = new THREE.SkinnedMesh(geometry, material);
-        mesh.castShadow = mesh.receiveShadow = true;
-        stage.add(mesh);
-        mesh.bind(skeleton);
+    for (const [name, model] of soldiers.models) this.models.set(name, await model);
+    this.motion = await soldiers.motion;
+    this.net = new Net(new Float32Array(await claimAsset(BRAIN)), INPUTS);
+    this.grid = new Grid(
+      phys,
+      spawnPoints.map(({ position }) => position),
+      {
+        cos: transform.elements[0],
+        sin: transform.elements[8],
       }
-    }
-    this.ctx.scene.add(stage);
-    render.patchMaterials(stage);
-    return (): void => {
-      stage.removeFromParent();
-      skeleton.dispose(); // the soldiers system owns the borrowed geometry and materials
-    };
-  }
-
-  _wireEvents(ctx: EngineContext): void {
-    ctx.events.on('weapon:fire', (e): void => {
-      const w = e.weapon;
-      // Player shots carry their build; our own carry only an id and are ignored.
-      if (w === null || typeof w !== 'object' || !w.reportRange) return;
-      this.brain.hear(e.origin, w.reportRange);
-    });
-
-    ctx.events.on('damage:dealt', (e): void => {
-      if (!(e.target instanceof Agent)) return;
-      const a = e.target;
-      if (!a.alive) return;
-      // Incoming damage is already resolved; targets own health, not ballistics.
-      a.applyDamage(
-        e.amount,
-        e.headshot ? 'head' : (e.part ?? 'torso'),
-        e.point ?? a.position,
-        e.incident
-      );
-      // applyDamage() may kill.
-      if (!a.alive) e.killed = true;
-      // A bullet tells roughly where it came from, a blast does not.
-      if (e.from) this.brain.giveAway(e.from);
-    });
-
-    ctx.events.on('explosion', (e): void => {
-      const radius = e.radius;
-      if (e.kind === 'bomb') {
-        const { x, y, z } = e.position;
-        const now = ctx.time.elapsed;
-        this._dust = this._dust.filter((d): boolean => d.until > now);
-        this._dust.push({
-          center: new THREE.Vector3(x, y + radius * STRIKE_DUST.height, z),
-          radius: radius * STRIKE_DUST.radius,
-          until: now + STRIKE_DUST.seconds,
-        });
-      }
-      for (const a of this.agents) {
-        if (!a.alive) continue;
-        const d = a.position.distanceTo(e.position) + 0.001;
-        if (d > radius) continue;
-        const exposure = this.phys.explosionExposure(e.position, a.position, a.eye);
-        if (exposure === 0) continue;
-        const f = 1 - d / radius;
-        this._v.copy(a.position).sub(e.position).normalize();
-        // Damage flows through the shared damage:dealt chain so a kill is
-        // credited to the thrower (score + killfeed) exactly like a gunshot.
-        // `point` is scratch, valid only during the event.
-        this.ctx.events.emit('damage:dealt', {
-          target: a,
-          amount: e.damage * f * f * exposure,
-          headshot: false,
-          part: 'torso',
-          point: this._v3.copy(a.eye),
-          incident: this._v.clone(),
-          source: e.source,
-          weapon: e.kind,
-          shot: e.shot,
-        });
-      }
-    });
-
-    ctx.events.on('player:footstep', (e): void => {
-      const loud = e.running ? STEP_LOUDNESS.run : STEP_LOUDNESS.walk;
-      this.brain.hear(this._v.copy(e.position).setY(e.position.y + 1), loud);
-    });
-
-    ctx.events.on('intel:noise', (e): void => {
-      this.brain.hear(e.position, e.loudness);
-    });
-
-    ctx.events.on('game:restart', (): void => this.resetForNewGame());
-  }
-
-  variant(name: VariantName): SoldierModel {
-    const model = this._variants.get(name);
-    if (!model) throw new Error(`[ai] soldier "${name}" is not loaded`);
-    return model;
-  }
-
-  async _buildNav(): Promise<void> {
-    const phys = this.phys,
-      models = this.ctx.get('models');
-    const assets = await models.worldPrefetch;
-    if (!assets.navBytes) throw new Error('[ai] missing cooked collision/navigation');
-    if (phys.triangleCount <= 0) throw new Error('[ai] no collision for navigation');
-    const t0 = performance.now();
-    const nav = await SurfaceNav.load(assets.navBytes, phys);
-    assets.navBytes = undefined;
-    nav.worker = new AttachmentQueries(nav);
-    await nav.worker.start();
-    this.grid = nav;
-    console.info(
-      `[ai] nav ${nav.components.size} polygons · ${(performance.now() - t0).toFixed(0)}ms`
     );
+    const { dust, grenades, grid, root } = this,
+      weapons = ctx.get('weapons');
+    this.field = {
+      phys,
+      grid,
+      events: ctx.events,
+      get grenades(): readonly LiveGrenade[] {
+        return [...grenades, ...weapons.grenade.live];
+      },
+      hidden: (from, to): boolean => dust.hides(from, to, ctx.time.elapsed),
+      toss(source, from, velocity): void {
+        const mesh = weapons.createGrenade();
+        root.add(mesh);
+        launchGrenade(grenades, { mesh, fuse: GRENADE_FUSE, source }, from, velocity, ctx, phys);
+      },
+    };
+    this.listen(ctx);
+    this.reset();
   }
 
-  /** Floor probe used by foot IK and spawning. */
-  probeGround(x: number, z: number, fromY: number, out: FloorHit): boolean {
-    const phys = this.phys;
-    const h = phys.raycastCoords(x, fromY, z, 0, -1, 0, 3.2, phys.MASK.WORLD);
-    if (!h.hit) return false;
-    out.y = h.point.y;
-    out.nx = h.normal.x;
-    out.ny = h.normal.y;
-    out.nz = h.normal.z;
-    return true;
+  private listen({ events, time }: EngineContext): void {
+    const hear = (at: THREE.Vector3, loudness: number): void =>
+      this.squad.hear(at, loudness, this.rng);
+    events.on('weapon:fire', ({ weapon, origin }): void => {
+      // Only the player's guns come as a build.
+      if (weapon && typeof weapon === 'object') hear(origin, weapon.reportRange ?? 0);
+    });
+    events.on('player:footstep', ({ position, running }): void =>
+      hear(position.clone().setY(position.y + 1), running ? STEPS.run : STEPS.walk)
+    );
+    events.on('intel:noise', ({ position, loudness }): void => hear(position, loudness));
+    events.on('damage:dealt', (e): void => {
+      if (!(e.target instanceof Soldier) || !e.target.alive) return;
+      e.target.hurt(
+        e.amount,
+        e.point ?? e.target.position,
+        e.incident ?? new THREE.Vector3(0, 1, 0)
+      );
+      if (!e.target.alive) e.killed = true;
+      // A bullet tells where it came from, a blast does not.
+      if (e.from) this.squad.learn(e.from);
+    });
+    events.on('explosion', (e): void => {
+      if (e.kind === 'bomb') this.dust.raise(e.position, e.radius, time.elapsed);
+      blast(this.agents, this.field, e);
+    });
+    events.on('actor:death', ({ actor, point, impulse }): void => {
+      if (actor instanceof Soldier) this.fall(actor, point, impulse);
+    });
+    events.on('game:restart', (): void => this.reset());
   }
 
-  groundAt(x: number, z: number, fromY: number): number {
-    const phys = this.phys;
-    const h = phys.raycastCoords(x, fromY, z, 0, -1, 0, 80, phys.MASK.WORLD);
-    if (h.hit) return h.point.y;
-    return this.ctx.get('world').groundHeight(x, z);
+  /** Remove the previous run and start the opening countdown. */
+  private reset(): void {
+    this.clear();
+    clearGrenades(this.grenades, this.phys);
+    this.dust.clear();
+    const { ctx } = this,
+      player: Foe = {
+        get alive(): boolean {
+          return !ctx.get('player').health.dead;
+        },
+        target: (sample, out): THREE.Vector3 => this.playerPoint(sample, out),
+      };
+    this.squad = new Squad(this.field, [player]);
+    this.wave = 0;
+    // `?enemies=0` leaves the map empty; capture sessions stage their own.
+    const empty = new URLSearchParams(globalThis.location?.search).get('enemies') === '0';
+    this.nextAt = empty || ctx.config.deterministic ? Infinity : ctx.time.elapsed + OPENING;
   }
 
-  /** Whether strike dust hides two points from each other, unless they are face to face. Cheaper
-   * than a ray, so sight checks ask it first. */
-  dustBlocks(from: THREE.Vector3, to: THREE.Vector3): boolean {
-    if (!this._dust.length || from.distanceToSquared(to) < 4.5 ** 2) return false;
-    const now = this.ctx.time.elapsed;
-    this._sight.set(from, to);
-    for (const { center, radius, until } of this._dust)
-      if (
-        now < until &&
-        this._sight.closestPointToPoint(center, true, this._dustPoint).distanceToSquared(center) <
-          radius ** 2
-      )
-        return true;
-    return false;
+  /** The player's chest, head or neck, on the capsule that bullets hit. */
+  playerPoint(sample: number, out: THREE.Vector3): THREE.Vector3 {
+    const { hitbox, position, height } = this.ctx.get('player'),
+      up = [Math.max(0.32, Math.min(height - 0.22, height * 0.62)), height - 0.12, height * 0.8][
+        sample
+      ];
+    out.copy(position);
+    if (hitbox)
+      out.lerpVectors(
+        _low.set(hitbox.ax, 0, hitbox.az),
+        _high.set(hitbox.bx, 0, hitbox.bz),
+        up / height
+      );
+    return out.setY(position.y + up);
   }
 
-  /** Stance-aware mid-capsule sample (stand ~1.1 m, crouch ~0.7 m, prone ~0.43 m). */
-  playerPosition(out: THREE.Vector3, sample = 0): THREE.Vector3 {
-    const p = this.ctx.get('player');
-    const h = p.height;
-    const c = p.hitbox;
-    const y =
-      sample === 1
-        ? h - 0.12
-        : sample === 2
-          ? h * 0.8
-          : Math.max(0.32, Math.min(h - 0.22, h * 0.62));
-    // Sample the actual damage capsule, including its leaning upper end.
-    // Camera recoil, bob and death-camera motion must not create fake targets.
-    if (c) {
-      const top = c.by + c.radius;
-      const py = sample === 1 ? top - 0.12 : Math.min(p.position.y + y, top - 0.12);
-      const t = Math.max(0, Math.min(1, (py - c.ay) / Math.max(0.01, c.by - c.ay)));
-      return out.set(c.ax + (c.bx - c.ax) * t, py, c.az + (c.bz - c.az) * t);
+  /** Show the warm-up every mesh it will draw. */
+  prewarmMaterials(): () => void {
+    const stage = new THREE.Group(),
+      { root, bones } = new Puppet(this.motion);
+    stage.add(root);
+    for (const model of this.models.values())
+      for (const geometry of model.levels) {
+        const mesh = dress(model, bones);
+        mesh.geometry = geometry;
+        stage.add(mesh);
+      }
+    this.ctx.scene.add(stage);
+    this.ctx.get('render').patchMaterials(stage);
+    return (): void => void stage.removeFromParent();
+  }
+
+  spawn(variant: VariantName, at: THREE.Vector3, yaw: number): Soldier {
+    const soldier = new Soldier(
+      this.squad,
+      this.net,
+      this.rng.fork(),
+      this.motion,
+      at,
+      yaw,
+      VARIANTS[variant]
+    );
+    this.bodies.set(soldier, this.embody(variant, soldier.puppet));
+    return soldier;
+  }
+  private embody(variant: VariantName, puppet: Puppet): Body {
+    const model = this.models.get(variant)!,
+      mesh = dress(model, puppet.bones);
+    puppet.sockets = model.sockets;
+    puppet.root.add(mesh);
+    this.root.add(puppet.root);
+    return { puppet, mesh, model, height: 1.8 * VARIANTS[variant] };
+  }
+  /** Take a soldier out of the game at once. */
+  remove(soldier: Soldier): void {
+    if (!this.bodies.delete(soldier)) return;
+    soldier.leave();
+    soldier.puppet.root.removeFromParent();
+    this.squad.members = this.agents.filter((a): boolean => a !== soldier);
+  }
+
+  private fall(soldier: Soldier, point: THREE.Vector3, impulse: THREE.Vector3): void {
+    const body = this.bodies.get(soldier);
+    if (!body) return;
+    this.bodies.delete(soldier);
+    this.drop(body, soldier, soldier.velocity, soldier.scale).kick(point, impulse, 0.5);
+  }
+  private drop(body: Body, actor: unknown, velocity: THREE.Vector3, scale: number): Ragdoll {
+    const ragdoll = this.phys.createRagdoll(
+      actor,
+      body.mesh.skeleton,
+      scale,
+      velocity.clone().multiplyScalar(0.6).setY(0)
+    );
+    this.bodies.set(ragdoll, body);
+    return ragdoll;
+  }
+  /** What the death camera looks down on. */
+  spawnPlayerCorpse(at: THREE.Vector3, yaw: number, impulse: THREE.Vector3 | null): void {
+    const puppet = new Puppet(this.motion);
+    puppet.root.position.copy(at);
+    puppet.root.rotation.y = yaw;
+    const body = this.embody('vanguard', puppet);
+    puppet.root.updateMatrixWorld(true);
+    const ragdoll = this.drop(body, null, new THREE.Vector3(), 1);
+    if (impulse) ragdoll.kick(at.clone().setY(at.y + 1.15), impulse, 0.5);
+  }
+  /** Remove everyone, living and dead. */
+  private clear(): void {
+    for (const [owner, { puppet }] of this.bodies) {
+      if (owner instanceof Soldier) owner.leave();
+      else this.phys.removeRagdoll(owner);
+      puppet.root.removeFromParent();
     }
-    return out.set(p.position.x, p.position.y + y, p.position.z);
+    this.bodies.clear();
   }
 
-  spawn(
-    variantName: VariantName,
-    position: THREE.Vector3,
-    yaw: number,
-    opts: AgentOptions = {}
-  ): Agent {
-    const a = new Agent(this, { variant: variantName, position, yaw, ...opts });
-    this.agents.push(a);
-    return a;
+  update(dt: number, ctx: EngineContext): void {
+    if (dt > 0) this.squad.update(dt);
+    for (const a of this.agents) a.update(dt);
+    this.squad.members = this.agents.filter((a): boolean => a.alive);
+    updateGrenades(this.grenades, dt, ctx, this.phys);
+    const pixels = (ctx.camera.projectionMatrix.elements[5] * ctx.canvas.height) / 2;
+    for (const { puppet, mesh, model, height } of this.bodies.values()) {
+      const away = Math.max(0.1, ctx.camera.position.distanceTo(puppet.joint('Hips', _low)));
+      mesh.geometry = model.levels[levelFor((height * pixels) / away)];
+    }
+    this.direct(ctx.time.elapsed);
   }
 
-  /**
-   * Materialise the otherwise first-person-only local player for the overhead
-   * death camera. The regular soldier + ragdoll path guarantees the corpse has
-   * the same rendering, shadows and collision response as every other body,
-   * without keeping another skinned character alive during normal play.
-   */
-  spawnPlayerCorpse(position: THREE.Vector3, yaw: number, impulse: THREE.Vector3 | null): Agent {
-    const feet = this._v3.copy(position).clone();
-    const corpse = this.spawn('vanguard', feet, yaw, { silentDeath: true });
-    const point = feet.clone();
-    point.y += 1.15;
-    corpse.die(point, impulse, 70);
-    return corpse;
+  /** The next wave comes a while after the last soldier falls. */
+  private direct(now: number): void {
+    const { events } = this.ctx;
+    if (this.nextAt === Infinity) {
+      if (!this.wave || this.agents.length) return;
+      this.nextAt = now + PAUSE;
+      events.emit('wave:complete', { wave: this.wave, nextWave: this.wave + 1, delay: PAUSE });
+    }
+    if (now < this.nextAt) return;
+    this.clear();
+    this.squad = new Squad(this.field, this.squad.foes);
+    const enemies = this.populate(WAVES[Math.min(this.wave, WAVES.length - 1)]);
+    this.nextAt = enemies ? Infinity : now + 2;
+    if (enemies) events.emit('wave:start', { wave: ++this.wave, enemies });
   }
 
-  /**
-   * Spawn up to `count` soldiers out of the player's sight and apart from each other. The wave
-   * director calls this; it does not advance the wave, so failed attempts cannot skip one.
-   */
+  /** Put up to `count` soldiers where the player cannot see them. Returns how many fit. */
   populate(count: number): number {
-    const eye = this.playerPosition(new THREE.Vector3(), 1);
-    const taken: THREE.Vector3[] = [];
-    for (let i = 0; i < count; i++) {
-      const at = this.hiddenSpot(eye, taken);
-      if (!at) break;
+    const eye = this.playerPoint(1, new THREE.Vector3()),
+      taken: THREE.Vector3[] = [],
+      { grid, phys, rng } = this;
+    for (let tries = 0; taken.length < count && tries < 4000; tries++) {
+      const at = new THREE.Vector3().fromArray(grid.at, rng.int(0, grid.size - 1) * 3),
+        away = at.distanceTo(eye);
+      if (away < SPAWN.near || away > SPAWN.far) continue;
+      if (taken.some((t): boolean => t.distanceTo(at) < SPAWN.apart)) continue;
+      if ([0.3, 1, 1.7].some((h): boolean => phys.lineOfSight(eye, _low.copy(at).setY(at.y + h))))
+        continue;
+      this.spawn(
+        VARIANT_NAMES[taken.length % VARIANT_NAMES.length],
+        at,
+        rng.range(-Math.PI, Math.PI)
+      );
       taken.push(at);
-      const yaw = this.rng.range(-Math.PI, Math.PI);
-      this.spawn(VARIANT_NAMES[i % VARIANT_NAMES.length], at, yaw);
     }
     return taken.length;
   }
 
-  /** Somewhere at random the player cannot see, not too near and apart from the others. */
-  private hiddenSpot(eye: THREE.Vector3, taken: readonly THREE.Vector3[]): THREE.Vector3 | null {
-    const { rng, grid } = this,
-      { spawnPoints } = this.ctx.get('world'),
-      p = new THREE.Vector3();
-    for (let i = 0; i < SPOT_TRIES; i++) {
-      const { position } = rng.pick(spawnPoints)!;
-      const a = rng.range(0, Math.PI * 2),
-        r = rng.range(0, WAVE_SPAWN.spread);
-      const x = position.x + Math.cos(a) * r,
-        z = position.z + Math.sin(a) * r;
-      const ref = grid.sampleGround(x, z, position.y, p);
-      if (!ref) continue;
-      const d = p.distanceTo(eye);
-      if (d < WAVE_SPAWN.near || d > WAVE_SPAWN.far) continue;
-      if (taken.some((t): boolean => t.distanceTo(p) < WAVE_SPAWN.apart)) continue;
-      if (this.inSight(eye, p)) continue;
-      // Some yards are walled off from the rest of the map.
-      const home = grid.project(position, this._v2);
-      if (home && grid.components.get(ref) === grid.components.get(home)) return p;
-    }
-    return null;
-  }
-
-  /** Whether any of a soldier standing at `p` shows. */
-  private inSight(eye: THREE.Vector3, p: THREE.Vector3): boolean {
-    return [0.3, 1, 1.7].some((h): boolean =>
-      this.phys.lineOfSight(eye, this._v2.set(p.x, p.y + h, p.z), this.phys.MASK.SIGHT)
-    );
-  }
-
-  /** Materialise and publish a wave. Returns zero when no valid spawn exists. */
-  startWave(number: number): number {
-    const made = this.populate(SURVIVAL_WAVES[Math.min(number, SURVIVAL_WAVES.length) - 1]);
-    if (made <= 0) return 0;
-    this._wave = number;
-    this._waveRemaining = made;
-    this._wavePending = false;
-    this._nextWaveAt = 0;
-    this.ctx.events.emit('wave:start', { wave: number, enemies: made });
-    console.info(`[ai] wave ${number}: ${made} enemies`);
-    return made;
-  }
-
-  /** Minimap contacts: nearby and in view, or fired within 45 m. Pooled — copy, don't retain. */
-  getHudActors(): Agent[] {
-    const out = this._hudList;
-    const now = this.ctx.time.elapsed;
-    out.length = 0;
-    for (const a of this.agents) {
-      if (!a.alive || a.staged) continue;
-      const c = hudContact(now, a);
-      if (!c) continue;
-      a.hudX = c.x;
-      a.hudZ = c.z;
-      a.hudFade = c.fade;
-      out.push(a);
-    }
-    return out;
-  }
-
-  /** Player-visible contacts + one nearest sprint-heard compass ping. */
-  _updateContacts(ctx: EngineContext): void {
-    if (ctx.config.deterministic) return;
-    const now = ctx.time.elapsed;
-    const cam = ctx.camera.position;
-    const player = this.playerPosition(this._v);
-    const phys = this.phys;
-    const chest = this._v2;
-    const head = this._v3;
-    const hearRangeSq = HEAR_RANGE * HEAR_RANGE;
-    const losRangeSq = LOS_RANGE * LOS_RANGE;
-    let heardDx = 0;
-    let heardDz = 0;
-    let heardDistSq = Infinity;
-    for (let i = 0; i < this.agents.length; i++) {
-      const a = this.agents[i];
-      if (!a.alive || a.staged) continue;
-      const dx = a.position.x - player.x;
-      const dz = a.position.z - player.z;
-      const distSq = dx * dx + dz * dz;
-      if (distSq <= losRangeSq) {
-        const crouchDrop = a.crouch ? 0.31 * a.scale : 0;
-        chest.set(a.position.x, a.position.y + 1.25 * a.scale - crouchDrop, a.position.z);
-        head.set(a.position.x, a.position.y + 1.62 * a.scale - crouchDrop, a.position.z);
-        const visible =
-          (this._frustum.containsPoint(chest) &&
-            !this.dustBlocks(cam, chest) &&
-            phys.lineOfSight(cam, chest)) ||
-          (this._frustum.containsPoint(head) &&
-            !this.dustBlocks(cam, head) &&
-            phys.lineOfSight(cam, head));
-        if (visible) {
-          if (now - a.lastSeen >= LOS_GRACE) {
-            a.lastSeenX = a.position.x;
-            a.lastSeenZ = a.position.z;
-          }
-          a.lastSeen = now;
-        }
-      }
-      if (a.speed < HEAR_SPEED) continue;
-      if (distSq > hearRangeSq || distSq >= heardDistSq) continue;
-      if (now - a.lastSeen < LOS_GRACE || now - a.lastFired < FIRE_TTL) continue;
-      heardDx = dx;
-      heardDz = dz;
-      heardDistSq = distSq;
-    }
-    if (Number.isFinite(heardDistSq) && now - this._lastHeardPing >= HEAR_CADENCE) {
-      this._lastHeardPing = now;
-      ctx.events.emit('hud:heard', {
-        bearing: (Math.atan2(heardDx, -heardDz) * 180) / Math.PI,
-      });
-    }
-  }
-
-  /** Write the wave's part of the HUD state. */
   fillHud(h: WaveHudState): void {
-    h.wave = this._wave;
-    h.enemiesRemaining = this._waveRemaining;
-    h.waveIncoming = this._wavePending;
-    h.nextWaveIn = this._wavePending
-      ? Math.max(0, Math.ceil(this._nextWaveAt - this.ctx.time.elapsed))
-      : 0;
-  }
-
-  /** Remove the previous run and rearm the opening countdown. */
-  resetForNewGame(): void {
-    this.grid.worker?.clear();
-    for (const a of this.agents) a.dispose();
-    this.agents.length = 0;
-    this.ladderClaims.clear();
-    this._ladderQueue.clear();
-    this.brain = new SquadBrain(this.agents, this.rng.fork(), this.squad);
-    clearGrenades(this._grenades, this.phys);
-    this._dust.length = 0;
-    this._wave = 0;
-    this._waveRemaining = 0;
-    this._wavePending = false;
-    this._nextWaveAt = 0;
-    this._lastHeardPing = -Infinity;
-    if (!this.ctx.config.deterministic) this._queueOpeningWave();
-  }
-
-  private _queueOpeningWave(): void {
-    // `?enemies=0` leaves the map empty. Node fixtures have no location.
-    const search = (globalThis as Partial<typeof globalThis>).location?.search ?? '';
-    if (new URLSearchParams(search).get('enemies') === '0') return;
-    this._wavePending = true;
-    // Scaled time is frozen until Start hands over control, and during pause.
-    this._nextWaveAt = this.ctx.time.elapsed + OPENING_WAVE_DELAY;
-  }
-
-  /** The round's shot id, or 0 when it would hit an ally and was not fired. */
-  onAgentFire(agent: Agent, origin: THREE.Vector3, dir: THREE.Vector3): number {
-    const ctx = this.ctx;
-    const phys = this.phys;
-    // Resolve once, including penetration scatter, before committing fire, FX or
-    // damage. Rejected rounds consume no ammo and publish no partial trajectory.
-    const shot = phys.fireBullet({
-      origin,
-      dir,
-      shooter: agent,
-      weapon: 'ai_rifle',
-      damage: RIFLE.damage,
-      penetration: RIFLE.penetration,
-      maxDist: RIFLE.range,
-      dragK: BULLET_DRAG,
-      speed: RIFLE.muzzleVelocity,
-      mask: agent.staged ? phys.MASK.BULLET & ~phys.LAYER.PLAYER : phys.MASK.BULLET,
-    });
-    if (
-      shot.impacts.some(
-        (hit): boolean =>
-          !hit.exit && hit.actor !== agent && hit.actor instanceof Agent && hit.actor.alive
-      )
-    )
-      return 0;
-
-    if (!ctx.config.deterministic && !agent.staged) {
-      const p = this.playerPosition(this._v);
-      const dx = agent.position.x - p.x;
-      const dz = agent.position.z - p.z;
-      if (dx * dx + dz * dz <= FIRE_RANGE * FIRE_RANGE) {
-        agent.lastFired = ctx.time.elapsed;
-        const j = fireJitter(agent.id, this._v2);
-        agent.fireX = agent.position.x + j.x;
-        agent.fireZ = agent.position.z + j.z;
-      }
-    }
-
-    // muzzle flash, light and smoke come from fx via the canonical event
-    const fe = this._fireEvent;
-    fe.actor = agent;
-    fe.origin.copy(origin);
-    fe.dir.copy(dir);
-    ctx.events.emit('weapon:fire', fe);
-
-    // ejected case
-    const se = this._shellEvent;
-    se.position.copy(agent.animator.ejectWorld);
-    se.velocity.set(dir.z, 0.55, -dir.x).multiplyScalar(2.1).addScaledVector(dir, -0.6);
-    ctx.events.emit('weapon:shell', se);
-
-    phys.publishBullet(shot);
-    if (ctx.peek('telemetry')) {
-      const hit = shot.impacts.find((i): unknown => !i.exit && i.actor) ?? shot.impacts.at(0);
-      ctx.events.emit('shot:resolved', {
-        shooter: agent,
-        weapon: 'ai_rifle',
-        from: origin,
-        to: hit?.point ?? shot.end,
-        result: isPlayerActor(hit?.actor) ? 'player' : hit ? 'impact' : 'range',
-        target: hit?.actor ?? null,
-        part: hit?.part ?? null,
-        damage: hit?.amount ?? 0,
-        shot: shot.shot,
-        stopReason: shot.stopReason,
-      });
-    }
-    return shot.shot;
-  }
-
-  emitReload(agent: Agent): void {
-    const { position } = agent;
-    this.ctx.events.emit('weapon:reload', {
-      weapon: 'ai_rifle',
-      phase: 'start',
-      actor: agent,
-      position,
-    });
-    this.ctx.events.emit('ai:bark', { kind: 'reload', position, voice: agent.id });
-  }
-
-  _grenadeLob(from: THREE.Vector3, target: THREE.Vector3): GrenadeArc {
-    const arc = this._grenadeArc;
-    arc.valid = false;
-    arc.dx = target.x - from.x;
-    arc.dz = target.z - from.z;
-    arc.dist = Math.hypot(arc.dx, arc.dz);
-    // Probe from the target's elevation, not the thrower's floor/roof.
-    const floor = this.groundAt(target.x, target.z, target.y + GRENADE_BODY.radius);
-    arc.y = (Number.isFinite(floor) ? floor : target.y) + GRENADE_BODY.radius;
-    const dy = arc.y - from.y;
-    const g = Math.abs(this.phys.gravity);
-    if (arc.dist < 0.5 || g <= 0) return arc;
-    const speed2 = Math.min(
-      GRENADE.maxSpeed ** 2,
-      Math.max(GRENADE.minSpeed ** 2, (g * (dy + Math.hypot(arc.dist, dy))) / GRENADE.rangeMargin)
-    );
-    const discriminant = speed2 * speed2 - g * (g * arc.dist * arc.dist + 2 * dy * speed2);
-    if (discriminant < 0) return arc;
-    // The lofted solution lands on the selected surface on its descending leg.
-    const tan = (speed2 + Math.sqrt(discriminant)) / (g * arc.dist);
-    arc.vh = Math.sqrt(speed2 / (1 + tan * tan));
-    arc.vy = arc.vh * tan;
-    arc.tAir = arc.dist / arc.vh;
-    arc.valid = arc.tAir < GRENADE_FUSE;
-    return arc;
-  }
-
-  /** Clear 3D landing for the launch below; -1 means unreachable/obstructed.
-   * Refuse blocked arcs rather than pretend a bounce has a safe landing. */
-  predictGrenadeLand(from: THREE.Vector3, target: THREE.Vector3, out: THREE.Vector3): number {
-    const arc = this._grenadeLob(from, target);
-    out.x = target.x;
-    out.y = arc.y;
-    out.z = target.z;
-    if (!arc.valid) return -1;
-    const p = this._grenadePoint.copy(from),
-      step = this._grenadeStep;
-    const h = this.ctx.time.fixed;
-    const vx = (arc.dx / arc.dist) * arc.vh,
-      vz = (arc.dz / arc.dist) * arc.vh;
-    let vy = arc.vy;
-    const steps = Math.ceil(arc.tAir / h);
-    for (let i = 0; i < steps; i++) {
-      // Match rigid-body free flight: gravity first, then linear travel at the
-      // engine's fixed step. Sweep the same sphere and collision mask as the body.
-      vy += this.phys.gravity * h;
-      step.set(vx * h, vy * h, vz * h);
-      const length = step.length();
-      const hit = this.phys.sphereCast(p, step, GRENADE_BODY.radius, length, this.phys.MASK.DEBRIS);
-      p.addScaledVector(step, hit.hit ? hit.distance / length : 1);
-      if (hit.hit) return p.distanceToSquared(out) <= GRENADE.landingTolerance ** 2 ? arc.dist : -1;
-    }
-    return arc.dist;
-  }
-
-  throwGrenade(agent: Agent, from: THREE.Vector3, target: THREE.Vector3): boolean {
-    const { dx, dz, dist, vy, vh, valid } = this._grenadeLob(from, target);
-    if (!valid) return false;
-    const mesh = this.ctx.get('weapons').createGrenade();
-    this.root.add(mesh);
-    const velocity = { x: (dx / dist) * vh, y: vy, z: (dz / dist) * vh };
-    const grenade = { mesh, fuse: GRENADE_FUSE, source: agent };
-    launchGrenade(this._grenades, grenade, from, velocity, this.ctx, this.phys);
-    return true;
-  }
-
-  update(dt: number, ctx: EngineContext): void {
-    this._planningAlive.clear();
-    for (const a of this.agents) if (a.alive && !a.staged) this._planningAlive.add(a.id);
-    const { worker } = this.grid;
-    if (worker) {
-      worker.paused = dt <= 0;
-      worker.update(ctx.time.frame, this._planningAlive);
-    }
-    // Deferred actors get round-robin service before fresh behaviour requests.
-    this._pathBudget = this.pathsPerFrame;
-    this._servePendingPaths();
-    this._updateRelevance(ctx);
-
-    this.brain.update(dt);
-
-    let waveAlive = 0;
-    for (let i = this.agents.length - 1; i >= 0; i--) {
-      const a = this.agents[i];
-      if (a.alive) {
-        if (a.staged) a.staged.update(a, dt);
-        else a.update(dt);
-        if (!a.staged && !a.silentDeath) waveAlive++;
-      } else if (a.deadTime !== undefined) {
-        a.deadTime += dt;
-        // Unlimited waves mean unlimited corpses: despawn after the TTL so a
-        // long session does not fill the map with ragdolls. The last second
-        // shrinks the body instead of popping it out of existence.
-        if (a.deadTime > this.corpseTtl) {
-          a.dispose();
-          this.agents.splice(i, 1);
-          continue;
-        }
-        if (a.deadTime > this.corpseTtl - 1) {
-          const [hips] = a.bones;
-          hips.scale.setScalar(Math.max(0.001, this.corpseTtl - a.deadTime));
-          hips.updateMatrix();
-        }
-      }
-    }
-    updateGrenades(this._grenades, dt, ctx, this.phys);
-    this._updateContacts(ctx);
-    this._waveRemaining = waveAlive;
-
-    // Wave director: whenever the field goes quiet, the next wave lands after
-    // a short beat — enemies are unlimited. Skipped in deterministic capture
-    // runs so shots keep their curated tableaux.
-    if (!ctx.config.deterministic) this._updateWaves(ctx);
-  }
-
-  /**
-   * Wave director. The opening countdown uses the same pending state as later
-   * waves, without reporting a wave clear.
-   */
-  _updateWaves(ctx: EngineContext): void {
-    if (this._wavePending) {
-      if (ctx.time.elapsed >= this._nextWaveAt) {
-        const w = this._wave + 1;
-        const made = this.startWave(w);
-        if (made <= 0) {
-          // Everywhere is in view: try again shortly.
-          this._nextWaveAt = ctx.time.elapsed + 2;
-        }
-      }
-      return;
-    }
-    if (this._wave === 0 || this._waveRemaining > 0) return;
-    this._wavePending = true;
-    this._nextWaveAt = ctx.time.elapsed + this.waveDelay;
-    this.ctx.events.emit('wave:complete', {
-      wave: this._wave,
-      nextWave: this._wave + 1,
-      delay: this.waveDelay,
-    });
-  }
-
-  lateUpdate(): void {
-    const g = this.ground;
-    g.begin();
-    for (let i = 0; i < this.agents.length; i++) {
-      const a = this.agents[i];
-      a.syncHitboxes();
-      // Dead men keep their contact: a ragdoll on the floor needs it most.
-      g.addActor(a);
-    }
-    g.end();
-  }
-
-  /** Ration completed solves; deferrals preserve the actor's route and completion for retry. */
-  requestPath(actor: Agent, dest: THREE.Vector3, completion: PathCompletion): PathResult {
-    const { grid } = this;
-    if (this._pathBudget <= 0) return PATH_DEFERRED.budget;
-    const solve = (): number => grid.findRoute(actor.position, dest, actor.travel.route, actor);
-    const n = grid.worker ? grid.worker.run(actor.id, 'path', solve, actor.position) : solve();
-    if (n === NAV_PENDING) return PATH_DEFERRED.pending;
-    if (n === NAV_CANCELLED) return PATH_DEFERRED.superseded;
-    this._pathBudget--;
-    completion.count = n;
-    completion.outcome = grid.lastOutcome;
-    completion.reason = grid.lastReason;
-    return completion;
-  }
-
-  _servePendingPaths(): void {
-    if (this.grid.worker?.paused) return;
-    const count = this.agents.length,
-      start = this._pathCursor % Math.max(1, count);
-    for (let i = 0; i < count && this._pathBudget > 0; i++) {
-      const index = (start + i) % count,
-        a = this.agents[index];
-      if (!a.alive || !a.travel.pathPending || a.staged || a.climb.live) continue;
-      a.travel.goTo(a.travel.pendingDest);
-      this._pathCursor = (index + 1) % count;
-    }
-  }
-
-  /** One FIFO claim for both directions; queued actors never own the shaft. */
-  claimLadder(a: Agent, descriptor: LadderDescriptor): boolean {
-    const id = descriptor.id,
-      owner = this.ladderClaims.get(id);
-    if (owner === a) return true;
-    const queue = this._ladderQueue.getOrInsertComputed(id, newLadderQueue);
-    for (let i = queue.length - 1; i >= 0; i--) {
-      if (!queue[i].alive || queue[i].climb.live?.descriptor.id !== id) queue.splice(i, 1);
-    }
-    if (!queue.includes(a)) queue.push(a);
-    if (owner || queue[0] !== a || !this.ladderClear(a, descriptor)) return false;
-    queue.shift();
-    this.ladderClaims.set(id, a);
-    return true;
-  }
-
-  releaseLadder(a: Agent): void {
-    for (const [id, owner] of this.ladderClaims) if (owner === a) this.ladderClaims.delete(id);
-    for (const [id, queue] of this._ladderQueue) {
-      const index = queue.indexOf(a);
-      if (index >= 0) queue.splice(index, 1);
-      if (!queue.length) this._ladderQueue.delete(id);
-    }
-  }
-
-  ladderBusy(a: Agent, descriptor: LadderDescriptor): boolean {
-    const owner = this.ladderClaims.get(descriptor.id);
-    return (
-      (!!owner && owner !== a) ||
-      (this._ladderQueue.get(descriptor.id)?.some((other): boolean => other !== a && other.alive) ??
-        false)
-    );
-  }
-
-  ladderHoldingClear(a: Agent, descriptor: LadderDescriptor, p: THREE.Vector3): boolean {
-    // Leave the corridor clear for live actors of every size, not just this owner.
-    if (
-      this.agents.some(
-        (other): boolean =>
-          other.alive &&
-          this._pathOccupied(other, descriptor.points, p.x, p.y, p.z, a.radius, a.height)
-      )
-    )
-      return false;
-    // A dismounted owner must not park across the next claimant's return to entry.
-    return !(this._ladderQueue.get(descriptor.id) ?? []).some((other): boolean | null => {
-      const l = other.climb.live;
-      return (
-        other !== a &&
-        other.alive &&
-        l &&
-        this._pathOccupied(
-          other,
-          [other.position, descriptor.points[l.step.direction === 'up' ? 0 : 3]],
-          p.x,
-          p.y,
-          p.z,
-          a.radius,
-          a.height
-        )
-      );
-    });
-  }
-
-  /** Capsule-height occupancy of the full shaft AND both supported landings. */
-  ladderClear(a: Agent, descriptor: LadderDescriptor): boolean {
-    return this.capsulePathClear(a, descriptor.points);
-  }
-
-  capsulePathClear(
-    a: Agent,
-    points: readonly Readonly<{ x: number; y: number; z: number }>[]
-  ): boolean {
-    for (const other of this.agents) {
-      if (other === a || !other.alive) continue;
-      const p = other.controller?.position ?? other.position;
-      if (
-        this._pathOccupied(
-          a,
-          points,
-          p.x,
-          p.y,
-          p.z,
-          other.controller?.radius ?? other.radius,
-          other.controller?.height ?? other.height
-        )
-      )
-        return false;
-    }
-    const capsule = this.ctx.get('player').hitbox;
-    if (capsule?.enabled) {
-      const r = capsule.radius,
-        y = Math.min(capsule.ay, capsule.by) - r;
-      const h = Math.abs(capsule.by - capsule.ay) + r * 2;
-      if (this._pathOccupied(a, points, capsule.ax, y, capsule.az, r, h, capsule.bx, capsule.bz))
-        return false;
-    }
-    return true;
-  }
-
-  private _pathOccupied(
-    a: Agent,
-    points: readonly Readonly<{ x: number; y: number; z: number }>[],
-    x: number,
-    y: number,
-    z: number,
-    radius: number,
-    height: number,
-    bx = x,
-    bz = z
-  ): boolean {
-    for (let i = 0; i + 1 < points.length; i++) {
-      const p = points[i],
-        q = points[i + 1];
-      if (y >= Math.max(p.y, q.y) + a.height || y + height <= Math.min(p.y, q.y)) continue;
-      const dx = q.x - p.x,
-        dz = q.z - p.z,
-        ex = bx - x,
-        ez = bz - z;
-      const cross = dx * ez - dz * ex;
-      if (cross) {
-        const t = ((x - p.x) * ez - (z - p.z) * ex) / cross;
-        const u = ((x - p.x) * dz - (z - p.z) * dx) / cross;
-        if (t >= 0 && t <= 1 && u >= 0 && u <= 1) return true;
-      }
-      const distanceSq = Math.min(
-        segmentDistanceSq(x, z, p.x, p.z, q.x, q.z),
-        segmentDistanceSq(bx, bz, p.x, p.z, q.x, q.z),
-        segmentDistanceSq(p.x, p.z, x, z, bx, bz),
-        segmentDistanceSq(q.x, q.z, x, z, bx, bz)
-      );
-      if (distanceSq < (a.radius + radius + 0.12) ** 2) return true;
-    }
-    return false;
-  }
-
-  /** Emergency rollback may neither pop into view nor overlap another actor. */
-  canRollback(a: Agent, destination: THREE.Vector3): boolean {
-    const cam = this.ctx.camera;
-    cam.updateMatrixWorld(true);
-    for (const other of this.agents) {
-      if (
-        other === a ||
-        !other.alive ||
-        other.position.y >= destination.y + a.height ||
-        other.position.y + other.height <= destination.y
-      )
-        continue;
-      if (
-        Math.hypot(other.position.x - destination.x, other.position.z - destination.z) <
-        a.radius + other.radius + 0.25
-      )
-        return false;
-    }
-    this._mvp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
-    this._frustum.setFromProjectionMatrix(this._mvp);
-    const sun = this._sunDirection(),
-      s = this._sphere;
-    // The same conservative animation/shadow padding as actor relevance culling.
-    s.radius = a.height + 4;
-    for (let i = 0; i < 2; i++) {
-      const p = i ? destination : a.position;
-      s.center.copy(p);
-      s.center.y += a.height / 2;
-      if (sphereReachesView(this._frustum, s, this._sweep, sun)) return false;
-    }
-    return true;
-  }
-
-  /** Unit vector toward the rendered key light (moon at night). */
-  _sunDirection(): THREE.Vector3 {
-    return this._sun.copy(this.ctx.get('sky').keyDirection).normalize();
-  }
-
-  /** An actor is pixel-irrelevant only if both its inflated sphere (+4 m slack) and its
-   * potential directional-shadow volume miss the camera frustum. Sweep the latter along
-   * -keyDirection until below the level to cover ground/wall receivers and filter/camera slack.
-   * Only animation/shadows are reduced (one-third rate, castShadow=false); simulation,
-   * hearing and damage remain active. The mesh follows the actor's height on screen, scope
-   * zoom included, and serves the shadow passes too.
-   */
-  _updateRelevance(ctx: EngineContext): void {
-    const cam = ctx.camera;
-    this._mvp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
-    this._frustum.setFromProjectionMatrix(this._mvp);
-    const sun = this._sunDirection();
-    const pixels = (cam.projectionMatrix.elements[5] * ctx.canvas.height) / 2;
-
-    for (let i = 0; i < this.agents.length; i++) {
-      const a = this.agents[i];
-      const geo = a.mesh.geometry;
-      const bs = geo.boundingSphere;
-      if (!bs) {
-        a.lodIrrelevant = false;
-        a.mesh.castShadow = true;
-        continue;
-      }
-      const s = this._sphere.copy(bs).applyMatrix4(a.mesh.matrixWorld);
-      s.radius += 4;
-      const visible = sphereReachesView(this._frustum, s, this._sweep, sun);
-      a.lodIrrelevant = !visible;
-      a.mesh.castShadow = visible;
-      const { levels } = a.def;
-      // A body's ragdoll leaves the spot where the actor died, so its culling sphere follows too.
-      const at = a.alive ? a.position : this._v3.setFromMatrixPosition(a.bones[0].matrixWorld);
-      const distance = Math.max(0.1, cam.position.distanceTo(at));
-      if (!a.alive) {
-        const bounds = (a.mesh.boundingSphere ??= new THREE.Sphere());
-        a.mesh.worldToLocal(bounds.center.copy(at));
-        bounds.radius = BODY_REACH;
-      }
-      a.level = soldierLevel((a.height * pixels) / distance, a.level);
-      a.mesh.geometry = levels[a.level];
-    }
-  }
-
-  dispose(): void {
-    this.grid.dispose();
+    h.wave = this.wave;
+    h.enemiesRemaining = this.agents.length;
+    h.waveIncoming = this.nextAt < Infinity;
+    h.nextWaveIn = h.waveIncoming ? Math.max(0, Math.ceil(this.nextAt - this.ctx.time.elapsed)) : 0;
   }
 }
+const _low = new THREE.Vector3();
+const _high = new THREE.Vector3();
