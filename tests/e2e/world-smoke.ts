@@ -8,6 +8,7 @@ import { DataUtils, type PointLight, type SpotLight } from 'three';
 
 import buildPlugin from '../../build/bun-plugin.ts';
 import type { StableCSMShadowNode } from '../../src/render/csm-webgpu.ts';
+import type { WorldDrawingPipeline } from '../../src/render/world-drawing-pipeline.ts';
 import { SCENE_LUX } from '../../src/sky/atmosphere.ts';
 import type { WorldSystem } from '../../src/world/index.ts';
 import {
@@ -400,6 +401,74 @@ try {
     }
   );
 
+  // The static world skips Three's per-object work. Light the same frame through Three's own
+  // drawing pipeline; a render scale change first makes the world one prepare its draws again.
+  const worldDraws = await page.evaluate(
+    async (): Promise<{
+      lit: number;
+      differing: number;
+      kept: boolean;
+      replayed: number[];
+      visible: number[];
+    }> => {
+      const engine = window.__ENGINE__;
+      if (!engine) throw Error('capture not ready');
+      const render = engine.ctx.get('render'),
+        { renderer, _graph: graph } = render;
+      const isWorld = (pipeline: object): pipeline is WorldDrawingPipeline => 'passes' in pipeline;
+      const world = renderer.drawingPipeline;
+      if (!graph || !isWorld(world)) throw Error('world drawing pipeline not installed');
+      const passes = [...world.passes],
+        { worldScale } = engine.config,
+        exposure = render._exposure,
+        target = graph.worldPass.renderTarget;
+      const frame = (): void => {
+        render._exposure = exposure;
+        renderer.updateFrame();
+        render.render(engine.ctx);
+      };
+      // AO repeats its sampling pattern every 12 frames.
+      const draw = async (): Promise<Uint16Array> => {
+        engine.config.worldScale = 1;
+        frame();
+        engine.config.worldScale = 0.6;
+        graph.temporal?.reset();
+        for (let i = 0; i < 11; i++) frame();
+        const { width, height } = target;
+        const pixels = await renderer.readRenderTargetPixelsAsync(target, 0, 0, width, height);
+        if (!(pixels instanceof Uint16Array)) throw Error('world target is not half float');
+        return pixels;
+      };
+      try {
+        const own = await draw();
+        const states = passes.map(([, pass]): unknown[] => pass.state);
+        frame(); // nothing changed, so this must replay rather than prepare again
+        const kept = passes.every(([, pass], i): boolean => pass.state === states[i]);
+        for (let i = 0; i < 11; i++) frame(); // back to the same AO pattern
+        world.passes.clear(); // without passes of its own it is Three's pipeline
+        const three = await draw();
+        let lit = 0,
+          differing = 0;
+        for (let i = 0; i < three.length; i++) {
+          if (i % 4 === 3) continue;
+          if (three[i] > 0) lit++;
+          if (Math.abs(three[i] - own[i]) > 8) differing++; // half-float steps, under 1%
+        }
+        return {
+          lit: lit / three.length,
+          differing: differing / three.length,
+          kept,
+          replayed: passes.map(
+            ([, { visible }]): number => visible.filter((d): boolean => d.prepared !== null).length
+          ),
+          visible: passes.map(([, { visible }]): number => visible.length),
+        };
+      } finally {
+        engine.config.worldScale = worldScale;
+        for (const [key, pass] of passes) world.passes.set(key, pass);
+      }
+    }
+  );
   const photometry = await page.evaluate(
     async (): Promise<{ radianceRatio: number; distanceRatio: number }> => {
       const meter = window.__MEASURE_LUX__,
@@ -738,6 +807,12 @@ try {
   for (const opening of result.aiOpenings) {
     if (!opening.walkable) failures.push(`${opening.name} is not walkable just inside`);
   }
+  if (worldDraws.lit < 0.5) failures.push(`world frame is mostly black: ${worldDraws.lit}`);
+  if (worldDraws.visible.some((n): boolean => n < 20)) failures.push('too few world draws');
+  if (!worldDraws.kept || String(worldDraws.replayed) !== String(worldDraws.visible))
+    failures.push('world draws still go through Three');
+  if (worldDraws.differing > 1e-4)
+    failures.push(`world differs from Three's drawing: ${worldDraws.differing}`);
   for (const [i, cascade] of staticShadows.entries()) {
     if (!cascade.covered) failures.push(`sun cascade ${i} has no casters`);
     // Foliage cutout edges may sample alpha a hair apart; geometry must not.
@@ -758,6 +833,7 @@ try {
         ...result,
         hudText,
         staticShadows,
+        worldDraws,
         photometry,
         canopy,
         indoorToWhiteCard,
