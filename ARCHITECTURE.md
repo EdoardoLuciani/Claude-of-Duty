@@ -226,9 +226,11 @@ fog/haze → first-person pass → exposure → glare → low-health lens effect
   (`src/render/static-shadows-webgpu.ts`), which `tests/e2e/world-smoke.ts` compares with
   Three's. Materials report caster coverage via `shadowCutout()`; surfaces whose mask needs
   their node graph stay in Three's pass.
+- World materials skip Three's per-draw refresh. Any node they reach, lighting and shadows
+  included, must keep its changing uniforms in `renderGroup` and never swap its texture.
+  Built-in material properties may still change.
 - Surface materials (`src/materials/shader-tsl.ts`) pass authored numbers and colours as
-  uniforms so palettes share pipelines; only feature switches may change shader code. They skip
-  Three's per-draw refresh, so a uniform that changes at runtime belongs in `renderGroup`.
+  uniforms so palettes share pipelines; only feature switches may change shader code.
 - A surface is two maps from [`world_surfaces/`](tools/blender/world_surfaces/README.md):
   albedo with height, and normal, roughness and occlusion or metalness. A finish may name an
   `under` surface that shows where world-position noise, height, wear and grime break the top coat. Detail and macro

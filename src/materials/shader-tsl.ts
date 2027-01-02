@@ -170,9 +170,8 @@ class ThinSheetMaterial extends MeshPhysicalNodeMaterial {
   }
 }
 /**
- * Three refreshes every draw of a node material, in case a node changed a per-object value.
- * Surface nodes hold constants and world meshes never move, so Three's ordinary comparison
- * (matrix, material properties, target size, lights) is enough; per-pass uniforms still update.
+ * Three fully refreshes every draw of a node material or velocity pass (mrdoob/three.js#35763).
+ * Surface nodes are constant and world meshes never move, so its ordinary change check is enough.
  */
 class StaticSurfaceObserver extends NodeMaterialObserver {
   override containsNode(): boolean {
