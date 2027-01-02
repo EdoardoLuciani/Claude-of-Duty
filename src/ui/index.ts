@@ -57,8 +57,8 @@ const HUD_DEFAULTS = {
   time: 0,
 };
 type HudState = typeof HUD_DEFAULTS;
-/** Vision blur from a nearby heavy blast. */
-const SHOCK_BLUR = { range: 28, seconds: 0.9 };
+/** Dimmed vision from a nearby heavy blast. */
+const SHOCK = { range: 28, seconds: 0.9 };
 
 /** Shared-device Pixi HUD with native menus; lateUpdate follows the final camera pose.
  * Controllers retain animation/derived state and read the one HUD state each system fills.
@@ -177,7 +177,7 @@ export class UiSystem {
     ctx.events.on('explosion', (e): void => {
       if (e.kind !== 'bomb') return;
       const distance = ctx.camera.position.distanceTo(e.position);
-      this._shock = Math.max(this._shock, 1 - distance / SHOCK_BLUR.range);
+      this._shock = Math.max(this._shock, 1 - distance / SHOCK.range);
     });
 
     ctx.events.on('hud:heard', (e): void => {
@@ -280,10 +280,10 @@ export class UiSystem {
     const rawElapsed = Math.max(0, t.raw - this._lastRaw);
     const rawDt = clamp(rawElapsed, 0, 0.1);
     this._lastRaw = t.raw;
-    this._shock -= dt / SHOCK_BLUR.seconds;
-    // A close blast blurs fully, then clears through a haze.
+    this._shock -= dt / SHOCK.seconds;
+    // A close blast dims the view, which then clears.
     const shock = clamp01(this._shock * 2);
-    ctx.get('render').blur.value = Math.max(shock, this.menu.shown, this.shop.shown);
+    ctx.get('render').dim = Math.max(shock, this.menu.shown, this.shop.shown);
     // The native Start dialog exclusively owns waiting input/presentation.
     // Resume happens between frames; reveal only after normal active pose hooks.
     if (this.startGate && !this.startGate.afterPose()) {

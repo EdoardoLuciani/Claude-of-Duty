@@ -7,10 +7,8 @@ import { DEG, luminance } from '../core/math.ts';
 import type { WorldManifest } from '../core/model-metadata.ts';
 import { isInstancedMesh, isSingleMaterialMesh } from '../core/three-guards.ts';
 import { SURFACES_URL } from '../materials/index.ts';
-import type { MaterialOptions } from '../materials/index.ts';
-import type { SurfaceMaps } from '../materials/shader-tsl.ts';
+import type { SurfaceMaps } from '../materials/surface.ts';
 import { parseSurfaceName } from '../physics/surfaces.ts';
-import type { StaticShadowCaster } from '../render/static-shadows-webgpu.ts';
 import { SCENE_LUX } from '../sky/atmosphere.ts';
 import { tickStreetlightOutage } from './lighting.ts';
 import { PALETTE } from './palette.ts';
@@ -22,8 +20,6 @@ const PROP_ATLAS_URL = 'models/props/world-props.runtime.glb';
 export function prefetchWorldTextures(): void {
   prefetchAssets([SURFACES_URL, PROP_ATLAS_URL]);
 }
-
-type WorldMaterial = ReturnType<EngineSystems['materials']['get']>;
 
 type WorldMesh = THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
 
@@ -53,7 +49,7 @@ export class WorldSystem {
     night: number;
     street: boolean;
   }[] = [];
-  declare lampLens: WorldMaterial;
+  declare lampLens: THREE.MeshStandardMaterial;
   _lampMix: number = -1;
   _lampPower: number = -1;
 
@@ -68,7 +64,7 @@ export class WorldSystem {
     const started = performance.now();
     const [assets, atlas] = await Promise.all([
       ctx.get('models').worldPrefetch,
-      loadGLTF(this.materials.renderer, PROP_ATLAS_URL),
+      loadGLTF(render.renderer, PROP_ATLAS_URL),
     ]);
     this.materials.addCarriers(atlas.scene, (material): [string, SurfaceMaps] => [
       'prop_atlas',
@@ -77,7 +73,6 @@ export class WorldSystem {
         normal: material.normalMap!,
         orm: material.roughnessMap!,
         metres: 1,
-        depth: 0,
       },
     ]);
     const { meta, visual } = assets;
@@ -108,15 +103,11 @@ export class WorldSystem {
 
     ctx.scene.add(this.root);
     this.root.updateWorldMatrix(true, true);
-    const shadowCasters: StaticShadowCaster[] = [];
     const adopt = (mesh: WorldMesh): void => {
       mesh.castShadow = mesh.userData.castShadow !== false;
-      mesh.receiveShadow = true;
-      mesh.matrixAutoUpdate = false; // GLB does not persist the assembler's flag
       this.meshes.push(mesh);
-      shadowCasters.push({ mesh, cutout: this.materials.shadowCutout(mesh.material) });
     };
-    const props: THREE.InstancedMesh<THREE.BufferGeometry, WorldMaterial>[] = [];
+    const props: THREE.InstancedMesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>[] = [];
     this.root.traverse((object): void => {
       if (!isSingleMaterialMesh(object)) return;
       const palette: unknown = object.userData.palette;
@@ -127,15 +118,12 @@ export class WorldSystem {
       else adopt(mesh);
     });
     for (const mesh of mergeProps(props)) {
+      mesh.matrixWorld.copy(this.root.matrixWorld);
       adopt(mesh);
-      this.root.add(mesh);
-      const box = mesh.geometry.boundingBox!; // props are already placed in world space
-      mesh.intersectsFrustum = (frustum): boolean => frustum.intersectsBox(box);
     }
-    for (const mesh of props) mesh.removeFromParent();
+    // Nothing here moves, so the renderer takes `meshes` once and the scene need not hold them.
+    for (const mesh of [...props, ...this.meshes]) mesh.removeFromParent();
     props.length = 0; // the closures above share this scope and would keep every source prop
-    this.root.matrixAutoUpdate = false;
-    render.setStaticShadowCasters(shadowCasters);
 
     const physics = ctx.get('physics');
     assets.collision!.traverse((object): void => {
@@ -148,13 +136,6 @@ export class WorldSystem {
     assets.skyBytes = undefined;
 
     this._addLights(meta.lights);
-    render.setLampShadows(
-      this.practicals
-        .map((p): THREE.Light => p.light)
-        .filter((light): light is THREE.SpotLight => light instanceof THREE.SpotLight),
-      (origin, direction, far): number =>
-        Math.min(far, physics.raycast(origin, direction, far, physics.MASK.SIGHT).distance)
-    );
     ctx.events.on('game:restart', (): void => {
       this._outage.elapsed = -1;
       this._streetlightPower = 1;
@@ -168,18 +149,9 @@ export class WorldSystem {
     );
   }
 
-  _material(key: keyof typeof PALETTE): WorldMaterial {
-    const def = PALETTE[key];
-    // Store the sunward face of slabs and walls in the shadow map. With
-    // back-face depth, the receiver bias can pull a joist or trim on the
-    // shaded side in front of its blocker. Leave sheet/cutout rules alone.
-    const opts: MaterialOptions = def.opts;
-    const masonry =
-      def.surface === 'concrete' || def.surface === 'plaster' || def.surface === 'asphalt';
-    return this.materials.get(
-      def.name,
-      masonry ? { ...opts, three: { shadowSide: THREE.FrontSide, ...opts.three } } : opts
-    );
+  _material(key: keyof typeof PALETTE): THREE.MeshStandardMaterial {
+    const { name, opts } = PALETTE[key];
+    return this.materials.get(name, opts);
   }
 
   // ----------------------------------------------------------------- lights --
@@ -208,9 +180,6 @@ export class WorldSystem {
       this.practicals.push({ light, day, night, street });
     }
     this.lampLens = this._material('lamp_lens');
-    // Keep these same light instances visible on WebGPU. TSL hashes light
-    // IDs (not just the count): distance culling practicals would rebuild
-    // every lit material during moving combat.
   }
 
   // ---------------------------------------------------------------- runtime --

@@ -1,6 +1,5 @@
 import type * as THREE from 'three';
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import type { MeshStandardNodeMaterial } from 'three/webgpu';
 
 import { isTexture } from '../core/three-guards.ts';
 import { convertWeaponScene } from './asset-material.ts';
@@ -26,7 +25,7 @@ export interface AuthoredWeaponSpec {
   shell: { caseLen: number; rimR: number };
   /** Rebase a +X-forward source onto this runtime origin. */
   origin?: readonly number[];
-  finishes?: (material: MeshStandardNodeMaterial) => void;
+  finishes?: (material: THREE.MeshStandardMaterial) => void;
   createAnimation: (model: AuthoredWeapon) => WeaponAnimation;
 }
 

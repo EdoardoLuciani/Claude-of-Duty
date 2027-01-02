@@ -2,7 +2,7 @@ import type { Vector3Like, Vector4 } from 'three';
 
 /**
  * CPU twin of `skCloudMacro` in clouds-tsl.ts. Identical expression, so the
- * sun-occlusion factor the DirectionalLight uses is the same field the shader
+ * sun-occlusion factor the sunlight uses is the same field the shader
  * draws. float32 vs float64 differ in the last few bits; nothing here is
  * sensitive to that.
  */

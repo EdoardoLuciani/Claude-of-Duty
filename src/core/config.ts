@@ -23,53 +23,34 @@ export const UNITS = {
 export const QUALITY_PRESETS = {
   low: {
     renderScale: 0.72,
-    shadowMapSize: 1024,
-    cascades: 3,
-    shadowDistance: 60,
-    /** TAA, GTAO and shadowed fog. */
-    effects: false,
     anisotropy: 4,
     particleBudget: 1500,
     decalBudget: 48,
   },
   medium: {
     renderScale: 0.8,
-    shadowMapSize: 2048,
-    cascades: 3,
-    shadowDistance: 80,
-    effects: true,
     anisotropy: 8,
     particleBudget: 4500,
     decalBudget: 96,
   },
   high: {
     renderScale: 1.0,
-    shadowMapSize: 2048,
-    cascades: 3,
-    shadowDistance: 130,
-    effects: true,
     anisotropy: 16,
     particleBudget: 9000,
     decalBudget: 192,
   },
   ultra: {
     renderScale: 1.0,
-    shadowMapSize: 2048,
-    cascades: 4,
-    shadowDistance: 160,
-    effects: true,
     anisotropy: 16,
     particleBudget: 16000,
     decalBudget: 320,
   },
 };
 
-/** Lowest World Resolution the menu and URL accept; the temporal resolve breaks up below it. */
+/** Lowest World Resolution the menu and URL accept. */
 export const MIN_WORLD_SCALE = 0.35;
 
 const DEFAULTS = {
-  // 'high' balances GPU cost; 'ultra' retains an extra shadow cascade and
-  // larger particle/decal budgets, one click away.
   quality: 'high' as const,
   worldScale: 1,
   mode: 'survival' as const,

@@ -49,11 +49,7 @@ export const ATLAS_COLS = 4;
 
 function brassTexture(data: Uint8Array, size: number, name: string): THREE.DataTexture {
   const t = new THREE.DataTexture(data, size, size, THREE.RGBAFormat, THREE.UnsignedByteType);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.minFilter = THREE.LinearMipmapLinearFilter;
-  t.magFilter = THREE.LinearFilter;
   t.generateMipmaps = true;
-  t.anisotropy = 4;
   t.name = name;
   t.needsUpdate = true;
   return t;
@@ -61,15 +57,13 @@ function brassTexture(data: Uint8Array, size: number, name: string): THREE.DataT
 
 export async function loadFxAtlases(size: number): Promise<{
   particles: THREE.Texture;
-  decals: { albedo: THREE.Texture; normal: THREE.Texture; orm: THREE.Texture };
+  decals: THREE.Texture;
 }> {
-  const [particles, albedo, normal, orm] = await Promise.all([
+  const [particles, decals] = await Promise.all([
     loadPngTexture(`models/proc/fx-particles-${size}.png`, THREE.SRGBColorSpace),
-    loadPngTexture(`models/proc/fx-decals-${size}-albedo.png`, THREE.SRGBColorSpace),
-    loadPngTexture(`models/proc/fx-decals-${size}-normal.png`, THREE.NoColorSpace),
-    loadPngTexture(`models/proc/fx-decals-${size}-orm.png`, THREE.NoColorSpace),
+    loadPngTexture(`models/proc/fx-decals-${size}.png`, THREE.SRGBColorSpace),
   ]);
-  return { particles, decals: { albedo, normal, orm } };
+  return { particles, decals };
 }
 
 /**

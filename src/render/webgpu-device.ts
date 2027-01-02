@@ -1,4 +1,4 @@
-import { Renderer, StandardNodeLibrary, WebGPUBackend } from 'three/webgpu';
+import { Renderer, WebGPUBackend } from 'three/webgpu';
 
 import type { RuntimeConfig } from '../core/config.ts';
 import { errorMessage } from '../core/guards.ts';
@@ -11,26 +11,22 @@ export function webGpuUnsupported(): string | null {
 }
 
 /**
- * Use Three's public WebGPU backend directly: WebGPURenderer would install an
- * automatic WebGL2 fallback. Initialize before materials or the game loop.
+ * Three's renderer, for the device, texture uploads and the occasional bake; it never draws the
+ * game, so its own canvas stays blank. WebGPURenderer would install an automatic WebGL2 fallback.
  */
 export async function createWebGpuRenderer(
-  canvas: HTMLCanvasElement,
   onDeviceLost: (error: Error) => void
 ): Promise<Renderer> {
   const unsupported = webGpuUnsupported();
   if (unsupported) throw new Error(unsupported);
 
-  const parameters = {
-    canvas,
-    alpha: false,
-    depth: true,
-    stencil: false,
-    antialias: false,
-    powerPreference: 'high-performance' as const,
-  };
-  const renderer = new Renderer(new WebGPUBackend(parameters), parameters);
-  renderer.library = new StandardNodeLibrary();
+  const renderer = new Renderer(
+    new WebGPUBackend({
+      canvas: new OffscreenCanvas(1, 1),
+      powerPreference: 'high-performance',
+    })
+  );
+  renderer.autoClear = false; // bakes redraw strips
   let lost = null;
   const defaultDeviceLost = renderer.onDeviceLost;
   renderer.onDeviceLost = (info): void => {
@@ -69,25 +65,4 @@ export async function suggestQuality(): Promise<RuntimeConfig['quality'] | null>
   } catch {
     return null; // A suggestion is optional; e.g. older WebGPU builds lack adapter.info.
   }
-}
-
-/** Create native render pipelines asynchronously while `draw` runs, then await
- * them all; Dawn compiles them in parallel. Draws skip pipelines that are not
- * ready yet, so this suits warmup draws only, never gameplay frames. */
-export async function compilePipelinesAsync(
-  renderer: Renderer,
-  draw: () => Promise<void>
-): Promise<void> {
-  const backend = renderer.backend;
-  const create = backend.createRenderPipeline.bind(backend);
-  const pending: Array<Promise<void>> = [];
-  backend.createRenderPipeline = (renderObject, promises): void =>
-    create(renderObject, promises ?? pending);
-  try {
-    await draw();
-  } finally {
-    backend.createRenderPipeline = create;
-  }
-  // Three resolves each promise even when its pipeline fails, after logging it.
-  await Promise.all(pending);
 }

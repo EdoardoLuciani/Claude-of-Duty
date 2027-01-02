@@ -3,13 +3,15 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 import { loadGLTF } from '../core/gltf-loader.ts';
 import { isSkinnedMesh } from '../core/three-guards.ts';
+import { type Stain, stains } from '../render/stains.ts';
 import { addArmBloodCoordinates, createArmBlood } from './arm-blood.ts';
 import { createArmSurfaceMaterial } from './arm-surfaces.ts';
 import type { Arm } from './hands.ts';
 
 export interface ArmAsset {
   meshes: THREE.SkinnedMesh[];
-  blood: ReturnType<typeof createArmBlood>;
+  /** How much blood the sleeves carry. */
+  blood: Stain;
 }
 
 export const ARMS_URL = 'models/player/arms.glb';
@@ -17,7 +19,6 @@ export const ARMS_URL = 'models/player/arms.glb';
 export async function loadArmAsset(renderer: Parameters<typeof loadGLTF>[0]): Promise<ArmAsset> {
   const gltf = await loadGLTF(renderer, ARMS_URL);
   gltf.scene.updateMatrixWorld(true);
-  const blood = createArmBlood();
   const sources: THREE.MeshPhysicalMaterial[] = [];
   const pieces: THREE.BufferGeometry[] = [];
   // One mesh per surface (glove, sleeve), sharing a skeleton.
@@ -32,14 +33,17 @@ export async function loadArmAsset(renderer: Parameters<typeof loadGLTF>[0]): Pr
     if (!(material instanceof THREE.MeshPhysicalMaterial))
       throw new Error('Player arms: expected physical material');
     geometry.applyMatrix4(mesh.matrixWorld);
-    // Atlas UVs are UDIM tiles: whole U steps name the texture layer. A separate
-    // attribute would exceed WebGPU's eight vertex buffers.
+    // Atlas UVs are UDIM tiles: whole U steps name the texture layer.
     const atlas = geometry.getAttribute('uv');
     for (let i = 0; i < atlas.count; i++) atlas.setX(i, atlas.getX(i) + surface);
     sources.push(material);
     pieces.push(geometry);
   }
-  const material = createArmSurfaceMaterial(sources, blood);
+  const material = createArmSurfaceMaterial(sources);
+  // The shader stains the second layer.
+  if (sources[1]?.name !== 'Sleeve') throw new Error('Player arms: expected glove, then sleeve');
+  const blood: Stain = { kind: 'arms', amount: 0, map: createArmBlood() };
+  stains.set(material, blood);
   // three returns null for incompatible attribute sets; its types omit that.
   const geometry = mergeGeometries(pieces, false) as THREE.BufferGeometry | null;
   if (!geometry) throw new Error('Player arms: incompatible deformation geometry');
@@ -99,15 +103,9 @@ export function bindArmAsset(arm: Arm, asset: Pick<ArmAsset, 'meshes'>): void {
         index.setX(i, index.getX(i + 2));
         index.setX(i + 2, a);
       }
-      // The reflected frame keeps the baked normals only with its handedness reversed.
-      const tangent = geometry.getAttribute('tangent');
-      for (let i = 0; i < tangent.count; i++) tangent.setW(i, -tangent.getW(i));
     }
     const mesh = new THREE.SkinnedMesh(geometry, source.material);
     mesh.name = `${arm.root.name}-${source.name}`;
-    mesh.frustumCulled = false;
-    mesh.receiveShadow = true;
-    mesh.castShadow = false;
     arm.root.add(mesh);
     mesh.updateWorldMatrix(true, false);
     mesh.bind(skeleton, mesh.matrixWorld);

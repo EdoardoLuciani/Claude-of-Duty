@@ -48,7 +48,6 @@ export function strikeDebris(fx: FxSystem, p: Vector3Like, R: number): void {
     dustColor(rng.range(0.25, 0.5));
     s.alpha = rng.range(0.7, 0.95);
     s.alphaCurve = 1.1;
-    s.soft = 0.6;
     fx.emitLit(s);
   }
 
@@ -69,7 +68,6 @@ export function strikeDebris(fx: FxSystem, p: Vector3Like, R: number): void {
     s.spin = rng.signed() * 11;
     setSpawnColorRamp(s, 0.17, 0.15, 0.13, 0.17, 0.15, 0.13);
     s.alphaCurve = 0.15;
-    s.soft = 0.1;
     fx.emitLit(s);
   }
 
@@ -100,7 +98,6 @@ export function strikeDebris(fx: FxSystem, p: Vector3Like, R: number): void {
     dustColor(rng.range(0.75, 1));
     s.alpha = rng.range(0.75, 0.95);
     s.alphaCurve = 1.2;
-    s.soft = 1;
     s.turb = 0.35;
     s.turbFreq = 0.5;
     fx.emitLit(s);
@@ -127,7 +124,6 @@ export function strikeDebris(fx: FxSystem, p: Vector3Like, R: number): void {
     dustColor(rng.range(0.6, 0.95));
     s.alpha = rng.range(0.8, 1);
     s.alphaCurve = 1.2;
-    s.soft = 1.2;
     s.turb = 0.4;
     s.turbFreq = 0.35;
     fx.emitLit(s);

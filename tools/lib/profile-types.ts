@@ -16,19 +16,14 @@ export interface FrameSample {
   callbackLagMs: number;
   cpuMs: number;
   renderMs: number;
-  /** First native pass start to last pass end; only with `--gpu`. */
-  gpuMs?: number;
   gameMs: number;
   playerShots?: number;
   aiShots?: number;
   impacts?: number;
   weapon?: string;
   reloading?: boolean;
-  nodeBuilders: number;
-  calls: number;
   draws: number;
-  geometries: number;
-  textures: number;
+  triangles: number;
 }
 export interface ProfileStage {
   id: string;

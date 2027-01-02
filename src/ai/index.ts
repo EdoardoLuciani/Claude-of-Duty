@@ -1,6 +1,5 @@
 /** Soldiers, navigation, perception and wave progression.
  * Build navigation during init; frame queries use bounded budgets.
- * Prewarm borrows real materials/geometry without actors, simulation, IDs or RNG consumption.
  * API/event and worker ownership contracts live in ARCHITECTURE.md.
  */
 
@@ -41,14 +40,11 @@ import { GroundShadows } from './grounding.ts';
 import type { LadderDescriptor } from './ladder.ts';
 import { SurfaceNav } from './nav.ts';
 import { PATH_DEFERRED, type PathCompletion, type PathResult } from './path-result.ts';
-import { RIG } from './rig.ts';
 import { soldierLevel, type SoldierModel, VARIANT_NAMES, type VariantName } from './soldier.ts';
 import { loadSquad, type SquadAssets } from './squad-assets.ts';
 import { SquadBrain } from './squad-brain.ts';
 import { COMBAT, GRENADE, OPENING_WAVE_DELAY, SURVIVAL_WAVES, WAVE_SPAWN } from './tuning.ts';
 
-/** Farthest a body reaches from its hips, with an arm and the rifle stretched out (m). */
-const BODY_REACH = 1.5;
 /** The soldiers' M4 round's quadratic air drag (1/m). */
 const BULLET_DRAG = buildDef('rifle', BASE_ATTACHMENTS).dragK;
 
@@ -168,7 +164,6 @@ export class AiSystem {
   _mvp: THREE.Matrix4 = new THREE.Matrix4();
   _sphere: THREE.Sphere = new THREE.Sphere();
   _sweep: THREE.Sphere = new THREE.Sphere();
-  _sun: THREE.Vector3 = new THREE.Vector3(0, 1, 0);
   private readonly _planningAlive = new Set<number>();
   declare phys: PhysicsSystem;
 
@@ -194,38 +189,11 @@ export class AiSystem {
     this._wireEvents(ctx);
     for (const [name, model] of ctx.get('soldiers').models) this._variants.set(name, await model);
 
-    // Validate/import navigation and warm character shaders before control is
+    // Validate/import navigation before control is
     // handed to the player. Missing or incompatible cooked data fails boot.
     [this.squad] = await Promise.all([loadSquad(), this._buildNav()]);
     this.brain = new SquadBrain(this.agents, brainRng, this.squad);
     if (!ctx.config.deterministic) this._queueOpeningWave();
-  }
-
-  /** Stage every variant and level of detail on temporary skinned meshes that borrow the
-   * actual geometry/materials, casting and receiving shadows. No Agent is
-   * created: no actor IDs, physics, AI state or RNG advances. The shared warm
-   * includes the flashlight shadow pass, covering skinned casters there too.
-   */
-  prewarmMaterials(): () => void {
-    const render = this.ctx.get('render');
-    const stage = new THREE.Group();
-    const { skeleton, root } = RIG.createSkeleton();
-    stage.add(root);
-    for (const name of VARIANT_NAMES) {
-      const { levels, material } = this.variant(name);
-      for (const geometry of levels) {
-        const mesh = new THREE.SkinnedMesh(geometry, material);
-        mesh.castShadow = mesh.receiveShadow = true;
-        stage.add(mesh);
-        mesh.bind(skeleton);
-      }
-    }
-    this.ctx.scene.add(stage);
-    render.patchMaterials(stage);
-    return (): void => {
-      stage.removeFromParent();
-      skeleton.dispose(); // the soldiers system owns the borrowed geometry and materials
-    };
   }
 
   _wireEvents(ctx: EngineContext): void {
@@ -855,7 +823,6 @@ export class AiSystem {
       // Dead men keep their contact: a ragdoll on the floor needs it most.
       g.addActor(a);
     }
-    g.end();
   }
 
   /** Ration completed solves; deferrals preserve the actor's route and completion for retry. */
@@ -1042,28 +1009,22 @@ export class AiSystem {
     }
     this._mvp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
     this._frustum.setFromProjectionMatrix(this._mvp);
-    const sun = this._sunDirection(),
-      s = this._sphere;
-    // The same conservative animation/shadow padding as actor relevance culling.
-    s.radius = a.height + 4;
-    for (let i = 0; i < 2; i++) {
-      const p = i ? destination : a.position;
-      s.center.copy(p);
-      s.center.y += a.height / 2;
-      if (sphereReachesView(this._frustum, s, this._sweep, sun)) return false;
-    }
-    return true;
+    return !this._reachesView(a.position, a.height) && !this._reachesView(destination, a.height);
   }
 
-  /** Unit vector toward the rendered key light (moon at night). */
-  _sunDirection(): THREE.Vector3 {
-    return this._sun.copy(this.ctx.get('sky').keyDirection).normalize();
+  /** Whether `_frustum` may see an actor at `at`, or its shadow, with 4 m of slack. */
+  private _reachesView(at: THREE.Vector3, height: number): boolean {
+    const s = this._sphere;
+    s.radius = height + 4;
+    s.center.copy(at);
+    s.center.y += height / 2;
+    return sphereReachesView(this._frustum, s, this._sweep, this.ctx.get('sky').keyDirection);
   }
 
   /** An actor is pixel-irrelevant only if both its inflated sphere (+4 m slack) and its
    * potential directional-shadow volume miss the camera frustum. Sweep the latter along
    * -keyDirection until below the level to cover ground/wall receivers and filter/camera slack.
-   * Only animation/shadows are reduced (one-third rate, castShadow=false); simulation,
+   * Only animation is reduced, to a third, and the mesh is not drawn; simulation,
    * hearing and damage remain active. The mesh follows the actor's height on screen, scope
    * zoom included, and serves the shadow passes too.
    */
@@ -1071,32 +1032,17 @@ export class AiSystem {
     const cam = ctx.camera;
     this._mvp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
     this._frustum.setFromProjectionMatrix(this._mvp);
-    const sun = this._sunDirection();
     const pixels = (cam.projectionMatrix.elements[5] * ctx.canvas.height) / 2;
 
     for (let i = 0; i < this.agents.length; i++) {
       const a = this.agents[i];
-      const geo = a.mesh.geometry;
-      const bs = geo.boundingSphere;
-      if (!bs) {
-        a.lodIrrelevant = false;
-        a.mesh.castShadow = true;
-        continue;
-      }
-      const s = this._sphere.copy(bs).applyMatrix4(a.mesh.matrixWorld);
-      s.radius += 4;
-      const visible = sphereReachesView(this._frustum, s, this._sweep, sun);
-      a.lodIrrelevant = !visible;
-      a.mesh.castShadow = visible;
-      const { levels } = a.def;
-      // A body's ragdoll leaves the spot where the actor died, so its culling sphere follows too.
+      // A body's ragdoll leaves the spot where the actor died.
       const at = a.alive ? a.position : this._v3.setFromMatrixPosition(a.bones[0].matrixWorld);
+      const visible = this._reachesView(at, a.height);
+      a.lodIrrelevant = !visible;
+      a.mesh.visible = visible;
+      const { levels } = a.def;
       const distance = Math.max(0.1, cam.position.distanceTo(at));
-      if (!a.alive) {
-        const bounds = (a.mesh.boundingSphere ??= new THREE.Sphere());
-        a.mesh.worldToLocal(bounds.center.copy(at));
-        bounds.radius = BODY_REACH;
-      }
       a.level = soldierLevel((a.height * pixels) / distance, a.level);
       a.mesh.geometry = levels[a.level];
     }

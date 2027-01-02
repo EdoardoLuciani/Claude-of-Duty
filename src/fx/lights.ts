@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 
-/** Allocate pooled lights once and keep their identities/visibility stable; idle intensity is zero.
- * Light-count changes alter shader permutations. Flashes rise immediately and decay exponentially
+/** A fixed pool of lights, dark while idle. Flashes rise immediately and decay exponentially
  * with the authored effect time constant.
  */
 interface LightEntry {
@@ -18,8 +17,6 @@ export class LightPool {
   constructor(scene: THREE.Scene, count: number) {
     for (let i = 0; i < count; i++) {
       const l = new THREE.PointLight(0xffffff, 0, 14, 2);
-      l.castShadow = false;
-      l.visible = true;
       scene.add(l);
       this.lights.push({
         light: l,

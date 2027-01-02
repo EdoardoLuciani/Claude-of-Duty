@@ -22,9 +22,7 @@ for (const size of [512, 1024]) {
   const decals = buildDecalAtlas(fxRng.fork(), size);
   for (const [name, data] of [
     [`fx-particles-${size}`, particles],
-    [`fx-decals-${size}-albedo`, decals.albedo],
-    [`fx-decals-${size}-normal`, decals.normal],
-    [`fx-decals-${size}-orm`, decals.orm],
+    [`fx-decals-${size}`, decals],
   ] as const)
     writeFileSync(join(OUT, `${name}.png`), encodePng(data, size, size));
 }

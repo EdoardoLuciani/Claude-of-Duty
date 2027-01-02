@@ -3,12 +3,16 @@ import type { FnNode } from 'three/src/nodes/tsl/TSLCore.js';
 import { dot, float, Fn, fract, max, mix, vec2, vec3 } from 'three/tsl';
 import type { JoinNode, Node } from 'three/webgpu';
 
-import { hash12 } from '../materials/noise-tsl.ts';
-
 /** Shared noise for the sky and cloud shaders.
  * Octave counts are compile-time factory parameters: fbm2(5) returns an unrolled Fn.
  * Environment bakes request cheaper variants; there is no runtime octave argument.
  */
+
+const hash12 = Fn<[Node<'vec2'>], Node<'float'>>(([p]): Node<'float'> => {
+  const p3 = fract(vec3(p.x, p.y, p.x).mul(0.1031)).toVar();
+  p3.addAssign(dot(p3, p3.yzx.add(33.33)));
+  return fract(p3.x.add(p3.y).mul(p3.z));
+}).setLayout({ name: 'ow_hash12', type: 'float', inputs: [{ name: 'p', type: 'vec2' }] });
 
 export const rot2 = (p: Node<'vec2'>): JoinNode<'vec2'> =>
   vec2(p.x.mul(0.8).sub(p.y.mul(0.6)), p.x.mul(0.6).add(p.y.mul(0.8)));

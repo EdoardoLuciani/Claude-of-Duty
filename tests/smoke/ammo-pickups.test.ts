@@ -6,7 +6,6 @@ import * as THREE from 'three';
 import type { EngineEventMap } from '../../src/core/events.ts';
 import type { Input } from '../../src/core/input.ts';
 import { Rng } from '../../src/core/rng.ts';
-import { isInstancedMesh } from '../../src/core/three-guards.ts';
 import { IntelSystem } from '../../src/intel/index.ts';
 import type { PlayerSystem } from '../../src/player/index.ts';
 import { UiSystem } from '../../src/ui/index.ts';
@@ -15,7 +14,6 @@ import { WeaponSystem } from '../../src/weapons/index.ts';
 import { ammoPickupFixture } from '../lib/ammo-pickup-fixture.ts';
 import { createTestContext, createTestInput } from '../lib/context.ts';
 import type { TestProviders } from '../lib/context.ts';
-import { fixture } from '../lib/fixture.ts';
 import { initializePlayer } from '../lib/player-fixture.ts';
 
 type PromptData = Parameters<UiSystem['setPrompt']>[0];
@@ -74,90 +72,34 @@ function harness(): AmmoHarness {
 function matricesMatch(pickups: AmmoPickups): void {
   const actual = new THREE.Matrix4();
   for (const mesh of pickups._batches) {
-    const count = pickups.items.length
-      ? Math.max(...pickups.items.map((p): number => p.slot)) + 1
-      : 0;
-    assert.equal(mesh.count, count, 'bounded sparse draw range');
-    assert(count <= 32);
-    for (const item of pickups.items) {
-      item.group.updateMatrix();
-      mesh.getMatrixAt(item.slot, actual);
+    assert.equal(mesh.count, pickups.items.length);
+    for (const [i, { group }] of pickups.items.entries()) {
+      group.updateMatrix();
+      mesh.getMatrixAt(i, actual);
       actual.elements.forEach((n, j): void =>
-        assert(Math.abs(n - item.group.matrix.elements[j]) < 1e-6)
+        assert(Math.abs(n - group.matrix.elements[j]) < 1e-6)
       );
-      assert(mesh.geometry.boundingSphere);
-      const sphere = mesh.geometry.boundingSphere.clone().applyMatrix4(actual);
-      assert(mesh.boundingSphere);
-      assert(
-        mesh.boundingSphere.center.distanceTo(sphere.center) + sphere.radius <=
-          mesh.boundingSphere.radius + 1e-5,
-        'updated population bounds enclose each transformed item'
-      );
-    }
-    for (let slot = 0; slot < mesh.count; slot++) {
-      if (pickups._slots[slot]) continue;
-      mesh.getMatrixAt(slot, actual);
-      assert.equal(actual.determinant(), 0, 'holes have no rasterized geometry');
-      assert.equal(actual.elements[0], 0);
-      assert.equal(actual.elements[5], 0);
-      assert.equal(actual.elements[10], 0);
     }
   }
 }
 
-test('boot warms the batches gameplay reuses', (): void => {
-  const { pickups } = harness();
-  const visual = pickups._makeVisual();
-  assert.equal(pickups._makeVisual(), visual);
-  assert.equal(pickups.items.length, 0);
-  assert.equal(visual.parent, null);
-  assert.equal(visual.children.length, 2);
-  for (const [i, name] of (['case', 'ring'] as const).entries()) {
-    const mesh = visual.children[i];
-    const ring = name === 'ring';
-    assert(isInstancedMesh(mesh));
-    assert.equal(mesh.geometry, pickups.geometries[name]);
-    assert.equal(mesh.material, pickups.materials[ring ? 'glow' : 'case']);
-    assert.equal(mesh.instanceMatrix.usage, THREE.DynamicDrawUsage);
-    assert.equal(mesh.instanceMatrix.count, 32);
-    assert.equal(mesh.castShadow, !ring);
-    assert.equal(mesh.receiveShadow, !ring);
-    assert.equal(mesh.geometry.hasAttribute('ammoHistoryValid'), !ring);
-  }
-});
-
-// Stable IDs, cap evicts oldest; array order remains creation order even when
-// first, middle and last items are removed.
-// Surviving native slots never move; reuse changes identity, not capacity.
-test('the cap evicts the oldest pickup and keeps ids and slots stable', (): void => {
+test('the cap evicts the oldest pickup and every pickup shares one pair of batches', (): void => {
   const { pickups, ctx } = harness();
-  for (let i = 0; i < 33; i++) {
+  const spawned = Array.from({ length: 33 }, (_, i): AmmoPickups['items'][number] => {
     const item = pickups.spawn({ x: i * 2, y: i * 0.1, z: -i });
-    assert.equal(item.id, i + 1);
     assert.equal(item.expires, 180);
     assert.equal(item.group.position.y, i * 0.1 + 0.035);
     matricesMatch(pickups);
-  }
-  assert.deepEqual(
-    pickups.items.map((p): number => p.id),
-    Array.from({ length: 32 }, (_, i): number => i + 2)
-  );
-  assert.equal(ctx.scene.children.length, 1);
-  assert.equal(ctx.scene.children[0].children.length, 2);
+    return item;
+  });
+  spawned.shift();
+  assert.deepEqual(pickups.items, spawned);
+  assert.deepEqual(ctx.scene.children, [pickups.visual]);
+  assert.deepEqual(pickups.visual.children, pickups._batches);
   for (const index of [0, 15, 29]) {
-    const removed = pickups.items[index];
-    const ids = pickups.items.filter((p): boolean => p !== removed).map((p): number => p.id);
-    const slots = pickups.items.filter((p): boolean => p !== removed).map((p): number => p.slot);
-    pickups._remove(removed);
-    assert.deepEqual(
-      pickups.items.map((p): number => p.slot),
-      slots
-    );
-    assert.equal(pickups._slots[removed.slot], null);
-    assert.deepEqual(
-      pickups.items.map((p): number => p.id),
-      ids
-    );
+    pickups._remove(pickups.items[index]);
+    spawned.splice(index, 1);
+    assert.deepEqual(pickups.items, spawned, 'the rest keep their order');
     matricesMatch(pickups);
   }
   const yaw = pickups.items[0].group.rotation.y;
@@ -169,13 +111,10 @@ test('the cap evicts the oldest pickup and keeps ids and slots stable', (): void
     pickups.items[0].baseY + Math.sin(2.5 * 1.8 + pickups.items[0].phase) * 0.025
   );
   matricesMatch(pickups);
-  const batches = [...pickups._batches];
   pickups.clear();
   assert.equal(ctx.scene.children.length, 0);
-  assert(pickups._batches.every((m): boolean => m.count === 0));
+  matricesMatch(pickups);
   const reused = pickups.spawn({ x: -40, y: 10, z: 25 });
-  assert.equal(reused.id, 34, 'restart does not reset IDs');
-  assert.deepEqual(pickups._batches, batches, 'reuse buffers, not fresh GPU pools');
   matricesMatch(pickups);
   ctx.time.elapsed = reused.expires - 0.001;
   pickups.update(0.01);
@@ -263,56 +202,6 @@ test('the prompt distinguishes a replacement from a spare', (): void => {
   assert.equal(events[0].amount, capacity - 2);
   assert.equal(events[0].replacedSpare, true);
   assert.equal(pickups.items.length, 0);
-});
-
-// History becomes valid only after the actual world prepass has rendered the
-// opaque case batch. Removal cannot move survivors; reused/restarted identities start fresh.
-test('motion history is valid only after the world prepass', (): void => {
-  const { pickups, ctx } = harness();
-  const a = pickups.spawn({ x: 2, y: 0, z: 0 });
-  const b = pickups.spawn({ x: 3, y: 0, z: 0 });
-  const renderer = fixture<THREE.WebGLRenderer>({});
-  const material = new THREE.MeshBasicMaterial();
-  const [caseMesh] = pickups._batches;
-  const group = new THREE.Group();
-  const markRendered = (): void => {
-    ctx.camera.layers.set(1);
-    caseMesh.onAfterRender(renderer, ctx.scene, ctx.camera, caseMesh.geometry, material, group);
-    pickups._syncVisuals();
-  };
-  const flag = (slot: number): number =>
-    caseMesh.geometry.getAttribute('ammoHistoryValid').getX(slot);
-  assert.equal(flag(a.slot), 0);
-  const shadow = new THREE.PerspectiveCamera();
-  shadow.layers.set(1);
-  caseMesh.onAfterRender(renderer, ctx.scene, shadow, caseMesh.geometry, material, group);
-  pickups._syncVisuals();
-  assert.equal(flag(a.slot), 0, 'shadow callbacks cannot validate velocity history');
-  markRendered();
-  assert.equal(flag(a.slot), 1);
-  b.group.position.x += 0.2;
-  pickups._remove(a);
-  assert.equal(b.slot, 1);
-  assert.equal(flag(b.slot), 1, 'moving survivor keeps its legitimate native history');
-  const replacement = pickups.spawn({ x: -2, y: 0, z: 0 });
-  assert.equal(replacement.slot, a.slot);
-  assert.equal(flag(replacement.slot), 0);
-  assert.equal(flag(b.slot), 1);
-  markRendered();
-  assert.equal(flag(replacement.slot), 1);
-  pickups.clear();
-  const versions = pickups._batches.map((m): number => m.instanceMatrix.version);
-  pickups.update(0);
-  pickups.update(0);
-  assert.deepEqual(
-    pickups._batches.map((m): number => m.instanceMatrix.version),
-    versions,
-    'empty frames do not dirty matrices'
-  );
-  const restarted = pickups.spawn({ x: 10, y: 0, z: 0 });
-  assert.equal(restarted.slot, 0);
-  assert.equal(flag(restarted.slot), 0);
-  matricesMatch(pickups);
 });
 
 test('low ammo always drops a pickup and a stocked gun drops some', (): void => {

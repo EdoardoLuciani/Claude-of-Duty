@@ -24,11 +24,6 @@ function buildTexture(power: number): THREE.DataTexture {
     }
   }
   const t = new THREE.DataTexture(buf, size, size, THREE.RGBAFormat);
-  t.colorSpace = THREE.NoColorSpace;
-  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
-  t.minFilter = THREE.LinearFilter;
-  t.magFilter = THREE.LinearFilter;
-  t.generateMipmaps = false;
   t.needsUpdate = true;
   return t;
 }
@@ -47,11 +42,7 @@ const contactShadowMaterial = (tex: THREE.DataTexture, opacity: number): THREE.M
     map: tex,
     transparent: true,
     opacity,
-    depthWrite: false,
-    depthTest: true,
     side: THREE.DoubleSide,
-    toneMapped: false,
-    fog: false,
   });
 
 export class GroundShadows {
@@ -90,13 +81,8 @@ export class GroundShadows {
     name: string
   ): THREE.InstancedMesh {
     const m = new THREE.InstancedMesh(geo, mat, count);
-    m.frustumCulled = false;
-    m.castShadow = false;
-    m.receiveShadow = false;
-    m.renderOrder = 6; // after the opaque world, before the FX smoke
     m.name = name;
     m.count = 0;
-    m.visible = false;
     return m;
   }
 
@@ -120,14 +106,6 @@ export class GroundShadows {
     this._scale.set(rx * 2, rz * 2, 1);
     this._m.compose(this._pos, this._q, this._scale);
     mesh.setMatrixAt(i, this._m);
-  }
-
-  /** Upload whatever was added this frame. */
-  end(): void {
-    for (const mesh of [this.body, this.feet]) {
-      mesh.visible = mesh.count > 0;
-      if (mesh.visible) mesh.instanceMatrix.needsUpdate = true;
-    }
   }
 
   /**

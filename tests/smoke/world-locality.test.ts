@@ -162,7 +162,7 @@ test('editing one building never re-rolls another', (): void => {
     }
   );
 
-  // Runtime merging draws every kind of prop in a map cell once, transformed as it was placed.
+  // Runtime merging draws every kind of prop with one material at once, transformed as it was placed.
   const material = new THREE.MeshStandardMaterial();
   const geometry = paintMasks(new THREE.BoxGeometry(2, 2, 2), ({ out }): void => {
     out[0] = 0.25;
@@ -180,15 +180,16 @@ test('editing one building never re-rolls another', (): void => {
   };
   const turned = new THREE.Matrix4().makeRotationY(Math.PI / 2).setPosition(5, 1, 5);
   const merged = mergeProps([
-    placed(true, turned, new THREE.Matrix4().makeTranslation(500, 1, 5)),
+    placed(true, turned),
     placed(true, new THREE.Matrix4().makeScale(1, 1, 3).setPosition(9, 1, 9)),
     placed(false, turned),
   ]);
-  assert.equal(merged.length, 3, 'a draw per map cell, with shadowless clutter apart');
-  const [cell, far] = merged;
+  assert.equal(merged.length, 2, 'one draw, with shadowless clutter apart');
+  const [cell, clutter] = merged;
+  cell.geometry.computeBoundingBox();
   assert.deepEqual(cell.geometry.boundingBox!.min.toArray(), [4, 0, 4]);
   assert.deepEqual(cell.geometry.boundingBox!.max.toArray(), [10, 2, 12]);
-  assert.equal(far.geometry.getIndex()!.count, geometry.getIndex()!.count);
+  assert.equal(clutter.geometry.getIndex()!.count, geometry.getIndex()!.count);
   const masks = geometry.getAttribute('color').array;
   assert.deepEqual(cell.geometry.getAttribute('color').array.slice(masks.length), masks);
   const facing = new THREE.Vector3().fromBufferAttribute(cell.geometry.getAttribute('normal'), 0);

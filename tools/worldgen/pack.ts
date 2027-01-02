@@ -38,7 +38,7 @@ function triangleCount(geometry: THREE.BufferGeometry): number {
 }
 
 /** The triangles `indices` draws from `source`, with only the vertices they use. */
-export function compact(source: THREE.BufferGeometry, indices: Uint32Array): THREE.BufferGeometry {
+function compact(source: THREE.BufferGeometry, indices: Uint32Array): THREE.BufferGeometry {
   const [remap, count] = MeshoptSimplifier.compactMesh(indices);
   const part = new THREE.BufferGeometry();
   for (const [name, { array, itemSize, normalized }] of Object.entries(source.attributes)) {

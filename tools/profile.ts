@@ -33,7 +33,6 @@ interface ProfileResult {
   simulationSeconds: number | null;
   hardware: unknown;
   internal: unknown;
-  prewarm: Window['__PREWARM__'];
 }
 
 const { values: args } = parseArgs({
@@ -49,7 +48,6 @@ const { values: args } = parseArgs({
     executable: { type: 'string' },
     'cpu-profile': { type: 'string' },
     detail: { type: 'boolean', default: false },
-    gpu: { type: 'boolean', default: false },
     realtime: { type: 'boolean', default: false },
     paced: { type: 'boolean', default: false },
     production: { type: 'boolean', default: false },
@@ -121,24 +119,18 @@ try {
     await cdp.send('Profiler.start');
   }
   const result = await page.evaluate(
-    async ({ frames, warmup, detail, gpu, realtime, agents }): Promise<ProfileResult> => {
+    async ({ frames, warmup, detail, realtime, agents }): Promise<ProfileResult> => {
       const engine = window.__ENGINE__!;
       const r = engine.ctx.get('render'),
-        renderer = r.renderer,
-        backend = renderer.backend;
-      if (!('device' in backend) || !(backend.device instanceof GPUDevice))
-        throw new Error('native GPU device unavailable');
-      const device = backend.device;
+        { renderer } = r,
+        { device } = renderer.backend;
+      if (!r.scene) throw new Error('the renderer is not ready');
+      const { stats } = r.scene;
       const ai = engine.ctx.get('ai');
       const api = window.__PROFILE__;
       let fixture: ReturnType<typeof createCombatProfile> | null = null;
       let measuredElapsed: number | null = null;
       const samples: FrameSample[] = [];
-      // Node-builder activity, not GPU pipeline compilation or GPU time.
-      let nodeBuilders = 0;
-      renderer.debug.onNodeBuilderCreated = (): void => {
-        nodeBuilders++;
-      };
       const stages: ProfileStage[] = [];
       let sampleIndex = -1;
       const observe = <T extends object>(
@@ -167,7 +159,6 @@ try {
           },
         });
       };
-      const gpuPending: Array<Promise<void>> = [];
       const weapons = engine.ctx.get('weapons');
       const render = r.render.bind(r);
       let renderMs: number;
@@ -192,12 +183,9 @@ try {
         });
       try {
         fixture = api.create(engine, api.combatLane, { realtime, agents });
-        if (gpu && !device.features.has('timestamp-query'))
-          throw new Error('native GPU timestamp queries unavailable');
         if (realtime) {
           // Uncover the class's own step: capture mode installs a fixed 60 Hz clock over it.
           Reflect.deleteProperty(engine, 'step');
-          renderer.frameAutoUpdate = true;
           engine._last = performance.now();
         }
         if (detail) {
@@ -233,13 +221,8 @@ try {
           const actionFrame =
             measuredElapsed === null ? -1 : (engine.time.elapsed - measuredElapsed) * 60;
           fixture.before(i, realtime ? actionFrame : i);
-          // Snapshot scalars: engine.step() mutates these counters through Three's
-          // renderer. The deltas below are not same-value operands (DeepScan).
-          const before = nodeBuilders,
-            calls = renderer.info.render.calls;
           renderMs = 0;
           const activity = detail ? fixture.activity() : null;
-          const timer = gpu && i >= 0 ? backend.beginTimer() : null;
           const start = performance.now();
           engine.step(now);
           const cpuMs = performance.now() - start;
@@ -265,40 +248,16 @@ try {
                     reloading: weapons.reloading,
                   }
                 : {}),
-              nodeBuilders: nodeBuilders - before,
-              calls: renderer.info.render.calls - calls,
-              draws: renderer.info.render.drawCalls, // Three resets this every frame.
-              geometries: renderer.info.memory.geometries,
-              textures: renderer.info.memory.textures,
+              draws: stats.draws,
+              triangles: stats.triangles,
             };
             samples.push(sample);
             last = sample;
-            // Never await GPU readback inside the pacing loop.
-            if (timer)
-              gpuPending.push(
-                backend.endTimer(timer).then((time): void => {
-                  if (time) sample.gpuMs = time.delta;
-                })
-              );
           }
           fixture.after();
         }
       } catch (error) {
         failure = message(error);
-      }
-      renderer.frameAutoUpdate = true; // Three collects GPU timestamps as frames advance.
-      try {
-        await Promise.race([
-          Promise.all(gpuPending),
-          new Promise<never>((_resolve, reject): void => {
-            setTimeout(
-              (): void => reject(new Error('GPU timestamp drain exceeded deadline')),
-              Math.max(0, Math.min(5000, deadline - performance.now()))
-            );
-          }),
-        ]);
-      } catch (error) {
-        failure ??= message(error);
       }
       const simulationSeconds =
         measuredElapsed === null ? null : engine.time.elapsed - measuredElapsed;
@@ -326,16 +285,13 @@ try {
           userAgent: navigator.userAgent,
         },
         internal: {
-          drawingBuffer: [renderer.domElement.width, renderer.domElement.height],
-          target: [r.screenSize.width, r.screenSize.height],
-          pixelRatio: renderer.getPixelRatio(),
+          target: [engine.ctx.canvas.width, engine.ctx.canvas.height],
           quality: engine.config.quality,
           settings: engine.config.q,
         },
-        prewarm: window.__PREWARM__,
       };
     },
-    { frames, warmup, agents, detail: args.detail, gpu: args.gpu, realtime: args.realtime }
+    { frames, warmup, agents, detail: args.detail, realtime: args.realtime }
   );
   if (cdp) {
     const { profile } = await cdp.send('Profiler.stop');
@@ -387,15 +343,9 @@ try {
         cpuStepMs: distribution(samples.map((s): number => s.cpuMs)),
         cpuRenderSubmitMs: distribution(samples.map((s): number => s.renderMs)),
         cpuGameMs: distribution(samples.map((s): number => s.gameMs)),
-        gpuTimeMs: args.gpu
-          ? distribution(samples.map((s): number | null => s.gpuMs ?? null))
-          : null,
-        gpuTimeSource: args.gpu
-          ? 'first native pass start to last pass end; excludes queue wait and presentation'
-          : null,
         cpuBudgetMs: 1000 / 60,
         cpuBudgetMissCount: samples.filter((s): boolean => s.cpuMs > 1000 / 60).length,
-        nodeBuilders: samples.reduce((sum, s): number => sum + s.nodeBuilders, 0),
+        draws: distribution(samples.map((s): number => s.draws)),
         hitchCount: hitches.length,
         worstHitches: hitches.sort((a, b): number => b.dt - a.dt).slice(0, 15),
         callbackHitchCount: callbackHitches.length,
@@ -419,7 +369,6 @@ try {
     detail: args.detail,
     realtime: args.realtime,
     paced: args.paced,
-    gpuDiagnostic: args.gpu,
     cpuSampled: !!args['cpu-profile'],
     bootMs,
     ...result,

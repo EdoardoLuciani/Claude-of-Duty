@@ -35,7 +35,7 @@ export class Engine {
   viewCamera: THREE.PerspectiveCamera;
   ctx: EngineContext;
   private _gameplaySuspended = false;
-  /** One-shot rendered-frame boundary; graph warmup never calls step(). */
+  /** Called once, after the first frame was drawn. */
   onFirstRender: (() => void) | null = null;
   /** Called before each system's `init`, in dependency order. */
   onSystemInit: ((id: string) => void) | null = null;

@@ -1,69 +1,31 @@
-import { MeshStandardMaterial } from 'three';
-import type { Material, Object3D } from 'three';
-import { CompressedTexture, DataTexture, SRGBColorSpace } from 'three/webgpu';
-import type { MeshStandardNodeMaterial, Renderer, Texture } from 'three/webgpu';
+import { CompressedTexture, MeshStandardMaterial, type Object3D } from 'three';
 
 import type { EngineContext, SystemId } from '../core/context.ts';
 import { loadGLTF } from '../core/gltf-loader.ts';
 import { isSingleMaterialMesh } from '../core/three-guards.ts';
-import { bakeShared } from './forge-tsl.ts';
 import { LIBRARY } from './library.ts';
 import type { MaterialName } from './library.ts';
-import { DEFAULT_PARAMS } from './params.ts';
-import type { SurfaceMaps, SurfaceMaterialOptions, SurfaceParams } from './shader-tsl.ts';
-import { createSurfaceNodeMaterial } from './shader-tsl.ts';
+import { type SurfaceMaps, SurfaceMaterial, type SurfaceOptions } from './surface.ts';
 
 export const SURFACES_URL = 'models/props/world-surfaces.runtime.glb';
 
-/** Shadow coverage `texture(uv * scale).a > threshold`. */
-export interface ShadowCutout {
-  texture: Texture;
-  scale: number;
-  threshold: number;
-}
-type MaterialContext = Pick<EngineContext, 'config' | 'get'>;
-export interface MaterialOptions extends Partial<SurfaceParams> {
-  three?: SurfaceMaterialOptions;
-}
-
-const texel = (r: number, g: number, b: number, a: number): DataTexture => {
-  const map = new DataTexture(new Uint8Array([r, g, b, a]), 1, 1);
-  map.needsUpdate = true;
-  return map;
-};
-
-/** World surface materials over the baked surface library. Requires an initialized strict
- * WebGPU renderer, which also bakes the shared detail and macro map. */
+/** World surface materials over the baked surface library. */
 export class MaterialSystem {
-  declare renderer: Renderer;
-  declare private ctx: MaterialContext;
-  private readonly surfaces = new WeakMap<Material, { params: SurfaceParams; maps: SurfaceMaps }>();
   private readonly maps = new Map<string, SurfaceMaps>();
-  private readonly materials = new Map<string, MeshStandardNodeMaterial>();
-  declare private shared: Texture;
+  private readonly materials = new Map<SurfaceOptions, SurfaceMaterial>();
 
   static readonly id = 'materials';
   static readonly deps: SystemId[] = ['render'];
 
-  async init(ctx: MaterialContext): Promise<void> {
-    this.ctx = ctx;
-    const renderer = ctx.get('render').renderer;
-    this.renderer = renderer;
-    const { quality } = ctx.config;
-    this.shared = bakeShared(renderer, quality === 'low' ? 512 : 1024);
-
-    const clear = texel(255, 255, 255, 255);
-    clear.colorSpace = SRGBColorSpace;
-    this.addMaps('glass', { albedo: clear, relief: texel(128, 128, 20, 255), metres: 1, depth: 0 });
-
-    const { scene } = await loadGLTF(renderer, SURFACES_URL);
+  async init(ctx: Pick<EngineContext, 'get'>): Promise<void> {
+    this.addMaps('glass', { albedo: null, relief: null, metres: 1 });
+    const { scene } = await loadGLTF(ctx.get('render').renderer, SURFACES_URL);
     this.addCarriers(scene, (material): [string, SurfaceMaps] => [
       material.name,
       {
         albedo: material.map!,
         relief: material.roughnessMap!,
         metres: Number(material.userData.metres),
-        depth: Number(material.userData.relief),
       },
     ]);
   }
@@ -86,7 +48,6 @@ export class MaterialSystem {
     const textures =
       'relief' in maps ? [maps.albedo, maps.relief] : [maps.albedo, maps.normal, maps.orm];
     for (const map of textures) {
-      map.anisotropy = this.ctx.config.q.anisotropy;
       if (!(map instanceof CompressedTexture)) continue;
       // The GPU copy is the only one used after upload.
       map.onUpdate = (): void => {
@@ -96,41 +57,12 @@ export class MaterialSystem {
     this.maps.set(name, maps);
   }
 
-  get(name: MaterialName, opts: MaterialOptions): MeshStandardNodeMaterial {
-    const key = `${name}|${JSON.stringify(opts)}`;
-    return this.materials.getOrInsertComputed(key, (): MeshStandardNodeMaterial =>
-      this.create(name, key, opts)
-    );
-  }
-
-  private create(
-    name: MaterialName,
-    key: string,
-    { three, ...surface }: MaterialOptions
-  ): MeshStandardNodeMaterial {
-    const def: { mat: Partial<SurfaceParams>; three?: SurfaceMaterialOptions } = LIBRARY[name];
-    const params: SurfaceParams = { ...DEFAULT_PARAMS, ...def.mat, ...surface };
-    const parallaxLayers = { low: 8, medium: 12, high: 14, ultra: 14 }[this.ctx.config.quality];
-    const maps = this.maps.get(name)!;
-    const under = params.under && this.maps.get(params.under.name)!;
-    const mat = createSurfaceNodeMaterial(maps, under, params, this.shared, parallaxLayers, {
-      ...def.three,
-      ...three,
+  /** A library surface with a finish's own options; one finish always gets the same material. */
+  get(name: MaterialName, opts: SurfaceOptions): SurfaceMaterial {
+    return this.materials.getOrInsertComputed(opts, (): SurfaceMaterial => {
+      const material = new SurfaceMaterial(this.maps.get(name)!, { ...LIBRARY[name], ...opts });
+      material.name = name;
+      return material;
     });
-    mat.name = key;
-    this.surfaces.set(mat, { params, maps });
-    return mat;
-  }
-
-  /** Depth-only caster coverage of a material this system created: `null` when
-   * solid, otherwise a mesh-UV albedo-alpha cutout. */
-  shadowCutout(material: Material): ShadowCutout | null {
-    const { params, maps } = this.surfaces.get(material)!;
-    if (!params.alphaMask) return null;
-    return {
-      texture: maps.albedo,
-      scale: 1 / (params.scale * maps.metres),
-      threshold: material.alphaTest,
-    };
   }
 }

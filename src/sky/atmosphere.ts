@@ -1,8 +1,8 @@
 /** CPU constants/photometry for Hillaire-style transmittance, multiscatter and sky-view LUTs.
  * Lengths use megametres and medium coefficients Mm^-1; retain Rayleigh/Mie/ozone profiles.
  * 1 light unit = SCENE_LUX lux and 1 radiance unit = SCENE_LUX cd/m².
- * Three's Lambert BRDF already includes 1/pi: write integrated sky radiance as-is,
- * never multiply it by pi. Cloud irradiance and ground bounce divide by pi.
+ * The maps hold radiance: cloud irradiance and ground bounce divide by pi, and whoever reads a map
+ * as irradiance multiplies by pi.
  */
 
 export const SCENE_LUX = 25000;
@@ -50,7 +50,7 @@ const _ext: RGB = [0, 0, 0];
 /**
  * Per-channel transmittance from the viewer to space along a direction whose
  * cosine with the local zenith is `mu` > 0. Same integral as the GPU LUT bake, so
- * the sun's DirectionalLight colour and the sky it hangs in cannot disagree.
+ * the sun's light colour and the sky it hangs in cannot disagree.
  * Runs ~48 steps; called only when the sun actually moves.
  */
 export function transmittanceToSpace(mu: number, mieScale: number, out: RGB): RGB {

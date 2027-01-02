@@ -3,13 +3,11 @@
  * per level of detail over one baked material, plus empties marking the rifle's working points.
  */
 import * as THREE from 'three';
-import type { MeshStandardNodeMaterial } from 'three/webgpu';
 
 import type { EngineContext, SystemId } from '../core/context.ts';
 import { loadGLTF, prefetchAssets } from '../core/gltf-loader.ts';
 import { hasOwn } from '../core/guards.ts';
-import { adoptSurface } from '../core/packed-surface.ts';
-import { isSkinnedMesh, isTexture } from '../core/three-guards.ts';
+import { isSkinnedMesh } from '../core/three-guards.ts';
 import { RIG } from './rig.ts';
 
 /** Actor scale per variant; every variant shares the rig. */
@@ -58,8 +56,7 @@ export function soldierLevel(pixels: number, current: number): number {
 
 async function loadSoldier(
   renderer: Parameters<typeof loadGLTF>[0],
-  name: VariantName,
-  anisotropy: number
+  name: VariantName
 ): Promise<SoldierModel> {
   const { scene } = await loadGLTF(renderer, soldierUrl(name));
   const point = (socket: string): Vec3 => {
@@ -68,7 +65,7 @@ async function loadSoldier(
     return node.position.toArray();
   };
   const levels: THREE.BufferGeometry[] = [];
-  let material: MeshStandardNodeMaterial | null = null;
+  let material: THREE.Material | null = null;
   for (let mesh; (mesh = scene.getObjectByName(`LOD${levels.length}`));) {
     if (!isSkinnedMesh(mesh) || Array.isArray(mesh.material))
       throw new Error(`[ai] ${name}: expected one skinned draw per level`);
@@ -77,14 +74,10 @@ async function loadSoldier(
     const skin = mesh.geometry.getAttribute('skinIndex');
     for (let i = 0; i < skin.array.length; i++) skin.array[i] = joints[skin.array[i]];
     levels.push(mesh.geometry);
-    if (!material) {
-      material = adoptSurface(mesh.material);
-      material.name = `ai_${name}`;
-      for (const value of Object.values(material))
-        if (isTexture(value)) value.anisotropy = anisotropy;
-    }
+    material ??= mesh.material;
   }
   if (!material) throw new Error(`[ai] ${name}: no levels of detail`);
+  material.name = `ai_${name}`;
   return {
     levels,
     material,
@@ -109,7 +102,7 @@ export class SoldierSystem {
   init(ctx: EngineContext): void {
     const { renderer } = ctx.get('render');
     for (const name of VARIANT_NAMES) {
-      const model = loadSoldier(renderer, name, ctx.config.q.anisotropy);
+      const model = loadSoldier(renderer, name);
       model.catch((): void => {}); // The AI system awaits it later and reports the failure.
       this.models.set(name, model);
     }
