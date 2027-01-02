@@ -20,6 +20,8 @@ export const STEPS = { run: 24, walk: 11 } as const;
 const CONE = 0.5;
 /** Seconds from seeing someone to shooting, and more for each metre. */
 export const REACTION = { least: 0.3, perMetre: 0.0075 } as const;
+/** Seconds their aim trails whoever they follow. */
+const TRAIL = 0.1;
 /** Metres a sound from the edge of earshot is misplaced by; closer ones by less. */
 const MISHEARD = 8;
 export const RIFLE = {
@@ -271,6 +273,7 @@ export class Soldier implements Foe {
   }
 
   private watch(dt: number): void {
+    const before = this.seeing;
     this.seeing = null;
     let nearest = SIGHT;
     for (const foe of this.squad.foes)
@@ -279,14 +282,15 @@ export class Soldier implements Foe {
         if (!this.views(at, nearest)) continue;
         nearest = at.distanceTo(this.eye(_a));
         this.seeing = foe;
-        this.aim.copy(at);
+        this.squad.learn(at);
+        if (before === foe) this.aim.lerp(at, 1 - Math.exp(-dt / TRAIL));
+        else this.aim.copy(at);
         break;
       }
     const enough = REACTION.least + nearest * REACTION.perMetre;
     // A glimpse wears off as slowly as it built up.
     this.looked = this.seeing ? Math.min(enough, this.looked + dt) : Math.max(0, this.looked - dt);
     this.ready = !!this.seeing && this.looked >= enough;
-    if (this.seeing) this.squad.learn(this.aim);
     if (!this.ready) return;
     if (this.squad.calm > 10) this.bark('spot');
     this.squad.calm = 0;

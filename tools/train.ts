@@ -45,6 +45,8 @@ const CURIOSITY = 0.003;
 /** Older networks kept as opponents, and how often one plays a side. */
 const PAST = 8;
 const OLD = 0.3;
+/** How often the player never leaves the spot, so that soldiers learn to come and get them. */
+const CAMPERS = 0.25;
 /** Reward for each metre closer to the enemy. It fades out by half-way: it only gets them walking. */
 const LURE = 0.03;
 const LONGEST = 75;
@@ -102,6 +104,13 @@ class Learner extends Net {
       batch.result[at] = sum + next;
     }
     this.trail.length = 0;
+  }
+}
+
+class Camper extends Net {
+  override draw(rng: Rng, picks: Uint8Array): void {
+    super.draw(rng, picks);
+    picks[0] = 0;
   }
 }
 
@@ -298,7 +307,8 @@ class World {
     outcome.seconds = t;
     outcome.grenades = team.filter((s): boolean => !s.grenades).length;
     for (const s of team) earn(s, outcome.won ? 1 : 0);
-    earn(player, outcome.won ? -0.7 : 0);
+    // The player has to clear the wave: running out of time is no better than dying.
+    earn(player, player.alive && team.every((s): boolean => !s.alive) ? 0 : -0.7);
     for (const s of everyone) s.leave();
     for (const g of grenades) phys.removeRigidBody(g.body);
     grenades.length = 0;
@@ -414,12 +424,13 @@ async function work({ weights, past, grad, most, seed }: Shared): Promise<void> 
             learners.push(l);
             return l;
           },
-          veteran = (): Net => new Net(old!, INPUTS);
+          veteran = (): Net => new Net(old!, INPUTS),
+          camper = (): Net => new Camper(weights, INPUTS);
         outcomes.push(
           world.play(
             rng.int(1, most),
             oldSoldiers ? veteran : learner,
-            old && !oldSoldiers ? veteran : learner,
+            rng.float() < CAMPERS ? camper : old && !oldSoldiers ? veteran : learner,
             job.lure
           )
         );
