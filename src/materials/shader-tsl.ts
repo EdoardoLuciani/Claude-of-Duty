@@ -49,6 +49,7 @@ import {
   Color,
   MeshPhysicalNodeMaterial,
   MeshStandardNodeMaterial,
+  NodeMaterialObserver,
   UniformNode,
   Vector2,
   Vector3,
@@ -166,6 +167,18 @@ class ThinSheetMaterial extends MeshPhysicalNodeMaterial {
       diffuse.assign(diffuse.toVec3().add(transmitted));
     };
     return model;
+  }
+}
+/**
+ * Three fully refreshes every draw of a node material or velocity pass (mrdoob/three.js#35763).
+ * Surface nodes are constant and world meshes never move, so its ordinary change check is enough.
+ */
+class StaticSurfaceObserver extends NodeMaterialObserver {
+  override containsNode(): boolean {
+    return false;
+  }
+  override needsVelocity(): boolean {
+    return false;
   }
 }
 /** Distances between which parallax fades out, and metres per grain tile on planar surfaces. */
@@ -734,5 +747,6 @@ export function createSurfaceNodeMaterial(
   mat.roughnessNode = channels.rough.mul(materialRoughness);
   mat.metalnessNode = channels.metal.mul(materialMetalness);
   mat.aoNode = channels.ao;
+  mat.setupObserver = (builder): NodeMaterialObserver => new StaticSurfaceObserver(builder);
   return mat;
 }

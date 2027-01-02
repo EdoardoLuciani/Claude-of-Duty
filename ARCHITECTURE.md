@@ -204,6 +204,8 @@ fog/haze → first-person pass → exposure → glare → low-health lens effect
 
 - First-person depth and history never merge with world depth, history or haze; foreground
   and HUD never enter temporal history. First-person RGB is premultiplied.
+- Building a shader rebuilds every `rtt()` pass whose node it contains. Give each pass's node to
+  one reader; the others sample `texture(pass.value)` and must run after it.
 - Layer 1 holds fully opaque depth-writing meshes; it is both the prepass set
   and the sun shadow-caster set. Opt out of shadows with `castShadow = false`. Run the
   prepass exactly once per frame at every quality.
@@ -216,6 +218,9 @@ fog/haze → first-person pass → exposure → glare → low-health lens effect
   (`src/render/static-shadows-webgpu.ts`), which `tests/e2e/world-smoke.ts` compares with
   Three's. Materials report caster coverage via `shadowCutout()`; surfaces whose mask needs
   their node graph stay in Three's pass.
+- World materials skip Three's per-draw refresh. Any node they reach, lighting and shadows
+  included, must keep its changing uniforms in `renderGroup` and never swap its texture.
+  Built-in material properties may still change.
 - Surface materials (`src/materials/shader-tsl.ts`) pass authored numbers and colours as
   uniforms so palettes share pipelines; only feature switches may change shader code.
 - A surface is two maps from [`world_surfaces/`](tools/blender/world_surfaces/README.md):
@@ -348,7 +353,8 @@ GLBs and `tools/build-assets.ts` rebuilds stale ones during dev and build.
 `src/core/prewarm.ts` awaits each subsystem's `prewarmMaterials(ctx)` before gameplay. Hooks
 only stage hidden variants and return a cleanup; prewarm runs one `warmGraph()` and cleans up
 in reverse order, also on failure. Staging never spawns gameplay entities, advances the clock
-or RNG, or draws gameplay geometry. Failure is terminal.
+or RNG, or draws gameplay geometry. Failure is terminal. Three compiles no pipeline in the first
+gameplay frames.
 
 ## Type contracts
 
