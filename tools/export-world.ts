@@ -1,8 +1,7 @@
 #!/usr/bin/env bun
 /** Compile and cook the authored worlds. */
 import { createHash } from 'node:crypto';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -57,21 +56,9 @@ function cacheReady(out: string, sourceHash: string): boolean {
   );
 }
 
-/** Compress the drawn world. The materials name the finishes, so they stay apart, and have
- * no maps, so it must be told to keep the texture coordinates. 16 bits hold positions within 2 mm
- * in town. */
-function cookVisual(glb: Buffer): Buffer {
-  const scratch = mkdtempSync(join(tmpdir(), 'world-cook-'));
-  try {
-    const source = join(scratch, 'source.glb');
-    const cooked = join(scratch, 'cooked.glb');
-    writeFileSync(source, glb);
-    gltfpack(source, cooked, '-km -ke -kv -mi -vpf -vp 16 -vtf -vt 16 -cc'.split(' '));
-    return readFileSync(cooked);
-  } finally {
-    rmSync(scratch, { recursive: true, force: true });
-  }
-}
+/** Materials name the finishes, so they stay apart (`-km`), and have no maps, so texture coordinates
+ * must be kept (`-kv`). 16 bits hold positions within 2 mm in town. */
+const VISUAL_FLAGS = '-km -ke -kv -mi -vpf -vp 16 -vtf -vt 16 -cc'.split(' ');
 
 /** JSON would turn NaN or Infinity into null. */
 function finite(key: string, value: unknown): unknown {
@@ -88,11 +75,10 @@ async function compileWorld(
   const started = performance.now();
   const A = new Assembler();
   const { metadata, playable } = PLAYABLE_MAP_BUILDERS[map.id](A);
-  const visualRoot = new THREE.Group();
-  visualRoot.name = 'world';
+  const visualScene = new THREE.Scene();
   // Keep collision/nav on the canonical buckets, independent of visual compaction.
   const collisionSource = new THREE.Scene();
-  A.finalize(visualRoot, collisionSource);
+  A.finalize(visualScene, collisionSource);
 
   const collision = buildCollision(collisionSource);
   const collisionBuffer = await exportGlb(collision.scene);
@@ -126,9 +112,8 @@ async function compileWorld(
       )
     : undefined;
   const skyBake = gatherSky();
-  const visualScene = new THREE.Scene();
-  visualScene.add(visualRoot);
-  const visualGzip = gzipSync(cookVisual(await exportGlb(visualScene)), { level: 9 });
+  const visual = gltfpack(await exportGlb(visualScene), VISUAL_FLAGS);
+  const visualGzip = gzipSync(visual, { level: 9 });
   const visualFile = assetName('visual', visualGzip);
   const minimap = bakeMinimap(phys.staticWorld, metadata);
   const minimapFile = assetName('minimap', minimap, 'png');

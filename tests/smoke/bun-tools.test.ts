@@ -46,7 +46,6 @@ if (args[0] === '-v') {
     assert(Array.isArray(logged));
     const flags: unknown[] = logged;
     assert.equal(flags[0], '-i');
-    assert.equal(flags[1], input);
     assert.equal(flags[2], '-o');
     const scratchOutput = flags[3];
     assert(typeof scratchOutput === 'string');

@@ -46,7 +46,7 @@ test('valid products pass and diagnostics are aggregated', (): void => {
             extensions: { EXT_mesh_gpu_instancing: { attributes: { TRANSLATION: 0, SCALE: 1 } } },
           },
         ],
-        meshes: [{ primitives: [{ indices: 2, material: 0 }] }],
+        meshes: [{ primitives: [{ indices: 2 }] }],
         materials: [{ name: 'missing' }],
         accessors: [{ count: 2 }, { count: 3 }, { count: 5 }],
       })

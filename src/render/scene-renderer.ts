@@ -16,7 +16,6 @@ import {
 import type {
   BufferGeometry,
   Color,
-  InstancedMesh,
   Material,
   Mesh,
   Object3D,
@@ -144,7 +143,7 @@ interface Surface {
   cutout: boolean;
   blended: boolean;
 }
-/** What one mesh has in one square: indices of a merged mesh, or copies of a prop. */
+/** What one mesh has in one square: its indices, or its copies when it has several. */
 interface Chunk {
   cell: number;
   first: number;
@@ -152,7 +151,7 @@ interface Chunk {
 }
 interface StaticMesh {
   object: number;
-  /** Of a prop, in consecutive objects; 0 for a merged mesh, which is cut by its indices. */
+  /** In consecutive objects; what is there once is cut by its indices instead. */
   copies: number;
   shape: Shape;
   surface: Surface;
@@ -338,10 +337,7 @@ export class SceneRenderer {
     ctx.viewScene.traverse(makeRoom);
     this.geometry = new GeometryStore(device, vertices, indices);
 
-    const fixed = world.reduce(
-      (n, mesh): number => n + (isInstancedMesh(mesh) ? mesh.count : 1),
-      0
-    );
+    const fixed = world.reduce((n, { count }): number => n + count, 0);
     const objectFloats = (MAX.objects + fixed) * OBJECT_FLOATS;
     this.data = new ArrayBuffer(OBJECTS_AT + objectFloats * 4);
     this.frame = new Float32Array(this.data, 0, FRAME_FLOATS);
@@ -484,10 +480,7 @@ export class SceneRenderer {
     };
 
     this.objectEnd = MAX.objects;
-    for (const mesh of world) {
-      if (isInstancedMesh(mesh)) this.addProps(mesh);
-      else this.addMerged(mesh);
-    }
+    for (const mesh of world) this.addStatic(mesh);
     device.queue.writeBuffer(this.uniforms, 0, this.data);
 
     const fx = ctx.get('fx');
@@ -717,59 +710,48 @@ export class SceneRenderer {
     return index;
   }
 
-  /** Cut a merged world mesh into squares, keeping each square's triangles together. */
-  private addMerged(mesh: Mesh<BufferGeometry, Material>): void {
-    const { geometry, matrixWorld } = mesh;
-    const source = geometry.index!.array;
-    const position = geometry.getAttribute('position');
-    const cells = this.cells.map((): number[] => []);
-    for (let t = 0; t < source.length; t += 3) {
-      let cell = -1; // of the first corner
-      for (let k = t; k < t + 3; k++) {
-        _v.fromBufferAttribute(position, source[k]).applyMatrix4(matrixWorld);
-        if (cell < 0) cell = square(_v.x, _v.z);
-        this.cells[cell].expandByPoint(_v);
-        cells[cell].push(source[k]);
-      }
-    }
-    const shape = this.geometry.shape(geometry, Uint32Array.from(cells.flat()));
-    const surface = this.surface(mesh.material);
-    const object = this.object(matrixWorld, surface, false);
-    this.addStatic(mesh, { object, copies: 0, shape, surface, chunks: chunks(cells, shape.first) });
-  }
-
-  /** Put a prop's copies in the order of their squares. */
-  private addProps(mesh: InstancedMesh<BufferGeometry, Material>): void {
-    const { geometry, matrixWorld } = mesh;
-    geometry.computeBoundingBox();
-    const cells = this.cells.map((): Matrix4[] => []);
-    for (let i = 0; i < mesh.count; i++) {
-      const copy = new Matrix4();
-      mesh.getMatrixAt(i, copy);
-      copy.premultiply(matrixWorld);
-      const cell = square(copy.elements[12], copy.elements[14]);
-      cells[cell].push(copy);
-      this.cells[cell].union(_box.copy(geometry.boundingBox!).applyMatrix4(copy));
-    }
-    const shape = this.geometry.shape(geometry);
-    const surface = this.surface(mesh.material);
+  /** Sort a prop's copies, or the triangles of what is there once, by the squares they are in. */
+  private addStatic(mesh: Mesh<BufferGeometry, Material>): void {
+    const { geometry, material, matrixWorld, count: copies, castShadow } = mesh;
+    const surface = this.surface(material);
     const object = this.objectEnd;
-    for (const copy of cells.flat()) this.object(copy, surface, false);
-    this.addStatic(mesh, {
-      object,
-      copies: mesh.count,
-      shape,
-      surface,
-      chunks: chunks(cells, object),
+    const matrices = Array.from({ length: copies }, (_, i): Matrix4 => {
+      const matrix = new Matrix4();
+      if (isInstancedMesh(mesh)) mesh.getMatrixAt(i, matrix);
+      return matrix.premultiply(matrixWorld);
     });
-  }
-
-  private addStatic(
-    { castShadow }: Mesh,
-    mesh: Omit<StaticMesh, 'seen' | 'torchlit' | 'casts'>
-  ): void {
-    const casts = castShadow && !mesh.surface.blended;
-    this.statics.push({ ...mesh, seen: [], torchlit: [], casts });
+    let shape: Shape;
+    let chunks: Chunk[];
+    if (copies > 1) {
+      const cells = this.cells.map((): Matrix4[] => []);
+      geometry.computeBoundingBox();
+      for (const matrix of matrices) {
+        const cell = square(_v.setFromMatrixPosition(matrix));
+        cells[cell].push(matrix);
+        this.cells[cell].union(_box.copy(geometry.boundingBox!).applyMatrix4(matrix));
+      }
+      for (const matrix of cells.flat()) this.object(matrix, surface, false);
+      shape = this.geometry.shape(geometry);
+      chunks = chunksOf(cells, object);
+    } else {
+      const cells = this.cells.map((): number[] => []);
+      const source = geometry.index!.array;
+      const position = geometry.getAttribute('position');
+      for (let t = 0; t < source.length; t += 3) {
+        let cell = -1; // of the first corner
+        for (let k = t; k < t + 3; k++) {
+          _v.fromBufferAttribute(position, source[k]).applyMatrix4(matrices[0]);
+          if (cell < 0) cell = square(_v);
+          this.cells[cell].expandByPoint(_v);
+          cells[cell].push(source[k]);
+        }
+      }
+      this.object(matrices[0], surface, false);
+      shape = this.geometry.shape(geometry, Uint32Array.from(cells.flat()));
+      chunks = chunksOf(cells, shape.first);
+    }
+    const casts = castShadow && !surface.blended;
+    this.statics.push({ object, copies, shape, surface, chunks, seen: [], torchlit: [], casts });
   }
 
   /** Everything that can move: soldiers, weapons, shells, lamps. */
@@ -943,7 +925,7 @@ export class SceneRenderer {
     for (let i = 0; i < ranges.length; i += 2) {
       const first = ranges[i];
       const count = ranges[i + 1];
-      if (copies) this.draw(pass, shape.count, count, shape.first, shape.base, first);
+      if (copies > 1) this.draw(pass, shape.count, count, shape.first, shape.base, first);
       else this.draw(pass, count, 1, first, shape.base, object);
     }
   }
@@ -1127,7 +1109,7 @@ export class SceneRenderer {
       if (!casts) continue;
       pass.setPipeline(this.shadowPipelines[surface.cutout ? 'cutoutSun' : 'sun']);
       pass.setBindGroup(1, surface.group);
-      this.draw(pass, shape.count, copies || 1, shape.first, shape.base, object);
+      this.draw(pass, shape.count, copies, shape.first, shape.base, object);
     }
     pass.end();
   }
@@ -1227,14 +1209,14 @@ export class SceneRenderer {
 }
 
 /** The square a point of the world is in. */
-function square(x: number, z: number): number {
+function square({ x, z }: Vector3): number {
   const along = (at: number): number =>
     Math.min(GRID - 1, Math.max(0, Math.floor(at / CELL) + GRID / 2));
   return along(x) + along(z) * GRID;
 }
 
 /** Where each square's items are, once they are stored square after square from `first`. */
-function chunks(cells: readonly unknown[][], first: number): Chunk[] {
+function chunksOf(cells: readonly unknown[][], first: number): Chunk[] {
   const out: Chunk[] = [];
   for (const [cell, { length: count }] of cells.entries()) {
     if (count) out.push({ cell, first, count });

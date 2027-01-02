@@ -23,14 +23,7 @@ if (typeof globalThis.FileReader === 'undefined') {
 }
 
 export async function exportGlb(scene: Object3D): Promise<Buffer> {
-  const value = await new GLTFExporter()
-    .register((writer): object => {
-      // Its unit-length test is too tight for normals packed to bytes: it would warn about every
-      // mesh and round each normal a second time.
-      Object.assign(writer, { isNormalizedNormalAttribute: (): boolean => true });
-      return {};
-    })
-    .parseAsync(scene, { binary: true });
+  const value = await new GLTFExporter().parseAsync(scene, { binary: true });
   if (!(value instanceof ArrayBuffer))
     throw new Error('[assets] exporter did not produce a binary GLB');
   return Buffer.from(value);

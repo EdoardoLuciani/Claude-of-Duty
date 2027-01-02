@@ -28,13 +28,12 @@ import { worldSourceHash } from './worldgen/source-hash.ts';
 /** The parts of our exporter's glTF that the checks read. */
 interface Gltf {
   nodes: {
-    name?: string;
     mesh?: number;
     extras?: Record<string, unknown>;
     extensions?: { EXT_mesh_gpu_instancing?: { attributes: Record<string, number> } };
   }[];
   meshes: {
-    primitives: { indices: number; material: number; attributes: Record<string, number> }[];
+    primitives: { indices: number; attributes: Record<string, number> }[];
   }[];
   materials: { name?: string }[];
   accessors: { count: number; type: string }[];
@@ -47,7 +46,7 @@ const { values: args } = parseArgs({
 const manifestPath = resolve(ROOT, args.manifest);
 const meta = readWorldManifest(manifestPath);
 const errors: string[] = [];
-const finishes: ReadonlySet<unknown> = new Set(Object.keys(PALETTE));
+const paletteKeys: ReadonlySet<unknown> = new Set(Object.keys(PALETTE));
 const surfaces: ReadonlySet<unknown> = new Set(SURFACE_NAMES);
 let compressedBytes = 0;
 
@@ -82,9 +81,9 @@ interface MeshNode {
 
 function meshNodes({ nodes, meshes, accessors }: Gltf, kind: string): MeshNode[] {
   const found: MeshNode[] = [];
-  for (const { name, mesh, extras = {}, extensions } of nodes) {
+  for (const [index, { mesh, extras = {}, extensions }] of nodes.entries()) {
     if (mesh === undefined) continue;
-    const label = `${kind} node ${name}`;
+    const label = `${kind} node ${index}`;
     const { primitives } = meshes[mesh];
     let triangles = 0;
     for (const { indices } of primitives) {
@@ -106,7 +105,7 @@ function inspectVisual(gltf: Gltf): Omit<WorldManifest['stats'], 'collideTris'> 
   const nodes = meshNodes(gltf, 'visual');
   const stats = { drawCalls: 0, staticTris: 0, instTris: 0, instances: 0 };
   for (const { name } of gltf.materials)
-    if (!finishes.has(name)) fail(`visual material has unknown palette "${name}"`);
+    if (!paletteKeys.has(name)) fail(`visual material has unknown palette "${name}"`);
   for (const { primitives, triangles, instances } of nodes) {
     stats.drawCalls += primitives.length;
     if (instances === undefined) stats.staticTris += triangles;

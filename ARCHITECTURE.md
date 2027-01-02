@@ -162,9 +162,8 @@ immutable: a browser could keep a miss from the middle of a deploy.
   [`world_architecture/`](tools/blender/world_architecture/README.md). Props come from
   [`world_props/`](tools/blender/world_props/README.md) and share one baked atlas, which the
   `prop` palettes sample through mesh UVs.
-- Visual meshes are packed: byte normals and colors, no UVs on world-projected finishes. gltfpack
-  then compresses them, merging nodes, so each material is named after its finish.
-  Collision keeps its own full-precision geometry.
+- gltfpack compresses the visual meshes, which have no UVs on world-projected finishes. It merges
+  nodes, so each material is named after its finish. Collision keeps its own full-precision geometry.
 - Walls and ground ship merged by finish; props ship once each, with the places of their copies.
 - The game trusts first-party navigation and lighting bakes; the offline validator checks
   them.

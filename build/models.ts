@@ -1,8 +1,8 @@
 #!/usr/bin/env bun
 /** Shared gltfpack cook for generated runtime models. */
 import assert from 'node:assert/strict';
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, statSync } from 'node:fs';
-import { availableParallelism, tmpdir } from 'node:os';
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { availableParallelism } from 'node:os';
 import { basename, dirname, extname, join, resolve } from 'node:path';
 
 import { gltfpack } from './gltfpack.ts';
@@ -171,17 +171,12 @@ export function authoredDirectory(id: ModelId): string | undefined {
 function cookModel(id: ModelId, input: string, output: string): void {
   assert.notEqual(input, output, 'never overwrite the native authoring export');
   assert.equal(extname(output), '.glb', 'runtime output must be a self-contained GLB');
-  const scratch = mkdtempSync(join(tmpdir(), 'model-cook-'));
-  try {
-    const cooked = join(scratch, basename(output));
-    // Scheduling is machine-local, not part of the output-affecting cache flags.
-    gltfpack(input, cooked, [...GLTFPACK_FLAGS, '-tj', THREADS, ...MODEL_COOKS[id].flags]);
-    mkdirSync(dirname(output), { recursive: true });
-    copyFileSync(cooked, output);
-    console.log(`Cooked ${input} -> ${output} (${statSync(output).size} bytes)`);
-  } finally {
-    rmSync(scratch, { recursive: true, force: true });
-  }
+  // Scheduling is machine-local, not part of the output-affecting cache flags.
+  const flags = [...GLTFPACK_FLAGS, '-tj', THREADS, ...MODEL_COOKS[id].flags];
+  const cooked = gltfpack(readFileSync(input), flags);
+  mkdirSync(dirname(output), { recursive: true });
+  writeFileSync(output, cooked);
+  console.log(`Cooked ${input} -> ${output} (${cooked.length} bytes)`);
 }
 
 if (import.meta.main) {
