@@ -86,6 +86,7 @@ export class Agent implements Watcher {
   alive: boolean = true;
   declare silentDeath: boolean;
   hasTarget: boolean = false;
+  inView: boolean = false;
   looked: number = 0;
   /** The part of the player that was last in view. */
   lastKnown: THREE.Vector3 = new THREE.Vector3();

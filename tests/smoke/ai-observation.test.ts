@@ -59,7 +59,7 @@ for (const stance of ['stand', 'crouch', 'prone'] as const)
     assert.equal(phys.lineOfSight(a.eye, ai.playerPosition(v())), false);
     const head = ai.playerPosition(v(), 1);
     a.sense(0.01);
-    assert.ok(a.looked > 0);
+    assert.ok(a.inView);
     assert.ok(a.lastKnown.distanceTo(head) < 1e-8, 'remember and aim at the exposed point');
     assert.equal(a.looked, 0.01, 'one look, not one per ray');
     assert.equal(a.hasTarget, false, 'no instant acquisition');
@@ -75,14 +75,14 @@ for (const stance of ['stand', 'crouch', 'prone'] as const)
     );
     a.yaw = Math.PI;
     a.sense(0.1);
-    assert.equal(a.looked, 0, 'head fallback cannot bypass the view cone');
+    assert.equal(a.inView, false, 'head fallback cannot bypass the view cone');
   });
 
 test('an upper-body slit stays visible', (): void => {
   const f = fixture('stand', 1.25);
   addBox(f.phys, [0, 2.55, 9, 5, 2, 0.15]);
   f.a.sense(0.01);
-  assert.ok(f.a.looked > 0);
+  assert.ok(f.a.inView);
   assert.ok(
     f.a.lastKnown.distanceTo(f.ai.playerPosition(v(), 2)) < 1e-8,
     'the upper body is what is seen when both chest and head are blocked'
@@ -95,7 +95,7 @@ test('strike dust hides the player until it thins out', (): void => {
   f.ai.phys = f.phys;
   f.ai._wireEvents(f.ai.ctx);
   f.a.sense(0.01);
-  assert.ok(f.a.looked > 0);
+  assert.ok(f.a.inView);
   f.ai.ctx.events.emit('explosion', {
     kind: 'bomb',
     shot: 1,
@@ -104,10 +104,10 @@ test('strike dust hides the player until it thins out', (): void => {
     damage: 0,
   });
   f.a.sense(0.01);
-  assert.equal(f.a.looked, 0, 'dust between them blocks sight');
+  assert.equal(f.a.inView, false, 'dust between them blocks sight');
   f.ai.ctx.time.elapsed += STRIKE_DUST.seconds;
   f.a.sense(0.01);
-  assert.ok(f.a.looked > 0, 'and clears');
+  assert.ok(f.a.inView, 'and clears');
 });
 
 test('a fully concealed body is never acquired', (): void => {
@@ -115,6 +115,27 @@ test('a fully concealed body is never acquired', (): void => {
   for (let i = 0; i < 100; i++) f.a.sense(0.02);
   assert.equal(f.a.hasTarget, false, 'fully concealed body never acquires');
   assert.equal(f.a.looked, 0);
+});
+
+test('a short break in view costs its own length, a long one starts over', (): void => {
+  const { a } = fixture(),
+    reaction = (): number => {
+      let t = 0;
+      for (; t < 2 && !a.hasTarget; t += 0.01) a.sense(0.01);
+      return t;
+    },
+    hide = (seconds: number): void => {
+      a.yaw = Math.PI;
+      for (let t = 0; t < seconds; t += 0.01) a.sense(0.01);
+      assert.equal(a.hasTarget, false, 'nobody reacts to what they cannot see');
+      a.yaw = 0;
+    },
+    first = reaction();
+  for (let i = 0; i < 200; i++) a.sense(0.01);
+  hide(0.1);
+  assert.ok(Math.abs(reaction() - 0.1) < 0.03);
+  hide(2);
+  assert.ok(Math.abs(reaction() - first) < 0.03);
 });
 
 test('an open chest costs one ray and a dead player is no target', (): void => {
@@ -133,7 +154,7 @@ test('an open chest costs one ray and a dead player is no target', (): void => {
     'non-perception callers still need the last physical position after death'
   );
   f.a.sense(0.01);
-  assert.equal(f.a.looked, 0, 'disabled/dead hitbox is not a target');
+  assert.equal(f.a.inView, false, 'disabled/dead hitbox is not a target');
 });
 
 // Gameplay lean, not camera bob/recoil, moves the damageable upper capsule.
@@ -147,7 +168,7 @@ test('leaning moves the visible upper body', (): void => {
   assert.equal(player.hitbox.bx, 0.36);
   assert.equal(player.hitbox.radius, 0.3, 'do not inflate the player');
   a.sense(0.1);
-  assert.ok(a.looked > 0, 'a leaning exposed head can be seen');
+  assert.ok(a.inView, 'a leaning exposed head can be seen');
   const eye = a.eye,
     dir = a.lastKnown.clone().sub(eye).normalize();
   assert.equal(phys.raycast(eye, dir, 20, phys.LAYER.PLAYER).actor, player);

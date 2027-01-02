@@ -106,7 +106,7 @@ export class SoldierSampler {
         rounds: a.rifle.ammo,
         reloading: a.animator.reloading,
         hasTarget: a.hasTarget,
-        targetVisible: a.looked > 0,
+        targetVisible: a.inView,
         lastKnown: vec(a.lastKnown),
         fireBlock: fireBlock(a),
         moveTarget: travel.hasMoveTarget ? vec(travel.moveTarget) : null,

@@ -166,6 +166,7 @@ export class Unit extends Mind implements Mate {
   healing = 0;
   /** What it sees of each enemy. */
   readonly views: readonly Watcher[] = Array.from({ length: CROWD }, () => ({
+    inView: false,
     looked: 0,
     hasTarget: false,
   }));

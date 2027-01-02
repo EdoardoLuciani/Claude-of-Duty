@@ -81,7 +81,7 @@ rules it fights by are few, and training in [tools/squad-lab](tools/squad-lab/RE
 same code:
 
 - **Seeing** (`sight.ts`): the player is in front with nothing in the way. Reacting takes a moment,
-  longer when far.
+  longer when far, and a short break in view does not start it over.
 - **Hearing** (`squad-belief.ts`): shots, steps and other noises tell roughly where the player is,
   the fainter the less precisely. A bullet that hits gives its shooter away.
 - **Knowing** (`squad-belief.ts`): all soldiers share one map of where the player may be, and nothing
